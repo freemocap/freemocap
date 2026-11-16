@@ -410,6 +410,11 @@ export const operationDefinitions = {
     "path": "/freemocap/tracker/pipelines/{key}",
     "asset": false
   },
+  "tracker_check_pipeline_config": {
+    "method": "POST",
+    "path": "/freemocap/tracker/pipelines/check",
+    "asset": false
+  },
   "tracker_list_detectors": {
     "method": "GET",
     "path": "/freemocap/tracker/detectors",

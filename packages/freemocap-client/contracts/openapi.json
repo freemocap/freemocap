@@ -3877,6 +3877,50 @@
         }
       }
     },
+    "/freemocap/tracker/pipelines/check": {
+      "post": {
+        "tags": [
+          "Tracker catalog"
+        ],
+        "summary": "Tracker Check Pipeline Config",
+        "description": "Run every load check of skellytracker, including the node rules and the sidecar checks, on a config.",
+        "operationId": "tracker_check_pipeline_config",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Config"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineConfigCheck"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/freemocap/tracker/detectors": {
       "get": {
         "tags": [
@@ -12951,6 +12995,73 @@
         ],
         "title": "NodeParam",
         "description": "One param of a node type.\n\n`type` and `range` are the texts of the columns \"Type\" and \"Range\" of the node table.\nThe name of a param of a group is `<group>.<param>`, for example `filter.min_cutoff`.\n`default` is the default as plain JSON data. It is None for a required param: read `required`."
+      },
+      "PipelineConfigCheck": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "PipelineConfigCheck",
+        "description": "Tracker's load checks of an edited config: `error` is the first failed rule (with its rule ID), else `check`."
+      },
+      "PipelineCheck": {
+        "properties": {
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineWarning"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "needs_execution_provider": {
+            "type": "boolean",
+            "title": "Needs Execution Provider"
+          },
+          "output_schema": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Output Schema"
+          },
+          "precisions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Precisions",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "warnings",
+          "needs_execution_provider",
+          "output_schema"
+        ],
+        "title": "PipelineCheck",
+        "description": "The load result of a config: the warnings that are known before a start, and the output schema."
       }
     }
   },

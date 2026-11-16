@@ -1106,6 +1106,19 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/freemocap/tracker/pipelines/check",
+      "operation_id": "tracker_check_pipeline_config",
+      "handler": "tracker_check_pipeline_config",
+      "source": "freemocap/api/http/tracker/tracker_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request body is a pipeline config mapping; the response carries Tracker load-check errors as data, not as HTTP errors",
+        "read-only: loads and checks, starts no run and loads no model",
+        "network failure and request abort surfaced; safe to retry"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/freemocap/tracker/detectors",
       "operation_id": "tracker_list_detectors",
@@ -1696,8 +1709,8 @@
   },
   "pipeline_editor_delta": {
     "date": "2026-11-16",
-    "operations": 4,
-    "total": 72,
+    "operations": 5,
+    "total": 73,
     "verification": "Read-only GETs; focused router tests in freemocap/tests/http/test_tracker_router.py against skellytracker pipeline-gui."
   }
 }

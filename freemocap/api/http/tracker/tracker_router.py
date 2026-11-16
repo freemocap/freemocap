@@ -5,11 +5,14 @@ and detectors, so this router adds no fields and defines no node rules.
 """
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Body, HTTPException, status
+from pydantic import BaseModel
 from skellytracker.core.detectors import DetectorEntry, list_detectors
 from skellytracker.core.pipelines import (
+    PipelineCheck,
     PipelineEntry,
     PipelineNotFoundError,
+    check_pipeline,
     export_pipeline,
     list_node_types,
     list_pipelines,
@@ -41,6 +44,23 @@ def tracker_get_pipeline_config(key: str) -> dict[str, Any]:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+
+
+class PipelineConfigCheck(BaseModel):
+    """Tracker's load checks of an edited config: `error` is the first failed rule (with its rule ID), else `check`."""
+
+    error: str | None = None
+    check: PipelineCheck | None = None
+
+
+@tracker_router.post("/pipelines/check", operation_id="tracker_check_pipeline_config")
+def tracker_check_pipeline_config(config: dict[str, Any] = Body(...)) -> PipelineConfigCheck:
+    """Run every load check of skellytracker, including the node rules and the sidecar checks, on a config."""
+    try:
+        return PipelineConfigCheck(check=check_pipeline(load_pipeline(config)))
+    except ValueError as exc:
+        # A refused config is a normal answer for an editor, not a request error.
+        return PipelineConfigCheck(error=str(exc))
 
 
 @tracker_router.get("/detectors", operation_id="tracker_list_detectors")

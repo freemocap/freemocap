@@ -78,7 +78,8 @@ function Canvas({types, problems, catalogReady}: {types: Map<string, NodeType>; 
     // Cards without a position get one from the layout; moved cards keep theirs.
     useEffect(() => {
         if (nodes.every(node => positions[node.id])) return;
-        const auto = layoutGraph(nodes.map(node => ({id: node.id, ports: node.data.inputs.length + node.data.outputs.length})), layoutEdges(edges));
+        const auto = layoutGraph(nodes.map(node => ({id: node.id,
+            ports: node.data.inputs.length + node.data.outputs.length + (node.data.detail ? 1 : 0)})), layoutEdges(edges));
         useEditor.setState(state => ({positions: {...auto, ...state.positions}}));
     }, [nodes, edges, positions]);
 

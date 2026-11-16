@@ -26,6 +26,7 @@ function NodeCard({data, selected}: NodeProps<CardNode>) {
             <span className="pg-node-title">{data.title}<small>{data.broken ? `${data.subtitle} · unknown type` : data.subtitle}</small></span>
             {data.live && <span className="pe-live" title="Some params of this node can change during a run">⏱</span>}
         </div>
+        {data.detail && <div className="pe-detail" style={{height: ROWS.port}} title={data.detail}>{data.detail}</div>}
         <div style={{padding: `${ROWS.portsPad}px 0`}}>
             {data.outputs.map(port => <PortRow key={port.name} port={port} side="out"/>)}
             {data.inputs.map(port => <PortRow key={port.name} port={port} side="in"/>)}

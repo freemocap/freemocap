@@ -249,6 +249,18 @@
   margin-left: auto;
 }
 
+.pe-detail {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid var(--color-border-hairline);
+  font: 400 11.5px var(--font-mono);
+  color: var(--color-text-secondary);
+}
+
 .pe-socket.react-flow__handle {
   width: 13px;
   height: 13px;

@@ -19,7 +19,14 @@ export interface CardData extends Record<string, unknown> {
     problems: Problem[];
     /** A param of the node type can change during a run. */
     live: boolean;
+    /** A read-only line under the head, for example the model of an `onnx_model` node. */
+    detail?: string;
 }
+
+/** The model an inference node runs, shown on its card. */
+// shortcut: the catalog does not mark the model param; read it from Tracker when it does.
+const modelOf = (node: PipelineConfig['nodes'][number]) =>
+    node.type === 'onnx_model' ? String(node.params?.key ?? 'no model chosen') : undefined;
 export interface WireData extends Record<string, unknown> {
     /** The node and input of the reference, or the output name for a wire into the outputs card. */
     target: string;
@@ -61,7 +68,7 @@ export function toFlow(config: PipelineConfig, types: Map<string, NodeType>, pro
             const type = types.get(node.type);
             return card(node.id, {kind: 'stage', title: node.id, subtitle: node.type, ...ports(config, node, type), broken: catalogReady && !type,
                 problems: problems.filter(problem => problem.nodeId === node.id),
-                live: !!type?.params.some(param => param.set_during_run)});
+                live: !!type?.params.some(param => param.set_during_run), detail: modelOf(node)});
         }),
         card(OUTPUTS_ID, {kind: 'sink', title: 'outputs', subtitle: 'pipeline result',
             inputs: [...Object.entries(config.outputs).map(([name, ref]) => port(name, refType(config, types, ref) ?? 'any')),

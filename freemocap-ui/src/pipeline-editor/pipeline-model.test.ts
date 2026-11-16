@@ -5,7 +5,7 @@ import {test} from 'node:test';
 import yaml from 'js-yaml';
 import {
     addNode, checkGraph, connect, disconnect, type NodeType, parsePipelineYaml, type PipelineConfig, refType, removeNode,
-    renameNode, setParam, setPrev, toPipelineYaml, typesByName, wouldCycle,
+    renameNode, setNodeDescription, setParam, setPrev, toPipelineYaml, typesByName, wouldCycle,
 } from './pipeline-model';
 import nodeTypes from './fixtures/node-types.json';
 import examples from './fixtures/examples.json';
@@ -63,6 +63,17 @@ test('renaming a node follows every reference, including @prev ones', () => {
     assert.equal(JSON.stringify(config).includes('"crop.'), false);
     assert.ok(JSON.stringify(config).includes('roi_filter.rois@prev'));
     assert.deepEqual(rules(config), []);
+});
+
+test('a node description is set, survives a rename, and empty text removes the key', () => {
+    const text = 'Crops\nthe person.';
+    let config = setNodeDescription(builtIn, 'crop', text);
+    assert.equal(config.nodes.find(node => node.id === 'crop')!.description, text);
+    config = renameNode(config, 'crop', 'cut');
+    assert.equal(config.nodes.find(node => node.id === 'cut')!.description, text);
+    config = setNodeDescription(config, 'cut', '');
+    assert.equal('description' in config.nodes.find(node => node.id === 'cut')!, false);
+    assert.deepEqual(setNodeDescription(builtIn, 'crop', ''), builtIn);
 });
 
 test('building a pipeline from nothing gives a config the checks accept', () => {

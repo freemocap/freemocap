@@ -21,7 +21,7 @@ function PortRow({port, side}: {port: CardPort; side: 'in' | 'out'}) {
 function NodeCard({data, selected}: NodeProps<CardNode>) {
     const failed = data.broken || data.problems.length > 0;
     return <div className={clsx('pg-node pe-node', failed && 'failed', selected && 'focused')} style={{width: NODE_WIDTH}}
-        title={data.problems.map(problem => problem.message).join('\n') || undefined}>
+        title={[...data.problems.map(problem => problem.message), data.description].filter(Boolean).join('\n\n') || undefined}>
         <div className={clsx('pg-node-head', data.kind)} style={{height: ROWS.head}}>
             <span className="pg-node-title">{data.title}<small>{data.broken ? `${data.subtitle} · unknown type` : data.subtitle}</small></span>
             {data.live && <span className="pe-live" title="Some params of this node can change during a run">⏱</span>}

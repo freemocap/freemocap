@@ -280,12 +280,14 @@ function Editor() {
         <header className="pe-toolbar">
             <strong className="pe-title">Pipeline editor</strong>
             <span className="pe-file">{fileName ?? pipelineFileName(config)}</span>
+            {config.description && <span className="pe-description" title={config.description}>{config.description}</span>}
             <button type="button" className="pe-button" onClick={() => {open(newPipeline()); setMessage(null);}}>New</button>
             <button type="button" className="pe-button" onClick={openFile}>Open…</button>
             <select className="pe-button" aria-label="Open a Tracker pipeline" value=""
                 onChange={event => event.target.value && openFromTracker(event.target.value)}>
                 <option value="">Open from Tracker…</option>
-                {catalog?.pipelines.map(entry => <option key={`${entry.key}==${entry.version}`} value={entry.key}>{entry.key}</option>)}
+                {catalog?.pipelines.map(entry => <option key={`${entry.key}==${entry.version}`} value={entry.key}
+                    title={entry.description ?? undefined}>{entry.key}</option>)}
             </select>
             <button type="button" className="pe-button" onClick={() => save(false)}>Save</button>
             <button type="button" className="pe-button" onClick={() => save(true)}>Save as…</button>

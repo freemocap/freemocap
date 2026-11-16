@@ -12,6 +12,7 @@ export interface PipelineNode {
     type: string;
     inputs?: Record<string, string> | string[];
     params?: Record<string, unknown>;
+    description?: string;
     [key: string]: unknown;
 }
 
@@ -258,6 +259,15 @@ export function setParam(config: PipelineConfig, id: string, name: string, value
         return {...node, params};
     });
 }
+
+/** Set the description of a pipeline or a node. Empty text removes the key, so a file that had none stays without one. */
+export function withDescription<T extends {description?: string}>(item: T, text: string): T {
+    const {description: _, ...rest} = item;
+    return text ? {...item, description: text} : rest as T;
+}
+
+export const setNodeDescription = (config: PipelineConfig, id: string, text: string) =>
+    mapNode(config, id, node => withDescription(node, text));
 
 /** Set an output; `undefined` removes it. */
 export function setOutput(config: PipelineConfig, name: string, ref: string | undefined): PipelineConfig {

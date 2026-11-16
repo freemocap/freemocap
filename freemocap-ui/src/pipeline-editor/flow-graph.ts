@@ -21,6 +21,8 @@ export interface CardData extends Record<string, unknown> {
     live: boolean;
     /** A read-only line under the head, for example the model of an `onnx_model` node. */
     detail?: string;
+    /** The node's description: the card's hover tip, after its problems. */
+    description?: string;
 }
 
 /** The model an inference node runs, shown on its card. */
@@ -68,7 +70,7 @@ export function toFlow(config: PipelineConfig, types: Map<string, NodeType>, pro
             const type = types.get(node.type);
             return card(node.id, {kind: 'stage', title: node.id, subtitle: node.type, ...ports(config, node, type), broken: catalogReady && !type,
                 problems: problems.filter(problem => problem.nodeId === node.id),
-                live: !!type?.params.some(param => param.set_during_run), detail: modelOf(node)});
+                live: !!type?.params.some(param => param.set_during_run), detail: modelOf(node), description: node.description});
         }),
         card(OUTPUTS_ID, {kind: 'sink', title: 'outputs', subtitle: 'pipeline result',
             inputs: [...Object.entries(config.outputs).map(([name, ref]) => port(name, refType(config, types, ref) ?? 'any')),

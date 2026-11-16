@@ -7,19 +7,24 @@ import {useEditor} from './editor-store';
 import {OUTPUTS_ID} from './flow-graph';
 import ParamField from './ParamField';
 import {
-    disconnect, FRAME, inputItems, NAME, type NodeType, type PipelineConfig, removeNode, renameNode, setOutput, setParam, setPrev,
+    disconnect, FRAME, inputItems, NAME, type NodeType, type PipelineConfig, removeNode, renameNode, setNodeDescription, setOutput, setParam,
+    setPrev, withDescription,
 } from './pipeline-model';
 import type {Catalog} from './tracker-service';
 
-/** A text field that commits on blur or Enter, and only when `valid` accepts the text. */
-function CommitInput({label, value, valid, onCommit}: {label: string; value: string; valid: (text: string) => string | null; onCommit: (text: string) => void}) {
+/** A text field that commits on blur or Enter, and only when `valid` accepts the text. `multiline` commits on blur only. */
+function CommitInput({label, value, valid = () => null, onCommit, multiline = false}: {label: string; value: string;
+    valid?: (text: string) => string | null; onCommit: (text: string) => void; multiline?: boolean}) {
     const [text, setText] = useState(value);
     useEffect(() => setText(value), [value]);
     const error = text === value ? null : valid(text);
     const commit = () => {if (text !== value && !error) onCommit(text); else setText(value);};
+    const props = {'aria-label': label, className: 'input-field text md br-1', value: text, onBlur: commit};
     return <span className="pe-json-input">
-        <input aria-label={label} className="input-field text md br-1" value={text} onChange={event => setText(event.target.value)}
-            onBlur={commit} onKeyDown={event => {if (event.key === 'Enter') commit(); if (event.key === 'Escape') setText(value);}}/>
+        {multiline ? <textarea {...props} rows={Math.min(6, Math.max(2, text.split('\n').length))} onChange={event => setText(event.target.value)}
+            onKeyDown={event => {if (event.key === 'Escape') setText(value);}}/>
+            : <input {...props} onChange={event => setText(event.target.value)}
+                onKeyDown={event => {if (event.key === 'Enter') commit(); if (event.key === 'Escape') setText(value);}}/>}
         {error && <span className="pe-field-error">{error}</span>}
     </span>;
 }
@@ -40,6 +45,9 @@ function NodeInspector({config, id, type, catalog}: {config: PipelineConfig; id:
             control={<CommitInput label="node id" value={id}
                 valid={text => nameError(text) ?? (config.nodes.some(item => item.id === text) ? 'another node has this id' : null)}
                 onCommit={text => {edit(current => renameNode(current, id, text)); select({kind: 'node', id: text});}}/>}/>
+        <SettingRow label="description" info={{title: 'Node description', text: 'Shown as the hover tip of the card. Empty removes it.'}}
+            control={<CommitInput label="node description" value={node.description ?? ''} multiline
+                onCommit={text => edit(current => setNodeDescription(current, id, text))}/>}/>
         {inputItems(node).map(([input, ref], index) => <SettingRow key={`${input}${index}`} label={`${input} ← ${ref.replace(/@prev$/, '')}`}
             info={{title: input, text: 'Read from the previous frame (@prev) to feed a value back; such edges do not count as cycles.'}}
             control={<span className="pe-param-control">
@@ -60,14 +68,15 @@ function NodeInspector({config, id, type, catalog}: {config: PipelineConfig; id:
 function PipelineInspector({config}: {config: PipelineConfig}) {
     const edit = useEditor(state => state.edit);
     const hadComments = useEditor(state => state.hadComments);
-    const field = (label: string, value: string, set: (current: PipelineConfig, text: string) => PipelineConfig, valid = (_: string): string | null => null) =>
+    const field = (label: string, value: string, set: (current: PipelineConfig, text: string) => PipelineConfig, valid?: (text: string) => string | null,
+        multiline = false) =>
         <SettingRow label={label} info={{title: label, text: `The ${label} of the pipeline file.`}}
-            control={<CommitInput label={label} value={value} valid={valid} onCommit={text => edit(current => set(current, text))}/>}/>;
+            control={<CommitInput label={label} value={value} valid={valid} multiline={multiline} onCommit={text => edit(current => set(current, text))}/>}/>;
     return <>
         <SettingsGroupHeading text="Pipeline" info={{title: 'Pipeline', text: 'Select a node or a wire to edit it.'}}/>
         {hadComments && <p className="pe-note">This file has comments. Saving writes Tracker's form of the config, without them.</p>}
         {field('pipeline_id', config.pipeline_id, (current, text) => ({...current, pipeline_id: text}), nameError)}
-        {field('description', config.description ?? '', (current, text) => ({...current, description: text}))}
+        {field('description', config.description ?? '', withDescription, undefined, true)}
         {field('source name', config.source.name, (current, text) => ({...current, source: {...current.source, name: text}}))}
         {field('source version', config.source.version, (current, text) => ({...current, source: {...current.source, version: text}}))}
         <SettingsGroupHeading text="Outputs" info={{title: 'Outputs', text: 'Wire a port into the outputs card to add one.'}}/>

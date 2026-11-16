@@ -1,0 +1,324 @@
+import {type DragEvent, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import clsx from 'clsx';
+import {
+    Background, type Connection, Controls, type IsValidConnection, type OnDelete, type OnEdgesChange, type OnNodesChange, ReactFlow,
+    ReactFlowProvider, useReactFlow,
+} from '@xyflow/react';
+import '@xyflow/react/dist/base.css';
+import '@/components/processing-graph/processing-graph.css';
+import './pipeline-editor.css';
+import {useEditor} from './editor-store';
+import {type CardNode, layoutEdges, NEW_OUTPUT, OUTPUTS_ID, toFlow, type Wire} from './flow-graph';
+import {layoutGraph} from './graph-layout';
+import Inspector from './Inspector';
+import NodeCard from './NodeCard';
+import {
+    addNode, checkGraph, connect, disconnect, FRAME, type NodeType, newPipeline, parsePipelineYaml, pipelineFileName,
+    type PipelineConfig, type Problem, refType, removeNode, setOutput, toPipelineYaml, typesByName, uniqueId, wouldCycle,
+} from './pipeline-model';
+import {type Catalog, type CheckState, fetchPipelineConfig, useTrackerCatalog, useTrackerCheck} from './tracker-service';
+
+const NODE_TYPES = {card: NodeCard};
+const DRAG_TYPE = 'application/x-pipeline-node-type';
+const RULE_AND_NODE = /(V-[a-z_.]+-\d+): ([a-z][a-z0-9_-]*)[:.]/;
+const YAML_FILE = {description: 'Pipeline config', accept: {'application/yaml': ['.yaml', '.yml', '.json']}};
+
+type FilePickerWindow = Window & {
+    showOpenFilePicker?: (options: object) => Promise<FileSystemFileHandle[]>;
+    showSaveFilePicker?: (options: object) => Promise<FileSystemFileHandle>;
+};
+const picker = window as FilePickerWindow;
+
+/** The first line of Tracker's refusal that names a rule, for a one-line status. */
+const refusalLine = (error: string) => error.split('\n')
+    .map(line => line.replace(/^\s*Value error, /, '').replace(/\s*\[type=.*$/, '').trim())
+    .find(line => line.startsWith('V-')) ?? error.split('\n')[0];
+
+function useUndoKeys() {
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent) => {
+            const target = event.target as HTMLElement;
+            if (!(event.ctrlKey || event.metaKey) || target.closest('input, textarea, select')) return;
+            const key = event.key.toLowerCase();
+            const history = useEditor.temporal.getState();
+            if (key === 'z' && !event.shiftKey) history.undo();
+            else if (key === 'y' || (key === 'z' && event.shiftKey)) history.redo();
+            else return;
+            event.preventDefault();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, []);
+}
+
+function Palette({types, onAdd}: {types: NodeType[]; onAdd: (type: NodeType) => void}) {
+    const [filter, setFilter] = useState('');
+    const shown = types.filter(type => type.type.includes(filter.trim().toLowerCase()));
+    return <nav className="pe-palette" aria-label="Node types">
+        <input className="input-field text md br-1" placeholder="Search node types" aria-label="Search node types"
+            value={filter} onChange={event => setFilter(event.target.value)}/>
+        {!types.length && <p className="pe-note">Waiting for the node types from the FreeMoCap server…</p>}
+        {shown.map(type => <button key={type.type} type="button" className="pe-palette-item" draggable
+            title="Click to add, or drag onto the canvas"
+            onDragStart={event => event.dataTransfer.setData(DRAG_TYPE, type.type)} onClick={() => onAdd(type)}>
+            <strong>{type.type}</strong>
+            <small>{type.inputs.map(port => port.port_type).join(', ') || 'no inputs'} → {type.outputs.map(port => port.port_type).join(', ')}</small>
+        </button>)}
+    </nav>;
+}
+
+function Canvas({types, problems, catalogReady}: {types: Map<string, NodeType>; problems: Problem[]; catalogReady: boolean}) {
+    const config = useEditor(state => state.config);
+    const positions = useEditor(state => state.positions);
+    const selection = useEditor(state => state.selection);
+    const {edit, move, select} = useEditor.getState();
+    const flow = useReactFlow();
+    const {nodes, edges} = useMemo(() => toFlow(config, types, problems, catalogReady), [config, types, problems, catalogReady]);
+
+    // Cards without a position get one from the layout; moved cards keep theirs.
+    useEffect(() => {
+        if (nodes.every(node => positions[node.id])) return;
+        const auto = layoutGraph(nodes.map(node => ({id: node.id, ports: node.data.inputs.length + node.data.outputs.length})), layoutEdges(edges));
+        useEditor.setState(state => ({positions: {...auto, ...state.positions}}));
+    }, [nodes, edges, positions]);
+
+    const shownNodes = useMemo(() => nodes.map(node => ({...node, position: positions[node.id] ?? {x: 0, y: 0},
+        selected: selection?.kind === 'node' && selection.id === node.id})), [nodes, positions, selection]);
+    const shownEdges = useMemo(() => edges.map(edge => ({...edge, selected: selection?.kind === 'edge' && selection.id === edge.id})),
+        [edges, selection]);
+
+    const onNodesChange: OnNodesChange<CardNode> = useCallback(changes => {
+        for (const change of changes) {
+            if (change.type === 'position' && change.position) move(change.id, change.position);
+            if (change.type === 'select' && change.selected) select({kind: 'node', id: change.id});
+        }
+    }, [move, select]);
+    const onEdgesChange: OnEdgesChange<Wire> = useCallback(changes => {
+        for (const change of changes) if (change.type === 'select' && change.selected) select({kind: 'edge', id: change.id});
+    }, [select]);
+    const onDelete: OnDelete<CardNode, Wire> = useCallback(({nodes: gone, edges: cut}) => {
+        const goneIds = new Set(gone.map(node => node.id));
+        // Later list items first, so each index still names its item.
+        const wires = cut.filter(edge => edge.data && !goneIds.has(edge.source) && !goneIds.has(edge.target))
+            .sort((a, b) => b.data!.index - a.data!.index);
+        edit(current => {
+            let next = wires.reduce((acc, edge) => edge.data!.output !== undefined ? setOutput(acc, edge.data!.output, undefined)
+                : disconnect(acc, edge.data!.target, edge.data!.input, edge.data!.index), current);
+            for (const id of goneIds) next = removeNode(next, id);
+            return next;
+        });
+        select(null);
+    }, [edit, select]);
+
+    // React Flow has no typed ports; the catalog's port types decide here [@reactFlowValidation].
+    const isValidConnection: IsValidConnection<Wire> = useCallback(connection => {
+        const {source, sourceHandle, target, targetHandle} = connection;
+        if (!sourceHandle || !targetHandle || target === FRAME) return false;
+        if (target === OUTPUTS_ID) return source !== FRAME;
+        const node = config.nodes.find(item => item.id === target);
+        const expected = node && types.get(node.type)?.inputs.find(port => port.name === targetHandle)?.port_type;
+        const given = refType(config, types, `${source}.${sourceHandle}`);
+        return !expected || !given || expected === 'any' || given === 'any' || expected === given;
+    }, [config, types]);
+
+    const onConnect = useCallback(({source, sourceHandle, target, targetHandle}: Connection) => {
+        if (!sourceHandle || !targetHandle) return;
+        edit(current => {
+            if (target === OUTPUTS_ID) {
+                const name = targetHandle === NEW_OUTPUT ? uniqueOutputName(current, source) : targetHandle;
+                return setOutput(current, name, `${source}.${sourceHandle}`);
+            }
+            // A wire that would close a same-frame loop can only mean the previous frame's value.
+            const prev = source === target || wouldCycle(current, source, target);
+            return connect(current, {node: source, port: sourceHandle, prev}, target, targetHandle);
+        });
+    }, [edit]);
+
+    const onDrop = useCallback((event: DragEvent) => {
+        const type = types.get(event.dataTransfer.getData(DRAG_TYPE));
+        if (!type) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const id = uniqueId(useEditor.getState().config, type.type);
+        move(id, flow.screenToFlowPosition({x: event.clientX, y: event.clientY}));
+        edit(current => addNode(current, type, id));
+        select({kind: 'node', id});
+    }, [types, flow, edit, move, select]);
+
+    return <div className="pe-canvas pg-canvas" onDragOver={event => event.preventDefault()} onDrop={onDrop}>
+        <ReactFlow nodes={shownNodes} edges={shownEdges} nodeTypes={NODE_TYPES} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
+            onDelete={onDelete} onConnect={onConnect} isValidConnection={isValidConnection} onPaneClick={() => select(null)}
+            deleteKeyCode={['Backspace', 'Delete']} minZoom={0.2} fitView colorMode="dark">
+            <Background gap={24} size={1} color="var(--graph-canvas-dot)"/>
+            <Controls showInteractive={false}/>
+        </ReactFlow>
+    </div>;
+}
+
+function uniqueOutputName(config: PipelineConfig, base: string) {
+    let name = base;
+    for (let index = 2; name in config.outputs; index++) name = `${base}_${index}`;
+    return name;
+}
+
+function CheckStatus({catalog, check, problems}: {catalog: Catalog | null; check: CheckState; problems: Problem[]}) {
+    if (!catalog) return <span className="pe-status waiting">Waiting for the FreeMoCap server…</span>;
+    if (check.status === 'unreachable') return <span className="pe-status waiting">Tracker check: server not reachable, retrying</span>;
+    if (check.status === 'waiting') return <span className="pe-status waiting">Checking…</span>;
+    if (check.result.error) return <span className="pe-status bad" title={check.result.error}>Tracker refuses: {refusalLine(check.result.error)}</span>;
+    const warnings = check.result.check?.warnings ?? [];
+    return <span className={clsx('pe-status', problems.length || warnings.length ? 'caution' : 'ok')}
+        title={warnings.map(warning => `${warning.code}: ${warning.message}`).join('\n') || undefined}>
+        Tracker accepts this config{warnings.length ? ` · ${warnings.length} warning${warnings.length > 1 ? 's' : ''}` : ''}
+    </span>;
+}
+
+function Editor() {
+    const {catalog, refresh} = useTrackerCatalog();
+    const config = useEditor(state => state.config);
+    const fileName = useEditor(state => state.fileName);
+    const {open, saved, select, edit, move} = useEditor.getState();
+    const [message, setMessage] = useState<string | null>(null);
+    const [history, setHistory] = useState(useEditor.temporal.getState());
+    useEffect(() => useEditor.temporal.subscribe(setHistory), []);
+    useUndoKeys();
+    const fileInput = useRef<HTMLInputElement>(null);
+    const flow = useReactFlow();
+
+    const types = useMemo(() => typesByName(catalog?.types ?? []), [catalog]);
+    const check = useTrackerCheck(config, refresh);
+    const problems = useMemo(() => {
+        const found = catalog ? checkGraph(config, types) : [];
+        const error = check.status === 'checked' ? check.result.error : null;
+        const match = error ? RULE_AND_NODE.exec(error) : null;
+        if (error && !found.some(problem => problem.rule === match?.[1])) {
+            const nodeId = match && config.nodes.some(node => node.id === match[2]) ? match[2] : undefined;
+            found.push({rule: match?.[1] ?? null, nodeId, message: `Tracker: ${refusalLine(error)}`});
+        }
+        return found;
+    }, [catalog, config, types, check]);
+
+    const openText = useCallback((text: string, name: string, handle: FileSystemFileHandle | null) => {
+        try {
+            const {config: opened, hadComments} = parsePipelineYaml(text);
+            open(opened, {fileName: name, handle, hadComments});
+            setMessage(null);
+            requestAnimationFrame(() => flow.fitView());
+        } catch (error) {
+            setMessage(`Could not open ${name}: ${(error as Error).message}`);
+        }
+    }, [open, flow]);
+
+    const openFile = async () => {
+        if (!picker.showOpenFilePicker) {fileInput.current?.click(); return;}
+        try {
+            const [handle] = await picker.showOpenFilePicker({types: [YAML_FILE]});
+            const file = await handle.getFile();
+            openText(await file.text(), file.name, handle);
+        } catch (error) {
+            if ((error as DOMException).name !== 'AbortError') setMessage((error as Error).message);
+        }
+    };
+
+    const openFromTracker = async (key: string) => {
+        try {
+            open(await fetchPipelineConfig(key));
+            setMessage(null);
+            requestAnimationFrame(() => flow.fitView());
+        } catch (error) {
+            setMessage(`Could not open ${key}: ${(error as Error).message}`);
+        }
+    };
+
+    const save = async (as: boolean) => {
+        const text = toPipelineYaml(config);
+        const name = pipelineFileName(config);
+        const handle = useEditor.getState().handle;
+        try {
+            if (handle && !as) {
+                const writable = await handle.createWritable();
+                await writable.write(text);
+                await writable.close();
+                saved(handle.name, handle);
+            } else if (picker.showSaveFilePicker) {
+                const chosen = await picker.showSaveFilePicker({suggestedName: name, types: [YAML_FILE]});
+                const writable = await chosen.createWritable();
+                await writable.write(text);
+                await writable.close();
+                saved(chosen.name, chosen);
+            } else {
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(new Blob([text], {type: 'application/yaml'}));
+                link.download = name;
+                link.click();
+                URL.revokeObjectURL(link.href);
+                saved(name, null);
+            }
+            setMessage(null);
+        } catch (error) {
+            if ((error as DOMException).name !== 'AbortError') setMessage(`Could not save: ${(error as Error).message}`);
+        }
+    };
+
+    const addAtCentre = (type: NodeType) => {
+        const id = uniqueId(config, type.type);
+        const bounds = document.querySelector('.pe-canvas')?.getBoundingClientRect();
+        if (bounds) move(id, flow.screenToFlowPosition({x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2}));
+        edit(current => addNode(current, type, id));
+        select({kind: 'node', id});
+    };
+
+    const onFileDrop = (event: DragEvent) => {
+        const file = event.dataTransfer.files[0];
+        if (!file) return;
+        event.preventDefault();
+        file.text().then(text => openText(text, file.name, null));
+    };
+
+    return <div className="pe-app" onDragOver={event => event.preventDefault()} onDrop={onFileDrop}>
+        <header className="pe-toolbar">
+            <strong className="pe-title">Pipeline editor</strong>
+            <span className="pe-file">{fileName ?? pipelineFileName(config)}</span>
+            <button type="button" className="pe-button" onClick={() => {open(newPipeline()); setMessage(null);}}>New</button>
+            <button type="button" className="pe-button" onClick={openFile}>Open…</button>
+            <select className="pe-button" aria-label="Open a Tracker pipeline" value=""
+                onChange={event => event.target.value && openFromTracker(event.target.value)}>
+                <option value="">Open from Tracker…</option>
+                {catalog?.pipelines.map(entry => <option key={`${entry.key}==${entry.version}`} value={entry.key}>{entry.key}</option>)}
+            </select>
+            <button type="button" className="pe-button" onClick={() => save(false)}>Save</button>
+            <button type="button" className="pe-button" onClick={() => save(true)}>Save as…</button>
+            <span className="pe-divider"/>
+            <button type="button" className="pe-button" disabled={!history.pastStates.length} onClick={() => history.undo()}
+                title="Undo (Ctrl+Z)">Undo</button>
+            <button type="button" className="pe-button" disabled={!history.futureStates.length} onClick={() => history.redo()}
+                title="Redo (Ctrl+Shift+Z)">Redo</button>
+            <button type="button" className="pe-button" title="Lay out every node again"
+                onClick={() => {useEditor.setState({positions: {}}); requestAnimationFrame(() => flow.fitView());}}>Tidy layout</button>
+            <span className="pe-spacer"/>
+            <CheckStatus catalog={catalog} check={check} problems={problems}/>
+            <input ref={fileInput} type="file" accept=".yaml,.yml,.json" hidden onChange={event => {
+                const file = event.target.files?.[0];
+                if (file) file.text().then(text => openText(text, file.name, null));
+                event.target.value = '';
+            }}/>
+        </header>
+        {message && <p className="pe-message" role="alert">{message}</p>}
+        <main className="pe-body">
+            <Palette types={catalog?.types ?? []} onAdd={addAtCentre}/>
+            <Canvas types={types} problems={problems} catalogReady={!!catalog}/>
+            <Inspector types={types} catalog={catalog}/>
+        </main>
+        <footer className="pe-problems" aria-label="Problems">
+            {problems.length === 0 ? <span className="pe-note">No problems found{catalog ? '' : ' yet: the checks wait for the node types'}.</span>
+                : problems.map((problem, index) => <button key={index} type="button" className="pe-problem"
+                    onClick={() => problem.nodeId && select({kind: 'node', id: problem.nodeId})}>
+                    <code>{problem.rule ?? 'unknown type'}</code> {problem.message}
+                </button>)}
+        </footer>
+    </div>;
+}
+
+export default function PipelineEditor() {
+    return <ReactFlowProvider><Editor/></ReactFlowProvider>;
+}

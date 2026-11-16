@@ -1,6 +1,6 @@
 # Pipeline editor (checkpoint)
 
-Status: **approved plan, in implementation** (owner approved every decision below on 2026-11-16).
+Status: **v1 implemented on `pipeline-gui`; not pushed** (owner approved every decision below on 2026-11-16).
 
 ## Objective
 
@@ -63,9 +63,32 @@ environment cannot sync. Python tests of the tracker router run in a temporary u
 - `freemocap-ui/src/components/processing-graph/`: house node look and test pattern.
 - `current-work-plans/03-transport/message-protocol.md`: client recovery and stable controls.
 
+## Owner corrections after approval (2026-11-16)
+
+- Node-type rules (`V-node.first_of-1`, `V-pipeline.graph-8`, `V-node.roi_from_points-6`,
+  `V-node.redetect_trigger-2`) stay in Tracker, not TS: `POST /tracker/pipelines/check` runs
+  `load_pipeline` + `check_pipeline` on the edited config (debounced) and returns refusals as data.
+  This replaces "no check endpoint" (Q13) and the node-rule part of Q12.
+- `NodeTypeInfo.any_from` joined `params_schema` in the same amended ADR-4WR9 commit, so TS can type
+  `any` outputs from the catalog.
+
+## Implementation notes
+
+- skellytracker `pipeline-gui` @ `65a14e2c`. Its worktree was removed (skellytracker ADR-BH7C: one
+  worktree); a second short-lived worktree did the amend and was removed too.
+- The palette is a searchable flat list: every `section` is `node.<type>`, so grouping by it groups nothing.
+- Fixtures: `freemocap-ui/tools/make-pipeline-editor-fixtures.py`. 3 of 5 spec examples have no export
+  on this machine (their models are not installed); their YAML still round-trips.
+- Viewing without the full app: serve `tracker_router` alone on port 53117 and the page with Vite
+  minus the Electron plugin; Playwright drove it in system Edge (`channel: 'msedge'`).
+
 ## Progress
 
-- [x] skellytracker `params_schema` + test + ADR-4WR9 (skellytracker `pipeline-gui` @ `429e78f6`; its worktree was removed per ADR-BH7C)
-- [x] tracker router + tests + OpenAPI/ledger/client regeneration
-- [ ] graph model, serializer, structural checks + `node:test` tests
-- [ ] editor UI
+- [x] skellytracker `params_schema` + `any_from` + test + ADR-4WR9
+- [x] tracker router (5 routes) + tests + OpenAPI/ledger/client regeneration
+- [x] graph model, serializer, general checks + `node:test` tests against Tracker-recorded fixtures
+- [x] editor UI: open/drop/catalog pipeline, palette, connect with type refusal and auto `@prev`,
+  inspector, undo/redo, save via File System Access API or download, server-restart recovery
+
+Next: pop-up window integration (open `pipeline-editor.html` in a `BrowserWindow`), and choosing the
+saved pipeline in FreeMoCap (today `PIPELINE_KEYS` hard-maps two built-ins).

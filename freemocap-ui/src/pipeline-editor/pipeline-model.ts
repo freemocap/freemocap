@@ -1,5 +1,5 @@
 // The pipeline config as plain data, the general graph checks and the edits of the editor.
-// Node types, ports and params come only from Tracker's catalog (`/tracker/nodes`); the rules that
+// Node types, ports and params come only from Tracker's catalog (`/tracker/nodes`) [@comfyuiServerOverview]; the rules that
 // belong to one node type run in Tracker, through `/tracker/pipelines/check`.
 import yaml from 'js-yaml';
 import type {OperationData} from '@freemocap/client/http';

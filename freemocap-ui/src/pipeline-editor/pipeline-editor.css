@@ -1,0 +1,313 @@
+/* Pipeline editor: the processing-graph cards on a React Flow canvas, a palette and an inspector. */
+
+#root, html, body {
+  height: 100%;
+  margin: 0;
+}
+
+.pe-app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--color-text-primary);
+  background: var(--color-bg-primary);
+}
+
+/* ---------- toolbar ---------- */
+.pe-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-border-hairline);
+  background: var(--color-bg-secondary);
+}
+
+.pe-title {
+  font-weight: 650;
+  margin-right: 6px;
+}
+
+.pe-file {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-right: 10px;
+}
+
+.pe-button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border-control);
+  background: var(--color-surface-control);
+  color: var(--color-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pe-button:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+.pe-button:disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+.pe-button.pe-danger {
+  margin-top: 12px;
+  color: var(--color-danger-text);
+  border-color: var(--color-danger-muted);
+}
+
+.pe-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--color-border-hairline);
+}
+
+.pe-spacer {
+  flex: 1;
+}
+
+.pe-status {
+  max-width: 46ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--color-surface-raised);
+}
+
+.pe-status.waiting { color: var(--color-text-muted); }
+.pe-status.ok { color: var(--graph-ok); }
+.pe-status.caution { color: var(--color-warning-text); }
+.pe-status.bad { color: var(--graph-bad); }
+
+.pe-message {
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--color-danger-text);
+  background: var(--color-danger-surface);
+}
+
+/* ---------- panels ---------- */
+.pe-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 220px 1fr 340px;
+  min-height: 0;
+}
+
+.pe-palette,
+.pe-inspector {
+  overflow-y: auto;
+  padding: 10px;
+  background: var(--color-bg-secondary);
+}
+
+.pe-palette {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-right: 1px solid var(--color-border-hairline);
+}
+
+.pe-palette input {
+  margin-bottom: 6px;
+}
+
+.pe-palette-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: grab;
+}
+
+.pe-palette-item:hover {
+  border-color: var(--color-border-hairline);
+  background: var(--color-surface-hover);
+}
+
+.pe-palette-item small {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--color-text-help);
+}
+
+.pe-inspector {
+  border-left: 1px solid var(--color-border-hairline);
+  --settings-control-column: 170px;
+}
+
+.pe-note {
+  margin: 4px 0;
+  color: var(--color-text-muted);
+}
+
+.pe-param-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.pe-param-control > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.pe-param-control input,
+.pe-param-control textarea,
+.pe-json-input input,
+.pe-json-input textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font-family: var(--font-mono);
+}
+
+.pe-json-input {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pe-field-error {
+  font-size: 11px;
+  color: var(--color-danger-text);
+}
+
+.pe-reset {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.pe-reset:hover {
+  color: var(--color-text-primary);
+  background: var(--color-surface-hover);
+}
+
+/* ---------- canvas ---------- */
+.pe-canvas.pg-canvas {
+  position: relative;
+  inset: auto;
+  cursor: default;
+}
+
+.pe-canvas .react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke-width: 3;
+  --xy-controls-button-background-color: var(--color-surface-control);
+  --xy-controls-button-background-color-hover: var(--color-surface-hover);
+  --xy-controls-button-color: var(--color-text-primary);
+  --xy-controls-button-border-color: var(--color-border-hairline);
+}
+
+/* The house reset caps svg at its parent's width; React Flow's edge layer has none, which hides every wire. */
+.pe-canvas .react-flow__edges svg {
+  max-width: none;
+}
+
+/* The card sits inside React Flow's positioned wrapper, not on the house canvas. */
+.pe-node.pg-node {
+  position: relative;
+}
+
+.pe-node .pg-node-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.pe-node .pg-node-title small {
+  font: 400 10.5px var(--font-mono);
+  color: var(--color-text-help);
+}
+
+.pe-live {
+  margin-left: auto;
+}
+
+.pe-socket.react-flow__handle {
+  width: 13px;
+  height: 13px;
+  min-width: 0;
+  min-height: 0;
+  border: 2px solid var(--color-bg-primary);
+}
+
+.pg-port.in .pe-socket.react-flow__handle { left: -7px; }
+.pg-port.out .pe-socket.react-flow__handle { right: -7px; left: auto; }
+
+.pe-new-output {
+  color: var(--color-text-help);
+}
+
+.pe-wire .react-flow__edge-path {
+  stroke: inherit;
+  opacity: 0.85;
+}
+
+.react-flow__edge.pe-wire path.react-flow__edge-path {
+  stroke-width: 3;
+}
+
+/* A wire that reads the previous frame's value. */
+.react-flow__edge.pe-wire.prev path.react-flow__edge-path {
+  stroke-dasharray: 7 6;
+  opacity: 0.7;
+}
+
+.react-flow__edge.selected path.react-flow__edge-path {
+  opacity: 1;
+  stroke-width: 4.5;
+}
+
+/* ---------- problems ---------- */
+.pe-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 120px;
+  overflow-y: auto;
+  padding: 6px 12px;
+  border-top: 1px solid var(--color-border-hairline);
+  background: var(--color-bg-secondary);
+}
+
+.pe-problem {
+  border: 0;
+  padding: 2px 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pe-problem code {
+  margin-right: 6px;
+  color: var(--graph-bad);
+  font-family: var(--font-mono);
+}

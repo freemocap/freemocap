@@ -1,0 +1,88 @@
+// The config drawn as cards and wires. `frame` and the outputs card are views of the config's
+// reserved source and its `outputs` map, not nodes of the config.
+import type {Edge, Node} from '@xyflow/react';
+import {FRAME, FRAME_PORT, inputItems, type NodeType, parseRef, type PipelineConfig, type Problem, refType} from './pipeline-model';
+
+export const OUTPUTS_ID = '__outputs';
+/** The outputs card's empty socket: a wire into it adds an output. */
+export const NEW_OUTPUT = '__new';
+
+export interface CardPort {name: string; portType: string; required: boolean}
+export interface CardData extends Record<string, unknown> {
+    kind: 'source' | 'stage' | 'sink';
+    title: string;
+    subtitle: string;
+    inputs: CardPort[];
+    outputs: CardPort[];
+    /** The catalog has no node type of this name. */
+    broken: boolean;
+    problems: Problem[];
+    /** A param of the node type can change during a run. */
+    live: boolean;
+}
+export interface WireData extends Record<string, unknown> {
+    /** The node and input of the reference, or the output name for a wire into the outputs card. */
+    target: string;
+    input: string;
+    index: number;
+    output?: string;
+    prev: boolean;
+}
+
+export type CardNode = Node<CardData, 'card'>;
+export type Wire = Edge<WireData>;
+
+const PORT_COLOURS: Record<string, string> = {image: 'var(--graph-type-1)', roi: 'var(--graph-type-2)',
+    keypoints: 'var(--graph-type-3)', detections: 'var(--graph-type-4)', tensor: 'var(--graph-type-5)'};
+export const portColour = (portType: string | undefined) => (portType && PORT_COLOURS[portType]) || 'var(--color-text-muted)';
+
+const port = (name: string, portType: string, required = false): CardPort => ({name, portType, required});
+
+/** The ports of a node; a node type the catalog lacks gets the ports its references use. */
+function ports(config: PipelineConfig, node: PipelineConfig['nodes'][number], type: NodeType | undefined) {
+    if (type) return {
+        inputs: type.inputs.map(item => port(item.name, item.port_type, item.required)),
+        outputs: type.outputs.map(item => port(item.name, item.port_type)),
+    };
+    const used = new Set([...config.nodes.flatMap(item => inputItems(item).map(([, ref]) => ref)), ...Object.values(config.outputs)]
+        .map(parseRef).filter(ref => ref?.node === node.id).map(ref => ref!.port));
+    return {inputs: [...new Set(inputItems(node).map(([name]) => name))].map(name => port(name, 'any')),
+        outputs: [...used].map(name => port(name, 'any'))};
+}
+
+/** `catalogReady` false: the catalog has not arrived, so no node is marked unknown yet. */
+export function toFlow(config: PipelineConfig, types: Map<string, NodeType>, problems: Problem[], catalogReady: boolean) {
+    const card = (id: string, data: CardData): CardNode => ({id, type: 'card', position: {x: 0, y: 0}, data,
+        deletable: data.kind === 'stage'});
+    const nodes: CardNode[] = [
+        card(FRAME, {kind: 'source', title: FRAME, subtitle: 'camera frame', inputs: [], outputs: [port(FRAME_PORT, 'image')],
+            broken: false, problems: [], live: false}),
+        ...config.nodes.map(node => {
+            const type = types.get(node.type);
+            return card(node.id, {kind: 'stage', title: node.id, subtitle: node.type, ...ports(config, node, type), broken: catalogReady && !type,
+                problems: problems.filter(problem => problem.nodeId === node.id),
+                live: !!type?.params.some(param => param.set_during_run)});
+        }),
+        card(OUTPUTS_ID, {kind: 'sink', title: 'outputs', subtitle: 'pipeline result',
+            inputs: [...Object.entries(config.outputs).map(([name, ref]) => port(name, refType(config, types, ref) ?? 'any')),
+                port(NEW_OUTPUT, 'any')],
+            outputs: [], broken: false, problems: problems.filter(problem => problem.rule === 'V-pipeline.outputs-1'), live: false}),
+    ];
+    const wire = (id: string, ref: string, target: string, targetHandle: string, data: WireData): Wire[] => {
+        const parsed = parseRef(ref);
+        if (!parsed) return [];
+        return [{id, source: parsed.node, sourceHandle: parsed.port, target, targetHandle, data,
+            className: parsed.prev ? 'pe-wire prev' : 'pe-wire',
+            style: {stroke: portColour(refType(config, types, ref))}}];
+    };
+    const edges: Wire[] = [
+        ...config.nodes.flatMap(node => inputItems(node).flatMap(([input, ref], index) =>
+            wire(`${node.id}|${input}|${index}`, ref, node.id, input, {target: node.id, input, index, prev: ref.endsWith('@prev')}))),
+        ...Object.entries(config.outputs).flatMap(([name, ref]) =>
+            wire(`${OUTPUTS_ID}|${name}`, ref, OUTPUTS_ID, name, {target: OUTPUTS_ID, input: name, index: 0, output: name, prev: false})),
+    ];
+    return {nodes, edges};
+}
+
+/** The same-frame edges the layout uses: `@prev` wires point backwards, so they would fold the graph. */
+export const layoutEdges = (edges: Wire[]) => edges.filter(edge => !edge.data?.prev);

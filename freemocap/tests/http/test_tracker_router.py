@@ -1,0 +1,37 @@
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from skellytracker.core.pipelines import export_pipeline, list_node_types, load_pipeline
+
+from freemocap.api.http.tracker.tracker_router import tracker_router
+
+BUILT_IN = "yolox-rtmw-wholebody@skellytracker"
+
+
+def make_client() -> TestClient:
+    app = FastAPI()
+    app.include_router(tracker_router)
+    return TestClient(app)
+
+
+def test_nodes_are_tracker_node_types_with_param_schemas():
+    nodes = make_client().get("/tracker/nodes").json()
+    assert [node["type"] for node in nodes] == [node.type for node in list_node_types()]
+    smooth_roi = next(node for node in nodes if node["type"] == "smooth_roi")
+    assert smooth_roi["outputs"] == [{"name": "rois", "direction": "output", "port_type": "roi", "required": False}]
+    assert smooth_roi["params_schema"]["properties"]["filter"]["enum"] == ["ema", "one_euro"]
+
+
+def test_pipelines_list_the_built_ins():
+    keys = [entry["key"] for entry in make_client().get("/tracker/pipelines").json()]
+    assert BUILT_IN in keys
+
+
+def test_pipeline_config_is_the_minimal_export():
+    client = make_client()
+    assert client.get(f"/tracker/pipelines/{BUILT_IN}").json() == export_pipeline(load_pipeline(BUILT_IN))
+    assert client.get("/tracker/pipelines/nothing@nowhere").status_code == 404
+
+
+def test_detectors_list_onnx_model_keys():
+    entries = make_client().get("/tracker/detectors").json()
+    assert any(entry["key"].startswith("rtmw-wholebody133@") for entry in entries)

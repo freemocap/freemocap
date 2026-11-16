@@ -3779,6 +3779,129 @@
           }
         }
       }
+    },
+    "/freemocap/tracker/nodes": {
+      "get": {
+        "tags": [
+          "Tracker catalog"
+        ],
+        "summary": "Tracker List Node Types",
+        "description": "Every node type: ports with port types, params and the JSON Schema of the params.",
+        "operationId": "tracker_list_node_types",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NodeTypeInfo"
+                  },
+                  "type": "array",
+                  "title": "Response Tracker List Node Types"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/tracker/pipelines": {
+      "get": {
+        "tags": [
+          "Tracker catalog"
+        ],
+        "summary": "Tracker List Pipelines",
+        "description": "The built-in and user pipeline files that skellytracker finds.",
+        "operationId": "tracker_list_pipelines",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PipelineEntry"
+                  },
+                  "type": "array",
+                  "title": "Response Tracker List Pipelines"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/tracker/pipelines/{key}": {
+      "get": {
+        "tags": [
+          "Tracker catalog"
+        ],
+        "summary": "Tracker Get Pipeline Config",
+        "description": "The minimal config of one catalog pipeline, as `export_pipeline(resolved=False)` writes it.",
+        "operationId": "tracker_get_pipeline_config",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Tracker Get Pipeline Config"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/tracker/detectors": {
+      "get": {
+        "tags": [
+          "Tracker catalog"
+        ],
+        "summary": "Tracker List Detectors",
+        "description": "The detector catalog of this machine: the model keys an `onnx_model` node can use.",
+        "operationId": "tracker_list_detectors",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DetectorEntry"
+                  },
+                  "type": "array",
+                  "title": "Response Tracker List Detectors"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -12380,6 +12503,454 @@
           "reason"
         ],
         "title": "SystemEpCandidate"
+      },
+      "NodeTypeInfo": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "section": {
+            "type": "string",
+            "title": "Section"
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/NodePort"
+            },
+            "type": "array",
+            "title": "Inputs"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/NodePort"
+            },
+            "type": "array",
+            "title": "Outputs"
+          },
+          "any_from": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Any From"
+          },
+          "timing_spans": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Timing Spans"
+          },
+          "params": {
+            "items": {
+              "$ref": "#/components/schemas/NodeParam"
+            },
+            "type": "array",
+            "title": "Params"
+          },
+          "params_schema": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params Schema"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "section",
+          "inputs",
+          "outputs",
+          "any_from",
+          "timing_spans",
+          "params",
+          "params_schema"
+        ],
+        "title": "NodeTypeInfo",
+        "description": "One node type: its section ID, its ports (the inputs, then the outputs), its timing spans and its params.\n\n`any_from` names the inputs that give an output with two or more port types its type\n(pipeline.graph, Behaviour item 4). `params_schema` is the JSON Schema of the params model of the node type. An editor makes\nits param fields from it (ADR-4WR9)."
+      },
+      "PipelineEntry": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "path": {
+            "type": "string",
+            "format": "path",
+            "title": "Path"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
+          },
+          "superseded": {
+            "type": "boolean",
+            "title": "Superseded",
+            "default": false
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineWarning"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "default": []
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "default": "skellytracker"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel",
+            "default": "builtin"
+          },
+          "needs_execution_provider": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Needs Execution Provider"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "version",
+          "path",
+          "description",
+          "available"
+        ],
+        "title": "PipelineEntry",
+        "description": "One pipeline file of the catalog.\n\nAn entry is available when its file passes each load check, and each ONNX file and each extra\nthat its nodes need is present. `superseded` is true when the catalog has a newer\n`source.version` of the key. `warnings` holds the warnings that are known before a start. An\nentry that is unavailable only because of a `missing_dependency` warning still loads."
+      },
+      "DetectorEntry": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "onnx",
+              "mediapipe",
+              "calibration"
+            ],
+            "title": "Category"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "superseded": {
+            "type": "boolean",
+            "title": "Superseded",
+            "default": false
+          },
+          "role": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Role",
+            "default": []
+          },
+          "sections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sections",
+            "default": []
+          },
+          "sidecar_path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "path"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sidecar Path"
+          },
+          "sidecar_root": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "path"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sidecar Root"
+          },
+          "sidecar_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sidecar Sha256"
+          },
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/ArtifactEntry"
+            },
+            "type": "array",
+            "title": "Artifacts",
+            "default": []
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "default": "skellytracker"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel",
+            "default": "builtin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "category",
+          "display_name",
+          "available"
+        ],
+        "title": "DetectorEntry",
+        "description": "One entry of the `detectors` list.\n\nAn `onnx` entry is available when its sidecar loads, the package runs each spec section that it\nuses, and one or more of its artifacts are available (`ArtifactEntry`). `key`,\n`version` and `sidecar_sha256` are the three values that a run records in its output metadata.\n`role` and `sections` select the generic detector of the entry."
+      },
+      "ArtifactEntry": {
+        "properties": {
+          "size": {
+            "type": "string",
+            "title": "Size"
+          },
+          "precision": {
+            "type": "string",
+            "title": "Precision"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "path": {
+            "type": "string",
+            "format": "path",
+            "title": "Path"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
+          },
+          "downloaded": {
+            "type": "boolean",
+            "title": "Downloaded",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "size",
+          "precision",
+          "filename",
+          "sha256",
+          "path",
+          "available"
+        ],
+        "title": "ArtifactEntry",
+        "description": "One ONNX file of a model: one size and one precision.\n\n`downloaded` is true when the file is present with the `sha256` of the sidecar, beside the\nsidecar or in the download folder. An artifact is available when it is downloaded, and also\nwhen it has a `url` and no file: the host downloads it when a session needs it. `path` is then\nthe file in the download folder that the download writes. An artifact with no `url` and no\nfile is unavailable. A file beside the sidecar with a different hash is unavailable."
+      },
+      "PipelineWarning": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Node Ids",
+            "default": []
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "PipelineWarning",
+        "description": "One warning. `code` is one of the codes of the pipeline spec, for example `missing_dependency`."
+      },
+      "NodePort": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction"
+          },
+          "port_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Port Types"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "direction",
+          "port_types",
+          "required"
+        ],
+        "title": "NodePort",
+        "description": "One port of a node type. The input `*` is the list of a variadic node. `required` is false for an output.\n\n`port_types` are the port types that an input accepts, or that an output can give. An output\nwith two or more port types takes the type of the inputs that `any_from` of its node type names."
+      },
+      "NodeParam": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "range": {
+            "type": "string",
+            "title": "Range"
+          },
+          "default": {
+            "title": "Default"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "set_during_run": {
+            "type": "boolean",
+            "title": "Set During Run"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "type",
+          "range",
+          "default",
+          "required",
+          "set_during_run",
+          "description",
+          "source"
+        ],
+        "title": "NodeParam",
+        "description": "One param of a node type.\n\n`type` and `range` are the texts of the columns \"Type\" and \"Range\" of the node table.\nThe name of a param of a group is `<group>.<param>`, for example `filter.min_cutoff`.\n`default` is the default as plain JSON data. It is None for a required param: read `required`."
       }
     }
   },

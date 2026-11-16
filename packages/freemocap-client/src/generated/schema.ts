@@ -1391,6 +1391,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/freemocap/tracker/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tracker List Node Types
+         * @description Every node type: ports with port types, params and the JSON Schema of the params.
+         */
+        get: operations["tracker_list_node_types"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/tracker/pipelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tracker List Pipelines
+         * @description The built-in and user pipeline files that skellytracker finds.
+         */
+        get: operations["tracker_list_pipelines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/tracker/pipelines/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tracker Get Pipeline Config
+         * @description The minimal config of one catalog pipeline, as `export_pipeline(resolved=False)` writes it.
+         */
+        get: operations["tracker_get_pipeline_config"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/tracker/detectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tracker List Detectors
+         * @description The detector catalog of this machine: the model keys an `onnx_model` node can use.
+         */
+        get: operations["tracker_list_detectors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5284,6 +5364,245 @@ export interface components {
             /** Reason */
             reason: string | null;
         };
+        /**
+         * NodeTypeInfo
+         * @description One node type: its section ID, its ports (the inputs, then the outputs), its timing spans and its params.
+         *
+         *     `any_from` names the inputs that give an output with two or more port types its type
+         *     (pipeline.graph, Behaviour item 4). `params_schema` is the JSON Schema of the params model of the node type. An editor makes
+         *     its param fields from it (ADR-4WR9).
+         */
+        NodeTypeInfo: {
+            /** Type */
+            type: string;
+            /** Section */
+            section: string;
+            /** Inputs */
+            inputs: components["schemas"]["NodePort"][];
+            /** Outputs */
+            outputs: components["schemas"]["NodePort"][];
+            /** Any From */
+            any_from: string[];
+            /** Timing Spans */
+            timing_spans: string[];
+            /** Params */
+            params: components["schemas"]["NodeParam"][];
+            /** Params Schema */
+            params_schema: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * PipelineEntry
+         * @description One pipeline file of the catalog.
+         *
+         *     An entry is available when its file passes each load check, and each ONNX file and each extra
+         *     that its nodes need is present. `superseded` is true when the catalog has a newer
+         *     `source.version` of the key. `warnings` holds the warnings that are known before a start. An
+         *     entry that is unavailable only because of a `missing_dependency` warning still loads.
+         */
+        PipelineEntry: {
+            /** Key */
+            key: string;
+            /** Version */
+            version: string;
+            /**
+             * Path
+             * Format: path
+             */
+            path: string;
+            /** Description */
+            description: string;
+            /** Available */
+            available: boolean;
+            /** Unavailable Reason */
+            unavailable_reason?: string | null;
+            /**
+             * Superseded
+             * @default false
+             */
+            superseded?: boolean;
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings?: components["schemas"]["PipelineWarning"][];
+            /**
+             * Source
+             * @default skellytracker
+             */
+            source?: string;
+            /**
+             * Name
+             * @default
+             */
+            name?: string;
+            /**
+             * Channel
+             * @default builtin
+             */
+            channel?: string;
+            /** Needs Execution Provider */
+            needs_execution_provider?: boolean | null;
+        };
+        /**
+         * DetectorEntry
+         * @description One entry of the `detectors` list.
+         *
+         *     An `onnx` entry is available when its sidecar loads, the package runs each spec section that it
+         *     uses, and one or more of its artifacts are available (`ArtifactEntry`). `key`,
+         *     `version` and `sidecar_sha256` are the three values that a run records in its output metadata.
+         *     `role` and `sections` select the generic detector of the entry.
+         */
+        DetectorEntry: {
+            /** Key */
+            key: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "onnx" | "mediapipe" | "calibration";
+            /** Display Name */
+            display_name: string;
+            /** Available */
+            available: boolean;
+            /** Unavailable Reason */
+            unavailable_reason?: string | null;
+            /** Version */
+            version?: string | null;
+            /**
+             * Superseded
+             * @default false
+             */
+            superseded?: boolean;
+            /**
+             * Role
+             * @default []
+             */
+            role?: string[];
+            /**
+             * Sections
+             * @default []
+             */
+            sections?: string[];
+            /** Sidecar Path */
+            sidecar_path?: string | null;
+            /** Sidecar Root */
+            sidecar_root?: string | null;
+            /** Sidecar Sha256 */
+            sidecar_sha256?: string | null;
+            /**
+             * Artifacts
+             * @default []
+             */
+            artifacts?: components["schemas"]["ArtifactEntry"][];
+            /**
+             * Source
+             * @default skellytracker
+             */
+            source?: string;
+            /**
+             * Channel
+             * @default builtin
+             */
+            channel?: string;
+        };
+        /**
+         * ArtifactEntry
+         * @description One ONNX file of a model: one size and one precision.
+         *
+         *     `downloaded` is true when the file is present with the `sha256` of the sidecar, beside the
+         *     sidecar or in the download folder. An artifact is available when it is downloaded, and also
+         *     when it has a `url` and no file: the host downloads it when a session needs it. `path` is then
+         *     the file in the download folder that the download writes. An artifact with no `url` and no
+         *     file is unavailable. A file beside the sidecar with a different hash is unavailable.
+         */
+        ArtifactEntry: {
+            /** Size */
+            size: string;
+            /** Precision */
+            precision: string;
+            /** Filename */
+            filename: string;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Path
+             * Format: path
+             */
+            path: string;
+            /** Available */
+            available: boolean;
+            /** Unavailable Reason */
+            unavailable_reason?: string | null;
+            /**
+             * Downloaded
+             * @default false
+             */
+            downloaded?: boolean;
+        };
+        /**
+         * PipelineWarning
+         * @description One warning. `code` is one of the codes of the pipeline spec, for example `missing_dependency`.
+         */
+        PipelineWarning: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /**
+             * Node Ids
+             * @default []
+             */
+            node_ids?: string[];
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * NodePort
+         * @description One port of a node type. The input `*` is the list of a variadic node. `required` is false for an output.
+         *
+         *     `port_types` are the port types that an input accepts, or that an output can give. An output
+         *     with two or more port types takes the type of the inputs that `any_from` of its node type names.
+         */
+        NodePort: {
+            /** Name */
+            name: string;
+            /** Direction */
+            direction: string;
+            /** Port Types */
+            port_types: string[];
+            /** Required */
+            required: boolean;
+        };
+        /**
+         * NodeParam
+         * @description One param of a node type.
+         *
+         *     `type` and `range` are the texts of the columns "Type" and "Range" of the node table.
+         *     The name of a param of a group is `<group>.<param>`, for example `filter.min_cutoff`.
+         *     `default` is the default as plain JSON data. It is None for a required param: read `required`.
+         */
+        NodeParam: {
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+            /** Range */
+            range: string;
+            /** Default */
+            default: unknown;
+            /** Required */
+            required: boolean;
+            /** Set During Run */
+            set_during_run: boolean;
+            /** Description */
+            description: string;
+            /** Source */
+            source: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -7951,6 +8270,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemInformationResponse"];
+                };
+            };
+        };
+    };
+    tracker_list_node_types: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeTypeInfo"][];
+                };
+            };
+        };
+    };
+    tracker_list_pipelines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineEntry"][];
+                };
+            };
+        };
+    };
+    tracker_get_pipeline_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tracker_list_detectors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetectorEntry"][];
                 };
             };
         };

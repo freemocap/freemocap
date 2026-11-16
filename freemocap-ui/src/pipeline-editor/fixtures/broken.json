@@ -1,0 +1,1417 @@
+{
+ "duplicate_id": {
+  "rule": "V-pipeline.graph-1",
+  "config": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "yolox-rtmw-wholebody",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "nodes": [
+    {
+     "id": "trigger",
+     "inputs": {
+      "image": "frame.image",
+      "previous_keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev"
+     },
+     "type": "redetect_trigger",
+     "params": {
+      "redetect_interval": 150,
+      "fitness_checks": [
+       {
+        "check": "roi_missing"
+       },
+       {
+        "check": "bbox_area_collapse",
+        "min_area_ratio": 0.0,
+        "min_score": 0.4
+       }
+      ]
+     }
+    },
+    {
+     "id": "person",
+     "inputs": {
+      "image": "trigger.image"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "yolox-person@openmmlab-exporter",
+      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "size": "m",
+      "object_decode": {
+       "nms": {
+        "post_nms_top_k": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "detected_box",
+     "inputs": [
+      "person.rois",
+      "detected_box.value@prev"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "points_box",
+     "inputs": {
+      "keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev",
+      "reference_rois": "detected_box.value"
+     },
+     "type": "roi_from_points",
+     "params": {
+      "score_threshold": 0.4,
+      "expand_ratio": 1.21,
+      "min_previous_ratio": 0.995,
+      "min_reference_ratio": 0.5,
+      "min_size_px": 80.0
+     }
+    },
+    {
+     "id": "carried_box",
+     "inputs": {
+      "value": "points_box.rois",
+      "condition": "trigger.image"
+     },
+     "type": "gate",
+     "params": {
+      "mode": "is_empty"
+     }
+    },
+    {
+     "id": "box",
+     "inputs": [
+      "person.rois",
+      "carried_box.value"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "box",
+     "inputs": {
+      "rois": "box.value"
+     },
+     "type": "smooth_roi",
+     "params": {
+      "filter": "one_euro",
+      "min_cutoff": 3.0,
+      "beta": 0.02,
+      "d_cutoff": 1.0,
+      "reset_after_ms": 500.0
+     }
+    },
+    {
+     "id": "wholebody",
+     "inputs": {
+      "image": "frame.image",
+      "rois": "crop.rois"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "rtmw-wholebody133@openmmlab-exporter",
+      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "size": "m"
+     }
+    }
+   ],
+   "outputs": {
+    "wholebody": "wholebody.keypoints",
+    "person_box": "person.detections",
+    "person_roi": "crop.rois"
+   }
+  }
+ },
+ "reserved_id": {
+  "rule": "V-pipeline.graph-1",
+  "config": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "yolox-rtmw-wholebody",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "nodes": [
+    {
+     "id": "trigger",
+     "inputs": {
+      "image": "frame.image",
+      "previous_keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev"
+     },
+     "type": "redetect_trigger",
+     "params": {
+      "redetect_interval": 150,
+      "fitness_checks": [
+       {
+        "check": "roi_missing"
+       },
+       {
+        "check": "bbox_area_collapse",
+        "min_area_ratio": 0.0,
+        "min_score": 0.4
+       }
+      ]
+     }
+    },
+    {
+     "id": "person",
+     "inputs": {
+      "image": "trigger.image"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "yolox-person@openmmlab-exporter",
+      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "size": "m",
+      "object_decode": {
+       "nms": {
+        "post_nms_top_k": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "detected_box",
+     "inputs": [
+      "person.rois",
+      "detected_box.value@prev"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "points_box",
+     "inputs": {
+      "keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev",
+      "reference_rois": "detected_box.value"
+     },
+     "type": "roi_from_points",
+     "params": {
+      "score_threshold": 0.4,
+      "expand_ratio": 1.21,
+      "min_previous_ratio": 0.995,
+      "min_reference_ratio": 0.5,
+      "min_size_px": 80.0
+     }
+    },
+    {
+     "id": "carried_box",
+     "inputs": {
+      "value": "points_box.rois",
+      "condition": "trigger.image"
+     },
+     "type": "gate",
+     "params": {
+      "mode": "is_empty"
+     }
+    },
+    {
+     "id": "box",
+     "inputs": [
+      "person.rois",
+      "carried_box.value"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "crop",
+     "inputs": {
+      "rois": "box.value"
+     },
+     "type": "smooth_roi",
+     "params": {
+      "filter": "one_euro",
+      "min_cutoff": 3.0,
+      "beta": 0.02,
+      "d_cutoff": 1.0,
+      "reset_after_ms": 500.0
+     }
+    },
+    {
+     "id": "wholebody",
+     "inputs": {
+      "image": "frame.image",
+      "rois": "crop.rois"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "rtmw-wholebody133@openmmlab-exporter",
+      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "size": "m"
+     }
+    },
+    {
+     "id": "frame",
+     "type": "smooth_roi",
+     "inputs": {
+      "rois": "crop.rois"
+     }
+    }
+   ],
+   "outputs": {
+    "wholebody": "wholebody.keypoints",
+    "person_box": "person.detections",
+    "person_roi": "crop.rois"
+   }
+  }
+ },
+ "reference_names_no_node": {
+  "rule": "V-pipeline.graph-2",
+  "config": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "yolox-rtmw-wholebody",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "nodes": [
+    {
+     "id": "trigger",
+     "inputs": {
+      "image": "frame.image",
+      "previous_keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev"
+     },
+     "type": "redetect_trigger",
+     "params": {
+      "redetect_interval": 150,
+      "fitness_checks": [
+       {
+        "check": "roi_missing"
+       },
+       {
+        "check": "bbox_area_collapse",
+        "min_area_ratio": 0.0,
+        "min_score": 0.4
+       }
+      ]
+     }
+    },
+    {
+     "id": "person",
+     "inputs": {
+      "image": "trigger.image"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "yolox-person@openmmlab-exporter",
+      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "size": "m",
+      "object_decode": {
+       "nms": {
+        "post_nms_top_k": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "detected_box",
+     "inputs": [
+      "person.rois",
+      "detected_box.value@prev"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "points_box",
+     "inputs": {
+      "keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev",
+      "reference_rois": "detected_box.value"
+     },
+     "type": "roi_from_points",
+     "params": {
+      "score_threshold": 0.4,
+      "expand_ratio": 1.21,
+      "min_previous_ratio": 0.995,
+      "min_reference_ratio": 0.5,
+      "min_size_px": 80.0
+     }
+    },
+    {
+     "id": "carried_box",
+     "inputs": {
+      "value": "points_box.rois",
+      "condition": "trigger.image"
+     },
+     "type": "gate",
+     "params": {
+      "mode": "is_empty"
+     }
+    },
+    {
+     "id": "box",
+     "inputs": [
+      "person.rois",
+      "carried_box.value"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "crop",
+     "inputs": {
+      "rois": "nothing.rois"
+     },
+     "type": "smooth_roi",
+     "params": {
+      "filter": "one_euro",
+      "min_cutoff": 3.0,
+      "beta": 0.02,
+      "d_cutoff": 1.0,
+      "reset_after_ms": 500.0
+     }
+    },
+    {
+     "id": "wholebody",
+     "inputs": {
+      "image": "frame.image",
+      "rois": "crop.rois"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "rtmw-wholebody133@openmmlab-exporter",
+      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "size": "m"
+     }
+    }
+   ],
+   "outputs": {
+    "wholebody": "wholebody.keypoints",
+    "person_box": "person.detections",
+    "person_roi": "crop.rois"
+   }
+  }
+ },
+ "reference_names_no_port": {
+  "rule": "V-pipeline.graph-2",
+  "config": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "yolox-rtmw-wholebody",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "nodes": [
+    {
+     "id": "trigger",
+     "inputs": {
+      "image": "frame.image",
+      "previous_keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev"
+     },
+     "type": "redetect_trigger",
+     "params": {
+      "redetect_interval": 150,
+      "fitness_checks": [
+       {
+        "check": "roi_missing"
+       },
+       {
+        "check": "bbox_area_collapse",
+        "min_area_ratio": 0.0,
+        "min_score": 0.4
+       }
+      ]
+     }
+    },
+    {
+     "id": "person",
+     "inputs": {
+      "image": "trigger.image"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "yolox-person@openmmlab-exporter",
+      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "size": "m",
+      "object_decode": {
+       "nms": {
+        "post_nms_top_k": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "detected_box",
+     "inputs": [
+      "person.rois",
+      "detected_box.value@prev"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "points_box",
+     "inputs": {
+      "keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev",
+      "reference_rois": "detected_box.value"
+     },
+     "type": "roi_from_points",
+     "params": {
+      "score_threshold": 0.4,
+      "expand_ratio": 1.21,
+      "min_previous_ratio": 0.995,
+      "min_reference_ratio": 0.5,
+      "min_size_px": 80.0
+     }
+    },
+    {
+     "id": "carried_box",
+     "inputs": {
+      "value": "points_box.rois",
+      "condition": "trigger.image"
+     },
+     "type": "gate",
+     "params": {
+      "mode": "is_empty"
+     }
+    },
+    {
+     "id": "box",
+     "inputs": [
+      "person.rois",
+      "carried_box.value"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "crop",
+     "inputs": {
+      "rois": "box.nothing"
+     },
+     "type": "smooth_roi",
+     "params": {
+      "filter": "one_euro",
+      "min_cutoff": 3.0,
+      "beta": 0.02,
+      "d_cutoff": 1.0,
+      "reset_after_ms": 500.0
+     }
+    },
+    {
+     "id": "wholebody",
+     "inputs": {
+      "image": "frame.image",
+      "rois": "crop.rois"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "rtmw-wholebody133@openmmlab-exporter",
+      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "size": "m"
+     }
+    }
+   ],
+   "outputs": {
+    "wholebody": "wholebody.keypoints",
+    "person_box": "person.detections",
+    "person_roi": "crop.rois"
+   }
+  }
+ },
+ "unknown_input": {
+  "rule": "V-pipeline.graph-5",
+  "config": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "yolox-rtmw-wholebody",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "nodes": [
+    {
+     "id": "trigger",
+     "inputs": {
+      "image": "frame.image",
+      "previous_keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev"
+     },
+     "type": "redetect_trigger",
+     "params": {
+      "redetect_interval": 150,
+      "fitness_checks": [
+       {
+        "check": "roi_missing"
+       },
+       {
+        "check": "bbox_area_collapse",
+        "min_area_ratio": 0.0,
+        "min_score": 0.4
+       }
+      ]
+     }
+    },
+    {
+     "id": "person",
+     "inputs": {
+      "image": "trigger.image"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "yolox-person@openmmlab-exporter",
+      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "size": "m",
+      "object_decode": {
+       "nms": {
+        "post_nms_top_k": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "detected_box",
+     "inputs": [
+      "person.rois",
+      "detected_box.value@prev"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "points_box",
+     "inputs": {
+      "keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev",
+      "reference_rois": "detected_box.value"
+     },
+     "type": "roi_from_points",
+     "params": {
+      "score_threshold": 0.4,
+      "expand_ratio": 1.21,
+      "min_previous_ratio": 0.995,
+      "min_reference_ratio": 0.5,
+      "min_size_px": 80.0
+     }
+    },
+    {
+     "id": "carried_box",
+     "inputs": {
+      "value": "points_box.rois",
+      "condition": "trigger.image"
+     },
+     "type": "gate",
+     "params": {
+      "mode": "is_empty"
+     }
+    },
+    {
+     "id": "box",
+     "inputs": [
+      "person.rois",
+      "carried_box.value"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "crop",
+     "inputs": {
+      "rois": "box.value",
+      "extra": "box.value"
+     },
+     "type": "smooth_roi",
+     "params": {
+      "filter": "one_euro",
+      "min_cutoff": 3.0,
+      "beta": 0.02,
+      "d_cutoff": 1.0,
+      "reset_after_ms": 500.0
+     }
+    },
+    {
+     "id": "wholebody",
+     "inputs": {
+      "image": "frame.image",
+      "rois": "crop.rois"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "rtmw-wholebody133@openmmlab-exporter",
+      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "size": "m"
+     }
+    }
+   ],
+   "outputs": {
+    "wholebody": "wholebody.keypoints",
+    "person_box": "person.detections",
+    "person_roi": "crop.rois"
+   }
+  }
+ },
+ "missing_input": {
+  "rule": "V-pipeline.graph-6",
+  "config": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "yolox-rtmw-wholebody",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "nodes": [
+    {
+     "id": "trigger",
+     "inputs": {
+      "image": "frame.image",
+      "previous_keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev"
+     },
+     "type": "redetect_trigger",
+     "params": {
+      "redetect_interval": 150,
+      "fitness_checks": [
+       {
+        "check": "roi_missing"
+       },
+       {
+        "check": "bbox_area_collapse",
+        "min_area_ratio": 0.0,
+        "min_score": 0.4
+       }
+      ]
+     }
+    },
+    {
+     "id": "person",
+     "inputs": {
+      "image": "trigger.image"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "yolox-person@openmmlab-exporter",
+      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "size": "m",
+      "object_decode": {
+       "nms": {
+        "post_nms_top_k": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "detected_box",
+     "inputs": [
+      "person.rois",
+      "detected_box.value@prev"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "points_box",
+     "inputs": {
+      "keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev",
+      "reference_rois": "detected_box.value"
+     },
+     "type": "roi_from_points",
+     "params": {
+      "score_threshold": 0.4,
+      "expand_ratio": 1.21,
+      "min_previous_ratio": 0.995,
+      "min_reference_ratio": 0.5,
+      "min_size_px": 80.0
+     }
+    },
+    {
+     "id": "carried_box",
+     "inputs": {
+      "value": "points_box.rois",
+      "condition": "trigger.image"
+     },
+     "type": "gate",
+     "params": {
+      "mode": "is_empty"
+     }
+    },
+    {
+     "id": "box",
+     "inputs": [
+      "person.rois",
+      "carried_box.value"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "crop",
+     "inputs": {},
+     "type": "smooth_roi",
+     "params": {
+      "filter": "one_euro",
+      "min_cutoff": 3.0,
+      "beta": 0.02,
+      "d_cutoff": 1.0,
+      "reset_after_ms": 500.0
+     }
+    },
+    {
+     "id": "wholebody",
+     "inputs": {
+      "image": "frame.image",
+      "rois": "crop.rois"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "rtmw-wholebody133@openmmlab-exporter",
+      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "size": "m"
+     }
+    }
+   ],
+   "outputs": {
+    "wholebody": "wholebody.keypoints",
+    "person_box": "person.detections",
+    "person_roi": "crop.rois"
+   }
+  }
+ },
+ "same_frame_cycle": {
+  "rule": "V-pipeline.graph-4",
+  "config": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "yolox-rtmw-wholebody",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "nodes": [
+    {
+     "id": "trigger",
+     "inputs": {
+      "image": "frame.image",
+      "previous_keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev"
+     },
+     "type": "redetect_trigger",
+     "params": {
+      "redetect_interval": 150,
+      "fitness_checks": [
+       {
+        "check": "roi_missing"
+       },
+       {
+        "check": "bbox_area_collapse",
+        "min_area_ratio": 0.0,
+        "min_score": 0.4
+       }
+      ]
+     }
+    },
+    {
+     "id": "person",
+     "inputs": {
+      "image": "trigger.image"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "yolox-person@openmmlab-exporter",
+      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "size": "m",
+      "object_decode": {
+       "nms": {
+        "post_nms_top_k": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "detected_box",
+     "inputs": [
+      "person.rois",
+      "detected_box.value@prev"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "points_box",
+     "inputs": {
+      "keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev",
+      "reference_rois": "detected_box.value"
+     },
+     "type": "roi_from_points",
+     "params": {
+      "score_threshold": 0.4,
+      "expand_ratio": 1.21,
+      "min_previous_ratio": 0.995,
+      "min_reference_ratio": 0.5,
+      "min_size_px": 80.0
+     }
+    },
+    {
+     "id": "carried_box",
+     "inputs": {
+      "value": "points_box.rois",
+      "condition": "trigger.image"
+     },
+     "type": "gate",
+     "params": {
+      "mode": "is_empty"
+     }
+    },
+    {
+     "id": "box",
+     "inputs": [
+      "person.rois",
+      "carried_box.value"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "crop",
+     "inputs": {
+      "rois": "wholebody.rois"
+     },
+     "type": "smooth_roi",
+     "params": {
+      "filter": "one_euro",
+      "min_cutoff": 3.0,
+      "beta": 0.02,
+      "d_cutoff": 1.0,
+      "reset_after_ms": 500.0
+     }
+    },
+    {
+     "id": "wholebody",
+     "inputs": {
+      "image": "frame.image",
+      "rois": "crop.rois"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "rtmw-wholebody133@openmmlab-exporter",
+      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "size": "m"
+     }
+    }
+   ],
+   "outputs": {
+    "wholebody": "wholebody.keypoints",
+    "person_box": "person.detections",
+    "person_roi": "crop.rois"
+   }
+  }
+ },
+ "port_type_mismatch": {
+  "rule": "V-pipeline.graph-3",
+  "config": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "yolox-rtmw-wholebody",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "nodes": [
+    {
+     "id": "trigger",
+     "inputs": {
+      "image": "frame.image",
+      "previous_keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev"
+     },
+     "type": "redetect_trigger",
+     "params": {
+      "redetect_interval": 150,
+      "fitness_checks": [
+       {
+        "check": "roi_missing"
+       },
+       {
+        "check": "bbox_area_collapse",
+        "min_area_ratio": 0.0,
+        "min_score": 0.4
+       }
+      ]
+     }
+    },
+    {
+     "id": "person",
+     "inputs": {
+      "image": "trigger.image"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "yolox-person@openmmlab-exporter",
+      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "size": "m",
+      "object_decode": {
+       "nms": {
+        "post_nms_top_k": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "detected_box",
+     "inputs": [
+      "person.rois",
+      "detected_box.value@prev"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "points_box",
+     "inputs": {
+      "keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev",
+      "reference_rois": "detected_box.value"
+     },
+     "type": "roi_from_points",
+     "params": {
+      "score_threshold": 0.4,
+      "expand_ratio": 1.21,
+      "min_previous_ratio": 0.995,
+      "min_reference_ratio": 0.5,
+      "min_size_px": 80.0
+     }
+    },
+    {
+     "id": "carried_box",
+     "inputs": {
+      "value": "points_box.rois",
+      "condition": "trigger.image"
+     },
+     "type": "gate",
+     "params": {
+      "mode": "is_empty"
+     }
+    },
+    {
+     "id": "box",
+     "inputs": [
+      "person.rois",
+      "carried_box.value"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "crop",
+     "inputs": {
+      "rois": "frame.image"
+     },
+     "type": "smooth_roi",
+     "params": {
+      "filter": "one_euro",
+      "min_cutoff": 3.0,
+      "beta": 0.02,
+      "d_cutoff": 1.0,
+      "reset_after_ms": 500.0
+     }
+    },
+    {
+     "id": "wholebody",
+     "inputs": {
+      "image": "frame.image",
+      "rois": "crop.rois"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "rtmw-wholebody133@openmmlab-exporter",
+      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "size": "m"
+     }
+    }
+   ],
+   "outputs": {
+    "wholebody": "wholebody.keypoints",
+    "person_box": "person.detections",
+    "person_roi": "crop.rois"
+   }
+  }
+ },
+ "any_from_only_prev": {
+  "rule": "V-pipeline.graph-9",
+  "config": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "yolox-rtmw-wholebody",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "nodes": [
+    {
+     "id": "trigger",
+     "inputs": {
+      "image": "frame.image",
+      "previous_keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev"
+     },
+     "type": "redetect_trigger",
+     "params": {
+      "redetect_interval": 150,
+      "fitness_checks": [
+       {
+        "check": "roi_missing"
+       },
+       {
+        "check": "bbox_area_collapse",
+        "min_area_ratio": 0.0,
+        "min_score": 0.4
+       }
+      ]
+     }
+    },
+    {
+     "id": "person",
+     "inputs": {
+      "image": "trigger.image"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "yolox-person@openmmlab-exporter",
+      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "size": "m",
+      "object_decode": {
+       "nms": {
+        "post_nms_top_k": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "detected_box",
+     "inputs": [
+      "person.rois",
+      "detected_box.value@prev"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "points_box",
+     "inputs": {
+      "keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev",
+      "reference_rois": "detected_box.value"
+     },
+     "type": "roi_from_points",
+     "params": {
+      "score_threshold": 0.4,
+      "expand_ratio": 1.21,
+      "min_previous_ratio": 0.995,
+      "min_reference_ratio": 0.5,
+      "min_size_px": 80.0
+     }
+    },
+    {
+     "id": "carried_box",
+     "inputs": {
+      "value": "points_box.rois@prev",
+      "condition": "trigger.image"
+     },
+     "type": "gate",
+     "params": {
+      "mode": "is_empty"
+     }
+    },
+    {
+     "id": "box",
+     "inputs": [
+      "person.rois",
+      "carried_box.value"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "crop",
+     "inputs": {
+      "rois": "box.value"
+     },
+     "type": "smooth_roi",
+     "params": {
+      "filter": "one_euro",
+      "min_cutoff": 3.0,
+      "beta": 0.02,
+      "d_cutoff": 1.0,
+      "reset_after_ms": 500.0
+     }
+    },
+    {
+     "id": "wholebody",
+     "inputs": {
+      "image": "frame.image",
+      "rois": "crop.rois"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "rtmw-wholebody133@openmmlab-exporter",
+      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "size": "m"
+     }
+    }
+   ],
+   "outputs": {
+    "wholebody": "wholebody.keypoints",
+    "person_box": "person.detections",
+    "person_roi": "crop.rois"
+   }
+  }
+ },
+ "output_is_prev": {
+  "rule": "V-pipeline.outputs-1",
+  "config": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "yolox-rtmw-wholebody",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "nodes": [
+    {
+     "id": "trigger",
+     "inputs": {
+      "image": "frame.image",
+      "previous_keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev"
+     },
+     "type": "redetect_trigger",
+     "params": {
+      "redetect_interval": 150,
+      "fitness_checks": [
+       {
+        "check": "roi_missing"
+       },
+       {
+        "check": "bbox_area_collapse",
+        "min_area_ratio": 0.0,
+        "min_score": 0.4
+       }
+      ]
+     }
+    },
+    {
+     "id": "person",
+     "inputs": {
+      "image": "trigger.image"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "yolox-person@openmmlab-exporter",
+      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "size": "m",
+      "object_decode": {
+       "nms": {
+        "post_nms_top_k": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "detected_box",
+     "inputs": [
+      "person.rois",
+      "detected_box.value@prev"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "points_box",
+     "inputs": {
+      "keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev",
+      "reference_rois": "detected_box.value"
+     },
+     "type": "roi_from_points",
+     "params": {
+      "score_threshold": 0.4,
+      "expand_ratio": 1.21,
+      "min_previous_ratio": 0.995,
+      "min_reference_ratio": 0.5,
+      "min_size_px": 80.0
+     }
+    },
+    {
+     "id": "carried_box",
+     "inputs": {
+      "value": "points_box.rois",
+      "condition": "trigger.image"
+     },
+     "type": "gate",
+     "params": {
+      "mode": "is_empty"
+     }
+    },
+    {
+     "id": "box",
+     "inputs": [
+      "person.rois",
+      "carried_box.value"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "crop",
+     "inputs": {
+      "rois": "box.value"
+     },
+     "type": "smooth_roi",
+     "params": {
+      "filter": "one_euro",
+      "min_cutoff": 3.0,
+      "beta": 0.02,
+      "d_cutoff": 1.0,
+      "reset_after_ms": 500.0
+     }
+    },
+    {
+     "id": "wholebody",
+     "inputs": {
+      "image": "frame.image",
+      "rois": "crop.rois"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "rtmw-wholebody133@openmmlab-exporter",
+      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "size": "m"
+     }
+    }
+   ],
+   "outputs": {
+    "wholebody": "wholebody.keypoints@prev",
+    "person_box": "person.detections",
+    "person_roi": "crop.rois"
+   }
+  }
+ },
+ "output_name_not_a_name": {
+  "rule": "V-pipeline.outputs-1",
+  "config": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "yolox-rtmw-wholebody",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "nodes": [
+    {
+     "id": "trigger",
+     "inputs": {
+      "image": "frame.image",
+      "previous_keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev"
+     },
+     "type": "redetect_trigger",
+     "params": {
+      "redetect_interval": 150,
+      "fitness_checks": [
+       {
+        "check": "roi_missing"
+       },
+       {
+        "check": "bbox_area_collapse",
+        "min_area_ratio": 0.0,
+        "min_score": 0.4
+       }
+      ]
+     }
+    },
+    {
+     "id": "person",
+     "inputs": {
+      "image": "trigger.image"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "yolox-person@openmmlab-exporter",
+      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "size": "m",
+      "object_decode": {
+       "nms": {
+        "post_nms_top_k": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "detected_box",
+     "inputs": [
+      "person.rois",
+      "detected_box.value@prev"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "points_box",
+     "inputs": {
+      "keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev",
+      "reference_rois": "detected_box.value"
+     },
+     "type": "roi_from_points",
+     "params": {
+      "score_threshold": 0.4,
+      "expand_ratio": 1.21,
+      "min_previous_ratio": 0.995,
+      "min_reference_ratio": 0.5,
+      "min_size_px": 80.0
+     }
+    },
+    {
+     "id": "carried_box",
+     "inputs": {
+      "value": "points_box.rois",
+      "condition": "trigger.image"
+     },
+     "type": "gate",
+     "params": {
+      "mode": "is_empty"
+     }
+    },
+    {
+     "id": "box",
+     "inputs": [
+      "person.rois",
+      "carried_box.value"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "crop",
+     "inputs": {
+      "rois": "box.value"
+     },
+     "type": "smooth_roi",
+     "params": {
+      "filter": "one_euro",
+      "min_cutoff": 3.0,
+      "beta": 0.02,
+      "d_cutoff": 1.0,
+      "reset_after_ms": 500.0
+     }
+    },
+    {
+     "id": "wholebody",
+     "inputs": {
+      "image": "frame.image",
+      "rois": "crop.rois"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "rtmw-wholebody133@openmmlab-exporter",
+      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "size": "m"
+     }
+    }
+   ],
+   "outputs": {
+    "wholebody": "wholebody.keypoints",
+    "person_box": "person.detections",
+    "person_roi": "crop.rois",
+    "Bad Name": "wholebody.keypoints"
+   }
+  }
+ }
+}

@@ -1,0 +1,324 @@
+{
+ "examples/mediapipe-holistic-decomposed.pipeline.yaml": {
+  "yaml": "# Spec example, structure only. It sketches the MediaPipe pose and hand chain with onnx_model and\n# glue nodes: redetect_trigger, a pose detector, an ROI from the points of the previous frame (@prev),\n# first_of, smooth_roi, roi_hold, gate and smooth_keypoints. Both hands run from frame 0: an\n# empty optional input (`previous_keypoints` of roi_hold on frame 0) does not stop a node.\n# The model keys and sizes wait for the sidecar proposals of MediaPipe-Exporter.\nschema_version: \"2.0.0\"\npipeline_id: mediapipe-holistic-decomposed\nsource: {name: skellytracker, version: \"2.0.0\"}\ndescription: >-\n  Structure only: waits for sidecar proposals. MediaPipe pose and both hands as onnx_model and glue\n  nodes.\nnodes:\n  # Ask for a new pose detection when the previous frame has no good pose.\n  - id: trigger\n    type: redetect_trigger\n    inputs: {image: frame.image, previous_keypoints: body.keypoints@prev}\n  - id: pose_detector\n    type: onnx_model\n    inputs: {image: trigger.image}\n    params: {key: mediapipe-pose-detector@mediapipe-exporter, size: full}\n  # The pose ROI from the points of the previous frame.\n  - id: pose_roi_prev\n    type: roi_from_points\n    inputs: {keypoints: body.keypoints@prev}\n    params:\n      points: [body/left_hip, body/right_hip, body/nose]\n      derived_points:\n        hip_center: [body/left_hip, body/right_hip]\n      size_rule: alignment\n      alignment_start: hip_center\n      alignment_end: body/nose\n      target_rotation_deg: 90\n      square_long: true\n      expand_ratio: 1.25\n  - id: pose_roi\n    type: first_of\n    inputs: [pose_detector.rois, pose_roi_prev.rois]\n  - id: pose_roi_smooth\n    type: smooth_roi\n    inputs: {rois: pose_roi.value}\n  - id: body\n    type: onnx_model\n    inputs: {image: frame.image, rois: pose_roi_smooth.rois}\n    params: {key: mediapipe-pose-landmarker@mediapipe-exporter, size: full}\n  # The right hand ROI from the pose points, kept stable with roi_hold.\n  - id: right_hand_roi\n    type: roi_from_points\n    inputs: {keypoints: body.keypoints}\n    params:\n      points: [body/right_wrist, body/right_index, body/right_pinky]\n      size_rule: alignment\n      alignment_start: body/right_wrist\n      alignment_end: body/right_index\n      target_rotation_deg: 90\n      square_long: true\n      expand_ratio: 2.7\n  - id: right_hand_tracked\n    type: roi_hold\n    inputs:\n      previous: right_hand_tracked.rois@prev\n      current: right_hand_roi.rois\n      previous_keypoints: right_hand.keypoints@prev\n  - id: right_hand_gate\n    type: gate\n    inputs: {value: right_hand_tracked.rois, condition: body.keypoints}\n    params: {mode: score_above, threshold: 0.5}\n  - id: right_hand\n    type: onnx_model\n    inputs: {image: frame.image, rois: right_hand_gate.value}\n    params: {key: mediapipe-hand-landmarker@mediapipe-exporter, size: full}\n  # The left hand: the same chain on the left points.\n  - id: left_hand_roi\n    type: roi_from_points\n    inputs: {keypoints: body.keypoints}\n    params:\n      points: [body/left_wrist, body/left_index, body/left_pinky]\n      size_rule: alignment\n      alignment_start: body/left_wrist\n      alignment_end: body/left_index\n      target_rotation_deg: 90\n      square_long: true\n      expand_ratio: 2.7\n  - id: left_hand_tracked\n    type: roi_hold\n    inputs:\n      previous: left_hand_tracked.rois@prev\n      current: left_hand_roi.rois\n      previous_keypoints: left_hand.keypoints@prev\n  - id: left_hand_gate\n    type: gate\n    inputs: {value: left_hand_tracked.rois, condition: body.keypoints}\n    params: {mode: score_above, threshold: 0.5}\n  - id: left_hand\n    type: onnx_model\n    inputs: {image: frame.image, rois: left_hand_gate.value}\n    params: {key: mediapipe-hand-landmarker@mediapipe-exporter, size: full}\n  - id: body_smooth\n    type: smooth_keypoints\n    inputs: {keypoints: body.keypoints}\noutputs:\n  body: body_smooth.keypoints\n  right_hand: right_hand.keypoints\n  left_hand: left_hand.keypoints\n",
+  "export": null
+ },
+ "examples/mediapipe-holistic-tasks.pipeline.yaml": {
+  "yaml": "# Built-in pipeline of v2.0.0. It shows one mediapipe_tasks node: the MediaPipe Holistic\n# landmarker on the full frame. Holistic is single person, so max_instances is 1. The points\n# have the groups body, right_hand, left_hand and face, in this order. The output is\n# geometry 3d with depth_unit pixel: z is the MediaPipe depth, scaled by the image width.\nschema_version: \"2.0.0\"\npipeline_id: mediapipe-holistic-tasks\nsource: {name: skellytracker, version: \"2.0.0\"}\ndescription: MediaPipe Holistic, one Tasks landmarker on the full frame.\nnodes:\n  - id: holistic\n    type: mediapipe_tasks\n    inputs: {image: frame.image}\n    params: {variant: holistic}\noutputs:\n  holistic: holistic.keypoints\n",
+  "export": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "mediapipe-holistic-tasks",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "MediaPipe Holistic, one Tasks landmarker on the full frame.",
+   "nodes": [
+    {
+     "id": "holistic",
+     "inputs": {
+      "image": "frame.image"
+     },
+     "type": "mediapipe_tasks",
+     "params": {
+      "variant": "holistic"
+     }
+    }
+   ],
+   "outputs": {
+    "holistic": "holistic.keypoints"
+   }
+  }
+ },
+ "examples/rtmpose-body-hands-face.pipeline.yaml": {
+  "yaml": "# Planned built-in pipeline. It shows a fan-out: a body model gives the points of two hand ROIs\n# and one face ROI (roi_from_points), a model runs on each ROI, and concat joins the points of\n# the person into one keypoints output, in the order body, right_hand, left_hand, face. When a\n# hand or the face has no ROI, concat still gives the body points, and the columns of that part\n# are missing points (NaN, score 0). The hand and face ROI rules are not measured yet.\nschema_version: \"2.0.0\"\npipeline_id: rtmpose-body-hands-face\nsource: {name: skellytracker, version: \"2.0.0\"}\ndescription: >-\n  YOLOX person, RTMPose body, then RTMPose hands and face on ROIs from the body points.\n  The hand and face ROI rules are not measured yet.\nnodes:\n  - id: person\n    type: onnx_model\n    inputs: {image: frame.image}\n    params:\n      key: yolox-person@openmmlab-exporter\n      size: m\n      object_decode:\n        nms: {post_nms_top_k: 1}\n  - id: body\n    type: onnx_model\n    inputs: {image: frame.image, rois: person.rois}\n    params: {key: rtmpose-body17@openmmlab-exporter, size: m}\n  - id: right_hand_roi\n    type: roi_from_points\n    inputs: {keypoints: body.keypoints}\n    params:\n      points: [body/right_wrist, body/right_elbow]\n      derived_points:\n        right_hand_center: {body/right_wrist: 1.5, body/right_elbow: -0.5}\n      size_rule: alignment\n      alignment_start: right_hand_center\n      alignment_end: body/right_wrist\n      square_long: true\n      expand_ratio: 2.0\n  - id: left_hand_roi\n    type: roi_from_points\n    inputs: {keypoints: body.keypoints}\n    params:\n      points: [body/left_wrist, body/left_elbow]\n      derived_points:\n        left_hand_center: {body/left_wrist: 1.5, body/left_elbow: -0.5}\n      size_rule: alignment\n      alignment_start: left_hand_center\n      alignment_end: body/left_wrist\n      square_long: true\n      expand_ratio: 2.0\n  - id: face_roi\n    type: roi_from_points\n    inputs: {keypoints: body.keypoints}\n    params:\n      points: [body/nose, body/left_eye, body/right_eye, body/left_ear, body/right_ear]\n      square_long: true\n      expand_ratio: 1.5\n  - id: right_hand\n    type: onnx_model\n    inputs: {image: frame.image, rois: right_hand_roi.rois}\n    params: {key: rtmpose-hand21@openmmlab-exporter, size: m}\n  - id: left_hand\n    type: onnx_model\n    inputs: {image: frame.image, rois: left_hand_roi.rois}\n    params: {key: rtmpose-hand21@openmmlab-exporter, size: m}\n  - id: face\n    type: onnx_model\n    inputs: {image: frame.image, rois: face_roi.rois}\n    params: {key: rtmpose-face106@openmmlab-exporter, size: m}\n  - id: joined\n    type: concat\n    inputs: [body.keypoints, right_hand.keypoints, left_hand.keypoints, face.keypoints]\noutputs:\n  wholebody: joined.keypoints\n",
+  "export": null
+ },
+ "examples/rtmpose-hand-detector.pipeline.yaml": {
+  "yaml": "# Spec example, structure only. It shows two chains on one frame: a person detector and a body\n# model, and a hand detector (two hands) and a hand model. The hands have their own instance\n# source, so concat cannot join them to the body. merge puts each hand row in the slot of a\n# body wrist, with the smallest total distance, and replaces the body wrists with the hand roots.\nschema_version: \"2.0.0\"\npipeline_id: rtmpose-hand-detector\nsource: {name: skellytracker, version: \"2.0.0\"}\ndescription: >-\n  Structure only. YOLOX person then RTMPose body, and an RTMDet hand detector then RTMPose hand;\n  merge joins the hands to the body.\nnodes:\n  - id: person\n    type: onnx_model\n    inputs: {image: frame.image}\n    params:\n      key: yolox-person@openmmlab-exporter\n      size: m\n      object_decode:\n        nms: {post_nms_top_k: 1}\n  - id: body\n    type: onnx_model\n    inputs: {image: frame.image, rois: person.rois}\n    params: {key: rtmpose-body17@openmmlab-exporter, size: m}\n  - id: hands\n    type: onnx_model\n    inputs: {image: frame.image}\n    params: {key: rtmdet-hand@openmmlab-exporter, size: m, max_instances: 2}\n  - id: hand\n    type: onnx_model\n    inputs: {image: frame.image, rois: hands.rois}\n    params: {key: rtmpose-hand21@openmmlab-exporter, size: m}\n  - id: body_hands\n    type: merge\n    inputs: {target: body.keypoints, source: hand.keypoints}\n    params:\n      slots: {right_hand: body/right_wrist, left_hand: body/left_wrist}\n      source_anchor: hand/root\n      max_distance: 0.15\n      map: {body/right_wrist: right_hand/root, body/left_wrist: left_hand/root}\noutputs:\n  body_hands: body_hands.keypoints\n",
+  "export": null
+ },
+ "examples/yolox-rtmw-wholebody.pipeline.yaml": {
+  "yaml": "# Built-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\n# and RTMW finds 133 whole-body points in the person box. The detector runs on the first frame,\n# then each 150 frames, and on the frame after a lost person. On each other frame, the box comes\n# from the points of the previous frame. A One Euro filter smooths the box on each frame.\nschema_version: \"2.0.0\"\npipeline_id: yolox-rtmw-wholebody\nsource: {name: skellytracker, version: \"2.0.0\"}\ndescription: YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\nnodes:\n  # Ask for a detection each 150 frames, after a frame with no box, and after a frame with no\n  # point of score 0.4 or more, or with points on one line.\n  - id: trigger\n    type: redetect_trigger\n    inputs:\n      image: frame.image\n      previous_keypoints: wholebody.keypoints@prev\n      previous_rois: crop.rois@prev\n    params:\n      redetect_interval: 150\n      fitness_checks:\n        - {check: roi_missing}\n        - {check: bbox_area_collapse, min_area_ratio: 0.0, min_score: 0.4}\n  - id: person\n    type: onnx_model\n    inputs: {image: trigger.image}\n    params:\n      key: yolox-person@openmmlab-exporter\n      size: m\n      object_decode:\n        nms: {post_nms_top_k: 1}\n  # The last box of the detector.\n  - id: detected_box\n    type: first_of\n    inputs: [person.rois, detected_box.value@prev]\n  # The box around the points of the previous frame, with its size floors.\n  - id: points_box\n    type: roi_from_points\n    inputs:\n      keypoints: wholebody.keypoints@prev\n      previous_rois: crop.rois@prev\n      reference_rois: detected_box.value\n    params:\n      score_threshold: 0.4\n      expand_ratio: 1.21\n      min_previous_ratio: 0.995\n      min_reference_ratio: 0.5\n      min_size_px: 80\n  # Use the points box only on a frame with no detection request.\n  - id: carried_box\n    type: gate\n    inputs: {value: points_box.rois, condition: trigger.image}\n    params: {mode: is_empty}\n  - id: box\n    type: first_of\n    inputs: [person.rois, carried_box.value]\n  - id: crop\n    type: smooth_roi\n    inputs: {rois: box.value}\n    params: {filter: one_euro, min_cutoff: 3.0, beta: 0.02, d_cutoff: 1.0, reset_after_ms: 500}\n  - id: wholebody\n    type: onnx_model\n    inputs: {image: frame.image, rois: crop.rois}\n    params:\n      key: rtmw-wholebody133@openmmlab-exporter\n      size: m\noutputs:\n  wholebody: wholebody.keypoints\n  person_box: person.detections\n  person_roi: crop.rois\n",
+  "export": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "yolox-rtmw-wholebody",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "nodes": [
+    {
+     "id": "trigger",
+     "inputs": {
+      "image": "frame.image",
+      "previous_keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev"
+     },
+     "type": "redetect_trigger",
+     "params": {
+      "redetect_interval": 150,
+      "fitness_checks": [
+       {
+        "check": "roi_missing"
+       },
+       {
+        "check": "bbox_area_collapse",
+        "min_area_ratio": 0.0,
+        "min_score": 0.4
+       }
+      ]
+     }
+    },
+    {
+     "id": "person",
+     "inputs": {
+      "image": "trigger.image"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "yolox-person@openmmlab-exporter",
+      "size": "m",
+      "object_decode": {
+       "nms": {
+        "post_nms_top_k": 1
+       }
+      },
+      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b"
+     }
+    },
+    {
+     "id": "detected_box",
+     "inputs": [
+      "person.rois",
+      "detected_box.value@prev"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "points_box",
+     "inputs": {
+      "keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev",
+      "reference_rois": "detected_box.value"
+     },
+     "type": "roi_from_points",
+     "params": {
+      "score_threshold": 0.4,
+      "expand_ratio": 1.21,
+      "min_previous_ratio": 0.995,
+      "min_reference_ratio": 0.5,
+      "min_size_px": 80.0
+     }
+    },
+    {
+     "id": "carried_box",
+     "inputs": {
+      "value": "points_box.rois",
+      "condition": "trigger.image"
+     },
+     "type": "gate",
+     "params": {
+      "mode": "is_empty"
+     }
+    },
+    {
+     "id": "box",
+     "inputs": [
+      "person.rois",
+      "carried_box.value"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "crop",
+     "inputs": {
+      "rois": "box.value"
+     },
+     "type": "smooth_roi",
+     "params": {
+      "filter": "one_euro",
+      "min_cutoff": 3.0,
+      "beta": 0.02,
+      "d_cutoff": 1.0,
+      "reset_after_ms": 500.0
+     }
+    },
+    {
+     "id": "wholebody",
+     "inputs": {
+      "image": "frame.image",
+      "rois": "crop.rois"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "rtmw-wholebody133@openmmlab-exporter",
+      "size": "m",
+      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab"
+     }
+    }
+   ],
+   "outputs": {
+    "wholebody": "wholebody.keypoints",
+    "person_box": "person.detections",
+    "person_roi": "crop.rois"
+   }
+  }
+ },
+ "pipelines/mediapipe-holistic-tasks.pipeline.yaml": {
+  "yaml": "# Built-in pipeline of v2.0.0. It shows one mediapipe_tasks node: the MediaPipe Holistic\n# landmarker on the full frame. Holistic is single person, so max_instances is 1. The points\n# have the groups body, right_hand, left_hand and face, in this order. The output is\n# geometry 3d with depth_unit pixel: z is the MediaPipe depth, scaled by the image width.\nschema_version: \"2.0.0\"\npipeline_id: mediapipe-holistic-tasks\nsource: {name: skellytracker, version: \"2.0.0\"}\ndescription: MediaPipe Holistic, one Tasks landmarker on the full frame.\nnodes:\n  - id: holistic\n    type: mediapipe_tasks\n    inputs: {image: frame.image}\n    params: {variant: holistic}\noutputs:\n  holistic: holistic.keypoints\n",
+  "export": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "mediapipe-holistic-tasks",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "MediaPipe Holistic, one Tasks landmarker on the full frame.",
+   "nodes": [
+    {
+     "id": "holistic",
+     "inputs": {
+      "image": "frame.image"
+     },
+     "type": "mediapipe_tasks",
+     "params": {
+      "variant": "holistic"
+     }
+    }
+   ],
+   "outputs": {
+    "holistic": "holistic.keypoints"
+   }
+  }
+ },
+ "pipelines/yolox-rtmw-wholebody.pipeline.yaml": {
+  "yaml": "# Built-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\n# and RTMW finds 133 whole-body points in the person box. The detector runs on the first frame,\n# then each 150 frames, and on the frame after a lost person. On each other frame, the box comes\n# from the points of the previous frame. A One Euro filter smooths the box on each frame.\nschema_version: \"2.0.0\"\npipeline_id: yolox-rtmw-wholebody\nsource: {name: skellytracker, version: \"2.0.0\"}\ndescription: YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\nnodes:\n  # Ask for a detection each 150 frames, after a frame with no box, and after a frame with no\n  # point of score 0.4 or more, or with points on one line.\n  - id: trigger\n    type: redetect_trigger\n    inputs:\n      image: frame.image\n      previous_keypoints: wholebody.keypoints@prev\n      previous_rois: crop.rois@prev\n    params:\n      redetect_interval: 150\n      fitness_checks:\n        - {check: roi_missing}\n        - {check: bbox_area_collapse, min_area_ratio: 0.0, min_score: 0.4}\n  - id: person\n    type: onnx_model\n    inputs: {image: trigger.image}\n    params:\n      key: yolox-person@openmmlab-exporter\n      sidecar_sha256: e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b\n      size: m\n      object_decode:\n        nms: {post_nms_top_k: 1}\n  # The last box of the detector.\n  - id: detected_box\n    type: first_of\n    inputs: [person.rois, detected_box.value@prev]\n  # The box around the points of the previous frame, with its size floors.\n  - id: points_box\n    type: roi_from_points\n    inputs:\n      keypoints: wholebody.keypoints@prev\n      previous_rois: crop.rois@prev\n      reference_rois: detected_box.value\n    params:\n      score_threshold: 0.4\n      expand_ratio: 1.21\n      min_previous_ratio: 0.995\n      min_reference_ratio: 0.5\n      min_size_px: 80\n  # Use the points box only on a frame with no detection request.\n  - id: carried_box\n    type: gate\n    inputs: {value: points_box.rois, condition: trigger.image}\n    params: {mode: is_empty}\n  - id: box\n    type: first_of\n    inputs: [person.rois, carried_box.value]\n  - id: crop\n    type: smooth_roi\n    inputs: {rois: box.value}\n    params: {filter: one_euro, min_cutoff: 3.0, beta: 0.02, d_cutoff: 1.0, reset_after_ms: 500}\n  - id: wholebody\n    type: onnx_model\n    inputs: {image: frame.image, rois: crop.rois}\n    params:\n      key: rtmw-wholebody133@openmmlab-exporter\n      sidecar_sha256: 7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab\n      size: m\noutputs:\n  wholebody: wholebody.keypoints\n  person_box: person.detections\n  person_roi: crop.rois\n",
+  "export": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "yolox-rtmw-wholebody",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "nodes": [
+    {
+     "id": "trigger",
+     "inputs": {
+      "image": "frame.image",
+      "previous_keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev"
+     },
+     "type": "redetect_trigger",
+     "params": {
+      "redetect_interval": 150,
+      "fitness_checks": [
+       {
+        "check": "roi_missing"
+       },
+       {
+        "check": "bbox_area_collapse",
+        "min_area_ratio": 0.0,
+        "min_score": 0.4
+       }
+      ]
+     }
+    },
+    {
+     "id": "person",
+     "inputs": {
+      "image": "trigger.image"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "yolox-person@openmmlab-exporter",
+      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "size": "m",
+      "object_decode": {
+       "nms": {
+        "post_nms_top_k": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "detected_box",
+     "inputs": [
+      "person.rois",
+      "detected_box.value@prev"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "points_box",
+     "inputs": {
+      "keypoints": "wholebody.keypoints@prev",
+      "previous_rois": "crop.rois@prev",
+      "reference_rois": "detected_box.value"
+     },
+     "type": "roi_from_points",
+     "params": {
+      "score_threshold": 0.4,
+      "expand_ratio": 1.21,
+      "min_previous_ratio": 0.995,
+      "min_reference_ratio": 0.5,
+      "min_size_px": 80.0
+     }
+    },
+    {
+     "id": "carried_box",
+     "inputs": {
+      "value": "points_box.rois",
+      "condition": "trigger.image"
+     },
+     "type": "gate",
+     "params": {
+      "mode": "is_empty"
+     }
+    },
+    {
+     "id": "box",
+     "inputs": [
+      "person.rois",
+      "carried_box.value"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "crop",
+     "inputs": {
+      "rois": "box.value"
+     },
+     "type": "smooth_roi",
+     "params": {
+      "filter": "one_euro",
+      "min_cutoff": 3.0,
+      "beta": 0.02,
+      "d_cutoff": 1.0,
+      "reset_after_ms": 500.0
+     }
+    },
+    {
+     "id": "wholebody",
+     "inputs": {
+      "image": "frame.image",
+      "rois": "crop.rois"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "rtmw-wholebody133@openmmlab-exporter",
+      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "size": "m"
+     }
+    }
+   ],
+   "outputs": {
+    "wholebody": "wholebody.keypoints",
+    "person_box": "person.detections",
+    "person_roi": "crop.rois"
+   }
+  }
+ }
+}

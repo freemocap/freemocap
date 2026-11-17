@@ -16,9 +16,9 @@ def make_client() -> TestClient:
 def test_nodes_are_tracker_node_types_with_param_schemas():
     nodes = make_client().get("/tracker/nodes").json()
     assert [node["type"] for node in nodes] == [node.type for node in list_node_types()]
-    smooth_roi = next(node for node in nodes if node["type"] == "smooth_roi")
-    assert smooth_roi["outputs"] == [{"name": "rois", "direction": "output", "port_type": "roi", "required": False}]
-    assert smooth_roi["params_schema"]["properties"]["filter"]["enum"] == ["ema", "one_euro"]
+    smooth_boxes = next(node for node in nodes if node["type"] == "smooth_boxes")
+    assert smooth_boxes["outputs"] == [{"name": "boxes", "direction": "output", "port_type": "boxes", "required": False}]
+    assert smooth_boxes["params_schema"]["properties"]["filter"]["enum"] == ["ema", "one_euro"]
 
 
 def test_pipelines_list_the_built_ins():

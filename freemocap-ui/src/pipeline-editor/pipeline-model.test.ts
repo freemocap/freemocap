@@ -39,8 +39,8 @@ test("each broken variant gets the rule ID Tracker's load raises", () => {
 });
 
 test('any outputs take the type of their non-@prev any_from inputs', () => {
-    assert.equal(refType(builtIn, types, 'box.value'), 'roi');
-    assert.equal(refType(builtIn, types, 'carried_box.value'), 'roi');
+    assert.equal(refType(builtIn, types, 'box.value'), 'boxes');
+    assert.equal(refType(builtIn, types, 'carried_box.value'), 'boxes');
     assert.equal(refType(builtIn, types, 'frame.image'), 'image');
 });
 
@@ -59,9 +59,9 @@ test('removing a node removes the references and outputs that named it', () => {
 });
 
 test('renaming a node follows every reference, including @prev ones', () => {
-    const config = renameNode(builtIn, 'crop', 'roi_filter');
+    const config = renameNode(builtIn, 'crop', 'box_filter');
     assert.equal(JSON.stringify(config).includes('"crop.'), false);
-    assert.ok(JSON.stringify(config).includes('roi_filter.rois@prev'));
+    assert.ok(JSON.stringify(config).includes('box_filter.boxes@prev'));
     assert.deepEqual(rules(config), []);
 });
 
@@ -78,19 +78,19 @@ test('a node description is set, survives a rename, and empty text removes the k
 
 test('building a pipeline from nothing gives a config the checks accept', () => {
     const empty: PipelineConfig = {schema_version: '2.0.0', pipeline_id: 'built', source: {name: 'user', version: '0.1.0'}, nodes: [], outputs: {}};
-    let config = addNode(empty, types.get('smooth_roi')!);
+    let config = addNode(empty, types.get('smooth_boxes')!);
     config = addNode(config, types.get('first_of')!);
-    assert.deepEqual(config.nodes.map(node => node.id), ['smooth_roi', 'first_of']);
+    assert.deepEqual(config.nodes.map(node => node.id), ['smooth_boxes', 'first_of']);
     assert.deepEqual(rules(config).sort(), ['V-pipeline.graph-6', 'V-pipeline.graph-6']);
-    config = connect(config, {node: 'smooth_roi', port: 'rois', prev: true}, 'first_of', '*');
+    config = connect(config, {node: 'smooth_boxes', port: 'boxes', prev: true}, 'first_of', '*');
     assert.deepEqual(rules(config).sort(), ['V-pipeline.graph-6', 'V-pipeline.graph-9']);
-    config = connect(config, {node: 'first_of', port: 'value', prev: false}, 'smooth_roi', 'rois');
+    config = connect(config, {node: 'first_of', port: 'value', prev: false}, 'smooth_boxes', 'boxes');
     assert.deepEqual(rules(config), ['V-pipeline.graph-9']);
     config = setPrev(config, 'first_of', '*', 0, false);
     assert.ok(rules(config).includes('V-pipeline.graph-4'));
     config = disconnect(setPrev(config, 'first_of', '*', 0, true), 'first_of', '*', 0);
     assert.deepEqual(config.nodes[1].inputs, []);
-    config = setParam(config, 'smooth_roi', 'filter', 'one_euro');
+    config = setParam(config, 'smooth_boxes', 'filter', 'one_euro');
     assert.deepEqual(config.nodes[0].params, {filter: 'one_euro'});
-    assert.deepEqual(setParam(config, 'smooth_roi', 'filter', undefined).nodes[0].params, {});
+    assert.deepEqual(setParam(config, 'smooth_boxes', 'filter', undefined).nodes[0].params, {});
 });

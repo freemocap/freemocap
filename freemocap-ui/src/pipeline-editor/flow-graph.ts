@@ -41,8 +41,8 @@ export interface WireData extends Record<string, unknown> {
 export type CardNode = Node<CardData, 'card'>;
 export type Wire = Edge<WireData>;
 
-const PORT_COLOURS: Record<string, string> = {image: 'var(--graph-type-1)', roi: 'var(--graph-type-2)',
-    keypoints: 'var(--graph-type-3)', detections: 'var(--graph-type-4)', tensor: 'var(--graph-type-5)'};
+const PORT_COLOURS: Record<string, string> = {image: 'var(--graph-type-1)', boxes: 'var(--graph-type-2)',
+    keypoints: 'var(--graph-type-3)', tensor: 'var(--graph-type-5)'};
 export const portColour = (portType: string | undefined) => (portType && PORT_COLOURS[portType]) || 'var(--color-text-muted)';
 
 const port = (name: string, portType: string, required = false): CardPort => ({name, portType, required});

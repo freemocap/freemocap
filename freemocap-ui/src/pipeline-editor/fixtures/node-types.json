@@ -10,23 +10,17 @@
     "required": true
    },
    {
-    "name": "rois",
+    "name": "boxes",
     "direction": "input",
-    "port_type": "roi",
+    "port_type": "boxes",
     "required": false
    }
   ],
   "outputs": [
    {
-    "name": "detections",
+    "name": "boxes",
     "direction": "output",
-    "port_type": "detections",
-    "required": false
-   },
-   {
-    "name": "rois",
-    "direction": "output",
-    "port_type": "roi",
+    "port_type": "boxes",
     "required": false
    },
    {
@@ -389,8 +383,8 @@
   }
  },
  {
-  "type": "roi_from_points",
-  "section": "node.roi_from_points",
+  "type": "boxes_from_points",
+  "section": "node.boxes_from_points",
   "inputs": [
    {
     "name": "keypoints",
@@ -399,23 +393,23 @@
     "required": true
    },
    {
-    "name": "previous_rois",
+    "name": "previous_boxes",
     "direction": "input",
-    "port_type": "roi",
+    "port_type": "boxes",
     "required": false
    },
    {
-    "name": "reference_rois",
+    "name": "reference_boxes",
     "direction": "input",
-    "port_type": "roi",
+    "port_type": "boxes",
     "required": false
    }
   ],
   "outputs": [
    {
-    "name": "rois",
+    "name": "boxes",
     "direction": "output",
-    "port_type": "roi",
+    "port_type": "boxes",
     "required": false
    }
   ],
@@ -431,7 +425,7 @@
     "default": null,
     "required": false,
     "set_during_run": false,
-    "description": "The points of the ROI. A list of names is one point with aliases: the first present name counts. Empty: each present point of the input.",
+    "description": "The points of the box. A list of names is one point with aliases: the first present name counts. Empty: each present point of the input.",
     "source": "ADR-7NY2 item 6; ADR-RA0E item 2"
    },
    {
@@ -481,7 +475,7 @@
     "default": null,
     "required": false,
     "set_during_run": false,
-    "description": "The rotation target in degrees. Empty: rotation `none`, an axis-aligned ROI.",
+    "description": "The rotation target in degrees. Empty: rotation `none`, an axis-aligned box.",
     "source": "MediaPipe rect rotation; ADR-7NY2 item 6"
    },
    {
@@ -501,7 +495,7 @@
     "default": 0.0,
     "required": false,
     "set_during_run": true,
-    "description": "Shift along the ROI x axis, in ROI widths.",
+    "description": "Shift along the box x axis, in box widths.",
     "source": "MediaPipe RectTransformationCalculator default"
    },
    {
@@ -511,7 +505,7 @@
     "default": 0.0,
     "required": false,
     "set_during_run": true,
-    "description": "Shift along the ROI y axis, in ROI heights.",
+    "description": "Shift along the box y axis, in box heights.",
     "source": "MediaPipe RectTransformationCalculator default"
    },
    {
@@ -521,7 +515,7 @@
     "default": false,
     "required": false,
     "set_during_run": true,
-    "description": "Make the ROI square with its longer side.",
+    "description": "Make the box square with its longer side.",
     "source": "MediaPipe RectTransformationCalculator default"
    },
    {
@@ -541,7 +535,7 @@
     "default": null,
     "required": false,
     "set_during_run": true,
-    "description": "The smallest width and height, as a part of the ROI of `previous_rois`. Empty: no floor.",
+    "description": "The smallest width and height, as a part of the box of `previous_boxes`. Empty: no floor.",
     "source": "BBoxPolicyConfig.min_shrink_ratio_per_frame; ADR-RA0E item 3"
    },
    {
@@ -551,7 +545,7 @@
     "default": null,
     "required": false,
     "set_during_run": true,
-    "description": "The smallest width and height, as a part of the ROI of `reference_rois`. Empty: no floor.",
+    "description": "The smallest width and height, as a part of the box of `reference_boxes`. Empty: no floor.",
     "source": "BBoxPolicyConfig.min_detected_bbox_ratio; ADR-RA0E item 3"
    },
    {
@@ -592,7 +586,7 @@
       }
      ],
      "default": null,
-     "description": "The points of the ROI. A list of names is one point with aliases: the first present name counts. Empty: each present point of the input.",
+     "description": "The points of the box. A list of names is one point with aliases: the first present name counts. Empty: each present point of the input.",
      "set_during_run": false,
      "source": "ADR-7NY2 item 6; ADR-RA0E item 2",
      "title": "Points"
@@ -675,7 +669,7 @@
       }
      ],
      "default": null,
-     "description": "The rotation target in degrees. Empty: rotation `none`, an axis-aligned ROI.",
+     "description": "The rotation target in degrees. Empty: rotation `none`, an axis-aligned box.",
      "set_during_run": false,
      "source": "MediaPipe rect rotation; ADR-7NY2 item 6",
      "title": "Target Rotation Deg"
@@ -691,7 +685,7 @@
     },
     "shift_x": {
      "default": 0.0,
-     "description": "Shift along the ROI x axis, in ROI widths.",
+     "description": "Shift along the box x axis, in box widths.",
      "set_during_run": true,
      "source": "MediaPipe RectTransformationCalculator default",
      "title": "Shift X",
@@ -699,7 +693,7 @@
     },
     "shift_y": {
      "default": 0.0,
-     "description": "Shift along the ROI y axis, in ROI heights.",
+     "description": "Shift along the box y axis, in box heights.",
      "set_during_run": true,
      "source": "MediaPipe RectTransformationCalculator default",
      "title": "Shift Y",
@@ -707,7 +701,7 @@
     },
     "square_long": {
      "default": false,
-     "description": "Make the ROI square with its longer side.",
+     "description": "Make the box square with its longer side.",
      "set_during_run": true,
      "source": "MediaPipe RectTransformationCalculator default",
      "title": "Square Long",
@@ -734,7 +728,7 @@
       }
      ],
      "default": null,
-     "description": "The smallest width and height, as a part of the ROI of `previous_rois`. Empty: no floor.",
+     "description": "The smallest width and height, as a part of the box of `previous_boxes`. Empty: no floor.",
      "set_during_run": true,
      "source": "BBoxPolicyConfig.min_shrink_ratio_per_frame; ADR-RA0E item 3",
      "title": "Min Previous Ratio"
@@ -750,7 +744,7 @@
       }
      ],
      "default": null,
-     "description": "The smallest width and height, as a part of the ROI of `reference_rois`. Empty: no floor.",
+     "description": "The smallest width and height, as a part of the box of `reference_boxes`. Empty: no floor.",
      "set_during_run": true,
      "source": "BBoxPolicyConfig.min_detected_bbox_ratio; ADR-RA0E item 3",
      "title": "Min Reference Ratio"
@@ -765,24 +759,24 @@
      "type": "number"
     }
    },
-   "title": "RoiFromPointsParams",
+   "title": "BoxesFromPointsParams",
    "type": "object"
   }
  },
  {
-  "type": "roi_hold",
-  "section": "node.roi_hold",
+  "type": "hold_boxes",
+  "section": "node.hold_boxes",
   "inputs": [
    {
     "name": "previous",
     "direction": "input",
-    "port_type": "roi",
+    "port_type": "boxes",
     "required": true
    },
    {
     "name": "current",
     "direction": "input",
-    "port_type": "roi",
+    "port_type": "boxes",
     "required": true
    },
    {
@@ -794,9 +788,9 @@
   ],
   "outputs": [
    {
-    "name": "rois",
+    "name": "boxes",
     "direction": "output",
-    "port_type": "roi",
+    "port_type": "boxes",
     "required": false
    }
   ],
@@ -812,7 +806,7 @@
     "default": 40.0,
     "required": false,
     "set_during_run": true,
-    "description": "Keep the previous ROI only when the rotation differs by this much or less.",
+    "description": "Keep the previous box only when the rotation differs by this much or less.",
     "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: 15)"
    },
    {
@@ -822,7 +816,7 @@
     "default": 0.2,
     "required": false,
     "set_during_run": true,
-    "description": "The largest x and y offset, as a part of the new ROI size.",
+    "description": "The largest x and y offset, as a part of the new box size.",
     "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: 0.1)"
    },
    {
@@ -832,7 +826,7 @@
     "default": 0.4,
     "required": false,
     "set_during_run": true,
-    "description": "The largest width and height difference, as a part of the new ROI size.",
+    "description": "The largest width and height difference, as a part of the new box size.",
     "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: 0.3)"
    },
    {
@@ -842,7 +836,7 @@
     "default": -0.1,
     "required": false,
     "set_during_run": true,
-    "description": "Each previous point must be inside the new ROI grown by this part (negative: shrunk).",
+    "description": "Each previous point must be inside the new box grown by this part (negative: shrunk).",
     "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: -0.2)"
    }
   ],
@@ -851,7 +845,7 @@
    "properties": {
     "max_rotation_deg": {
      "default": 40.0,
-     "description": "Keep the previous ROI only when the rotation differs by this much or less.",
+     "description": "Keep the previous box only when the rotation differs by this much or less.",
      "minimum": 0.0,
      "set_during_run": true,
      "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: 15)",
@@ -860,7 +854,7 @@
     },
     "max_offset": {
      "default": 0.2,
-     "description": "The largest x and y offset, as a part of the new ROI size.",
+     "description": "The largest x and y offset, as a part of the new box size.",
      "minimum": 0.0,
      "set_during_run": true,
      "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: 0.1)",
@@ -869,7 +863,7 @@
     },
     "max_size_change": {
      "default": 0.4,
-     "description": "The largest width and height difference, as a part of the new ROI size.",
+     "description": "The largest width and height difference, as a part of the new box size.",
      "minimum": 0.0,
      "set_during_run": true,
      "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: 0.3)",
@@ -878,14 +872,14 @@
     },
     "keypoint_margin": {
      "default": -0.1,
-     "description": "Each previous point must be inside the new ROI grown by this part (negative: shrunk).",
+     "description": "Each previous point must be inside the new box grown by this part (negative: shrunk).",
      "set_during_run": true,
      "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: -0.2)",
      "title": "Keypoint Margin",
      "type": "number"
     }
    },
-   "title": "RoiHoldParams",
+   "title": "HoldBoxesParams",
    "type": "object"
   }
  },
@@ -1415,21 +1409,21 @@
   }
  },
  {
-  "type": "smooth_roi",
-  "section": "node.smooth_roi",
+  "type": "smooth_boxes",
+  "section": "node.smooth_boxes",
   "inputs": [
    {
-    "name": "rois",
+    "name": "boxes",
     "direction": "input",
-    "port_type": "roi",
+    "port_type": "boxes",
     "required": true
    }
   ],
   "outputs": [
    {
-    "name": "rois",
+    "name": "boxes",
     "direction": "output",
-    "port_type": "roi",
+    "port_type": "boxes",
     "required": false
    }
   ],
@@ -1455,7 +1449,7 @@
     "default": 0.5,
     "required": false,
     "set_during_run": true,
-    "description": "ema: the weight of the previous ROI: new = previous_weight \u00d7 previous + (1 \u2212 previous_weight) \u00d7 input.",
+    "description": "ema: the weight of the previous box: new = previous_weight \u00d7 previous + (1 \u2212 previous_weight) \u00d7 input.",
     "source": "BBoxSmoothingConfig.alpha; ADR-88WQ item 4"
    },
    {
@@ -1495,7 +1489,7 @@
     "default": 500.0,
     "required": false,
     "set_during_run": false,
-    "description": "one_euro: start the filter again when the time since the last ROI of the row is more than this many milliseconds.",
+    "description": "one_euro: start the filter again when the time since the last box of the row is more than this many milliseconds.",
     "source": "BBoxSmoothingConfig.reset_after_seconds of the branch sfn26; ADR-RA0E item 5"
    }
   ],
@@ -1516,7 +1510,7 @@
     },
     "previous_weight": {
      "default": 0.5,
-     "description": "ema: the weight of the previous ROI: new = previous_weight \u00d7 previous + (1 \u2212 previous_weight) \u00d7 input.",
+     "description": "ema: the weight of the previous box: new = previous_weight \u00d7 previous + (1 \u2212 previous_weight) \u00d7 input.",
      "maximum": 1.0,
      "minimum": 0.0,
      "set_during_run": true,
@@ -1553,7 +1547,7 @@
     },
     "reset_after_ms": {
      "default": 500.0,
-     "description": "one_euro: start the filter again when the time since the last ROI of the row is more than this many milliseconds.",
+     "description": "one_euro: start the filter again when the time since the last box of the row is more than this many milliseconds.",
      "exclusiveMinimum": 0.0,
      "set_during_run": false,
      "source": "BBoxSmoothingConfig.reset_after_seconds of the branch sfn26; ADR-RA0E item 5",
@@ -1561,7 +1555,7 @@
      "type": "number"
     }
    },
-   "title": "SmoothRoiParams",
+   "title": "SmoothBoxesParams",
    "type": "object"
   }
  },
@@ -1582,9 +1576,9 @@
     "required": false
    },
    {
-    "name": "previous_rois",
+    "name": "previous_boxes",
     "direction": "input",
-    "port_type": "roi",
+    "port_type": "boxes",
     "required": false
    }
   ],
@@ -1634,7 +1628,7 @@
         "keypoints_within_bbox_ratio",
         "max_frames_without_redetect",
         "bbox_area_collapse",
-        "roi_missing"
+        "box_missing"
        ],
        "title": "Check",
        "type": "string"

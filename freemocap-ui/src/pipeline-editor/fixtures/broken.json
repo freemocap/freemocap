@@ -8,21 +8,22 @@
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
+     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
       "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev"
+      "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
       "redetect_interval": 150,
       "fitness_checks": [
        {
-        "check": "roi_missing"
+        "check": "box_missing"
        },
        {
         "check": "bbox_area_collapse",
@@ -51,20 +52,22 @@
     },
     {
      "id": "detected_box",
+     "description": "The last box of the detector.",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "detected_box.value@prev"
      ],
      "type": "first_of"
     },
     {
      "id": "points_box",
+     "description": "The box around the points of the previous frame, with its size floors.",
      "inputs": {
       "keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev",
-      "reference_rois": "detected_box.value"
+      "previous_boxes": "crop.boxes@prev",
+      "reference_boxes": "detected_box.value"
      },
-     "type": "roi_from_points",
+     "type": "boxes_from_points",
      "params": {
       "score_threshold": 0.4,
       "expand_ratio": 1.21,
@@ -75,8 +78,9 @@
     },
     {
      "id": "carried_box",
+     "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
-      "value": "points_box.rois",
+      "value": "points_box.boxes",
       "condition": "trigger.image"
      },
      "type": "gate",
@@ -87,7 +91,7 @@
     {
      "id": "box",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "carried_box.value"
      ],
      "type": "first_of"
@@ -95,9 +99,9 @@
     {
      "id": "box",
      "inputs": {
-      "rois": "box.value"
+      "boxes": "box.value"
      },
-     "type": "smooth_roi",
+     "type": "smooth_boxes",
      "params": {
       "filter": "one_euro",
       "min_cutoff": 3.0,
@@ -110,7 +114,7 @@
      "id": "wholebody",
      "inputs": {
       "image": "frame.image",
-      "rois": "crop.rois"
+      "boxes": "crop.boxes"
      },
      "type": "onnx_model",
      "params": {
@@ -122,8 +126,8 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "person_box": "person.detections",
-    "person_roi": "crop.rois"
+    "detector_box": "person.boxes",
+    "crop_box": "crop.boxes"
    }
   }
  },
@@ -136,21 +140,22 @@
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
+     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
       "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev"
+      "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
       "redetect_interval": 150,
       "fitness_checks": [
        {
-        "check": "roi_missing"
+        "check": "box_missing"
        },
        {
         "check": "bbox_area_collapse",
@@ -179,20 +184,22 @@
     },
     {
      "id": "detected_box",
+     "description": "The last box of the detector.",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "detected_box.value@prev"
      ],
      "type": "first_of"
     },
     {
      "id": "points_box",
+     "description": "The box around the points of the previous frame, with its size floors.",
      "inputs": {
       "keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev",
-      "reference_rois": "detected_box.value"
+      "previous_boxes": "crop.boxes@prev",
+      "reference_boxes": "detected_box.value"
      },
-     "type": "roi_from_points",
+     "type": "boxes_from_points",
      "params": {
       "score_threshold": 0.4,
       "expand_ratio": 1.21,
@@ -203,8 +210,9 @@
     },
     {
      "id": "carried_box",
+     "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
-      "value": "points_box.rois",
+      "value": "points_box.boxes",
       "condition": "trigger.image"
      },
      "type": "gate",
@@ -215,7 +223,7 @@
     {
      "id": "box",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "carried_box.value"
      ],
      "type": "first_of"
@@ -223,9 +231,9 @@
     {
      "id": "crop",
      "inputs": {
-      "rois": "box.value"
+      "boxes": "box.value"
      },
-     "type": "smooth_roi",
+     "type": "smooth_boxes",
      "params": {
       "filter": "one_euro",
       "min_cutoff": 3.0,
@@ -238,7 +246,7 @@
      "id": "wholebody",
      "inputs": {
       "image": "frame.image",
-      "rois": "crop.rois"
+      "boxes": "crop.boxes"
      },
      "type": "onnx_model",
      "params": {
@@ -249,16 +257,16 @@
     },
     {
      "id": "frame",
-     "type": "smooth_roi",
+     "type": "smooth_boxes",
      "inputs": {
-      "rois": "crop.rois"
+      "boxes": "crop.boxes"
      }
     }
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "person_box": "person.detections",
-    "person_roi": "crop.rois"
+    "detector_box": "person.boxes",
+    "crop_box": "crop.boxes"
    }
   }
  },
@@ -271,21 +279,22 @@
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
+     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
       "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev"
+      "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
       "redetect_interval": 150,
       "fitness_checks": [
        {
-        "check": "roi_missing"
+        "check": "box_missing"
        },
        {
         "check": "bbox_area_collapse",
@@ -314,20 +323,22 @@
     },
     {
      "id": "detected_box",
+     "description": "The last box of the detector.",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "detected_box.value@prev"
      ],
      "type": "first_of"
     },
     {
      "id": "points_box",
+     "description": "The box around the points of the previous frame, with its size floors.",
      "inputs": {
       "keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev",
-      "reference_rois": "detected_box.value"
+      "previous_boxes": "crop.boxes@prev",
+      "reference_boxes": "detected_box.value"
      },
-     "type": "roi_from_points",
+     "type": "boxes_from_points",
      "params": {
       "score_threshold": 0.4,
       "expand_ratio": 1.21,
@@ -338,8 +349,9 @@
     },
     {
      "id": "carried_box",
+     "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
-      "value": "points_box.rois",
+      "value": "points_box.boxes",
       "condition": "trigger.image"
      },
      "type": "gate",
@@ -350,7 +362,7 @@
     {
      "id": "box",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "carried_box.value"
      ],
      "type": "first_of"
@@ -358,9 +370,9 @@
     {
      "id": "crop",
      "inputs": {
-      "rois": "nothing.rois"
+      "boxes": "nothing.boxes"
      },
-     "type": "smooth_roi",
+     "type": "smooth_boxes",
      "params": {
       "filter": "one_euro",
       "min_cutoff": 3.0,
@@ -373,7 +385,7 @@
      "id": "wholebody",
      "inputs": {
       "image": "frame.image",
-      "rois": "crop.rois"
+      "boxes": "crop.boxes"
      },
      "type": "onnx_model",
      "params": {
@@ -385,8 +397,8 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "person_box": "person.detections",
-    "person_roi": "crop.rois"
+    "detector_box": "person.boxes",
+    "crop_box": "crop.boxes"
    }
   }
  },
@@ -399,21 +411,22 @@
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
+     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
       "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev"
+      "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
       "redetect_interval": 150,
       "fitness_checks": [
        {
-        "check": "roi_missing"
+        "check": "box_missing"
        },
        {
         "check": "bbox_area_collapse",
@@ -442,20 +455,22 @@
     },
     {
      "id": "detected_box",
+     "description": "The last box of the detector.",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "detected_box.value@prev"
      ],
      "type": "first_of"
     },
     {
      "id": "points_box",
+     "description": "The box around the points of the previous frame, with its size floors.",
      "inputs": {
       "keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev",
-      "reference_rois": "detected_box.value"
+      "previous_boxes": "crop.boxes@prev",
+      "reference_boxes": "detected_box.value"
      },
-     "type": "roi_from_points",
+     "type": "boxes_from_points",
      "params": {
       "score_threshold": 0.4,
       "expand_ratio": 1.21,
@@ -466,8 +481,9 @@
     },
     {
      "id": "carried_box",
+     "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
-      "value": "points_box.rois",
+      "value": "points_box.boxes",
       "condition": "trigger.image"
      },
      "type": "gate",
@@ -478,7 +494,7 @@
     {
      "id": "box",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "carried_box.value"
      ],
      "type": "first_of"
@@ -486,9 +502,9 @@
     {
      "id": "crop",
      "inputs": {
-      "rois": "box.nothing"
+      "boxes": "box.nothing"
      },
-     "type": "smooth_roi",
+     "type": "smooth_boxes",
      "params": {
       "filter": "one_euro",
       "min_cutoff": 3.0,
@@ -501,7 +517,7 @@
      "id": "wholebody",
      "inputs": {
       "image": "frame.image",
-      "rois": "crop.rois"
+      "boxes": "crop.boxes"
      },
      "type": "onnx_model",
      "params": {
@@ -513,8 +529,8 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "person_box": "person.detections",
-    "person_roi": "crop.rois"
+    "detector_box": "person.boxes",
+    "crop_box": "crop.boxes"
    }
   }
  },
@@ -527,21 +543,22 @@
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
+     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
       "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev"
+      "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
       "redetect_interval": 150,
       "fitness_checks": [
        {
-        "check": "roi_missing"
+        "check": "box_missing"
        },
        {
         "check": "bbox_area_collapse",
@@ -570,20 +587,22 @@
     },
     {
      "id": "detected_box",
+     "description": "The last box of the detector.",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "detected_box.value@prev"
      ],
      "type": "first_of"
     },
     {
      "id": "points_box",
+     "description": "The box around the points of the previous frame, with its size floors.",
      "inputs": {
       "keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev",
-      "reference_rois": "detected_box.value"
+      "previous_boxes": "crop.boxes@prev",
+      "reference_boxes": "detected_box.value"
      },
-     "type": "roi_from_points",
+     "type": "boxes_from_points",
      "params": {
       "score_threshold": 0.4,
       "expand_ratio": 1.21,
@@ -594,8 +613,9 @@
     },
     {
      "id": "carried_box",
+     "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
-      "value": "points_box.rois",
+      "value": "points_box.boxes",
       "condition": "trigger.image"
      },
      "type": "gate",
@@ -606,7 +626,7 @@
     {
      "id": "box",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "carried_box.value"
      ],
      "type": "first_of"
@@ -614,10 +634,10 @@
     {
      "id": "crop",
      "inputs": {
-      "rois": "box.value",
+      "boxes": "box.value",
       "extra": "box.value"
      },
-     "type": "smooth_roi",
+     "type": "smooth_boxes",
      "params": {
       "filter": "one_euro",
       "min_cutoff": 3.0,
@@ -630,7 +650,7 @@
      "id": "wholebody",
      "inputs": {
       "image": "frame.image",
-      "rois": "crop.rois"
+      "boxes": "crop.boxes"
      },
      "type": "onnx_model",
      "params": {
@@ -642,8 +662,8 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "person_box": "person.detections",
-    "person_roi": "crop.rois"
+    "detector_box": "person.boxes",
+    "crop_box": "crop.boxes"
    }
   }
  },
@@ -656,21 +676,22 @@
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
+     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
       "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev"
+      "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
       "redetect_interval": 150,
       "fitness_checks": [
        {
-        "check": "roi_missing"
+        "check": "box_missing"
        },
        {
         "check": "bbox_area_collapse",
@@ -699,20 +720,22 @@
     },
     {
      "id": "detected_box",
+     "description": "The last box of the detector.",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "detected_box.value@prev"
      ],
      "type": "first_of"
     },
     {
      "id": "points_box",
+     "description": "The box around the points of the previous frame, with its size floors.",
      "inputs": {
       "keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev",
-      "reference_rois": "detected_box.value"
+      "previous_boxes": "crop.boxes@prev",
+      "reference_boxes": "detected_box.value"
      },
-     "type": "roi_from_points",
+     "type": "boxes_from_points",
      "params": {
       "score_threshold": 0.4,
       "expand_ratio": 1.21,
@@ -723,8 +746,9 @@
     },
     {
      "id": "carried_box",
+     "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
-      "value": "points_box.rois",
+      "value": "points_box.boxes",
       "condition": "trigger.image"
      },
      "type": "gate",
@@ -735,7 +759,7 @@
     {
      "id": "box",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "carried_box.value"
      ],
      "type": "first_of"
@@ -743,7 +767,7 @@
     {
      "id": "crop",
      "inputs": {},
-     "type": "smooth_roi",
+     "type": "smooth_boxes",
      "params": {
       "filter": "one_euro",
       "min_cutoff": 3.0,
@@ -756,7 +780,7 @@
      "id": "wholebody",
      "inputs": {
       "image": "frame.image",
-      "rois": "crop.rois"
+      "boxes": "crop.boxes"
      },
      "type": "onnx_model",
      "params": {
@@ -768,8 +792,8 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "person_box": "person.detections",
-    "person_roi": "crop.rois"
+    "detector_box": "person.boxes",
+    "crop_box": "crop.boxes"
    }
   }
  },
@@ -782,21 +806,22 @@
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
+     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
       "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev"
+      "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
       "redetect_interval": 150,
       "fitness_checks": [
        {
-        "check": "roi_missing"
+        "check": "box_missing"
        },
        {
         "check": "bbox_area_collapse",
@@ -825,20 +850,22 @@
     },
     {
      "id": "detected_box",
+     "description": "The last box of the detector.",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "detected_box.value@prev"
      ],
      "type": "first_of"
     },
     {
      "id": "points_box",
+     "description": "The box around the points of the previous frame, with its size floors.",
      "inputs": {
       "keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev",
-      "reference_rois": "detected_box.value"
+      "previous_boxes": "crop.boxes@prev",
+      "reference_boxes": "detected_box.value"
      },
-     "type": "roi_from_points",
+     "type": "boxes_from_points",
      "params": {
       "score_threshold": 0.4,
       "expand_ratio": 1.21,
@@ -849,8 +876,9 @@
     },
     {
      "id": "carried_box",
+     "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
-      "value": "points_box.rois",
+      "value": "points_box.boxes",
       "condition": "trigger.image"
      },
      "type": "gate",
@@ -861,7 +889,7 @@
     {
      "id": "box",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "carried_box.value"
      ],
      "type": "first_of"
@@ -869,9 +897,9 @@
     {
      "id": "crop",
      "inputs": {
-      "rois": "wholebody.rois"
+      "boxes": "wholebody.boxes"
      },
-     "type": "smooth_roi",
+     "type": "smooth_boxes",
      "params": {
       "filter": "one_euro",
       "min_cutoff": 3.0,
@@ -884,7 +912,7 @@
      "id": "wholebody",
      "inputs": {
       "image": "frame.image",
-      "rois": "crop.rois"
+      "boxes": "crop.boxes"
      },
      "type": "onnx_model",
      "params": {
@@ -896,8 +924,8 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "person_box": "person.detections",
-    "person_roi": "crop.rois"
+    "detector_box": "person.boxes",
+    "crop_box": "crop.boxes"
    }
   }
  },
@@ -910,21 +938,22 @@
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
+     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
       "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev"
+      "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
       "redetect_interval": 150,
       "fitness_checks": [
        {
-        "check": "roi_missing"
+        "check": "box_missing"
        },
        {
         "check": "bbox_area_collapse",
@@ -953,20 +982,22 @@
     },
     {
      "id": "detected_box",
+     "description": "The last box of the detector.",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "detected_box.value@prev"
      ],
      "type": "first_of"
     },
     {
      "id": "points_box",
+     "description": "The box around the points of the previous frame, with its size floors.",
      "inputs": {
       "keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev",
-      "reference_rois": "detected_box.value"
+      "previous_boxes": "crop.boxes@prev",
+      "reference_boxes": "detected_box.value"
      },
-     "type": "roi_from_points",
+     "type": "boxes_from_points",
      "params": {
       "score_threshold": 0.4,
       "expand_ratio": 1.21,
@@ -977,8 +1008,9 @@
     },
     {
      "id": "carried_box",
+     "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
-      "value": "points_box.rois",
+      "value": "points_box.boxes",
       "condition": "trigger.image"
      },
      "type": "gate",
@@ -989,7 +1021,7 @@
     {
      "id": "box",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "carried_box.value"
      ],
      "type": "first_of"
@@ -997,9 +1029,9 @@
     {
      "id": "crop",
      "inputs": {
-      "rois": "frame.image"
+      "boxes": "frame.image"
      },
-     "type": "smooth_roi",
+     "type": "smooth_boxes",
      "params": {
       "filter": "one_euro",
       "min_cutoff": 3.0,
@@ -1012,7 +1044,7 @@
      "id": "wholebody",
      "inputs": {
       "image": "frame.image",
-      "rois": "crop.rois"
+      "boxes": "crop.boxes"
      },
      "type": "onnx_model",
      "params": {
@@ -1024,8 +1056,8 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "person_box": "person.detections",
-    "person_roi": "crop.rois"
+    "detector_box": "person.boxes",
+    "crop_box": "crop.boxes"
    }
   }
  },
@@ -1038,21 +1070,22 @@
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
+     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
       "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev"
+      "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
       "redetect_interval": 150,
       "fitness_checks": [
        {
-        "check": "roi_missing"
+        "check": "box_missing"
        },
        {
         "check": "bbox_area_collapse",
@@ -1081,20 +1114,22 @@
     },
     {
      "id": "detected_box",
+     "description": "The last box of the detector.",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "detected_box.value@prev"
      ],
      "type": "first_of"
     },
     {
      "id": "points_box",
+     "description": "The box around the points of the previous frame, with its size floors.",
      "inputs": {
       "keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev",
-      "reference_rois": "detected_box.value"
+      "previous_boxes": "crop.boxes@prev",
+      "reference_boxes": "detected_box.value"
      },
-     "type": "roi_from_points",
+     "type": "boxes_from_points",
      "params": {
       "score_threshold": 0.4,
       "expand_ratio": 1.21,
@@ -1105,8 +1140,9 @@
     },
     {
      "id": "carried_box",
+     "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
-      "value": "points_box.rois@prev",
+      "value": "points_box.boxes@prev",
       "condition": "trigger.image"
      },
      "type": "gate",
@@ -1117,7 +1153,7 @@
     {
      "id": "box",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "carried_box.value"
      ],
      "type": "first_of"
@@ -1125,9 +1161,9 @@
     {
      "id": "crop",
      "inputs": {
-      "rois": "box.value"
+      "boxes": "box.value"
      },
-     "type": "smooth_roi",
+     "type": "smooth_boxes",
      "params": {
       "filter": "one_euro",
       "min_cutoff": 3.0,
@@ -1140,7 +1176,7 @@
      "id": "wholebody",
      "inputs": {
       "image": "frame.image",
-      "rois": "crop.rois"
+      "boxes": "crop.boxes"
      },
      "type": "onnx_model",
      "params": {
@@ -1152,8 +1188,8 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "person_box": "person.detections",
-    "person_roi": "crop.rois"
+    "detector_box": "person.boxes",
+    "crop_box": "crop.boxes"
    }
   }
  },
@@ -1166,21 +1202,22 @@
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
+     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
       "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev"
+      "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
       "redetect_interval": 150,
       "fitness_checks": [
        {
-        "check": "roi_missing"
+        "check": "box_missing"
        },
        {
         "check": "bbox_area_collapse",
@@ -1209,20 +1246,22 @@
     },
     {
      "id": "detected_box",
+     "description": "The last box of the detector.",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "detected_box.value@prev"
      ],
      "type": "first_of"
     },
     {
      "id": "points_box",
+     "description": "The box around the points of the previous frame, with its size floors.",
      "inputs": {
       "keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev",
-      "reference_rois": "detected_box.value"
+      "previous_boxes": "crop.boxes@prev",
+      "reference_boxes": "detected_box.value"
      },
-     "type": "roi_from_points",
+     "type": "boxes_from_points",
      "params": {
       "score_threshold": 0.4,
       "expand_ratio": 1.21,
@@ -1233,8 +1272,9 @@
     },
     {
      "id": "carried_box",
+     "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
-      "value": "points_box.rois",
+      "value": "points_box.boxes",
       "condition": "trigger.image"
      },
      "type": "gate",
@@ -1245,7 +1285,7 @@
     {
      "id": "box",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "carried_box.value"
      ],
      "type": "first_of"
@@ -1253,9 +1293,9 @@
     {
      "id": "crop",
      "inputs": {
-      "rois": "box.value"
+      "boxes": "box.value"
      },
-     "type": "smooth_roi",
+     "type": "smooth_boxes",
      "params": {
       "filter": "one_euro",
       "min_cutoff": 3.0,
@@ -1268,7 +1308,7 @@
      "id": "wholebody",
      "inputs": {
       "image": "frame.image",
-      "rois": "crop.rois"
+      "boxes": "crop.boxes"
      },
      "type": "onnx_model",
      "params": {
@@ -1280,8 +1320,8 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints@prev",
-    "person_box": "person.detections",
-    "person_roi": "crop.rois"
+    "detector_box": "person.boxes",
+    "crop_box": "crop.boxes"
    }
   }
  },
@@ -1294,21 +1334,22 @@
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
+     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
       "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev"
+      "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
       "redetect_interval": 150,
       "fitness_checks": [
        {
-        "check": "roi_missing"
+        "check": "box_missing"
        },
        {
         "check": "bbox_area_collapse",
@@ -1337,20 +1378,22 @@
     },
     {
      "id": "detected_box",
+     "description": "The last box of the detector.",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "detected_box.value@prev"
      ],
      "type": "first_of"
     },
     {
      "id": "points_box",
+     "description": "The box around the points of the previous frame, with its size floors.",
      "inputs": {
       "keypoints": "wholebody.keypoints@prev",
-      "previous_rois": "crop.rois@prev",
-      "reference_rois": "detected_box.value"
+      "previous_boxes": "crop.boxes@prev",
+      "reference_boxes": "detected_box.value"
      },
-     "type": "roi_from_points",
+     "type": "boxes_from_points",
      "params": {
       "score_threshold": 0.4,
       "expand_ratio": 1.21,
@@ -1361,8 +1404,9 @@
     },
     {
      "id": "carried_box",
+     "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
-      "value": "points_box.rois",
+      "value": "points_box.boxes",
       "condition": "trigger.image"
      },
      "type": "gate",
@@ -1373,7 +1417,7 @@
     {
      "id": "box",
      "inputs": [
-      "person.rois",
+      "person.boxes",
       "carried_box.value"
      ],
      "type": "first_of"
@@ -1381,9 +1425,9 @@
     {
      "id": "crop",
      "inputs": {
-      "rois": "box.value"
+      "boxes": "box.value"
      },
-     "type": "smooth_roi",
+     "type": "smooth_boxes",
      "params": {
       "filter": "one_euro",
       "min_cutoff": 3.0,
@@ -1396,7 +1440,7 @@
      "id": "wholebody",
      "inputs": {
       "image": "frame.image",
-      "rois": "crop.rois"
+      "boxes": "crop.boxes"
      },
      "type": "onnx_model",
      "params": {
@@ -1408,8 +1452,8 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "person_box": "person.detections",
-    "person_roi": "crop.rois",
+    "detector_box": "person.boxes",
+    "crop_box": "crop.boxes",
     "Bad Name": "wholebody.keypoints"
    }
   }

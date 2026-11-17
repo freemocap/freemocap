@@ -34,14 +34,14 @@ def variants(base: dict) -> dict:
 
     return {
         "duplicate_id": edit(lambda c: node(c, "crop").update(id="box")),
-        "reserved_id": edit(lambda c: c["nodes"].append({"id": "frame", "type": "smooth_roi", "inputs": {"rois": "crop.rois"}})),
-        "reference_names_no_node": edit(lambda c: node(c, "crop")["inputs"].update(rois="nothing.rois")),
-        "reference_names_no_port": edit(lambda c: node(c, "crop")["inputs"].update(rois="box.nothing")),
+        "reserved_id": edit(lambda c: c["nodes"].append({"id": "frame", "type": "smooth_boxes", "inputs": {"boxes": "crop.boxes"}})),
+        "reference_names_no_node": edit(lambda c: node(c, "crop")["inputs"].update(boxes="nothing.boxes")),
+        "reference_names_no_port": edit(lambda c: node(c, "crop")["inputs"].update(boxes="box.nothing")),
         "unknown_input": edit(lambda c: node(c, "crop")["inputs"].update(extra="box.value")),
         "missing_input": edit(lambda c: node(c, "crop")["inputs"].clear()),
-        "same_frame_cycle": edit(lambda c: node(c, "crop")["inputs"].update(rois="wholebody.rois")),
-        "port_type_mismatch": edit(lambda c: node(c, "crop")["inputs"].update(rois="frame.image")),
-        "any_from_only_prev": edit(lambda c: node(c, "carried_box")["inputs"].update(value="points_box.rois@prev")),
+        "same_frame_cycle": edit(lambda c: node(c, "crop")["inputs"].update(boxes="wholebody.boxes")),
+        "port_type_mismatch": edit(lambda c: node(c, "crop")["inputs"].update(boxes="frame.image")),
+        "any_from_only_prev": edit(lambda c: node(c, "carried_box")["inputs"].update(value="points_box.boxes@prev")),
         "output_is_prev": edit(lambda c: c["outputs"].update(wholebody="wholebody.keypoints@prev")),
         "output_name_not_a_name": edit(lambda c: c["outputs"].update({"Bad Name": "wholebody.keypoints"})),
     }

@@ -81,7 +81,8 @@ test('a node description is set, survives a rename, and empty text removes the k
     assert.equal(config.nodes.find(node => node.id === 'cut')!.description, text);
     config = setNodeDescription(config, 'cut', '');
     assert.equal('description' in config.nodes.find(node => node.id === 'cut')!, false);
-    assert.deepEqual(setNodeDescription(builtIn, 'crop', ''), builtIn);
+    const bare = setNodeDescription(builtIn, 'crop', '');
+    assert.deepEqual(setNodeDescription(bare, 'crop', ''), bare);
 });
 
 test('building a pipeline from nothing gives a config the checks accept', () => {

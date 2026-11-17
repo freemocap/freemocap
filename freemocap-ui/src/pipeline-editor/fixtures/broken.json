@@ -98,6 +98,7 @@
     },
     {
      "id": "box",
+     "description": "Smooth the box with a One Euro filter on each frame. RTMW crops the person with this box.",
      "inputs": {
       "boxes": "box.value"
      },
@@ -119,7 +120,7 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
       "size": "m"
      }
     }
@@ -230,6 +231,7 @@
     },
     {
      "id": "crop",
+     "description": "Smooth the box with a One Euro filter on each frame. RTMW crops the person with this box.",
      "inputs": {
       "boxes": "box.value"
      },
@@ -251,7 +253,7 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
       "size": "m"
      }
     },
@@ -369,6 +371,7 @@
     },
     {
      "id": "crop",
+     "description": "Smooth the box with a One Euro filter on each frame. RTMW crops the person with this box.",
      "inputs": {
       "boxes": "nothing.boxes"
      },
@@ -390,7 +393,7 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
       "size": "m"
      }
     }
@@ -501,6 +504,7 @@
     },
     {
      "id": "crop",
+     "description": "Smooth the box with a One Euro filter on each frame. RTMW crops the person with this box.",
      "inputs": {
       "boxes": "box.nothing"
      },
@@ -522,7 +526,7 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
       "size": "m"
      }
     }
@@ -633,6 +637,7 @@
     },
     {
      "id": "crop",
+     "description": "Smooth the box with a One Euro filter on each frame. RTMW crops the person with this box.",
      "inputs": {
       "boxes": "box.value",
       "extra": "box.value"
@@ -655,7 +660,7 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
       "size": "m"
      }
     }
@@ -766,6 +771,7 @@
     },
     {
      "id": "crop",
+     "description": "Smooth the box with a One Euro filter on each frame. RTMW crops the person with this box.",
      "inputs": {},
      "type": "smooth_boxes",
      "params": {
@@ -785,7 +791,7 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
       "size": "m"
      }
     }
@@ -896,6 +902,7 @@
     },
     {
      "id": "crop",
+     "description": "Smooth the box with a One Euro filter on each frame. RTMW crops the person with this box.",
      "inputs": {
       "boxes": "wholebody.boxes"
      },
@@ -917,7 +924,7 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
       "size": "m"
      }
     }
@@ -1028,6 +1035,7 @@
     },
     {
      "id": "crop",
+     "description": "Smooth the box with a One Euro filter on each frame. RTMW crops the person with this box.",
      "inputs": {
       "boxes": "frame.image"
      },
@@ -1049,7 +1057,7 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
       "size": "m"
      }
     }
@@ -1160,6 +1168,7 @@
     },
     {
      "id": "crop",
+     "description": "Smooth the box with a One Euro filter on each frame. RTMW crops the person with this box.",
      "inputs": {
       "boxes": "box.value"
      },
@@ -1181,7 +1190,7 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
       "size": "m"
      }
     }
@@ -1292,6 +1301,7 @@
     },
     {
      "id": "crop",
+     "description": "Smooth the box with a One Euro filter on each frame. RTMW crops the person with this box.",
      "inputs": {
       "boxes": "box.value"
      },
@@ -1313,7 +1323,7 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
       "size": "m"
      }
     }
@@ -1424,6 +1434,7 @@
     },
     {
      "id": "crop",
+     "description": "Smooth the box with a One Euro filter on each frame. RTMW crops the person with this box.",
      "inputs": {
       "boxes": "box.value"
      },
@@ -1445,7 +1456,7 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "7d69257ab3a026712ae799cdbc89378adb8e7c1a3cfcaad5cecdf6170a390cab",
+      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
       "size": "m"
      }
     }

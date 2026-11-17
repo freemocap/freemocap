@@ -14,7 +14,7 @@ import Inspector from './Inspector';
 import NodeCard from './NodeCard';
 import {
     addNode, checkGraph, connect, disconnect, FRAME, type NodeType, newPipeline, parsePipelineYaml, pipelineFileName,
-    type PipelineConfig, type Problem, refType, removeNode, setOutput, toPipelineYaml, typesByName, uniqueId, wouldCycle,
+    type PipelineConfig, type Problem, refType, refusalLine, removeNode, setOutput, toPipelineYaml, typesByName, uniqueId, wouldCycle,
 } from './pipeline-model';
 import {type Catalog, type CheckState, fetchPipelineConfig, useTrackerCatalog, useTrackerCheck} from './tracker-service';
 
@@ -29,10 +29,6 @@ type FilePickerWindow = Window & {
 };
 const picker = window as FilePickerWindow;
 
-/** The first line of Tracker's refusal that names a rule, for a one-line status. */
-const refusalLine = (error: string) => error.split('\n')
-    .map(line => line.replace(/^\s*Value error, /, '').replace(/\s*\[type=.*$/, '').trim())
-    .find(line => line.startsWith('V-')) ?? error.split('\n')[0];
 
 function useUndoKeys() {
     useEffect(() => {
@@ -194,7 +190,8 @@ function Editor() {
         const match = error ? RULE_AND_NODE.exec(error) : null;
         if (error && !found.some(problem => problem.rule === match?.[1])) {
             const nodeId = match && config.nodes.some(node => node.id === match[2]) ? match[2] : undefined;
-            found.push({rule: match?.[1] ?? null, nodeId, message: `Tracker: ${refusalLine(error)}`});
+            found.push({rule: match?.[1] ?? null, nodeId, tracker: error,
+                message: match ? `Tracker: ${refusalLine(error)}` : refusalLine(error)});
         }
         return found;
     }, [catalog, config, types, check]);
@@ -315,8 +312,8 @@ function Editor() {
         <footer className="pe-problems" aria-label="Problems">
             {problems.length === 0 ? <span className="pe-note">No problems found{catalog ? '' : ' yet: the checks wait for the node types'}.</span>
                 : problems.map((problem, index) => <button key={index} type="button" className="pe-problem"
-                    onClick={() => problem.nodeId && select({kind: 'node', id: problem.nodeId})}>
-                    <code>{problem.rule ?? 'unknown type'}</code> {problem.message}
+                    title={problem.tracker} onClick={() => problem.nodeId && select({kind: 'node', id: problem.nodeId})}>
+                    <code>{problem.rule ?? (problem.tracker ? 'Tracker' : 'unknown type')}</code> {problem.message}
                 </button>)}
         </footer>
     </div>;

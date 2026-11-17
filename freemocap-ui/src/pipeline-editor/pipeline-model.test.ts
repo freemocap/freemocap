@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import yaml from 'js-yaml';
 import {
-    addNode, checkGraph, connect, disconnect, type NodeType, parsePipelineYaml, type PipelineConfig, refType, removeNode,
+    addNode, checkGraph, connect, disconnect, type NodeType, parsePipelineYaml, type PipelineConfig, refType, refusalLine, removeNode,
     renameNode, setNodeDescription, setParam, setPrev, toPipelineYaml, typesByName, wouldCycle,
 } from './pipeline-model';
 import nodeTypes from './fixtures/node-types.json';
@@ -42,6 +42,14 @@ test('any outputs take the type of their non-@prev any_from inputs', () => {
     assert.equal(refType(builtIn, types, 'box.value'), 'boxes');
     assert.equal(refType(builtIn, types, 'carried_box.value'), 'boxes');
     assert.equal(refType(builtIn, types, 'frame.image'), 'image');
+});
+
+test("a one-line refusal is Tracker's rule line, else pydantic's first field error", () => {
+    // Recorded from skellytracker's load_pipeline on the built-in with two bad fields.
+    const fields = "2 validation errors for PipelineConfig\nnodes.6.smooth_boxes.colour\n  Extra inputs are not permitted [type=extra_forbidden, input_value='red', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/extra_forbidden\nnodes.7.onnx_model.params.size\n  Input should be a valid string [type=string_type, input_value=7, input_type=int]";
+    assert.equal(refusalLine(fields), 'nodes.6.smooth_boxes.colour: Extra inputs are not permitted');
+    assert.equal(refusalLine('1 validation error for PipelineConfig\n  Value error, V-node.gate-1: carried_box: bad [type=value_error]'), 'V-node.gate-1: carried_box: bad');
+    assert.equal(refusalLine('no such pipeline'), 'no such pipeline');
 });
 
 test('a same-frame edge back into a source is a cycle; the frame never is', () => {

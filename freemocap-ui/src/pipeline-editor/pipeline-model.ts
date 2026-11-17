@@ -28,10 +28,12 @@ export interface PipelineConfig {
 }
 
 export interface Problem {
-    /** Tracker's rule ID, for example `V-pipeline.graph-3`; null for a node type the catalog lacks. */
+    /** Tracker's rule ID, for example `V-pipeline.graph-3`; null for a node type the catalog lacks or a Tracker refusal without one. */
     rule: string | null;
     nodeId?: string;
     message: string;
+    /** Tracker's whole refusal, on a problem that came from Tracker's check rather than the TS checks. */
+    tracker?: string;
 }
 
 // The file grammar of skellytracker/core/pipelines/config.py; fixtures/broken.json catches drift.
@@ -101,6 +103,16 @@ function reaches(edges: Map<string, Set<string>>, from: string, to: string): boo
 /** True when a same-frame edge from `source` into `target` would make a cycle. */
 export const wouldCycle = (config: PipelineConfig, source: string, target: string) =>
     source !== FRAME && reaches(sameFrameEdges(config), source, target);
+
+/** The line of Tracker's refusal that names a rule, else its first field error, for a one-line status. */
+export function refusalLine(error: string): string {
+    const lines = error.split('\n').map(line => line.replace(/^\s*Value error, /, '').replace(/\s*\[type=.*$/, '').trimEnd());
+    const rule = lines.map(line => line.trim()).find(line => line.startsWith('V-'));
+    if (rule) return rule;
+    // pydantic: a count header, then each error's unindented `loc` and its indented message on the next line
+    const at = lines.findIndex((line, index) => index > 0 && /^\S/.test(line) && /^\s+\S/.test(lines[index + 1] ?? ''));
+    return at > 0 ? `${lines[at]}: ${lines[at + 1].trim()}` : lines[0];
+}
 
 /** Every general graph problem, not only the first one Tracker raises. */
 export function checkGraph(config: PipelineConfig, types: Map<string, NodeType>): Problem[] {

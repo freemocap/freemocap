@@ -65,7 +65,7 @@ environment cannot sync. Python tests of the tracker router run in a temporary u
 
 ## Owner corrections after approval (2026-11-16)
 
-- Node-type rules (`V-node.first_of-1`, `V-pipeline.graph-8`, `V-node.roi_from_points-6`,
+- Node-type rules (`V-node.first_of-1`, `V-pipeline.graph-8`, `V-node.boxes_from_points-6` (was `roi_from_points`),
   `V-node.redetect_trigger-2`) stay in Tracker, not TS: `POST /tracker/pipelines/check` runs
   `load_pipeline` + `check_pipeline` on the edited config (debounced) and returns refusals as data.
   This replaces "no check endpoint" (Q13) and the node-rule part of Q12.
@@ -79,6 +79,12 @@ environment cannot sync. Python tests of the tracker router run in a temporary u
 - The palette is a searchable flat list: every `section` is `node.<type>`, so grouping by it groups nothing.
 - Fixtures: `freemocap-ui/tools/make-pipeline-editor-fixtures.py`. 3 of 5 spec examples have no export
   on this machine (their models are not installed); their YAML still round-trips.
+- skellytracker ADR-2RWC (`pipeline-gui` @ `df56e386`): port types `roi` and `detections` became `boxes`
+  (`InstanceBoxes`); `roi_from_points`/`roi_hold`/`smooth_roi` became `boxes_from_points`/`hold_boxes`/
+  `smooth_boxes`; the built-in's outputs are `detector_box` and `crop_box`. Fixtures re-recorded (every
+  broken variant keeps its rule ID); Core reads `crop_box` in `pipeline_runs.py`.
+- A Tracker refusal without a rule ID is labelled `Tracker` in the problems strip (`Problem.tracker` holds
+  the whole refusal for its tooltip); `refusalLine` falls back to pydantic's first `loc: message`.
 - Viewing without the full app: serve `tracker_router` alone on port 53117 and the page with Vite
   minus the Electron plugin; Playwright drove it in system Edge (`channel: 'msedge'`).
 

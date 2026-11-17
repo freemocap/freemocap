@@ -26,11 +26,17 @@
 }
 
 .pe-title {
+  flex: none;
+  white-space: nowrap;
   font-weight: 650;
   margin-right: 6px;
 }
 
 .pe-file {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--color-text-muted);
@@ -49,6 +55,8 @@
 }
 
 .pe-button {
+  flex: none;
+  white-space: nowrap;
   height: 28px;
   padding: 0 10px;
   border-radius: 6px;
@@ -57,6 +65,11 @@
   color: var(--color-text-primary);
   font: inherit;
   cursor: pointer;
+}
+
+/* A select is as wide as its longest option; the open list still shows whole keys. */
+select.pe-button {
+  max-width: 20ch;
 }
 
 .pe-button:hover:not(:disabled) {

@@ -87,6 +87,16 @@ environment cannot sync. Python tests of the tracker router run in a temporary u
   the whole refusal for its tooltip); `refusalLine` falls back to pydantic's first `loc: message`.
 - Viewing without the full app: serve `tracker_router` alone on port 53117 and the page with Vite
   minus the Electron plugin; Playwright drove it in system Edge (`channel: 'msedge'`).
+- Pop-up window: `electron/main/services/pipeline-editor-window.ts` owns the window; the only shared
+  Electron edit is one Data-menu entry in `menu-builder.ts` (label `menuPipelineEditor`). It stays out
+  of `window-manager.ts` and `api.ts`, where the pipeline-metrics window lands, so the merge stays
+  mechanical. It is a child of the main window (closes with it, so the app still quits), has no
+  preload, refuses navigation, and a second menu click focuses the open one. The page reads the
+  main window's saved server host and port from shared `localStorage` and follows changes.
+- Driving it in Electron: run `VSCODE_DEBUG=1 NODE_ENV=development npx vite` (renderer on :7777, no
+  Electron start), then Playwright `_electron.launch` on `dist-electron/main/index.js` with
+  `NODE_ENV=development`, `VITE_DEV_SERVER_URL=http://127.0.0.1:7777/` and `ELECTRON_RUN_AS_NODE`
+  removed (VS Code sets it). Dev mode matters: a production launch auto-starts the installed server.
 
 ## Progress
 
@@ -96,5 +106,9 @@ environment cannot sync. Python tests of the tracker router run in a temporary u
 - [x] editor UI: open/drop/catalog pipeline, palette, connect with type refusal and auto `@prev`,
   inspector, undo/redo, save via File System Access API or download, server-restart recovery
 
-Next: pop-up window integration (open `pipeline-editor.html` in a `BrowserWindow`), and choosing the
-saved pipeline in FreeMoCap (today `PIPELINE_KEYS` hard-maps two built-ins).
+- [x] rebased onto `sidecar-implementation` d3516435; fixtures regenerated on skellytracker 19b1bf88
+- [x] pop-up window: Data → Pipeline Editor… opens the page in a child `BrowserWindow` (verified in
+  Electron dev mode; the packaged `loadFile` path is checked only by the build output)
+
+Next (needs the owner's go-ahead, out of v1 scope): choosing the saved pipeline in FreeMoCap (today
+`PIPELINE_KEYS` hard-maps two built-ins), running and preview.

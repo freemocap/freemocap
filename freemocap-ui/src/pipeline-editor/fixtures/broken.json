@@ -14,7 +14,6 @@
      "id": "trigger",
      "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
-      "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
@@ -36,7 +35,8 @@
     {
      "id": "person",
      "inputs": {
-      "image": "trigger.image"
+      "image": "frame.image",
+      "run_if": "trigger.redetect"
      },
      "type": "onnx_model",
      "params": {
@@ -81,11 +81,11 @@
      "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
       "value": "points_box.boxes",
-      "condition": "trigger.image"
+      "condition": "trigger.redetect"
      },
      "type": "gate",
      "params": {
-      "mode": "is_empty"
+      "mode": "is_false"
      }
     },
     {
@@ -127,8 +127,7 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "detector_box": "person.boxes",
-    "crop_box": "crop.boxes"
+    "boxes": "crop.boxes"
    }
   }
  },
@@ -147,7 +146,6 @@
      "id": "trigger",
      "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
-      "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
@@ -169,7 +167,8 @@
     {
      "id": "person",
      "inputs": {
-      "image": "trigger.image"
+      "image": "frame.image",
+      "run_if": "trigger.redetect"
      },
      "type": "onnx_model",
      "params": {
@@ -214,11 +213,11 @@
      "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
       "value": "points_box.boxes",
-      "condition": "trigger.image"
+      "condition": "trigger.redetect"
      },
      "type": "gate",
      "params": {
-      "mode": "is_empty"
+      "mode": "is_false"
      }
     },
     {
@@ -267,8 +266,7 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "detector_box": "person.boxes",
-    "crop_box": "crop.boxes"
+    "boxes": "crop.boxes"
    }
   }
  },
@@ -287,7 +285,6 @@
      "id": "trigger",
      "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
-      "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
@@ -309,7 +306,8 @@
     {
      "id": "person",
      "inputs": {
-      "image": "trigger.image"
+      "image": "frame.image",
+      "run_if": "trigger.redetect"
      },
      "type": "onnx_model",
      "params": {
@@ -354,11 +352,11 @@
      "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
       "value": "points_box.boxes",
-      "condition": "trigger.image"
+      "condition": "trigger.redetect"
      },
      "type": "gate",
      "params": {
-      "mode": "is_empty"
+      "mode": "is_false"
      }
     },
     {
@@ -400,8 +398,7 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "detector_box": "person.boxes",
-    "crop_box": "crop.boxes"
+    "boxes": "crop.boxes"
    }
   }
  },
@@ -420,7 +417,6 @@
      "id": "trigger",
      "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
-      "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
@@ -442,7 +438,8 @@
     {
      "id": "person",
      "inputs": {
-      "image": "trigger.image"
+      "image": "frame.image",
+      "run_if": "trigger.redetect"
      },
      "type": "onnx_model",
      "params": {
@@ -487,11 +484,11 @@
      "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
       "value": "points_box.boxes",
-      "condition": "trigger.image"
+      "condition": "trigger.redetect"
      },
      "type": "gate",
      "params": {
-      "mode": "is_empty"
+      "mode": "is_false"
      }
     },
     {
@@ -533,8 +530,7 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "detector_box": "person.boxes",
-    "crop_box": "crop.boxes"
+    "boxes": "crop.boxes"
    }
   }
  },
@@ -553,7 +549,6 @@
      "id": "trigger",
      "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
-      "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
@@ -575,7 +570,8 @@
     {
      "id": "person",
      "inputs": {
-      "image": "trigger.image"
+      "image": "frame.image",
+      "run_if": "trigger.redetect"
      },
      "type": "onnx_model",
      "params": {
@@ -620,11 +616,11 @@
      "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
       "value": "points_box.boxes",
-      "condition": "trigger.image"
+      "condition": "trigger.redetect"
      },
      "type": "gate",
      "params": {
-      "mode": "is_empty"
+      "mode": "is_false"
      }
     },
     {
@@ -667,8 +663,7 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "detector_box": "person.boxes",
-    "crop_box": "crop.boxes"
+    "boxes": "crop.boxes"
    }
   }
  },
@@ -687,7 +682,6 @@
      "id": "trigger",
      "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
-      "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
@@ -709,7 +703,8 @@
     {
      "id": "person",
      "inputs": {
-      "image": "trigger.image"
+      "image": "frame.image",
+      "run_if": "trigger.redetect"
      },
      "type": "onnx_model",
      "params": {
@@ -754,11 +749,11 @@
      "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
       "value": "points_box.boxes",
-      "condition": "trigger.image"
+      "condition": "trigger.redetect"
      },
      "type": "gate",
      "params": {
-      "mode": "is_empty"
+      "mode": "is_false"
      }
     },
     {
@@ -798,8 +793,7 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "detector_box": "person.boxes",
-    "crop_box": "crop.boxes"
+    "boxes": "crop.boxes"
    }
   }
  },
@@ -818,7 +812,6 @@
      "id": "trigger",
      "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
-      "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
@@ -840,7 +833,8 @@
     {
      "id": "person",
      "inputs": {
-      "image": "trigger.image"
+      "image": "frame.image",
+      "run_if": "trigger.redetect"
      },
      "type": "onnx_model",
      "params": {
@@ -885,11 +879,11 @@
      "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
       "value": "points_box.boxes",
-      "condition": "trigger.image"
+      "condition": "trigger.redetect"
      },
      "type": "gate",
      "params": {
-      "mode": "is_empty"
+      "mode": "is_false"
      }
     },
     {
@@ -931,8 +925,7 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "detector_box": "person.boxes",
-    "crop_box": "crop.boxes"
+    "boxes": "crop.boxes"
    }
   }
  },
@@ -951,7 +944,6 @@
      "id": "trigger",
      "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
-      "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
@@ -973,7 +965,8 @@
     {
      "id": "person",
      "inputs": {
-      "image": "trigger.image"
+      "image": "frame.image",
+      "run_if": "trigger.redetect"
      },
      "type": "onnx_model",
      "params": {
@@ -1018,11 +1011,11 @@
      "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
       "value": "points_box.boxes",
-      "condition": "trigger.image"
+      "condition": "trigger.redetect"
      },
      "type": "gate",
      "params": {
-      "mode": "is_empty"
+      "mode": "is_false"
      }
     },
     {
@@ -1064,8 +1057,7 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "detector_box": "person.boxes",
-    "crop_box": "crop.boxes"
+    "boxes": "crop.boxes"
    }
   }
  },
@@ -1084,7 +1076,6 @@
      "id": "trigger",
      "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
-      "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
@@ -1106,7 +1097,8 @@
     {
      "id": "person",
      "inputs": {
-      "image": "trigger.image"
+      "image": "frame.image",
+      "run_if": "trigger.redetect"
      },
      "type": "onnx_model",
      "params": {
@@ -1151,11 +1143,11 @@
      "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
       "value": "points_box.boxes@prev",
-      "condition": "trigger.image"
+      "condition": "trigger.redetect"
      },
      "type": "gate",
      "params": {
-      "mode": "is_empty"
+      "mode": "is_false"
      }
     },
     {
@@ -1197,13 +1189,12 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "detector_box": "person.boxes",
-    "crop_box": "crop.boxes"
+    "boxes": "crop.boxes"
    }
   }
  },
- "output_is_prev": {
-  "rule": "V-pipeline.outputs-1",
+ "prev_on_flag": {
+  "rule": "V-pipeline.graph-12",
   "config": {
    "schema_version": "2.0.0",
    "pipeline_id": "yolox-rtmw-wholebody",
@@ -1217,7 +1208,6 @@
      "id": "trigger",
      "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
-      "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
@@ -1239,7 +1229,8 @@
     {
      "id": "person",
      "inputs": {
-      "image": "trigger.image"
+      "image": "frame.image",
+      "run_if": "trigger.redetect"
      },
      "type": "onnx_model",
      "params": {
@@ -1284,11 +1275,143 @@
      "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
       "value": "points_box.boxes",
-      "condition": "trigger.image"
+      "condition": "trigger.redetect@prev"
      },
      "type": "gate",
      "params": {
-      "mode": "is_empty"
+      "mode": "is_false"
+     }
+    },
+    {
+     "id": "box",
+     "inputs": [
+      "person.boxes",
+      "carried_box.value"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "crop",
+     "description": "Smooth the box with a One Euro filter on each frame. RTMW crops the person with this box.",
+     "inputs": {
+      "boxes": "box.value"
+     },
+     "type": "smooth_boxes",
+     "params": {
+      "filter": "one_euro",
+      "min_cutoff": 3.0,
+      "beta": 0.02,
+      "d_cutoff": 1.0,
+      "reset_after_ms": 500.0
+     }
+    },
+    {
+     "id": "wholebody",
+     "inputs": {
+      "image": "frame.image",
+      "boxes": "crop.boxes"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "rtmw-wholebody133@openmmlab-exporter",
+      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
+      "size": "m"
+     }
+    }
+   ],
+   "outputs": {
+    "wholebody": "wholebody.keypoints",
+    "boxes": "crop.boxes"
+   }
+  }
+ },
+ "output_is_prev": {
+  "rule": "V-pipeline.outputs-1",
+  "config": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "yolox-rtmw-wholebody",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
+   "nodes": [
+    {
+     "id": "trigger",
+     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
+     "inputs": {
+      "previous_keypoints": "wholebody.keypoints@prev",
+      "previous_boxes": "crop.boxes@prev"
+     },
+     "type": "redetect_trigger",
+     "params": {
+      "redetect_interval": 150,
+      "fitness_checks": [
+       {
+        "check": "box_missing"
+       },
+       {
+        "check": "bbox_area_collapse",
+        "min_area_ratio": 0.0,
+        "min_score": 0.4
+       }
+      ]
+     }
+    },
+    {
+     "id": "person",
+     "inputs": {
+      "image": "frame.image",
+      "run_if": "trigger.redetect"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "yolox-person@openmmlab-exporter",
+      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "size": "m",
+      "object_decode": {
+       "nms": {
+        "post_nms_top_k": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "detected_box",
+     "description": "The last box of the detector.",
+     "inputs": [
+      "person.boxes",
+      "detected_box.value@prev"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "points_box",
+     "description": "The box around the points of the previous frame, with its size floors.",
+     "inputs": {
+      "keypoints": "wholebody.keypoints@prev",
+      "previous_boxes": "crop.boxes@prev",
+      "reference_boxes": "detected_box.value"
+     },
+     "type": "boxes_from_points",
+     "params": {
+      "score_threshold": 0.4,
+      "expand_ratio": 1.21,
+      "min_previous_ratio": 0.995,
+      "min_reference_ratio": 0.5,
+      "min_size_px": 80.0
+     }
+    },
+    {
+     "id": "carried_box",
+     "description": "Use the points box only on a frame with no detection request.",
+     "inputs": {
+      "value": "points_box.boxes",
+      "condition": "trigger.redetect"
+     },
+     "type": "gate",
+     "params": {
+      "mode": "is_false"
      }
     },
     {
@@ -1330,12 +1453,11 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints@prev",
-    "detector_box": "person.boxes",
-    "crop_box": "crop.boxes"
+    "boxes": "crop.boxes"
    }
   }
  },
- "output_name_not_a_name": {
+ "output_key_unknown": {
   "rule": "V-pipeline.outputs-1",
   "config": {
    "schema_version": "2.0.0",
@@ -1350,7 +1472,6 @@
      "id": "trigger",
      "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
      "inputs": {
-      "image": "frame.image",
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
@@ -1372,7 +1493,8 @@
     {
      "id": "person",
      "inputs": {
-      "image": "trigger.image"
+      "image": "frame.image",
+      "run_if": "trigger.redetect"
      },
      "type": "onnx_model",
      "params": {
@@ -1417,11 +1539,11 @@
      "description": "Use the points box only on a frame with no detection request.",
      "inputs": {
       "value": "points_box.boxes",
-      "condition": "trigger.image"
+      "condition": "trigger.redetect"
      },
      "type": "gate",
      "params": {
-      "mode": "is_empty"
+      "mode": "is_false"
      }
     },
     {
@@ -1463,9 +1585,140 @@
    ],
    "outputs": {
     "wholebody": "wholebody.keypoints",
-    "detector_box": "person.boxes",
-    "crop_box": "crop.boxes",
-    "Bad Name": "wholebody.keypoints"
+    "boxes": "crop.boxes",
+    "detector_box": "crop.boxes"
+   }
+  }
+ },
+ "output_port_type": {
+  "rule": "V-pipeline.outputs-4",
+  "config": {
+   "schema_version": "2.0.0",
+   "pipeline_id": "yolox-rtmw-wholebody",
+   "source": {
+    "name": "skellytracker",
+    "version": "2.0.0"
+   },
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
+   "nodes": [
+    {
+     "id": "trigger",
+     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
+     "inputs": {
+      "previous_keypoints": "wholebody.keypoints@prev",
+      "previous_boxes": "crop.boxes@prev"
+     },
+     "type": "redetect_trigger",
+     "params": {
+      "redetect_interval": 150,
+      "fitness_checks": [
+       {
+        "check": "box_missing"
+       },
+       {
+        "check": "bbox_area_collapse",
+        "min_area_ratio": 0.0,
+        "min_score": 0.4
+       }
+      ]
+     }
+    },
+    {
+     "id": "person",
+     "inputs": {
+      "image": "frame.image",
+      "run_if": "trigger.redetect"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "yolox-person@openmmlab-exporter",
+      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "size": "m",
+      "object_decode": {
+       "nms": {
+        "post_nms_top_k": 1
+       }
+      }
+     }
+    },
+    {
+     "id": "detected_box",
+     "description": "The last box of the detector.",
+     "inputs": [
+      "person.boxes",
+      "detected_box.value@prev"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "points_box",
+     "description": "The box around the points of the previous frame, with its size floors.",
+     "inputs": {
+      "keypoints": "wholebody.keypoints@prev",
+      "previous_boxes": "crop.boxes@prev",
+      "reference_boxes": "detected_box.value"
+     },
+     "type": "boxes_from_points",
+     "params": {
+      "score_threshold": 0.4,
+      "expand_ratio": 1.21,
+      "min_previous_ratio": 0.995,
+      "min_reference_ratio": 0.5,
+      "min_size_px": 80.0
+     }
+    },
+    {
+     "id": "carried_box",
+     "description": "Use the points box only on a frame with no detection request.",
+     "inputs": {
+      "value": "points_box.boxes",
+      "condition": "trigger.redetect"
+     },
+     "type": "gate",
+     "params": {
+      "mode": "is_false"
+     }
+    },
+    {
+     "id": "box",
+     "inputs": [
+      "person.boxes",
+      "carried_box.value"
+     ],
+     "type": "first_of"
+    },
+    {
+     "id": "crop",
+     "description": "Smooth the box with a One Euro filter on each frame. RTMW crops the person with this box.",
+     "inputs": {
+      "boxes": "box.value"
+     },
+     "type": "smooth_boxes",
+     "params": {
+      "filter": "one_euro",
+      "min_cutoff": 3.0,
+      "beta": 0.02,
+      "d_cutoff": 1.0,
+      "reset_after_ms": 500.0
+     }
+    },
+    {
+     "id": "wholebody",
+     "inputs": {
+      "image": "frame.image",
+      "boxes": "crop.boxes"
+     },
+     "type": "onnx_model",
+     "params": {
+      "key": "rtmw-wholebody133@openmmlab-exporter",
+      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
+      "size": "m"
+     }
+    }
+   ],
+   "outputs": {
+    "wholebody": "wholebody.keypoints",
+    "boxes": "wholebody.keypoints"
    }
   }
  }

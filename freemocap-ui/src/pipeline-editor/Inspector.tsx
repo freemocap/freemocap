@@ -79,12 +79,10 @@ function PipelineInspector({config}: {config: PipelineConfig}) {
         {field('description', config.description ?? '', withDescription, undefined, true)}
         {field('source name', config.source.name, (current, text) => ({...current, source: {...current.source, name: text}}))}
         {field('source version', config.source.version, (current, text) => ({...current, source: {...current.source, version: text}}))}
-        <SettingsGroupHeading text="Outputs" info={{title: 'Outputs', text: 'Wire a port into the outputs card to add one.'}}/>
+        <SettingsGroupHeading text="Outputs" info={{title: 'Outputs', text: 'What the pipeline delivers: wholebody and holistic take a keypoints port, boxes takes a boxes port. Wire a port into the outputs card to set one. A pipeline needs one or more.'}}/>
         {Object.entries(config.outputs).map(([name, ref]) => <SettingRow key={name} label={`${name} ← ${ref}`}
-            info={{title: name, text: 'A public output of the pipeline result.'}}
+            info={{title: name, text: 'A delivered output of the pipeline result.'}}
             control={<span className="pe-param-control">
-                <CommitInput label={`rename ${name}`} value={name} valid={text => nameError(text) ?? (text in config.outputs ? 'taken' : null)}
-                    onCommit={text => edit(current => setOutput(setOutput(current, name, undefined), text, ref))}/>
                 <button type="button" className="pe-reset" aria-label={`Remove output ${name}`}
                     onClick={() => edit(current => setOutput(current, name, undefined))}>×</button>
             </span>}/>)}

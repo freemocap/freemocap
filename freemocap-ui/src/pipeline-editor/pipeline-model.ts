@@ -22,6 +22,7 @@ export interface PipelineConfig {
     source: {name: string; version: string};
     description?: string;
     nodes: PipelineNode[];
+    /** The delivered outputs: the keys of `OUTPUT_TYPES`, one or more. */
     outputs: Record<string, string>;
     instrumentation?: {timing_spans?: string[]; taps?: {name: string; port: string}[]};
     [key: string]: unknown;
@@ -41,6 +42,10 @@ export const FRAME = 'frame';
 export const FRAME_PORT = 'image';
 export const VARIADIC = '*';
 const RESERVED_IDS = ['pipeline', FRAME];
+/** The keys of the `outputs` block and the port type each takes. */
+export const OUTPUT_TYPES: Record<string, string> = {wholebody: 'keypoints', holistic: 'keypoints', boxes: 'boxes'};
+/** The port types an `@prev` reference can name. */
+export const PREV_TYPES = ['boxes', 'keypoints'];
 const PORT_REF = /^([a-z][a-z0-9_-]*)\.([a-z][a-z0-9_]*)(@prev)?$/;
 export const NAME = /^[a-z][a-z0-9_-]*$/;
 /** shortcut: the one version Tracker implements; read it from Tracker when a second one exists. */
@@ -63,23 +68,24 @@ export const isVariadic = (type: NodeType) => type.inputs.some(port => port.name
 
 export const typesByName = (types: NodeType[]) => new Map(types.map(type => [type.type, type]));
 
-const portType = (ports: NodeType['inputs'], name: string) => ports.find(port => port.name === name)?.port_type;
+const portTypes = (ports: NodeType['inputs'], name: string) => ports.find(port => port.name === name)?.port_types;
 
-/** The port type a reference gives; an `any` output takes the type of its `any_from` inputs that are not `@prev`. */
+/** The port type a reference gives, or undefined when it is not known. An output with two or more
+ *  port types takes the type of its `any_from` inputs that are not `@prev`. */
 export function refType(config: PipelineConfig, types: Map<string, NodeType>, ref: string, seen = new Set<string>()): string | undefined {
     const parsed = parseRef(ref);
     if (!parsed) return undefined;
     if (parsed.node === FRAME) return parsed.port === FRAME_PORT ? 'image' : undefined;
     const node = config.nodes.find(item => item.id === parsed.node);
     const type = node && types.get(node.type);
-    const declared = type && portType(type.outputs, parsed.port);
-    if (!node || !type || declared !== 'any') return declared;
-    if (seen.has(node.id)) return 'any';
+    const declared = type && portTypes(type.outputs, parsed.port);
+    if (!node || !type || !declared || declared.length === 1) return declared?.[0];
+    if (seen.has(node.id)) return undefined;
     const given = new Set(inputItems(node)
         .filter(([name, source]) => type.any_from.includes(name) && !source.endsWith('@prev'))
         .map(([, source]) => refType(config, types, source, new Set([...seen, node.id]))));
-    given.delete('any');
-    return given.size === 1 ? [...given][0] : 'any';
+    given.delete(undefined);
+    return given.size === 1 ? [...given][0] : undefined;
 }
 
 /** The same-frame sources of each node: `@prev` edges and the frame do not count. */
@@ -134,13 +140,13 @@ export function checkGraph(config: PipelineConfig, types: Map<string, NodeType>)
         const source = nodeById.get(parsed.node);
         if (!source) return `${ref} names no node`;
         const type = types.get(source.type);
-        return !type || portType(type.outputs, parsed.port) ? null : `${ref} names no output port of a ${source.type} node`;
+        return !type || portTypes(type.outputs, parsed.port) ? null : `${ref} names no output port of a ${source.type} node`;
     };
     for (const node of config.nodes) {
         const type = types.get(node.type);
         if (!type) continue;
         for (const [name, ref] of inputItems(node)) {
-            if (!portType(type.inputs, name)) add('V-pipeline.graph-5', `${node.id}: a ${node.type} node has no input ${name}`, node.id);
+            if (!portTypes(type.inputs, name)) add('V-pipeline.graph-5', `${node.id}: a ${node.type} node has no input ${name}`, node.id);
             const problem = sourceProblem(ref, false);
             if (problem) add('V-pipeline.graph-2', `${node.id}: ${problem}`, node.id);
         }
@@ -162,22 +168,30 @@ export function checkGraph(config: PipelineConfig, types: Map<string, NodeType>)
         const type = types.get(node.type);
         if (!type) continue;
         for (const [name, ref] of inputItems(node)) {
-            const expected = portType(type.inputs, name);
+            const expected = portTypes(type.inputs, name);
             if (!expected || sourceProblem(ref, false)) continue;
             const given = refType(config, types, ref);
-            if (given && expected !== 'any' && given !== 'any' && expected !== given) {
-                add('V-pipeline.graph-3', `${node.id}.${name} takes ${expected}, but ${ref} gives ${given}`, node.id);
+            if (!given) continue;
+            if (ref.endsWith('@prev') && !PREV_TYPES.includes(given)) {
+                add('V-pipeline.graph-12', `${node.id}.${name}: ${ref} has the type ${given}; @prev names only a boxes or a keypoints port`, node.id);
+            } else if (!expected.includes(given)) {
+                add('V-pipeline.graph-3', `${node.id}.${name} takes ${expected.join(' or ')}, but ${ref} gives ${given}`, node.id);
             }
         }
         const typing = inputItems(node).filter(([name]) => type.any_from.includes(name));
         if (typing.length && typing.every(([, ref]) => ref.endsWith('@prev'))) {
-            add('V-pipeline.graph-9', `${node.id}: each input that gives the any output its type is @prev`, node.id);
+            add('V-pipeline.graph-9', `${node.id}: each input that gives the output its type is @prev`, node.id);
         }
     }
     for (const [name, ref] of Object.entries(config.outputs)) {
-        if (!NAME.test(name)) add('V-pipeline.outputs-1', `the output name ${name} is not a name`);
+        const expected = Object.hasOwn(OUTPUT_TYPES, name) ? OUTPUT_TYPES[name] : undefined;
+        if (!expected) add('V-pipeline.outputs-1', `the output key ${name} is not one of ${Object.keys(OUTPUT_TYPES).join(', ')}`);
         const problem = sourceProblem(ref, true);
+        const given = problem ? undefined : refType(config, types, ref);
         if (problem) add('V-pipeline.outputs-1', `output ${name}: ${problem}`, parseRef(ref)?.node);
+        else if (expected && given && given !== expected) {
+            add('V-pipeline.outputs-4', `the output ${name} must name a ${expected} port, but ${ref} gives ${given}`, parseRef(ref)?.node);
+        }
     }
     return problems;
 }

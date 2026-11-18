@@ -8,12 +8,12 @@ import '@xyflow/react/dist/base.css';
 import '@/components/processing-graph/processing-graph.css';
 import './pipeline-editor.css';
 import {useEditor} from './editor-store';
-import {type CardNode, layoutEdges, NEW_OUTPUT, OUTPUTS_ID, toFlow, type Wire} from './flow-graph';
+import {type CardNode, layoutEdges, OUTPUTS_ID, toFlow, type Wire} from './flow-graph';
 import {layoutGraph} from './graph-layout';
 import Inspector from './Inspector';
 import NodeCard from './NodeCard';
 import {
-    addNode, checkGraph, connect, disconnect, FRAME, type NodeType, newPipeline, parsePipelineYaml, pipelineFileName,
+    addNode, checkGraph, connect, disconnect, FRAME, type NodeType, newPipeline, OUTPUT_TYPES, parsePipelineYaml, pipelineFileName, PREV_TYPES,
     type PipelineConfig, type Problem, refType, refusalLine, removeNode, setOutput, toPipelineYaml, typesByName, uniqueId, wouldCycle,
 } from './pipeline-model';
 import {type Catalog, type CheckState, fetchPipelineConfig, useTrackerCatalog, useTrackerCheck} from './tracker-service';
@@ -58,7 +58,7 @@ function Palette({types, onAdd}: {types: NodeType[]; onAdd: (type: NodeType) => 
             title="Click to add, or drag onto the canvas"
             onDragStart={event => event.dataTransfer.setData(DRAG_TYPE, type.type)} onClick={() => onAdd(type)}>
             <strong>{type.type}</strong>
-            <small>{type.inputs.map(port => port.port_type).join(', ') || 'no inputs'} → {type.outputs.map(port => port.port_type).join(', ')}</small>
+            <small>{type.inputs.map(port => port.port_types.join('|')).join(', ') || 'no inputs'} → {type.outputs.map(port => port.port_types.join('|')).join(', ')}</small>
         </button>)}
     </nav>;
 }
@@ -111,20 +111,19 @@ function Canvas({types, problems, catalogReady}: {types: Map<string, NodeType>; 
     const isValidConnection: IsValidConnection<Wire> = useCallback(connection => {
         const {source, sourceHandle, target, targetHandle} = connection;
         if (!sourceHandle || !targetHandle || target === FRAME) return false;
-        if (target === OUTPUTS_ID) return source !== FRAME;
-        const node = config.nodes.find(item => item.id === target);
-        const expected = node && types.get(node.type)?.inputs.find(port => port.name === targetHandle)?.port_type;
         const given = refType(config, types, `${source}.${sourceHandle}`);
-        return !expected || !given || expected === 'any' || given === 'any' || expected === given;
+        if (target === OUTPUTS_ID) return source !== FRAME && (!given || given === OUTPUT_TYPES[targetHandle]);
+        // A wire that closes a same-frame loop becomes @prev, which only boxes and keypoints can be.
+        if (given && !PREV_TYPES.includes(given) && (source === target || wouldCycle(config, source, target))) return false;
+        const node = config.nodes.find(item => item.id === target);
+        const expected = node && types.get(node.type)?.inputs.find(port => port.name === targetHandle)?.port_types;
+        return !expected || !given || expected.includes(given);
     }, [config, types]);
 
     const onConnect = useCallback(({source, sourceHandle, target, targetHandle}: Connection) => {
         if (!sourceHandle || !targetHandle) return;
         edit(current => {
-            if (target === OUTPUTS_ID) {
-                const name = targetHandle === NEW_OUTPUT ? uniqueOutputName(current, source) : targetHandle;
-                return setOutput(current, name, `${source}.${sourceHandle}`);
-            }
+            if (target === OUTPUTS_ID) return setOutput(current, targetHandle, `${source}.${sourceHandle}`);
             // A wire that would close a same-frame loop can only mean the previous frame's value.
             const prev = source === target || wouldCycle(current, source, target);
             return connect(current, {node: source, port: sourceHandle, prev}, target, targetHandle);
@@ -150,12 +149,6 @@ function Canvas({types, problems, catalogReady}: {types: Map<string, NodeType>; 
             <Controls showInteractive={false}/>
         </ReactFlow>
     </div>;
-}
-
-function uniqueOutputName(config: PipelineConfig, base: string) {
-    let name = base;
-    for (let index = 2; name in config.outputs; index++) name = `${base}_${index}`;
-    return name;
 }
 
 function CheckStatus({catalog, check, problems}: {catalog: Catalog | null; check: CheckState; problems: Problem[]}) {

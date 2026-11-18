@@ -6,13 +6,25 @@
    {
     "name": "image",
     "direction": "input",
-    "port_type": "image",
+    "port_types": [
+     "image"
+    ],
     "required": true
    },
    {
     "name": "boxes",
     "direction": "input",
-    "port_type": "boxes",
+    "port_types": [
+     "boxes"
+    ],
+    "required": false
+   },
+   {
+    "name": "run_if",
+    "direction": "input",
+    "port_types": [
+     "flag"
+    ],
     "required": false
    }
   ],
@@ -20,13 +32,17 @@
    {
     "name": "boxes",
     "direction": "output",
-    "port_type": "boxes",
+    "port_types": [
+     "boxes"
+    ],
     "required": false
    },
    {
     "name": "keypoints",
     "direction": "output",
-    "port_type": "keypoints",
+    "port_types": [
+     "keypoints"
+    ],
     "required": false
    }
   ],
@@ -228,15 +244,27 @@
    {
     "name": "image",
     "direction": "input",
-    "port_type": "image",
+    "port_types": [
+     "image"
+    ],
     "required": true
+   },
+   {
+    "name": "run_if",
+    "direction": "input",
+    "port_types": [
+     "flag"
+    ],
+    "required": false
    }
   ],
   "outputs": [
    {
     "name": "keypoints",
     "direction": "output",
-    "port_type": "keypoints",
+    "port_types": [
+     "keypoints"
+    ],
     "required": false
    }
   ],
@@ -389,19 +417,25 @@
    {
     "name": "keypoints",
     "direction": "input",
-    "port_type": "keypoints",
+    "port_types": [
+     "keypoints"
+    ],
     "required": true
    },
    {
     "name": "previous_boxes",
     "direction": "input",
-    "port_type": "boxes",
+    "port_types": [
+     "boxes"
+    ],
     "required": false
    },
    {
     "name": "reference_boxes",
     "direction": "input",
-    "port_type": "boxes",
+    "port_types": [
+     "boxes"
+    ],
     "required": false
    }
   ],
@@ -409,7 +443,9 @@
    {
     "name": "boxes",
     "direction": "output",
-    "port_type": "boxes",
+    "port_types": [
+     "boxes"
+    ],
     "required": false
    }
   ],
@@ -770,19 +806,25 @@
    {
     "name": "previous",
     "direction": "input",
-    "port_type": "boxes",
+    "port_types": [
+     "boxes"
+    ],
     "required": true
    },
    {
     "name": "current",
     "direction": "input",
-    "port_type": "boxes",
+    "port_types": [
+     "boxes"
+    ],
     "required": true
    },
    {
     "name": "previous_keypoints",
     "direction": "input",
-    "port_type": "keypoints",
+    "port_types": [
+     "keypoints"
+    ],
     "required": false
    }
   ],
@@ -790,7 +832,9 @@
    {
     "name": "boxes",
     "direction": "output",
-    "port_type": "boxes",
+    "port_types": [
+     "boxes"
+    ],
     "required": false
    }
   ],
@@ -890,13 +934,20 @@
    {
     "name": "value",
     "direction": "input",
-    "port_type": "any",
+    "port_types": [
+     "boxes",
+     "keypoints"
+    ],
     "required": true
    },
    {
     "name": "condition",
     "direction": "input",
-    "port_type": "any",
+    "port_types": [
+     "boxes",
+     "keypoints",
+     "flag"
+    ],
     "required": true
    }
   ],
@@ -904,7 +955,10 @@
    {
     "name": "value",
     "direction": "output",
-    "port_type": "any",
+    "port_types": [
+     "boxes",
+     "keypoints"
+    ],
     "required": false
    }
   ],
@@ -917,13 +971,13 @@
   "params": [
    {
     "name": "mode",
-    "type": "Literal['is_empty', 'is_present', 'score_above']",
+    "type": "Literal['is_empty', 'is_present', 'score_above', 'is_true', 'is_false']",
     "range": "",
     "default": null,
     "required": true,
     "set_during_run": false,
-    "description": "Pass `value` when `condition` is empty, is present, or has a score greater than `threshold`.",
-    "source": "ADR-7NY2 item 6"
+    "description": "Pass `value` when `condition` is empty, is present, or has a score greater than `threshold` (a boxes or keypoints condition), or when the flag `condition` is true or false.",
+    "source": "ADR-7NY2 item 6; ADR-9HTX item 9"
    },
    {
     "name": "threshold",
@@ -940,14 +994,16 @@
    "additionalProperties": false,
    "properties": {
     "mode": {
-     "description": "Pass `value` when `condition` is empty, is present, or has a score greater than `threshold`.",
+     "description": "Pass `value` when `condition` is empty, is present, or has a score greater than `threshold` (a boxes or keypoints condition), or when the flag `condition` is true or false.",
      "enum": [
       "is_empty",
       "is_present",
-      "score_above"
+      "score_above",
+      "is_true",
+      "is_false"
      ],
      "set_during_run": false,
-     "source": "ADR-7NY2 item 6",
+     "source": "ADR-7NY2 item 6; ADR-9HTX item 9",
      "title": "Mode",
      "type": "string"
     },
@@ -982,7 +1038,10 @@
    {
     "name": "*",
     "direction": "input",
-    "port_type": "any",
+    "port_types": [
+     "boxes",
+     "keypoints"
+    ],
     "required": true
    }
   ],
@@ -990,7 +1049,10 @@
    {
     "name": "value",
     "direction": "output",
-    "port_type": "any",
+    "port_types": [
+     "boxes",
+     "keypoints"
+    ],
     "required": false
    }
   ],
@@ -1010,51 +1072,23 @@
   }
  },
  {
-  "type": "concat",
-  "section": "node.concat",
-  "inputs": [
-   {
-    "name": "*",
-    "direction": "input",
-    "port_type": "keypoints",
-    "required": true
-   }
-  ],
-  "outputs": [
-   {
-    "name": "keypoints",
-    "direction": "output",
-    "port_type": "keypoints",
-    "required": false
-   }
-  ],
-  "any_from": [],
-  "timing_spans": [
-   "run"
-  ],
-  "params": [],
-  "params_schema": {
-   "additionalProperties": false,
-   "description": "A node type with no params.",
-   "properties": {},
-   "title": "NoParams",
-   "type": "object"
-  }
- },
- {
-  "type": "merge",
-  "section": "node.merge",
+  "type": "assign_keypoints",
+  "section": "node.assign_keypoints",
   "inputs": [
    {
     "name": "target",
     "direction": "input",
-    "port_type": "keypoints",
+    "port_types": [
+     "keypoints"
+    ],
     "required": true
    },
    {
     "name": "source",
     "direction": "input",
-    "port_type": "keypoints",
+    "port_types": [
+     "keypoints"
+    ],
     "required": true
    }
   ],
@@ -1062,7 +1096,9 @@
    {
     "name": "keypoints",
     "direction": "output",
-    "port_type": "keypoints",
+    "port_types": [
+     "keypoints"
+    ],
     "required": false
    }
   ],
@@ -1157,7 +1193,201 @@
     "source_anchor",
     "max_distance"
    ],
+   "title": "AssignKeypointsParams",
+   "type": "object"
+  }
+ },
+ {
+  "type": "merge",
+  "section": "node.merge",
+  "inputs": [
+   {
+    "name": "body",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": true
+   },
+   {
+    "name": "left_hand",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   },
+   {
+    "name": "right_hand",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   },
+   {
+    "name": "face",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   }
+  ],
+  "outputs": [
+   {
+    "name": "keypoints",
+    "direction": "output",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [],
+  "timing_spans": [
+   "run"
+  ],
+  "params": [
+   {
+    "name": "format",
+    "type": "Literal['wholebody', 'holistic']",
+    "range": "",
+    "default": null,
+    "required": true,
+    "set_during_run": false,
+    "description": "The layout of groups of the output. `wholebody`: `body`, `feet`, `face`, `left_hand`, `right_hand`, as `COCO_WholeBody`. `holistic`: `body`, `right_hand`, `left_hand`, `face`, as MediaPipe Holistic.",
+    "source": "ADR-9HTX item 11"
+   },
+   {
+    "name": "map",
+    "type": "dict[str, str]",
+    "range": "",
+    "default": {},
+    "required": false,
+    "set_during_run": false,
+    "description": "Output point to part point `<part>/<point>`, for example `body/left_wrist: left_hand/root`. A present part point replaces the output point.",
+    "source": "ADR-9HTX item 11"
+   }
+  ],
+  "params_schema": {
+   "additionalProperties": false,
+   "properties": {
+    "format": {
+     "description": "The layout of groups of the output. `wholebody`: `body`, `feet`, `face`, `left_hand`, `right_hand`, as `COCO_WholeBody`. `holistic`: `body`, `right_hand`, `left_hand`, `face`, as MediaPipe Holistic.",
+     "enum": [
+      "wholebody",
+      "holistic"
+     ],
+     "set_during_run": false,
+     "source": "ADR-9HTX item 11",
+     "title": "Format",
+     "type": "string"
+    },
+    "map": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "description": "Output point to part point `<part>/<point>`, for example `body/left_wrist: left_hand/root`. A present part point replaces the output point.",
+     "set_during_run": false,
+     "source": "ADR-9HTX item 11",
+     "title": "Map",
+     "type": "object"
+    }
+   },
+   "required": [
+    "format"
+   ],
    "title": "MergeParams",
+   "type": "object"
+  }
+ },
+ {
+  "type": "flag_when",
+  "section": "node.flag_when",
+  "inputs": [
+   {
+    "name": "value",
+    "direction": "input",
+    "port_types": [
+     "boxes",
+     "keypoints"
+    ],
+    "required": true
+   }
+  ],
+  "outputs": [
+   {
+    "name": "flag",
+    "direction": "output",
+    "port_types": [
+     "flag"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [],
+  "timing_spans": [
+   "run"
+  ],
+  "params": [
+   {
+    "name": "mode",
+    "type": "Literal['is_present', 'is_empty', 'score_above']",
+    "range": "",
+    "default": null,
+    "required": true,
+    "set_during_run": false,
+    "description": "The test on all present rows of `value`, as step 2 of `gate`: `is_empty`, `is_present` or `score_above`.",
+    "source": "ADR-9HTX item 8"
+   },
+   {
+    "name": "threshold",
+    "type": "float | None",
+    "range": ">= 0.0",
+    "default": null,
+    "required": false,
+    "set_during_run": true,
+    "description": "The score threshold of the mode `score_above`.",
+    "source": "ADR-9HTX item 8"
+   }
+  ],
+  "params_schema": {
+   "additionalProperties": false,
+   "properties": {
+    "mode": {
+     "description": "The test on all present rows of `value`, as step 2 of `gate`: `is_empty`, `is_present` or `score_above`.",
+     "enum": [
+      "is_present",
+      "is_empty",
+      "score_above"
+     ],
+     "set_during_run": false,
+     "source": "ADR-9HTX item 8",
+     "title": "Mode",
+     "type": "string"
+    },
+    "threshold": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The score threshold of the mode `score_above`.",
+     "set_during_run": true,
+     "source": "ADR-9HTX item 8",
+     "title": "Threshold"
+    }
+   },
+   "required": [
+    "mode"
+   ],
+   "title": "FlagWhenParams",
    "type": "object"
   }
  },
@@ -1168,7 +1398,9 @@
    {
     "name": "keypoints",
     "direction": "input",
-    "port_type": "keypoints",
+    "port_types": [
+     "keypoints"
+    ],
     "required": true
    }
   ],
@@ -1176,7 +1408,9 @@
    {
     "name": "keypoints",
     "direction": "output",
-    "port_type": "keypoints",
+    "port_types": [
+     "keypoints"
+    ],
     "required": false
    }
   ],
@@ -1415,7 +1649,9 @@
    {
     "name": "boxes",
     "direction": "input",
-    "port_type": "boxes",
+    "port_types": [
+     "boxes"
+    ],
     "required": true
    }
   ],
@@ -1423,7 +1659,9 @@
    {
     "name": "boxes",
     "direction": "output",
-    "port_type": "boxes",
+    "port_types": [
+     "boxes"
+    ],
     "required": false
    }
   ],
@@ -1564,29 +1802,29 @@
   "section": "node.redetect_trigger",
   "inputs": [
    {
-    "name": "image",
-    "direction": "input",
-    "port_type": "image",
-    "required": true
-   },
-   {
     "name": "previous_keypoints",
     "direction": "input",
-    "port_type": "keypoints",
+    "port_types": [
+     "keypoints"
+    ],
     "required": false
    },
    {
     "name": "previous_boxes",
     "direction": "input",
-    "port_type": "boxes",
+    "port_types": [
+     "boxes"
+    ],
     "required": false
    }
   ],
   "outputs": [
    {
-    "name": "image",
+    "name": "redetect",
     "direction": "output",
-    "port_type": "image",
+    "port_types": [
+     "flag"
+    ],
     "required": false
    }
   ],

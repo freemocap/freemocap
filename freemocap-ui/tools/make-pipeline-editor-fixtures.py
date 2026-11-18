@@ -42,8 +42,10 @@ def variants(base: dict) -> dict:
         "same_frame_cycle": edit(lambda c: node(c, "crop")["inputs"].update(boxes="wholebody.boxes")),
         "port_type_mismatch": edit(lambda c: node(c, "crop")["inputs"].update(boxes="frame.image")),
         "any_from_only_prev": edit(lambda c: node(c, "carried_box")["inputs"].update(value="points_box.boxes@prev")),
+        "prev_on_flag": edit(lambda c: node(c, "carried_box")["inputs"].update(condition="trigger.redetect@prev")),
         "output_is_prev": edit(lambda c: c["outputs"].update(wholebody="wholebody.keypoints@prev")),
-        "output_name_not_a_name": edit(lambda c: c["outputs"].update({"Bad Name": "wholebody.keypoints"})),
+        "output_key_unknown": edit(lambda c: c["outputs"].update(detector_box="crop.boxes")),
+        "output_port_type": edit(lambda c: c["outputs"].update(boxes="wholebody.keypoints")),
     }
 
 

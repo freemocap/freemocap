@@ -98,6 +98,23 @@ environment cannot sync. Python tests of the tracker router run in a temporary u
   `NODE_ENV=development`, `VITE_DEV_SERVER_URL=http://127.0.0.1:7777/` and `ELECTRON_RUN_AS_NODE`
   removed (VS Code sets it). Dev mode matters: a production launch auto-starts the installed server.
 
+## Node and port redesign (skellytracker ADR-9HTX, 2026-11-17)
+
+The owner settled the redesign in the skellytracker session; its design file is
+`skellytracker/specs/pipeline/proposals/node-and-port-redesign.md`. The editor follows the catalogue:
+
+- Port types are `image`, `boxes`, `keypoints` and `flag`. A catalogue port has `port_types`, a list.
+  An output with two or more types (`gate`, `first_of`) takes the type of its `any_from` inputs that
+  are not `@prev`; `refType` gives `undefined` while that is not known, and the card then shows the list.
+- `@prev` names only boxes and keypoints (`V-pipeline.graph-12`). The canvas refuses a flag or image
+  wire that would close a same-frame loop, because it could only be `@prev`.
+- The `outputs` block is closed: the outputs card has the three sockets `wholebody`, `holistic` and
+  `boxes` (`OUTPUT_TYPES` in `pipeline-model.ts`, a copy of Tracker's; `broken.json` catches drift).
+  TS checks `V-pipeline.outputs-1` and the port types of `-4`; the groups of `-4`, and `-5` (a rotated
+  box), come from Tracker's check endpoint.
+- `merge` (inputs body, left_hand, right_hand, face; param `format`), `assign_keypoints` (the old
+  `merge`), `flag_when` and the `run_if` inputs need no editor code: they come from the catalogue.
+
 ## Progress
 
 - [x] skellytracker `params_schema` + `any_from` + test + ADR-4WR9
@@ -109,6 +126,10 @@ environment cannot sync. Python tests of the tracker router run in a temporary u
 - [x] rebased onto `sidecar-implementation` d3516435; fixtures regenerated on skellytracker 19b1bf88
 - [x] pop-up window: Data → Pipeline Editor… opens the page in a child `BrowserWindow` (verified in
   Electron dev mode; the packaged `loadFile` path is checked only by the build output)
+
+- [x] rebased onto `sidecar-implementation` a8459fc1; fixtures regenerated on skellytracker e85c2472;
+  editor updated for the redesign (checked in Electron dev mode on the built-in: 12 node types,
+  10 cards, 18 wires, Tracker accepts)
 
 Next (needs the owner's go-ahead, out of v1 scope): choosing the saved pipeline in FreeMoCap (today
 `PIPELINE_KEYS` hard-maps two built-ins), running and preview.

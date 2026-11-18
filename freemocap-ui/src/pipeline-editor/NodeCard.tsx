@@ -2,15 +2,14 @@ import {memo} from 'react';
 import clsx from 'clsx';
 import {Handle, type NodeProps, Position} from '@xyflow/react';
 import {ROWS} from '@/components/processing-graph/stage-layout';
-import {type CardNode, type CardPort, NEW_OUTPUT, portColour} from './flow-graph';
+import {type CardNode, type CardPort, portColour} from './flow-graph';
 import {NODE_WIDTH} from './graph-layout';
 
 function PortRow({port, side}: {port: CardPort; side: 'in' | 'out'}) {
-    const isNew = port.name === NEW_OUTPUT;
     return <div className={clsx('pg-port', side)} style={{height: ROWS.port}}>
         <span className="pg-port-name">
-            {isNew ? <em className="pe-new-output">add output</em> : port.name}
-            {!isNew && <small>{port.portType}{port.required ? '' : side === 'in' ? ' · optional' : ''}</small>}
+            {port.name}
+            <small>{port.portType}{port.required ? '' : side === 'in' ? ' · optional' : ''}</small>
         </span>
         <Handle id={port.name} type={side === 'in' ? 'target' : 'source'} position={side === 'in' ? Position.Left : Position.Right}
             className="pg-socket pe-socket" style={{background: portColour(port.portType)}}/>

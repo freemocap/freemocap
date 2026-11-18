@@ -17,7 +17,7 @@ def test_nodes_are_tracker_node_types_with_param_schemas():
     nodes = make_client().get("/tracker/nodes").json()
     assert [node["type"] for node in nodes] == [node.type for node in list_node_types()]
     smooth_boxes = next(node for node in nodes if node["type"] == "smooth_boxes")
-    assert smooth_boxes["outputs"] == [{"name": "boxes", "direction": "output", "port_type": "boxes", "required": False}]
+    assert smooth_boxes["outputs"] == [{"name": "boxes", "direction": "output", "port_types": ["boxes"], "required": False}]
     assert smooth_boxes["params_schema"]["properties"]["filter"]["enum"] == ["ema", "one_euro"]
 
 
@@ -39,7 +39,7 @@ def test_check_runs_tracker_node_rules_on_an_edited_config():
     assert valid["error"] is None
     assert "wholebody" in valid["check"]["output_schema"]
     first_of = next(node for node in config["nodes"] if node["type"] == "first_of")
-    first_of["inputs"].append("frame.image")
+    first_of["inputs"].append("wholebody.keypoints@prev")
     refused = client.post("/tracker/pipelines/check", json=config).json()
     assert refused["check"] is None
     assert "V-node.first_of-1" in refused["error"]

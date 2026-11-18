@@ -38,8 +38,10 @@ test("each broken variant gets the rule ID Tracker's load raises", () => {
     }
 });
 
-test('any outputs take the type of their non-@prev any_from inputs', () => {
+test('an output with two or more port types takes the type of its non-@prev any_from inputs', () => {
     assert.equal(refType(builtIn, types, 'box.value'), 'boxes');
+    assert.equal(refType(builtIn, types, 'trigger.redetect'), 'flag');
+    assert.equal(refType(addNode(builtIn, types.get('gate')!, 'loose'), types, 'loose.value'), undefined);
     assert.equal(refType(builtIn, types, 'carried_box.value'), 'boxes');
     assert.equal(refType(builtIn, types, 'frame.image'), 'image');
 });

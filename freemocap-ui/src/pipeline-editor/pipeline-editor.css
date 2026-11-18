@@ -296,10 +296,6 @@ select.pe-button {
 .pg-port.in .pe-socket.react-flow__handle { left: -7px; }
 .pg-port.out .pe-socket.react-flow__handle { right: -7px; left: auto; }
 
-.pe-new-output {
-  color: var(--color-text-help);
-}
-
 .pe-wire .react-flow__edge-path {
   stroke: inherit;
   opacity: 0.85;

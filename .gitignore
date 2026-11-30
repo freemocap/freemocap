@@ -177,3 +177,4 @@ freemocap-ui/tsconfig.node.tsbuildinfo
 # Isolated editable-install metadata
 /freemocap.egg-info/
 /build/
+/experiments/executable_graph_lab/evidence/

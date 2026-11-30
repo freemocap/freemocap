@@ -8,7 +8,7 @@ demux.
 from __future__ import annotations
 
 from freemocap.core.streaming.producers.box_producer import BoxProducer
-from freemocap.core.streaming.producers.channel_producer import ChannelProducer
+from freemocap.core.streaming.producers.channel_producer import ChannelProducer  # noqa: TC001 - evaluated by beartype
 from freemocap.core.streaming.producers.derived_producer import DerivedProducer
 from freemocap.core.streaming.producers.joint_angles_producer import JointAnglesProducer
 from freemocap.core.streaming.producers.keypoints_producer import KeypointsProducer

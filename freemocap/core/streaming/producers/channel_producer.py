@@ -7,9 +7,9 @@ from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
 
-from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle
-from freemocap.core.streaming.message_model import ChannelBlock
-from freemocap.core.streaming.producers.producer_contexts import FrameContext, StreamContext
+from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle  # noqa: TC001 - evaluated by beartype
+from freemocap.core.streaming.message_model import ChannelBlock  # noqa: TC001 - evaluated by beartype
+from freemocap.core.streaming.producers.producer_contexts import FrameContext, StreamContext  # noqa: TC001 - evaluated by beartype
 
 
 @runtime_checkable

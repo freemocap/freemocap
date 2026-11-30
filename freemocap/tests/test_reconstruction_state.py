@@ -20,7 +20,7 @@ from skellyforge.core.skeleton.pose.model_scale_fitting import (
     fit_model_scale,
     scale_voting_segment_names,
 )
-from skellyforge.core.skeleton.skeleton_pose import SkeletonPose
+from skellyforge.core.skeleton.skeleton_pose import SkeletonPose  # noqa: TC002 - evaluated by beartype
 
 from freemocap.core.skeletons.reconstruct_skeleton import reconstruct_skeleton
 from freemocap.core.skeletons.reconstruction_state import (
@@ -29,7 +29,7 @@ from freemocap.core.skeletons.reconstruction_state import (
     streaming_model_scale_source,
 )
 from freemocap.core.skeletons.standard_human_skeleton import build_standard_human_bundle
-from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle
+from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle  # noqa: TC001 - evaluated by beartype
 from freemocap.tests.test_model_scale_in_the_loop import _standing_keypoints
 
 WINDOW_FRAMES = 30

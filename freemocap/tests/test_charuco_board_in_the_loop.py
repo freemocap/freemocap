@@ -26,7 +26,7 @@ from freemocap.core.skeletons.charuco_board_skeleton import (
 )
 from freemocap.core.skeletons.reconstruct_skeleton import reconstruct_skeleton
 from freemocap.core.skeletons.standard_human_skeleton import STANDARD_HUMAN_MODEL_ID
-from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle
+from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle  # noqa: TC001 - evaluated by beartype
 from freemocap.core.skeletons.reconstruction_state import (
     SkeletonReconstructionState,
     build_reconstruction_states,

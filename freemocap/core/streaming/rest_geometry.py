@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, asdict
 from typing import Any
 
-from skellyforge.core.math.geometry.orthonormal_basis.spatial_axis import SpatialAxis
+from skellyforge.core.math.geometry.orthonormal_basis.spatial_axis import SpatialAxis  # noqa: TC002 - evaluated by beartype
 
 _AXIS_NAMES = ("x", "y", "z")
 

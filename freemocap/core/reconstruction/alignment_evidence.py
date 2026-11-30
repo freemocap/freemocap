@@ -11,7 +11,7 @@ from skellyforge.core.math.geometry.spatial_vectors import Point
 from skellyforge.core.skeleton.pose.hydration import (
     DegenerateObservations, MissingLandmarkObservations, hydrate_segment,
 )
-from skellyforge.core.skeleton.skeleton_pose import SegmentPose
+from skellyforge.core.skeleton.skeleton_pose import SegmentPose  # noqa: TC002 - evaluated by beartype
 
 from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle
 

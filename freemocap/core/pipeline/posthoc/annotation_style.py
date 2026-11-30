@@ -9,7 +9,7 @@ from skellytracker.core.annotation.keypoint_annotator import (
     StageAnnotationSchema,
 )
 
-from skellytracker.core import TrackerConfig
+from skellytracker.core import TrackerConfig  # noqa: TC002 - evaluated by beartype
 from skellytracker.core.annotation.keypoint_annotator import KeypointAnnotator, KeypointAnnotatorConfig, StageKeypointAnnotator
 from skellytracker.core.detectors.keypoint_detectors.charuco.charuco_annotator import CharucoAnnotator, CharucoAnnotatorConfig
 from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoDetectorConfig

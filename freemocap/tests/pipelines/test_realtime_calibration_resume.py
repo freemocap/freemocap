@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from skellycam.core.types.numpy_record_dtypes import FRAME_METADATA_DTYPE
-from skellytracker.core.data_primitives.observation import Observation
+from skellytracker.core.data_primitives.observation import Observation  # noqa: TC002 - evaluated by beartype
 
 from freemocap.core.pipeline.realtime import realtime_skeleton_inference_node as inference_module
 from freemocap.core.pipeline.realtime.realtime_pipeline import RealtimePipeline

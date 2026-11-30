@@ -41,13 +41,13 @@ from freemocap.core.streaming.rest_geometry import (
     ModelAttachedLines,
     ModelPresentation,
 )
-from freemocap.core.tasks.calibration.shared.camera_extrinsics import CameraExtrinsics
-from freemocap.core.tasks.calibration.shared.camera_intrinsics import CameraIntrinsics
-from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
-from skellycam.core.recorders.framerate_tracker import CurrentFramerate
-from skellyforge.core.skeleton.components.color_palette import ColorPalette
-from skellyforge.core.skeleton.pose.rest_pose import RestPose
-from skellyforge.core.skeleton.skeleton_definition import SkeletonDefinition
+from freemocap.core.tasks.calibration.shared.camera_extrinsics import CameraExtrinsics  # noqa: TC001 - evaluated by beartype
+from freemocap.core.tasks.calibration.shared.camera_intrinsics import CameraIntrinsics  # noqa: TC001 - evaluated by beartype
+from freemocap.core.tasks.calibration.shared.camera_model import CameraModel  # noqa: TC001 - evaluated by beartype
+from skellycam.core.recorders.framerate_tracker import CurrentFramerate  # noqa: TC002 - evaluated by beartype
+from skellyforge.core.skeleton.components.color_palette import ColorPalette  # noqa: TC002 - evaluated by beartype
+from skellyforge.core.skeleton.pose.rest_pose import RestPose  # noqa: TC002 - evaluated by beartype
+from skellyforge.core.skeleton.skeleton_definition import SkeletonDefinition  # noqa: TC002 - evaluated by beartype
 
 CURRENT_VERSION: int = 0
 

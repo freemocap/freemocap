@@ -10,11 +10,11 @@ from __future__ import annotations
 import numpy as np
 from skellytracker.core.tracker.tracker_presets import DlcTrackerMetadata  # noqa: TC002 - runtime type checking
 
-from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle
+from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle  # noqa: TC001 - evaluated by beartype
 from freemocap.core.streaming.channel_helpers import assemble_channel_bytes, camera_2d_detections
 from freemocap.core.streaming.message_model import ChannelBlock, ChannelKind
 from freemocap.core.streaming.producers.channel_producer import ChannelProducer
-from freemocap.core.streaming.producers.producer_contexts import FrameContext, StreamContext
+from freemocap.core.streaming.producers.producer_contexts import FrameContext, StreamContext  # noqa: TC001 - evaluated by beartype
 
 
 class OverlayProducer(ChannelProducer):

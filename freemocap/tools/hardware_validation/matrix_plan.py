@@ -6,7 +6,7 @@ import hashlib
 from itertools import combinations, product
 import json
 from math import prod
-from pathlib import Path
+from pathlib import Path  # noqa: TC003 - evaluated by beartype
 from typing import Iterator
 
 

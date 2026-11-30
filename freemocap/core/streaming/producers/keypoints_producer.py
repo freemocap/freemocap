@@ -5,11 +5,11 @@ All three are separate channels. Missing positions remain NaN rows.
 from __future__ import annotations
 
 
-from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle
+from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle  # noqa: TC001 - evaluated by beartype
 from freemocap.core.streaming.channel_helpers import assemble_channel_bytes, temporal_status_bytes, TEMPORAL_STATUS_LABELS
 from freemocap.core.streaming.message_model import ChannelBlock, ChannelKind
 from freemocap.core.streaming.producers.channel_producer import ChannelProducer
-from freemocap.core.streaming.producers.producer_contexts import FrameContext, StreamContext
+from freemocap.core.streaming.producers.producer_contexts import FrameContext, StreamContext  # noqa: TC001 - evaluated by beartype
 
 
 class KeypointsProducer(ChannelProducer):

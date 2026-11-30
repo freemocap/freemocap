@@ -2,8 +2,8 @@
 
 from freemocap.core.pipeline.posthoc.processing_request import ProcessingStage
 from freemocap.core.recording.data_descriptors.stage_provenance import StageProvenance
-from freemocap.core.recording.data_descriptors.recording_descriptor import RunDescriptor
-from freemocap.core.recording.result_processing.observation_inputs import ObservationRecordingRequest
+from freemocap.core.recording.data_descriptors.recording_descriptor import RunDescriptor  # noqa: TC001 - evaluated by beartype
+from freemocap.core.recording.result_processing.observation_inputs import ObservationRecordingRequest  # noqa: TC001 - evaluated by beartype
 from freemocap.core.recording.result_processing.provenance import stage_settings
 from freemocap.core.recording.result_processing.input_signatures import definition_signature, point_array_signature
 from freemocap.core.tracking.observation_arrays import observation_arrays

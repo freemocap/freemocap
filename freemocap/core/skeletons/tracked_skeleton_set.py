@@ -10,10 +10,10 @@ are running.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable  # noqa: TC003 - evaluated by beartype
 from dataclasses import dataclass
 
-from freemocap.core.pipeline.realtime.camera_node_config import CameraNodeConfig
+from freemocap.core.pipeline.realtime.camera_node_config import CameraNodeConfig  # noqa: TC001 - evaluated by beartype
 from freemocap.core.skeletons.charuco_board_skeleton import build_charuco_board_bundle
 from freemocap.core.skeletons.reconstruction_state import (
     ModelScaleSource,

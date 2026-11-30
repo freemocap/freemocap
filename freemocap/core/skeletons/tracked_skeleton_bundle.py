@@ -20,11 +20,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
-import numpy as np
+import numpy as np  # noqa: TC002 - evaluated by beartype
 from skellyforge.core.biomechanics.center_of_mass import CenterOfMassDefinitions
 from skellyforge.core.skeleton.pose.rest_pose import RestPose
 from skellyforge.core.skeleton.skeleton_definition import SkeletonDefinition
-from skellytracker.core.io.tracker_mapping import MappedLandmarkEvidence, TrackerMappingSnapshot
+from skellytracker.core.io.tracker_mapping import MappedLandmarkEvidence, TrackerMappingSnapshot  # noqa: TC002 - evaluated by beartype
 from freemocap.core.skeletons.rigid_object_geometry import RigidObjectGeometry
 
 

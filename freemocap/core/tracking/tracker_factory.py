@@ -18,7 +18,7 @@ from skellytracker.core import (
     TrackerConfig,
 )
 from skellytracker.core.detectors.keypoint_detectors.charuco import (
-    CharucoBoardDefinition,
+    CharucoBoardDefinition,  # noqa: TC002 - evaluated by beartype
 )
 from skellytracker.core.sessions.mediapipe_session import (
     MediaPipeSession,

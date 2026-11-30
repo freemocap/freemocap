@@ -26,6 +26,7 @@ export interface AppStateSnapshot {
 /** Full APP_STATE websocket message: the server's authoritative observed state,
  * pushed on connect and whenever it changes. */
 export interface AppStateMessage {
+    mediapipe_unavailable_reason?: string | null;
     server_pid: number;
     state: AppStateSnapshot;
 }
@@ -34,6 +35,7 @@ export interface AppStateMessage {
 export interface ConnectionState {
     streamError: string | null;
     isConnected: boolean;
+    mediapipeUnavailableReason: string | null;
     serverPid: number | null;
     cameraGroups: CameraGroupSnapshot[];
     realtimePipelines: RealtimePipelineSnapshot[];

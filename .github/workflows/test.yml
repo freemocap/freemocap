@@ -58,11 +58,14 @@ jobs:
       - name: Set up Python ${{ matrix.python-version }}
         run: uv python install ${{ matrix.python-version }}
 
+      - name: Check out editable Python dependencies
+        run: uv run --no-project --python ${{ matrix.python-version }} python tools/checkout_ci_dependencies.py
+
       - name: Install dependencies
-        run: uv sync --group dev
+        run: uv sync --locked --group dev --python ${{ matrix.python-version }} --no-cache
 
       - name: Run tests (excluding e2e/slow)
-        run: uv run pytest freemocap/tests/ -v --tb=short --timeout=120 --timeout-method=thread -m "not e2e and not slow"
+        run: uv run --locked --python ${{ matrix.python-version }} pytest freemocap/tests/ -v --tb=short --timeout=120 --timeout-method=thread -m "not e2e and not slow"
 
   frontend-typecheck:
     name: Frontend Typecheck
@@ -79,9 +82,15 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: freemocap-ui/package-lock.json
+
+      - name: Build shared client
+        working-directory: packages/freemocap-client
+        run: |
+          npm ci --ignore-scripts
+          npm run build
 
       - name: Install dependencies
         run: npm ci --ignore-scripts

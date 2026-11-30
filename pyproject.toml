@@ -1,6 +1,6 @@
 [project]
 name = "freemocap"
-version = "2.0.0a25"  # bumpver
+version = "2.0.0a26"  # bumpver
 description = "A free and open source markerless motion capture system for everyone 💀✨"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -11,7 +11,10 @@ dependencies = [
     "filelock>=3.0",
     "PyYAML>=6.0",
     #    "aniposelib>=0.7.0",
-    "numba>=0.65.1",
+    # Numba 0.62 is the last release series with Intel Mac wheels.
+    # See [@numba062IntelMac].
+    "numba==0.62.1; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "numba>=0.65.1; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "libsass>=0.23.0",
     "opencv-contrib-python",#==4.10.*",
     "pyinstaller>=6.11.0",
@@ -93,11 +96,18 @@ freemocap = ["tests/streaming_fixtures/*.bin", "tests/fixtures/*.md", "tests/con
   # (--no-default-groups is required — cuda and cpu both ship skellytracker with a
   # different onnxruntime backend and can't coexist on disk, see the rtmlib note below.)
   default-groups = ["tracker-default"]
+  constraint-dependencies = [
+      # Match the typing package to Intel's NumPy minor version. [@numpyTypingCompat]
+      "numpy-typing-compat==20251206.2.2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+  ]
   override-dependencies = [
       # Use core's existing utility source declarations throughout the graph. [@uvDependencyOverrides]
       "skellylogs",
       "skellypings",
-      "numpy>=2.3.4,<2.5",  # <2.5: NumPy 2.5 changed ScalarT internals, breaking beartype's NDArray introspection
+      # Intel's Numba 0.62 requires NumPy <2.4; SkellyCam's OpenCV 4.12
+      # requires <2.3. Use their common supported range. [@numba062IntelMac]
+      "numpy>=2.2.6,<2.3; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+      "numpy>=2.3.4,<2.5; sys_platform != 'darwin' or platform_machine != 'x86_64'",  # <2.5: NumPy 2.5 changed ScalarT internals, breaking beartype's NDArray introspection
       "mediapipe==0.10.33; sys_platform != 'darwin' or platform_machine != 'x86_64'",
   ]
 
@@ -123,7 +133,7 @@ freemocap = ["tests/streaming_fixtures/*.bin", "tests/fixtures/*.md", "tests/con
 # so `git describe` still resolves to v1.4.7. Every bump command therefore passes
 # --ignore-vcs-tag to bypass those stale VCS tags (baked into the poe tasks).
 [tool.bumpver]
-current_version = "v2.0.0-alpha.25"
+current_version = "v2.0.0-alpha.26"
 version_pattern = "vMAJOR.MINOR.PATCH[-TAG.NUM]"
 commit_message = "Bump version {old_version} -> {new_version}"
 commit = true

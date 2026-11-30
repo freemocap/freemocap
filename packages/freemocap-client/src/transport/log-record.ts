@@ -2,6 +2,21 @@
 
 import {z} from 'zod';
 
+// Python sends unsigned integer IDs. JSON storage uses decimal text above the
+// safe integer limit so distinct threads never share a rounded JS number.
+const maxThreadId = (1n << 64n) - 1n;
+const uint64 = z.bigint().min(0n).max(maxThreadId);
+const safeNumber = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const canonicalThreadId = (value: bigint): number | string =>
+    value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : value.toString();
+
+const wireThreadId = z.union([safeNumber, uint64.transform(canonicalThreadId)]);
+const storedThreadId = z.union([
+    wireThreadId,
+    z.string().max(20).regex(/^(0|[1-9][0-9]*)$/)
+        .transform(value => BigInt(value)).pipe(uint64).transform(canonicalThreadId),
+]);
+
 export const LogRecordSchema = z.object({
     name: z.string(),
     msg: z.string().nullable().default(""),
@@ -19,12 +34,7 @@ export const LogRecordSchema = z.object({
     created: z.number(),
     msecs: z.number(),
     relativeCreated: z.number(),
-    // Python thread identifiers can use CBOR uint64, decoded as bigint on macOS.
-    // Keep ordinary numeric IDs compatible and preserve larger IDs without rounding.
-    thread: z.union([z.number(), z.string(), z.bigint()]).transform(value =>
-        typeof value === 'bigint'
-            ? (Number.isSafeInteger(Number(value)) ? Number(value) : value.toString())
-            : value),
+    thread: storedThreadId,
     threadName: z.string(),
     processName: z.string(),
     process: z.number(),
@@ -36,5 +46,7 @@ export const LogRecordSchema = z.object({
     // 'ui' for browser console logs, 'server' (default) for backend logs
     source: z.string().optional().default('server'),
 });
+
+export const WireLogRecordSchema = LogRecordSchema.extend({thread: wireThreadId});
 
 export type LogRecord = z.infer<typeof LogRecordSchema>;

@@ -17,7 +17,7 @@
 // payload for a KNOWN kind at a SUPPORTED version is a defect and throws.
 
 import { z } from "zod";
-import { LogRecordSchema } from "./log-record.js";
+import { WireLogRecordSchema } from "./log-record.js";
 
 // ── Envelope ────────────────────────────────────────────────────────────
 export const ENVELOPE = {
@@ -254,7 +254,7 @@ export type FrameMessage = z.infer<typeof FrameMessageSchema>;
 export const LogMessageSchema = z.object({
   kind: z.literal("log"),
   ...ENVELOPE,
-  record: LogRecordSchema,
+  record: WireLogRecordSchema,
 });
 
 export const DetailedFramerateSchema = z.object({
@@ -282,6 +282,7 @@ export const AppStateMessageSchema = z.object({
   kind: z.literal("app_state"),
   ...ENVELOPE,
   server_pid: z.number().int(),
+  mediapipe_unavailable_reason: z.string().nullable().optional(),
   state: z.object({
     camera_groups: z.record(
       z.string(),

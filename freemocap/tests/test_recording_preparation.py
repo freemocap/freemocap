@@ -90,9 +90,17 @@ def lifecycle(tmp_path, monkeypatch):
     monkeypatch.setattr(preparation, "validate_parquet", lambda *a, **kw: {})
     calls = []
 
+    def open_promoted(recording, *, close_after_open):
+        assert recording.parent.parent.name == "current"
+        assert (recording / f"{recording.name}_data.parquet").is_file()
+        return {"opened": True, "closed": close_after_open}
+
+    monkeypatch.setattr(preparation, "open_promoted_recording", open_promoted)
+
     def worker(command, *, environment, log_path, timeout):
         from pathlib import Path
         request = json.loads(Path(command[-1]).read_text())
+        assert request["defer_blender_open"] is True
         recording = Path(request["recording"])
         assert not (recording / f"{recording.name}_data.parquet").exists()
         calls.append(recording)

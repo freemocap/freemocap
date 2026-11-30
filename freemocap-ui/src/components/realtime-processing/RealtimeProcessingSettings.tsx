@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {useRealtimePipelineSync} from '@/hooks/useRealtimePipelineSync';
 import {useExecutionProviderOptions} from '@/hooks/useExecutionProviderOptions';
 import {DetectorSettingRows, type DetectorSettingsValue} from '@/components/mocap-setup/detector-setting-rows';
-import {REALTIME_DETECTOR_OPTIONS} from '@/components/mocap-setup/detector-options';
+import {useDetectorOptions, REALTIME_DETECTOR_OPTIONS} from '@/components/mocap-setup/detector-options';
 import {DlcModelSettings} from '@/components/mocap-setup/dlc-model-settings';
 import TrackerSettingsDialog from '@/components/mocap-setup/tracker-settings-dialog';
 import ProcessingOutline from '@/components/mocap-setup/processing-outline';
@@ -20,6 +20,7 @@ type Section = 'tracking' | 'triangulation' | 'filtering' | 'reconstruction' | '
 
 /** Presentation reuses posthoc sections; all commands and observations use the existing realtime interfaces. */
 export default function RealtimeProcessingSettings({onClose}: {onClose: () => void}) {
+    const detectorOptions = useDetectorOptions(REALTIME_DETECTOR_OPTIONS);
     const [active, setActive] = useState<Section>('tracking');
     const {pipelineConfig, cameraNodeConfig: camera, aggregatorConfig: aggregator, applyOrUpdatePipelineConfig} = useRealtimePipelineSync();
     const provider = pipelineConfig.skeleton_inference_node_config.execution_provider ?? null;
@@ -54,7 +55,7 @@ export default function RealtimeProcessingSettings({onClose}: {onClose: () => vo
             content: <>
                 <SettingRow label="Track person" info={{title: 'Track person', text: 'Run the selected person detector on camera images.'}} control={toggle('Track person', camera.skeleton_tracking_enabled,
                     enabled => applyOrUpdatePipelineConfig({...pipelineConfig, camera_node_config: {...camera, skeleton_tracking_enabled: enabled}}))}/>
-                <DetectorSettingRows value={value} onChange={changeDetector} detectors={REALTIME_DETECTOR_OPTIONS}
+                <DetectorSettingRows value={value} onChange={changeDetector} detectors={detectorOptions}
                     providerOptions={providers} dlcControl={<DlcModelSettings context="realtime"/>} context="realtime" rows="all"/>
                 <SettingRow label="Track Charuco board" info={{title: 'Track Charuco board', text: 'Detect the configured Charuco board alongside the person tracker.'}} control={toggle('Track Charuco board', camera.charuco_tracking_enabled,
                     enabled => applyOrUpdatePipelineConfig({...pipelineConfig, camera_node_config: {...camera, charuco_tracking_enabled: enabled}}))}/>

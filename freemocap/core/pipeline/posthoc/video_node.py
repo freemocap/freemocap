@@ -1,7 +1,7 @@
 """
 VideoNode: reads frames from a video file, runs a tracker, publishes observations.
 
-Generic video processing node parameterized by TrackerConfig — the same node
+Generic video processing node parameterized by TrackerConfig â€” the same node
 handles charuco detection, RTMPose skeleton detection, or any future tracker type.
 
 Annotations use raw frames by default, or an explicitly selected annotated input.
@@ -22,6 +22,7 @@ import threading
 import time
 import json
 from freemocap.utilities.numerical_statistics import DISTRIBUTION_COLUMNS, distribution_row
+from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from multiprocessing.sharedctypes import Synchronized
 from pathlib import Path
@@ -150,35 +151,9 @@ class VideoNode(SourceNode):
             recording_name=recording_path.name,
             recording_path=str(recording_path),
         ))
-        tracker = build_configured_tracker(config=detector_config, batch_size=1, execution_provider=execution_provider)
-        tracker_state = TrackerState()
-
-        cache = _build_recording_frame_cache(
-            recording_path=recording_path,
-            camera_id=camera_id,
-            detector_config=detector_config,
-        )
-        if cache is not None:
-            logger.info(
-                f"VideoNode [{camera_id}]: reusing {len(cache)} realtime Charuco "
-                f"observations — only uncached frames will be detected"
-            )
-
-        video_reader = cv2.VideoCapture(str(video_path), cv2.CAP_FFMPEG)
-        if not video_reader.isOpened():
-            raise RuntimeError(f"Failed to open video file: {video_path}")
-        frame_count: int = int(video_reader.get(cv2.CAP_PROP_FRAME_COUNT))
-        video_progress_pub.put(VideoNodeProgressMessage(
-            camera_id=camera_id,
-            pipeline_id=node_pipeline_id,
-            pipeline_type=str(pipeline_type),
-            phase=VideoNodePhase.SETTING_UP,
-            progress_fraction=0.0,
-            detail=f"Preparing {frame_count} frames",
-            recording_name=recording_path.name,
-            recording_path=str(recording_path),
-        ))
-
+        tracker = None
+        video_reader = None
+        frame_count = 0
         annotator = None
         annotation_output: AnnotationVideoOutput | None = None
 
@@ -189,15 +164,44 @@ class VideoNode(SourceNode):
         tracker_times_ms = []
         published_frames = 0
         processing_started = time.perf_counter()
-        logger.info(
-            f"Video processing start: {pipeline_type} / {video_path.name}; "
-            f"PID={os.getpid()}, thread={threading.get_ident()} ({threading.current_thread().name}); "
-            f"OpenCV video opened, {frame_count} frames; "
-            f"observation cache entries={len(cache) if cache is not None else 0}; "
-            f"tracker={type(tracker).__module__}.{type(tracker).__name__}"
-        )
         _error_occurred = False
         try:
+            tracker = build_configured_tracker(config=detector_config, batch_size=1, execution_provider=execution_provider)
+            tracker_state = TrackerState()
+
+            cache = _build_recording_frame_cache(
+                recording_path=recording_path,
+                camera_id=camera_id,
+                detector_config=detector_config,
+            )
+            if cache is not None:
+                logger.info(
+                    f"VideoNode [{camera_id}]: reusing {len(cache)} realtime Charuco "
+                    f"observations â€” only uncached frames will be detected"
+                )
+
+            video_reader = cv2.VideoCapture(str(video_path), cv2.CAP_FFMPEG)
+            if not video_reader.isOpened():
+                raise RuntimeError(f"Failed to open video file: {video_path}")
+            frame_count: int = int(video_reader.get(cv2.CAP_PROP_FRAME_COUNT))
+            video_progress_pub.put(VideoNodeProgressMessage(
+                camera_id=camera_id,
+                pipeline_id=node_pipeline_id,
+                pipeline_type=str(pipeline_type),
+                phase=VideoNodePhase.SETTING_UP,
+                progress_fraction=0.0,
+                detail=f"Preparing {frame_count} frames",
+                recording_name=recording_path.name,
+                recording_path=str(recording_path),
+            ))
+
+            logger.info(
+                f"Video processing start: {pipeline_type} / {video_path.name}; "
+                f"PID={os.getpid()}, thread={threading.get_ident()} ({threading.current_thread().name}); "
+                f"OpenCV video opened, {frame_count} frames; "
+                f"observation cache entries={len(cache) if cache is not None else 0}; "
+                f"tracker={type(tracker).__module__}.{type(tracker).__name__}"
+            )
             if save_annotated_video:
                 annotator = build_observation_annotator(detector_config)
                 fps = video_reader.get(cv2.CAP_PROP_FPS)
@@ -257,7 +261,7 @@ class VideoNode(SourceNode):
                         pipeline_id=node_pipeline_id,
                         pipeline_type=str(pipeline_type),
                         phase=VideoNodePhase.PROCESSING_IMAGES,
-                        progress_fraction=frame_number / frame_count,
+                        progress_fraction=frame_number / frame_count if frame_count > 0 else 0.0,
                         detail=f"Camera {camera_id}: {frame_number}/{frame_count} frames",
                         recording_name=recording_path.name,
                         recording_path=str(recording_path),
@@ -296,7 +300,7 @@ class VideoNode(SourceNode):
                 stage=f'{pipeline_type} | tracker call time (ms)',
                 columns=DISTRIBUTION_COLUMNS, rows=[distribution_row(tracker_times_ms)],
                 caption=f'{video_path.name}\nFresh calls only; excludes decoding and annotation. '
-                        'SD = population SD; P05–P95 = central 90% of call times.')))
+                        'SD = population SD; P05â€“P95 = central 90% of call times.')))
 
         except Exception as e:
             logger.exception(
@@ -315,8 +319,18 @@ class VideoNode(SourceNode):
             ))
             ipc.shutdown_pipeline()
         finally:
-            tracker.close()
-            video_reader.release()
+            try:
+                with ExitStack() as cleanup:
+                    if annotation_output is not None:
+                        cleanup.callback(annotation_output.close)
+                    if video_reader is not None:
+                        cleanup.callback(video_reader.release)
+                    if tracker is not None:
+                        cleanup.callback(tracker.close)
+            except Exception:
+                if not _error_occurred:
+                    raise
+                logger.exception("Additional error releasing video resources for %s", video_path)
             if not _error_occurred:
                 video_progress_pub.put(VideoNodeProgressMessage(
                     camera_id=camera_id,
@@ -327,8 +341,6 @@ class VideoNode(SourceNode):
                     recording_name=recording_path.name,
                     recording_path=str(recording_path),
                 ))
-            if annotation_output is not None:
-                annotation_output.close()
             logger.debug(f"VideoNode for {video_path.stem} exiting")
 
     def get_progress_messages(self) -> list[PipelineProgressMessage]:
@@ -367,7 +379,7 @@ def _build_recording_frame_cache(
     if recording_to_connection is None:
         logger.warning(
             f"VideoNode [{camera_id}]: have a realtime Charuco cache but no "
-            f"timestamps CSV to align it — detecting all frames to stay correct"
+            f"timestamps CSV to align it â€” detecting all frames to stay correct"
         )
         return None
 
@@ -382,7 +394,7 @@ def _build_recording_frame_cache(
     if not cache_by_recording_frame:
         logger.info(
             f"VideoNode [{camera_id}]: realtime cache had no observations "
-            f"overlapping this recording's frames — detecting all frames"
+            f"overlapping this recording's frames â€” detecting all frames"
         )
         return None
 
@@ -414,7 +426,7 @@ def _load_cache_by_connection_frame(
             cache_data = pickle.load(f)
     except Exception:
         logger.warning(
-            f"Failed to load Charuco observation cache from {cache_path} — "
+            f"Failed to load Charuco observation cache from {cache_path} â€” "
             f"falling back to normal detection",
             exc_info=True,
         )
@@ -424,7 +436,7 @@ def _load_cache_by_connection_frame(
     if not isinstance(cached_board, CharucoBoardDefinition):
         logger.warning(
             f"VideoNode [{camera_id}]: cache board_definition is "
-            f"{type(cached_board).__name__}, expected CharucoBoardDefinition — "
+            f"{type(cached_board).__name__}, expected CharucoBoardDefinition â€” "
             f"rejecting cache (stale cache format)"
         )
         return None
@@ -437,12 +449,12 @@ def _load_cache_by_connection_frame(
         or cached_board.aruco_dictionary_enum != request_board.aruco_dictionary_enum
     ):
         logger.info(
-            f"VideoNode [{camera_id}]: cache board mismatch — "
+            f"VideoNode [{camera_id}]: cache board mismatch â€” "
             f"cache=({cached_board.squares_x}x{cached_board.squares_y}, "
             f"{cached_board.square_length_mm}mm, dict={cached_board.aruco_dictionary_enum}) "
             f"vs request=({request_board.squares_x}x{request_board.squares_y}, "
             f"{request_board.square_length_mm}mm, dict={request_board.aruco_dictionary_enum}) "
-            f"— falling back to normal detection"
+            f"â€” falling back to normal detection"
         )
         return None
 
@@ -450,14 +462,14 @@ def _load_cache_by_connection_frame(
     if not isinstance(observations, dict):
         logger.warning(
             f"VideoNode [{camera_id}]: cache 'observations' is "
-            f"{type(observations).__name__}, expected dict — rejecting cache"
+            f"{type(observations).__name__}, expected dict â€” rejecting cache"
         )
         return None
 
     if camera_id not in observations:
         logger.info(
             f"VideoNode [{camera_id}]: camera not present in cache "
-            f"(have {list(observations.keys())}) — falling back to normal detection"
+            f"(have {list(observations.keys())}) â€” falling back to normal detection"
         )
         return None
 
@@ -465,7 +477,7 @@ def _load_cache_by_connection_frame(
     if not isinstance(obs_by_connection_frame, dict):
         logger.warning(
             f"VideoNode [{camera_id}]: cached observations are "
-            f"{type(obs_by_connection_frame).__name__}, expected dict — rejecting cache"
+            f"{type(obs_by_connection_frame).__name__}, expected dict â€” rejecting cache"
         )
         return None
 
@@ -512,7 +524,7 @@ def _get_observation(
     state: TrackerState,
     cache: dict[int, Observation] | None,
 ) -> tuple[Observation, TrackerState]:
-    """Get observation for a frame — from cache if available, else detect."""
+    """Get observation for a frame â€” from cache if available, else detect."""
     if cache is not None and frame_number in cache:
         observation = cache[frame_number]
         return observation, state

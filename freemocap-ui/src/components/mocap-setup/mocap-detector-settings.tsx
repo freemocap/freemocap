@@ -6,10 +6,11 @@ import SettingRow from '@/components/common/settings-layout/setting-row';
 import SettingsGroupHeading from '@/components/common/settings-layout/settings-group-heading';
 import SettingToggleSwitch from '@/components/common/settings-layout/setting-toggle-switch';
 import {useMocap} from '@/hooks/useMocap';
-import {DETECTOR_OPTIONS} from './detector-options';
+import {useDetectorOptions, DETECTOR_OPTIONS} from './detector-options';
 import {BOARD_GROUP_INFO, CHARUCO_INFO, DetectorSettingRows, type DetectorSettingsValue} from './detector-setting-rows';
 
 export default function MocapDetectorSettings() {
+    const detectorOptions = useDetectorOptions(DETECTOR_OPTIONS);
     const dispatch = useAppDispatch();
     const detectBoard = useAppSelector(state => state.mocap.config.charucoTrackingEnabled);
     const {
@@ -58,7 +59,7 @@ export default function MocapDetectorSettings() {
     };
 
     return <>
-        <DetectorSettingRows value={value} onChange={applyChange} detectors={DETECTOR_OPTIONS}
+        <DetectorSettingRows value={value} onChange={applyChange} detectors={detectorOptions}
             providerOptions={executionProviderOptions} dlcControl={<DlcModelSettings context="posthoc"/>}
             context="posthoc" rows="all"/>
 

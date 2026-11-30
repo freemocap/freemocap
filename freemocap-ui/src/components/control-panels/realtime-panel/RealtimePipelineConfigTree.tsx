@@ -2,7 +2,7 @@ import {HandCountInput} from '@/components/mocap-setup/hand-count-input';
 import {DlcModelSettings} from '@/components/mocap-setup/dlc-model-settings';
 import NameDropdownSelector from "@/components/ui-components/NameDropdownSelector";
 import {TemporalFilterControls} from './TemporalFilterControls';
-import {DETECTOR_OPTIONS, REALTIME_DETECTOR_OPTIONS} from '@/components/mocap-setup/detector-options';
+import {useDetectorOptions, DETECTOR_OPTIONS, REALTIME_DETECTOR_OPTIONS} from '@/components/mocap-setup/detector-options';
 import type {RealtimeDetectorType} from '@/store/slices/realtime/realtime-types';
 import React, {useCallback} from "react";
 import {RealtimePipelineStageTreeItem} from "./RealtimePipelineStageTreeItem";
@@ -47,6 +47,7 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
     rigidBodyEnabled,
     onRigidBodyToggle,
 }) => {
+    const detectorOptions = useDetectorOptions(context === 'realtime' ? REALTIME_DETECTOR_OPTIONS : DETECTOR_OPTIONS);
     const dispatch = useAppDispatch();
 
     // ── Realtime pipeline config (for context="realtime") ──────────────────────
@@ -202,9 +203,10 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
                         <div className="flex flex-row gap-1 items-center justify-content-space-between">
                             <span className="text-sm">Detector</span>
                             <div className="flex flex-row gap-1">
-                                {(context === 'realtime' ? REALTIME_DETECTOR_OPTIONS : DETECTOR_OPTIONS).map(({value: type, label}) => (
+                                {detectorOptions.map(({value: type, label, disabledReason}) => (
                                     <button
                                         key={type}
+                                        disabled={!!disabledReason} title={disabledReason}
                                         className={`button sm br-1 ${activeDetectorType === type ? "primary accent" : "quaternary"}`}
                                         onClick={() => handleSetDetectorType(type)}
                                     >

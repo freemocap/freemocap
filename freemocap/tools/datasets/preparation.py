@@ -20,6 +20,7 @@ import time
 
 from filelock import FileLock
 
+from freemocap.tools.datasets.blender_validation import open_promoted_recording
 from freemocap.tools.datasets.inspection import inspect_recording
 from freemocap.tools.datasets.catalog import SAMPLE_DATA, TEST_DATA, acquire_recording, synchronized_video_directory
 
@@ -341,7 +342,8 @@ def execute_worker(command: list[str], *, environment: dict, log_path: Path, tim
 
 
 def prepare(dataset, *, recordings_root: Path, prepared_root: Path, fresh: bool, timeout: float,
-            validate_fresh: Callable[[Path, dict], None] | None = None) -> Path:
+            validate_fresh: Callable[[Path, dict], None] | None = None,
+            close_blender_after_open: bool = False) -> Path:
     if validate_fresh is not None and not fresh:
         raise ValueError("Fresh-output assertions require fresh=True")
     raw = acquire_recording(dataset, recordings_root=recordings_root)
@@ -397,7 +399,7 @@ def prepare(dataset, *, recordings_root: Path, prepared_root: Path, fresh: bool,
             if file_digest(destination) != video["sha256"]:
                 raise ValueError("Source video changed during preparation")
         (recording / "charuco_board_info.json").write_text(json.dumps(report['board_metadata']), encoding='utf-8')
-        request = {"recording": str(recording), "timeout": timeout,
+        request = {"recording": str(recording), "timeout": timeout, "defer_blender_open": True,
                    "filtering_enabled": dataset.name == SAMPLE_DATA.name,
                    "frames": report["videos"][0]["decoded_frames"], "fps": report["videos"][0]["nominal_fps"]}
         request_path = attempt / "request.json"
@@ -418,8 +420,10 @@ def prepare(dataset, *, recordings_root: Path, prepared_root: Path, fresh: bool,
             validate_fresh(recording, result)
         current = root / "current" / "recordings" / dataset.name
         ready = {"identity": identity, "recording": str(current), "result": result}
-        from .storage import save_current
+        from .storage import save_current, write_json
         save_current(root, attempt, ready)
+        result["blender_gui"] = open_promoted_recording(current, close_after_open=close_blender_after_open)
+        write_json(root / "ready.json", ready)
         return current
 
 

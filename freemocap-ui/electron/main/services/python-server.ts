@@ -82,13 +82,13 @@ export class PythonServer {
                 throw new Error('Python server failed to start - no process ID');
             }
 
-            LifecycleLogger.logPythonProcess(pythonProcess);
-            console.log(`✔ Python server started successfully (PID: ${pythonProcess.pid})`);
+            LifecycleLogger.logPythonProcess(launchedProcess);
+            console.log(`âœ” Python server started successfully (PID: ${pythonProcess.pid})`);
 
             const port = await this.waitForPort(launchedProcess);
             if (pythonProcess !== launchedProcess) throw new Error('Python server exited during startup');
             this.discoveredPort = port;
-            console.log(`✔ Python server bound to port ${port}`);
+            console.log(`âœ” Python server bound to port ${port}`);
 
             return port;
 
@@ -110,6 +110,14 @@ export class PythonServer {
                 ));
             }, PORT_DISCOVERY_TIMEOUT_MS);
 
+            const onExit = (code: number | null) => {
+                clearTimeout(timeout);
+                reject(new Error(
+                    `Python server exited with code ${code} before reporting a port. See ${LifecycleLogger.getPythonServerLogPath()}`
+                ));
+            };
+            proc.once('exit', onExit);
+
             const onData = (chunk: Buffer | string): void => {
                 const text = chunk.toString();
                 for (const line of text.split('\n')) {
@@ -124,6 +132,7 @@ export class PythonServer {
                         }
                         clearTimeout(timeout);
                         proc.stdout?.off('data', onData);
+                        proc.off('exit', onExit);
                         resolve(port);
                         return;
                     }
@@ -137,13 +146,6 @@ export class PythonServer {
             }
 
             proc.stdout.on('data', onData);
-
-            proc.on('exit', (code) => {
-                clearTimeout(timeout);
-                reject(new Error(
-                    `Python server exited with code ${code} before reporting a port`
-                ));
-            });
         });
     }
 
@@ -157,12 +159,12 @@ export class PythonServer {
 
         try {
             await treeKillAsync(pythonProcess.pid);
-            console.log('✔ Python server process tree terminated');
+            console.log('âœ” Python server process tree terminated');
         } catch (error) {
             console.error('Error killing process tree:', error);
             try {
                 pythonProcess?.kill('SIGKILL');
-                console.log('✔ Python server force-killed as fallback');
+                console.log('âœ” Python server force-killed as fallback');
             } catch (killError) {
                 console.error('Failed to force-kill Python server:', killError);
             }
@@ -177,7 +179,7 @@ export class PythonServer {
         pythonProcess = null;
         this.currentExecutablePath = null;
         this.discoveredPort = null;
-        console.log('✔ Python server shutdown complete');
+        console.log('âœ” Python server shutdown complete');
     }
 
     /**
@@ -206,7 +208,7 @@ export class PythonServer {
             throw new Error(errorMessage);
         }
 
-        console.log(`✔ Selected executable: ${validCandidate.name} (${validCandidate.path})`);
+        console.log(`âœ” Selected executable: ${validCandidate.name} (${validCandidate.path})`);
         return validCandidate.path;
     }
 
@@ -226,10 +228,10 @@ export class PythonServer {
                     validatedCandidate.resolvedPath = fs.existsSync(candidate.path)
                         ? path.resolve(candidate.path)
                         : candidate.path;
-                    console.log(`  ✔ ${candidate.name}: Valid`);
+                    console.log(`  âœ” ${candidate.name}: Valid`);
                 } catch (error) {
                     validatedCandidate.error = error instanceof Error ? error.message : 'Unknown validation error';
-                    console.log(`  ✗ ${candidate.name}: ${validatedCandidate.error}`);
+                    console.log(`  âœ— ${candidate.name}: ${validatedCandidate.error}`);
                 }
 
                 return validatedCandidate;
@@ -241,7 +243,7 @@ export class PythonServer {
             const pathKey = candidate.resolvedPath || candidate.path;
 
             if (seenPaths.has(pathKey)) {
-                console.log(`  ⚠ Skipping duplicate: ${candidate.name} (same as another candidate)`);
+                console.log(`  âš  Skipping duplicate: ${candidate.name} (same as another candidate)`);
                 return false;
             }
 

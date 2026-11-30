@@ -26,7 +26,7 @@ from freemocap.core.tracking.tracker_factory import (
 @pytest.mark.parametrize('batch_size', [1, 3])
 @pytest.mark.parametrize('provider', [None, 'cpu', 'cuda'])
 @pytest.mark.parametrize('disable_gpu', [None, True])
-def test_core_requests_preserve_declared_models_and_settings(tracker_kind, batch_size, provider, disable_gpu):
+def test_core_requests_preserve_declared_models_and_settings(tracker_kind, batch_size, provider, disable_gpu, simulated_providers_load):
     rtmw_config = skeleton_tracker_config(model_name='rtmw-x-l_256x192', confidence_threshold=.4,
                                    video_fps=30., keypoint_bbox_expansion=.05)
     mediapipe_config = build_mediapipe_tracker_config()
@@ -36,7 +36,8 @@ def test_core_requests_preserve_declared_models_and_settings(tracker_kind, batch
     combined_config.stages[0].children.extend([*mediapipe_config.stages, *charuco_config.stages])
     tracker_config = {'rtmw': rtmw_config, 'mediapipe': mediapipe_config,
                       'charuco': charuco_config, 'combined': combined_config}[tracker_kind]
-    with (patch.object(OnnxSession, 'create') as onnx_create,
+    with (patch('freemocap.core.tracking.execution_providers.advertised_providers', return_value=['cpu']),
+          patch.object(OnnxSession, 'create') as onnx_create,
           patch.object(MediaPipeSession, 'create') as mediapipe_create,
           patch.object(CpuSession, 'create') as cpu_create):
         expected_requests = []
@@ -47,7 +48,7 @@ def test_core_requests_preserve_declared_models_and_settings(tracker_kind, batch
                 MediaPipeSessionConfig(disable_gpu=disable_gpu)))
         if tracker_kind in ('rtmw', 'combined'):
             expected_requests.append(SessionRequest(OnnxSession, OnnxSessionConfig(
-                batch_size=batch_size, execution_provider=provider,
+                batch_size=batch_size, execution_provider=provider or 'cpu',
                 models=[RTMPoseKeypointDetector.model_spec('rtmw-x-l_256x192'),
                         YoloxPersonDetector.model_spec('yolox-m')],
             )))

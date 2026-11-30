@@ -201,7 +201,9 @@ def test_real_udp_measurement_time_and_clean_close(human):
             # No wall-clock/sleep relationship: replay may emit later immediately.
             emitter.emit(delayed)
             second = receive_frame(receiver, 256)
-            assert len([m for m in first if m[0] == "/VMC/Ext/Bone/Pos"]) == 21
+            bone_names = [values[0] for address, values in first if address == "/VMC/Ext/Bone/Pos"]
+            assert len(bone_names) == len(set(bone_names)) == 51
+            assert {'Hips', 'LeftIndexDistal', 'RightIndexDistal'} <= set(bone_names)
             assert first[-2] == ("/VMC/Ext/OK", [1])
             root = next(values for address, values in first if address == "/VMC/Ext/Root/Pos")
             assert root[0] == "root"

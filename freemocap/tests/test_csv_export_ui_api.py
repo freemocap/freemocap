@@ -40,13 +40,15 @@ def test_saved_result_export_and_stale_selection(saved_request):
 def test_completion_exports_only_when_enabled_and_preserves_processing_success(saved_request, monkeypatch, enabled, fails):
     reports = []
     calls = []
+    export_tall_csv = tall_csv.export_tall_csv
     def export(**kwargs):
         calls.append(kwargs)
         if fails:
             raise OSError('Disk full')
-        return SimpleNamespace(manifest_path=saved_request.structure.exports_dir / 'metadata.json')
+        return export_tall_csv(**kwargs)
     monkeypatch.setattr(tall_csv, 'export_tall_csv', export)
-    request = Mock(spec=MocapWorkerRequest, config=PosthocMocapPipelineConfig(exportTallCsv=enabled, exportToBlender=False),
+    request = Mock(spec=MocapWorkerRequest, config=PosthocMocapPipelineConfig(
+        baseRunId=saved_request.run_id, exportTallCsv=enabled, exportToBlender=False, exportOptions=dict(formats=[])),
         recording=SimpleNamespace(full_recording_path=saved_request.structure.full_path),
         ipc=SimpleNamespace(should_continue=True), performance=PerformanceReport(), report=lambda *args: reports.append(args))
     before = saved_request.structure.data_parquet_path.read_bytes()

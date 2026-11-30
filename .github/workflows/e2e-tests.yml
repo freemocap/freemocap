@@ -58,8 +58,11 @@ jobs:
       - name: Set up Python ${{ matrix.python-version }}
         run: uv python install ${{ matrix.python-version }}
 
+      - name: Check out editable Python dependencies
+        run: uv run --no-project --python ${{ matrix.python-version }} python tools/checkout_ci_dependencies.py
+
       - name: Install dependencies
-        run: uv sync --group dev
+        run: uv sync --locked --group dev --python ${{ matrix.python-version }}
 
       - name: Run e2e/slow tests
-        run: uv run pytest freemocap/tests/ -v --tb=short --timeout=300 --timeout-method=thread -m "e2e or slow"
+        run: uv run --locked --python ${{ matrix.python-version }} pytest freemocap/tests/ -v --tb=short --timeout=300 --timeout-method=thread -m "e2e or slow"

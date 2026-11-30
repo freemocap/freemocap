@@ -38,6 +38,7 @@ test(`startup restores ${runningPath} without writing and explicit selection upd
             import {createRoot} from 'react-dom/client';
             import {Provider} from 'react-redux';
             import {store, useAppSelector} from './src/store';
+            import {markPipelineRunning} from './e2e/fixtures/running-pipeline';
             import {wsConnectionChanged} from './src/store/slices/connection/connection-slice';
             import {loadMostRecentCalibration} from './src/store/slices/calibration';
             import {useCalibrationTomlLoader} from './src/components/viewport3d/hooks/useCalibrationTomlLoader';
@@ -45,8 +46,7 @@ test(`startup restores ${runningPath} without writing and explicit selection upd
             import {electronIpc} from './src/services/electron-ipc/electron-ipc';
             if (electronIpc !== null) throw new Error('This test must run without Electron');
             store.dispatch(wsConnectionChanged(true));
-            store.dispatch({type: 'realtime/apply/fulfilled', payload: {camera_group_id: 'cameras', pipeline_id: 'live', resolved_config: store.getState().realtime.pipelineConfig},
-                meta: {arg: store.getState().realtime.pipelineConfig}});
+            markPipelineRunning('cameras', 'live');
             function Harness() {
                 useCalibrationTomlLoader(true);
                 const path = useAppSelector(state => state.calibration.loadedCalibration?.path ?? 'none');

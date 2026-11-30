@@ -28,6 +28,7 @@ test('streaming calibration editor applies and resets the live reference offset'
             import {createRoot} from 'react-dom/client';
             import {Provider} from 'react-redux';
             import {store} from './src/store/store';
+            import {markPipelineRunning} from './e2e/fixtures/running-pipeline';
             import {calibrationFixture} from './e2e/fixtures/calibration';
             import {calibrationLoadedFromBundle} from './src/store/slices/calibration';
             import Controls from './src/components/pipeline-progress/calibration-progress/calibration-reference-frame';
@@ -64,8 +65,7 @@ test('streaming calibration editor applies and resets the live reference offset'
                     <button onClick={() => {
                         setCalibrationPath('C:/calibration.toml');
                         store.dispatch(calibrationLoadedFromBundle(calibration));
-                        store.dispatch({type: 'realtime/apply/fulfilled', payload: {camera_group_id: 'cameras', pipeline_id: 'live', resolved_config: store.getState().realtime.pipelineConfig},
-                            meta: {arg: store.getState().realtime.pipelineConfig}});
+                        markPipelineRunning('cameras', 'live');
                     }}>Load test calibration</button>
                     <Controls calibrationPath={calibrationPath}/>
                     <output id="camera-position" aria-label="Rendered camera position"/>

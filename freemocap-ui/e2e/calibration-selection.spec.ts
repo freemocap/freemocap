@@ -48,6 +48,7 @@ test('displayed calibration owns recording and live requests, including clearing
                 await settled();
                 store.dispatch(calibrationLoadedFromBundle(null));
                 await settled();
+                store.dispatch(closePipeline.pending('close', undefined));
                 store.dispatch(closePipeline.fulfilled(undefined, 'close', undefined));
                 store.dispatch(calibrationLoadedFromBundle(selected));
                 store.dispatch(loadCalibrationToml.pending('older', {path: 'C:/older.toml'}));

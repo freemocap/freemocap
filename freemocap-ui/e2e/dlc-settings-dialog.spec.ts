@@ -57,10 +57,11 @@ test('DLC setup is readable, loads models, reports errors and saves optional geo
     const bundle = await build({stdin: {contents: `
         import React from 'react'; import {createRoot} from 'react-dom/client'; import {Provider} from 'react-redux';
         import './src/index.css'; import {store} from './src/store/store';
+        import {markPipelineRunning} from './e2e/fixtures/running-pipeline';
         import SkeletonSetup from './src/components/pipeline-progress/realtime/realtimepipeline-mediapipedetector-settings';
         import {DlcModelSettings} from './src/components/mocap-setup/dlc-model-settings';
         window.readConfig=()=>store.getState().realtime.pipelineConfig;
-        window.markConnected=()=>{const config=store.getState().realtime.pipelineConfig;store.dispatch({type:'realtime/apply/fulfilled',payload:{camera_group_id:'fixture',pipeline_id:'fixture',resolved_config:config},meta:{arg:config}})};
+        window.markConnected=()=>markPipelineRunning('fixture', 'fixture');
         const root=createRoot(document.getElementById('root'));
         window.showPosthoc=()=>root.render(<Provider store={store}><DlcModelSettings context="posthoc"/></Provider>);
         function App(){const [open,setOpen]=React.useState(true);return <Provider store={store}>{open && <SkeletonSetup open onClose={()=>setOpen(false)}/>}</Provider>}

@@ -78,8 +78,10 @@ test('late polling cannot overwrite stop and server errors retain their explanat
  holdNext=true;
  await page.getByRole('button',{name:'Refresh',exact:true}).click();
  await expect.poll(()=>Boolean(release)).toBe(true);
+ const beforeStop=polls;
  await page.getByRole('button',{name:'Stop VMC'}).click();
  await expect(page.getByTestId('output-state')).toHaveCount(0);
+ await expect.poll(()=>polls).toBe(beforeStop+1);
  const heldPoll=polls;
  release!(); await drained;
  await page.waitForLoadState('networkidle');

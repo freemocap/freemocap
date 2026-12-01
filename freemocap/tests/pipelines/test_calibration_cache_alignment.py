@@ -46,10 +46,6 @@ from freemocap.core.pipeline.posthoc.video_node import (
 BOARD = CharucoBoardDefinition(squares_x=5, squares_y=3, square_length_mm=54.0, aruco_dictionary_enum=2)
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 def _obs(connection_frame_number: int) -> Observation:
     return Observation(frame_number=connection_frame_number, image_size=(0, 0),
                        stages={"charuco": StageObservation(name="charuco")})
@@ -101,10 +97,6 @@ def rec_path(tmp_path) -> Path:
     p.mkdir()
     return p
 
-
-# ---------------------------------------------------------------------------
-# Alignment + fallback
-# ---------------------------------------------------------------------------
 
 class TestPosthocCacheAlignment:
     def test_aligns_recording_frames_to_connection_keyed_observations(self, rec_path):
@@ -166,10 +158,6 @@ class TestPosthocCacheAlignment:
         assert any("timestamps csv" in r.message.lower() for r in caplog.records)
 
 
-# ---------------------------------------------------------------------------
-# Validation: applies-or-not, and fail LOUDLY (regressions for the silent miss)
-# ---------------------------------------------------------------------------
-
 class TestPosthocCacheValidation:
     def test_matching_board_and_cache_actually_loads(self, rec_path):
         # Regression for the shipped silent-miss bug: a perfectly matching board +
@@ -224,10 +212,6 @@ class TestPosthocCacheValidation:
         )
         assert loaded is None
 
-
-# ---------------------------------------------------------------------------
-# CSV mapping
-# ---------------------------------------------------------------------------
 
 class TestTimestampsCsvMapping:
     def test_parses_recording_to_connection_pairs(self, rec_path):

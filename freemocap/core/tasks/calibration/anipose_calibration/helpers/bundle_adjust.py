@@ -47,11 +47,6 @@ def camera_ids_from_camera_models(cameras: list[CameraModel]) -> list[CameraIdSt
     return [CameraIdString(cam.id) for cam in cameras]
 
 
-# =============================================================================
-# TRIANGULATION / REPROJECTION (delegate to shared Triangulator)
-# =============================================================================
-
-
 def _make_triangulator(cameras: list[CameraModel]):
     """Build a Triangulator from the current (in-flight) camera state.
 
@@ -141,11 +136,6 @@ def average_error(
     points_3d = triangulate(cameras, points_2d)
     errors = reprojection_error(cameras, points_3d, points_2d, mean=True)
     return float(np.median(errors)) if median else float(np.mean(errors))
-
-
-# =============================================================================
-# BUNDLE ADJUSTMENT
-# =============================================================================
 
 
 def iterative_bundle_adjustment(
@@ -501,11 +491,6 @@ def _initialize_params_bundle(
         x0[board_start + num_boards * 3: board_start + num_boards * 6] = tvecs.ravel()
 
     return x0, num_camera_params
-
-
-# =============================================================================
-# CALIBRATION ENTRY POINT (replaces AniposeCameraGroup.calibrate_rows)
-# =============================================================================
 
 
 def calibrate_cameras_from_rows(

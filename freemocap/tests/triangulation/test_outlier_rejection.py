@@ -19,11 +19,6 @@ from freemocap.core.tasks.triangulation.helpers.triangulation_config import Tria
 from freemocap.core.tasks.triangulation.triangulator import Triangulator
 
 
-# =============================================================================
-# Synthetic 4-camera scene
-# =============================================================================
-
-
 def _make_synthetic_extrinsics() -> tuple[np.ndarray, list[CameraModel]]:
     """4 cameras around a 1m scene cube, looking inward at the origin.
 
@@ -80,11 +75,6 @@ def _project_normalized(point_3d: np.ndarray, extrinsics_mats: np.ndarray) -> np
     return np.array(
         [project_point_to_camera(point_3d=point_3d, extrinsics_mat=mat) for mat in extrinsics_mats]
     )
-
-
-# =============================================================================
-# Tests
-# =============================================================================
 
 
 def test_outlier_rejection_clean_data_matches_simple_dlt():

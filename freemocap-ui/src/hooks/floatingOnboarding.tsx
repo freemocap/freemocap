@@ -72,16 +72,9 @@ className,
     offsetTop = 0,
     offsetLeft = 0,
   }: FloatingOnboardingProps) {
-    // =========================================================
-    // REFS
-    // =========================================================
 
     const tooltipRef =
       useRef<HTMLDivElement | null>(null);
-
-    // =========================================================
-    // STATE
-    // =========================================================
 
     const [mounted, setMounted] =
       useState(false);
@@ -95,10 +88,6 @@ className,
         left: 0,
       });
 
-
-    // =========================================================
-// CHILD VISIBILITY DETECTION
-// =========================================================
 
 const childShouldRender =
   isValidElement(children)
@@ -115,10 +104,6 @@ const childShouldRender =
   }
 }, [childShouldRender]);
 
-    // =========================================================
-    // CONFIG AREA
-    // =========================================================
-
     const VIEWPORT_PADDING = 12;
 
     // const OFFSET_X = 0;
@@ -130,10 +115,6 @@ const childShouldRender =
     const POSITION_TRANSITION =
       "top 0.01s linear, left 0.01s linear";
 
-          // =========================================================
-      // FIND / TRACK TARGET ELEMENT
-      // =========================================================
-
       useEffect(() => {
         let observer: MutationObserver | null =
           null;
@@ -143,18 +124,10 @@ const childShouldRender =
             target
           ) as HTMLElement | null;
 
-          // -----------------------------------
-          // target missing
-          // -----------------------------------
-
           if (!el || !document.body.contains(el)) {
             setTargetElement(null);
             return;
           }
-
-          // -----------------------------------
-          // hidden element
-          // -----------------------------------
 
           const rect = el.getBoundingClientRect();
 
@@ -172,10 +145,6 @@ const childShouldRender =
             setTargetElement(null);
             return;
           }
-
-          // -----------------------------------
-          // visible + valid
-          // -----------------------------------
 
           setTargetElement(el);
         };
@@ -227,17 +196,9 @@ const childShouldRender =
         };
       }, [target]);
 
-    // =========================================================
-    // MOUNTED STATE
-    // =========================================================
-
     useEffect(() => {
       setMounted(true);
     }, []);
-
-    // =========================================================
-    // POSITION ENGINE
-    // =========================================================
 
     const updatePosition = () => {
       if (!targetElement) return;
@@ -250,16 +211,8 @@ const childShouldRender =
 
       if (!tooltipRef.current) return;
 
-      // =====================================================
-      // GET TARGET POSITION
-      // =====================================================
-
       const targetRect =
         targetElement.getBoundingClientRect();
-
-      // =====================================================
-      // MATCH TARGET SIZE
-      // =====================================================
 
       const targetWidth = targetRect.width;
       const targetHeight = targetRect.height;
@@ -276,16 +229,8 @@ const childShouldRender =
       tooltipRef.current.style.minHeight =
         `${targetHeight}px`;
 
-      // =====================================================
-      // GET TOOLTIP SIZE
-      // =====================================================
-
       const tooltipRect =
         tooltipRef.current.getBoundingClientRect();
-
-      // =====================================================
-      // CENTER ALIGNMENT
-      // =====================================================
 
       let left =
         targetRect.left +
@@ -297,16 +242,8 @@ const childShouldRender =
         targetRect.height / 2 -
         tooltipRect.height / 2;
 
-      // =====================================================
-      // OPTIONAL CUSTOM OFFSETS
-      // =====================================================
-
     left += offsetLeft;
       top += offsetTop;
-
-      // =====================================================
-      // EDGE DETECTION
-      // =====================================================
 
       // if (left < VIEWPORT_PADDING) {
       //   left = VIEWPORT_PADDING;
@@ -337,27 +274,15 @@ const childShouldRender =
       //     VIEWPORT_PADDING;
       // }
 
-      // =====================================================
-      // APPLY POSITION
-      // =====================================================
-
       setPosition({
         top,
         left,
       });
     };
 
-    // =========================================================
-    // INITIAL POSITION
-    // =========================================================
-
     useLayoutEffect(() => {
       updatePosition();
     }, [targetElement]);
-
-    // =========================================================
-    // AUTO UPDATE ENGINE
-    // =========================================================
 
     useEffect(() => {
       if (!targetElement) return;
@@ -368,28 +293,16 @@ const childShouldRender =
         updatePosition();
       };
 
-      // =====================================================
-      // SCROLL LISTENER
-      // =====================================================
-
       window.addEventListener(
         "scroll",
         handleUpdate,
         true
       );
 
-      // =====================================================
-      // WINDOW RESIZE
-      // =====================================================
-
       window.addEventListener(
         "resize",
         handleUpdate
       );
-
-      // =====================================================
-      // RESIZE OBSERVER
-      // =====================================================
 
       const resizeObserver =
         new ResizeObserver(() => {
@@ -404,10 +317,6 @@ const childShouldRender =
         );
       }
 
-      // =====================================================
-      // RAF LOOP
-      // =====================================================
-
       let frame = 0;
 
       const loop = () => {
@@ -417,10 +326,6 @@ const childShouldRender =
       };
 
       frame = requestAnimationFrame(loop);
-
-      // =====================================================
-      // CLEANUP
-      // =====================================================
 
       return () => {
         window.removeEventListener(
@@ -442,10 +347,6 @@ const childShouldRender =
 
 
 
-    // =========================================================
-    // AUTO-INJECT UNMOUNT CALLBACK
-    // =========================================================
-
     let content = children;
 
     if (isValidElement(children)) {
@@ -460,10 +361,6 @@ const childShouldRender =
       );
     }
 
-    // =========================================================
-    // RENDER GUARDS
-    // =========================================================
-
     if (!mounted) return null;
 
    if (!show || !childShouldRender)
@@ -474,10 +371,6 @@ const childShouldRender =
     
     // Auto-remove container
     if (!isActive) return null;
-
-    // =========================================================
-    // PORTAL RENDER
-    // =========================================================
 
     return createPortal(
       <div

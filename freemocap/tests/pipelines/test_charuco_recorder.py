@@ -21,10 +21,6 @@ from freemocap.core.pipeline.realtime.charuco_recorder_node import (
 )
 
 
-# ---------------------------------------------------------------------------
-# Helpers: build real Observations for a "charuco" stage
-# ---------------------------------------------------------------------------
-
 _CHARUCO_CORNER_NAMES = tuple(f"CharucoCorner-{i}" for i in range(4))
 
 
@@ -52,10 +48,6 @@ def make_empty_charuco_observation(frame_number: int = 0) -> Observation:
         stages={"charuco": StageObservation(name="charuco", keypoints=keypoints)},
     )
 
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 class TestCharucoRecorderFlush:
     def test_module_imports(self):

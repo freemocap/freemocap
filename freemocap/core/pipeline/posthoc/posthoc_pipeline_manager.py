@@ -127,10 +127,6 @@ class PosthocPipelineManager(PipelineManagerABC):
         with self.lock:
             return self._evict_dead()
 
-    # ------------------------------------------------------------------
-    # Pipeline creation
-    # ------------------------------------------------------------------
-
     def create_calibration_pipeline(
         self, *, recording_info: RecordingInfo,
         calibration_config: PosthocCalibrationPipelineConfig,
@@ -176,10 +172,6 @@ class PosthocPipelineManager(PipelineManagerABC):
             f"for '{recording_info.recording_name}'"
         )
         return pipeline
-
-    # ------------------------------------------------------------------
-    # Lifecycle
-    # ------------------------------------------------------------------
 
     def stop_pipeline(self, *, pipeline_id: PipelineIdString, pipeline_type: PosthocPipelineType) -> bool:
         """Ensure a known task of the requested type is stopped, including finished tasks."""

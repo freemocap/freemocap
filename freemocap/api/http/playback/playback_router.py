@@ -116,10 +116,6 @@ def _include_annotated_media(*, folder: Path, media: tuple[PlaybackMedia, ...]) 
 TIMESTAMP_EXTENSIONS = {".csv"}
 
 
-# ---------------------------------------------------------------------------
-# Response models
-# ---------------------------------------------------------------------------
-
 def video_stream_url(*, recording_id: str, path: Path, parameters: dict[str, str]) -> str:
     stat = path.stat()
     query = {**parameters, "revision": f"{stat.st_ino:x}-{stat.st_mtime_ns:x}-{stat.st_size:x}"}
@@ -151,10 +147,6 @@ class RecordingBundle(BaseModel):
     tracker_schema: dict[str, Any] | None
     status_summary: RecordingStatusSummary | None
 
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _resolve_recording_path(
     recording_id: str,
@@ -672,10 +664,6 @@ def get_tracker_schema(
         }
     return json.loads(schema_path.read_text(encoding="utf-8"))
 
-
-# ---------------------------------------------------------------------------
-# Bundle endpoint — single call for all playback metadata
-# ---------------------------------------------------------------------------
 
 @playback_router.get(
     "/{recording_id}/bundle",

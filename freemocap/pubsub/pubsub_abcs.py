@@ -123,10 +123,6 @@ class PubSubTopicABC(Generic[MessageType]):
         self.subscriptions.clear()
 
 
-# ============================================================================
-# Factory Function
-# ============================================================================
-
 def create_topic(
         message_type: type[MessageType],
         queue_maxsize: int | None = None,

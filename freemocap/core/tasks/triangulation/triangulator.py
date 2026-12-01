@@ -89,10 +89,6 @@ class Triangulator(BaseModel):
     def n_cameras(self) -> int:
         return len(self.cameras)
 
-    # =========================================================================
-    # CONSTRUCTION HELPERS
-    # =========================================================================
-
     @classmethod
     def from_calibration_result(cls, calibration: CalibrationResult) -> "Triangulator":
         return cls(cameras=calibration.cameras)
@@ -129,10 +125,6 @@ class Triangulator(BaseModel):
             raise KeyError(f"Unknown cameras: {missing}. Known: {self.camera_ids}")
         return Triangulator(cameras=[by_id[n] for n in camera_ids])
 
-    # =========================================================================
-    # PROJECTION
-    # =========================================================================
-
     def project(self, points_3d: NDArray[np.float64]) -> NDArray[np.float64]:
         """Project 3D points through all cameras (with intrinsics + distortion).
 
@@ -159,10 +151,6 @@ class Triangulator(BaseModel):
             full[~nan_mask] = projected.reshape(-1, 2)
             out[cam_idx] = full
         return out
-
-    # =========================================================================
-    # CORE TRIANGULATION
-    # =========================================================================
 
     def triangulate(
             self,
@@ -331,10 +319,6 @@ class Triangulator(BaseModel):
                 units='normalized' if assume_undistorted_normalized else 'pixels',
             ),
         )
-
-    # =========================================================================
-    # INTERNAL HELPERS
-    # =========================================================================
 
     def _batch_outlier_rejection(
             self,
@@ -538,10 +522,6 @@ class Triangulator(BaseModel):
         )
         out[nan_mask] = np.nan
         return out
-
-    # =========================================================================
-    # REPROJECTION ERROR (public helpers used by callers that already have 3D)
-    # =========================================================================
 
     def signed_reprojection_error(
             self,

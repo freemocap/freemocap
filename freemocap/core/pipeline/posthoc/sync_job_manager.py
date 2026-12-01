@@ -40,10 +40,6 @@ class SyncJobManager(PipelineManagerABC):
     _reaped: set[PipelineIdString] = field(default_factory=set)
     pending_stop_messages: list[SyncJobProgressMessage] = field(default_factory=list)
 
-    # ------------------------------------------------------------------
-    # Job creation
-    # ------------------------------------------------------------------
-
     def create_job(self, *, request: SyncRequest) -> SyncJob:
         job = SyncJob.create(
             request=request,
@@ -76,10 +72,6 @@ class SyncJobManager(PipelineManagerABC):
             self._reaped.discard(job_id)
         if job is not None and job.is_alive:
             job.shutdown()
-
-    # ------------------------------------------------------------------
-    # Progress / reaping
-    # ------------------------------------------------------------------
 
     def _reap_dead(self) -> None:
         """Call must hold self.lock. Reaps finished worker processes exactly once."""
@@ -122,10 +114,6 @@ class SyncJobManager(PipelineManagerABC):
 
     def refresh_progress(self) -> None:
         self.get_progress_updates()
-
-    # ------------------------------------------------------------------
-    # Lifecycle
-    # ------------------------------------------------------------------
 
     def stop_job(self, job_id: PipelineIdString) -> bool:
         self.refresh_progress()

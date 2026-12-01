@@ -92,10 +92,6 @@ export const EMPTY_STATS: ViewportStats = {
     centerOfMass: 0,
 };
 
-// ---------------------------------------------------------------------------
-// Inspection (hover / click-to-pin a named point or bone).
-// ---------------------------------------------------------------------------
-
 /** Inspectable entity kinds in the 3D viewport. */
 export type InspectionKind = "keypoint" | "mapped keypoint" | "landmark" | "segment";
 

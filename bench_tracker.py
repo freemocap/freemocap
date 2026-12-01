@@ -47,7 +47,6 @@ def _counting_run(self, model_name, inputs, output_names=None):
 
 
 OnnxSession.run = _counting_run
-# --------------------------------------------------------------------------
 
 
 def main() -> None:

@@ -21,11 +21,6 @@ from freemocap.core.tasks.calibration.shared.transform_math import build_maximum
 logger = logging.getLogger(__name__)
 
 
-# =============================================================================
-# SHARED TYPES
-# =============================================================================
-
-
 @dataclass
 class BoardObservations:
     """Per-frame charuco board data for the bundle adjustment solver."""
@@ -37,11 +32,6 @@ class BoardObservations:
     corner_ids_map: NDArray[np.int32] | None = None  # contiguous 0-based remapping; set by bundle_adjust
 
 
-
-
-# =============================================================================
-# TRIANGULATION & REPROJECTION HELPERS
-# =============================================================================
 
 
 def get_error_dict(errors_full: np.ndarray, min_points: int = 10) -> dict[tuple[int, int], tuple[int, np.ndarray]]:
@@ -171,11 +161,6 @@ def remap_ids(ids: np.ndarray) -> np.ndarray:
     for i, num in enumerate(unique_ids):
         ids_out[ids == num] = i
     return ids_out
-
-
-# =============================================================================
-# CAMERA GRAPH & EXTRINSICS INITIALIZATION
-# =============================================================================
 
 
 def get_connections(

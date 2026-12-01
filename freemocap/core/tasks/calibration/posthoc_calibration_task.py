@@ -36,19 +36,9 @@ from freemocap.core.tasks.calibration.shared.groundplane_alignment import Ground
 logger = logging.getLogger(__name__)
 
 
-# =============================================================================
-# SHARED: BOARD DEFINITION FACTORY
-# =============================================================================
-
-
 def _create_board(task_config: PosthocCalibrationPipelineConfig) -> CharucoBoardDefinition:
     """Create the shared charuco board definition from pipeline config."""
     return task_config.charuco_board.model_copy(deep=True)
-
-
-# =============================================================================
-# SHARED: OBSERVATION CONVERSION
-# =============================================================================
 
 
 def _observation_to_frame_observation(
@@ -119,11 +109,6 @@ def _convert_all_observations(
     return all_frame_obs
 
 
-# =============================================================================
-# SHARED: SAVE CALIBRATION RESULT
-# =============================================================================
-
-
 def _save_result(
         *,
         result: CalibrationResult,
@@ -146,11 +131,6 @@ def _save_result(
     )
 
     return recording_toml
-
-
-# =============================================================================
-# ANIPOSE CALIBRATION PATH
-# =============================================================================
 
 
 def _run_anipose_path(
@@ -183,11 +163,6 @@ def _run_anipose_path(
         'Calibration reprojection error (px)': result.reprojection_error_px,
     })))
     return result, ground_plane
-
-
-# =============================================================================
-# ENTRY POINT
-# =============================================================================
 
 
 def run_posthoc_calibration_task(

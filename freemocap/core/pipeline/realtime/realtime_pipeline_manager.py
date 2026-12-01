@@ -47,10 +47,6 @@ class RealtimePipelineManager(PipelineManagerABC):
     pipelines: dict[PipelineIdString, RealtimePipeline] = field(default_factory=dict)
     _lifecycle_lock: multiprocessing.synchronize.Lock = field(default_factory=multiprocessing.Lock, repr=False)
 
-    # ------------------------------------------------------------------
-    # Pipeline CRUD
-    # ------------------------------------------------------------------
-
     def create_pipeline(
         self,
         *,
@@ -118,10 +114,6 @@ class RealtimePipelineManager(PipelineManagerABC):
                     return pipeline
         return None
 
-    # ------------------------------------------------------------------
-    # Frontend payload streaming
-    # ------------------------------------------------------------------
-
     async def wait_for_any_result_ready(self, timeout: float = 0.5) -> None:
         """Wait until at least one active pipeline has a processed frame ready.
 
@@ -155,10 +147,6 @@ class RealtimePipelineManager(PipelineManagerABC):
                 if message is not None:
                     latest.append(message)
         return latest
-
-    # ------------------------------------------------------------------
-    # Lifecycle
-    # ------------------------------------------------------------------
 
     def pause_unpause_all(self) -> None:
         with self.lock:

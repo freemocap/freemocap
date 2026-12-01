@@ -27,20 +27,12 @@ import type {
 import { workerDataStore } from "./WorkerDataStore";
 import { useViewportState } from "./scene/ViewportStateContext";
 
-// ---------------------------------------------------------------------------
-// Context value shape
-// ---------------------------------------------------------------------------
-
 export interface WorkerDataContextValue {
     calibrationConfig: CalibrationConfig;
     loadedCalibration: SceneCalibration | null;
 }
 
 const WorkerDataContext = createContext<WorkerDataContextValue | null>(null);
-
-// ---------------------------------------------------------------------------
-// Provider
-// ---------------------------------------------------------------------------
 
 export function WorkerDataProvider({ children }: { children: React.ReactNode }) {
     const [loadedCalibration, setLoadedCalibration] = useState<SceneCalibration | null>(
@@ -73,20 +65,14 @@ export function WorkerDataProvider({ children }: { children: React.ReactNode }) 
     );
 }
 
-// ---------------------------------------------------------------------------
-// Hook
-// ---------------------------------------------------------------------------
-
 export function useWorkerData(): WorkerDataContextValue {
     const ctx = useContext(WorkerDataContext);
     if (!ctx) throw new Error("useWorkerData must be used within WorkerDataProvider");
     return ctx;
 }
 
-// ---------------------------------------------------------------------------
 // WorkerVisibilitySync — bridge store visibility into ViewportStateContext
 // Must be rendered inside both WorkerDataProvider and ViewportStateProvider.
-// ---------------------------------------------------------------------------
 
 export function WorkerVisibilitySync() {
     const { setVisibility } = useViewportState();

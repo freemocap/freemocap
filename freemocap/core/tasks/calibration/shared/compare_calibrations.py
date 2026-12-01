@@ -20,11 +20,6 @@ from skellycam.core.types.type_overloads import CameraIdString, CameraIndexInt
 logger = logging.getLogger(__name__)
 
 
-# =============================================================================
-# TRIANGULATION (shared utility)
-# =============================================================================
-
-
 def _triangulate_point_dlt(
     pixel_observations: list[tuple[NDArray[np.float64], NDArray[np.float64]]],
 ) -> NDArray[np.float64] | None:
@@ -51,11 +46,6 @@ def _triangulate_point_dlt(
     if abs(pt_h[3]) < 1e-10:
         return None
     return pt_h[:3] / pt_h[3]
-
-
-# =============================================================================
-# BOARD RECONSTRUCTION
-# =============================================================================
 
 
 def _get_adjacent_corner_pairs(
@@ -158,11 +148,6 @@ def _compute_board_distance_errors(
             all_errors.append(measured - expected_distance)
 
     return np.array(all_errors, dtype=np.float64)
-
-
-# =============================================================================
-# CALIBRATION HEALTH REPORT
-# =============================================================================
 
 
 class PerCameraHealth(BaseModel):
@@ -340,11 +325,6 @@ def compute_calibration_health(
     )
 
 
-# =============================================================================
-# PER-CAMERA COMPARISON
-# =============================================================================
-
-
 class CameraComparisonResult(BaseModel):
     """Side-by-side comparison of a single camera across two calibrations."""
 
@@ -388,11 +368,6 @@ class CameraComparisonResult(BaseModel):
             f"    World position:  Δ={self.world_position_delta_mm:.1f}mm\n"
             f"    Rotation:        Δ={self.rotation_angle_delta_deg:.2f}°"
         )
-
-
-# =============================================================================
-# AGGREGATE COMPARISON
-# =============================================================================
 
 
 class CalibrationComparisonResult(BaseModel):
@@ -440,11 +415,6 @@ class CalibrationComparisonResult(BaseModel):
             lines.append(cam.summary)
         lines.append("=" * 70)
         return "\n".join(lines)
-
-
-# =============================================================================
-# COMPARISON FUNCTION
-# =============================================================================
 
 
 def _rotation_angle_between(

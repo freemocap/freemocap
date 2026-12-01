@@ -32,7 +32,6 @@ console.log("[viewport3d worker] module loaded");
 // Z-up world — must match the main thread setting in ThreeJsCanvas.
 Object3D.DEFAULT_UP.set(0, 0, 1);
 
-// ---------------------------------------------------------------------------
 // Synthetic DOM stubs for CameraControls
 //
 // CameraControls (camera-controls package, used via @react-three/drei) calls a
@@ -40,7 +39,6 @@ Object3D.DEFAULT_UP.set(0, 0, 1);
 // is an EventTarget — addEventListener works — but it lacks
 // getBoundingClientRect / setPointerCapture / style / ownerDocument. We
 // monkey-patch them so the worker-side canvas behaves like a regular element.
-// ---------------------------------------------------------------------------
 
 let canvasSize = { width: 1, height: 1, top: 0, left: 0 };
 
@@ -101,10 +99,6 @@ class SyntheticDomEvent extends Event {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Root lifecycle
-// ---------------------------------------------------------------------------
-
 let root: ReconcilerRoot<OffscreenCanvas> | null = null;
 let canvas: OffscreenCanvas | null = null;
 
@@ -155,10 +149,6 @@ async function resizeRoot(width: number, height: number, top: number, left: numb
     // [@reactThreeFiber950Configuration]
     await root.configure({ size: { width, height, top, left }, frameloop: "demand" });
 }
-
-// ---------------------------------------------------------------------------
-// Message router (single handler — no dual-listener kludge)
-// ---------------------------------------------------------------------------
 
 const frameReceiver = new ViewportFrameReceiver(
     (message, transfer) => (self as unknown as Worker).postMessage(message, transfer ?? []),
@@ -216,10 +206,6 @@ self.addEventListener("message", (event: MessageEvent) => {
     }
 });
 
-// ---------------------------------------------------------------------------
-// Stats forwarder
-// ---------------------------------------------------------------------------
-
 function WorkerStatsForwarder() {
     const { statsRef } = useViewportState();
     useEffect(() => {
@@ -233,10 +219,6 @@ function WorkerStatsForwarder() {
     }, [statsRef]);
     return null;
 }
-
-// ---------------------------------------------------------------------------
-// Root scene component
-// ---------------------------------------------------------------------------
 
 function WorkerInspectionForwarder() {
     const { hovered, pinned, setPinned } = useViewportState();

@@ -37,10 +37,6 @@ from freemocap.pubsub.pubsub_abcs import TopicMessageABC, create_topic
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------------
-# Frame processing
-# ---------------------------------------------------------------------------
-
 @dataclass
 class ProcessFrameNumberMessage(TopicMessageABC):
     frame_number: int = 0
@@ -49,10 +45,6 @@ class ProcessFrameNumberMessage(TopicMessageABC):
         if self.frame_number < 0:
             raise ValueError(f"frame_number must be >= 0, got {self.frame_number}")
 
-
-# ---------------------------------------------------------------------------
-# Config updates
-# ---------------------------------------------------------------------------
 
 @dataclass
 class CalibrationUpdateCommand:
@@ -73,10 +65,6 @@ class CalibrationUpdateResultMessage(TopicMessageABC):
     error: str | None = None
 
 
-# ---------------------------------------------------------------------------
-# Realtime node outputs
-# ---------------------------------------------------------------------------
-
 @dataclass
 class CameraNodeOutputMessage(TopicMessageABC):
     camera_id: CameraIdString = ""
@@ -93,9 +81,6 @@ class CameraNodeOutputMessage(TopicMessageABC):
             raise ValueError(f"frame_number must be >= 0, got {self.frame_number}")
 
 
-# ---------------------------------------------------------------------------
-# Centralized GPU skeleton inference results
-# ---------------------------------------------------------------------------
 # Published by RealtimeSkeletonInferenceNode when GPU mode is on. One message
 # per processed multi-camera frame, holding per-camera skeleton observations
 # from a single batched ONNX call. Aggregator merges this with per-camera
@@ -112,10 +97,6 @@ class SkeletonInferenceResultMessage(TopicMessageABC):
             raise ValueError(f"frame_number must be >= 0, got {self.frame_number}")
 
 
-# ---------------------------------------------------------------------------
-# Video (posthoc) node outputs
-# ---------------------------------------------------------------------------
-
 @dataclass
 class VideoNodeOutputMessage(TopicMessageABC):
     camera_id: CameraIdString = ""
@@ -126,10 +107,6 @@ class VideoNodeOutputMessage(TopicMessageABC):
         if self.frame_number < 0:
             raise ValueError(f"frame_number must be >= 0, got {self.frame_number}")
 
-
-# ---------------------------------------------------------------------------
-# Aggregation output (realtime)
-# ---------------------------------------------------------------------------
 
 @dataclass(frozen=True, slots=True)
 class LiveCameraCalibrationBinding:
@@ -192,9 +169,6 @@ class AggregationNodeOutputMessage(TopicMessageABC):
         return list(self.camera_node_outputs.keys())
 
 
-# ---------------------------------------------------------------------------
-# Pipeline stage timing (opt-in profiling)
-# ---------------------------------------------------------------------------
 # Each instrumented node batches its per-stage elapsed-ms samples and publishes
 # them periodically. The aggregator runs a reporter thread that subscribes,
 # maintains rolling buffers across all nodes, and prints one consolidated
@@ -209,9 +183,6 @@ class PipelineTimingMessage(TopicMessageABC):
     samples: dict[str, list[float]] = field(default_factory=dict)  # stage -> elapsed_ms batch
 
 
-# ---------------------------------------------------------------------------
-# Calibration recording state (bridge between HTTP endpoint and pipeline nodes)
-# ---------------------------------------------------------------------------
 # Published by the calibration HTTP endpoint when a calibration recording
 # starts or stops. The CharucoRecorderNode subscribes to toggle buffering.
 
@@ -228,10 +199,6 @@ class SkeletonFitterResetMessage(TopicMessageABC):
     reset its temporal state (the keypoint filter + velocity gate).
     """
 
-
-# ---------------------------------------------------------------------------
-# Topic instantiation
-# ---------------------------------------------------------------------------
 
 ProcessFrameNumberTopic = create_topic(ProcessFrameNumberMessage)
 PipelineConfigUpdateTopic = create_topic(PipelineConfigUpdateMessage)

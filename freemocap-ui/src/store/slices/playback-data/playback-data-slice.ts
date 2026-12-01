@@ -8,10 +8,6 @@ import type {RecordingStatusSummary} from '@/types/recording-status';
 import type {LoadedCalibration} from '@/store/slices/calibration/calibration-slice';
 import {LoadedCalibrationSchema} from '@/store/slices/calibration/calibration-types';
 
-// ---------------------------------------------------------------------------
-// Types matching the backend RecordingBundle response
-// ---------------------------------------------------------------------------
-
 export interface PlaybackBundle {
     manifest: PlaybackManifest | null;
     errors: Array<{resource: string; item: string; message: string}>;
@@ -51,10 +47,6 @@ export interface PlaybackDataState {
     byRecordingId: Record<string, PerRecordingPlaybackData>;
 }
 
-// ---------------------------------------------------------------------------
-// Initial state
-// ---------------------------------------------------------------------------
-
 const initialState: PlaybackDataState = {
     byRecordingId: {},
 };
@@ -67,10 +59,6 @@ const emptyEntry = (): PerRecordingPlaybackData => ({
     fetchedAt: null,
 });
 
-
-// ---------------------------------------------------------------------------
-// Thunk
-// ---------------------------------------------------------------------------
 
 export const fetchPlaybackBundle = createAsyncThunk<
     PlaybackBundle,
@@ -135,10 +123,6 @@ export const fetchPlaybackBundle = createAsyncThunk<
     },
 );
 
-// ---------------------------------------------------------------------------
-// Slice
-// ---------------------------------------------------------------------------
-
 export const playbackDataSlice = createSlice({
     name: 'playbackData',
     initialState,
@@ -180,10 +164,6 @@ export const playbackDataSlice = createSlice({
             });
     },
 });
-
-// ---------------------------------------------------------------------------
-// Selectors
-// ---------------------------------------------------------------------------
 
 export const selectPlaybackBundle = (recordingId: string | null | undefined, parent: string | null | undefined) =>
     (state: RootState): PlaybackBundle | null => {

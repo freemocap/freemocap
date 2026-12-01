@@ -17,10 +17,6 @@ import type { PackedKeypointsFrame, KeypointsFrame, KeypointsSource, ModelFrames
 import {PresentationBuffer} from './presentation-buffer';
 import {snapshotEqual} from '@/services/server/transport/snapshot-equality';
 
-// ---------------------------------------------------------------------------
-// Shared channel primitive
-// ---------------------------------------------------------------------------
-
 type Listener<T> = (data: T) => void;
 
 function makeChannel<T>(initial: T, options?: { replayOnSubscribe?: boolean }) {
@@ -44,10 +40,6 @@ function makeChannel<T>(initial: T, options?: { replayOnSubscribe?: boolean }) {
         getLatest: () => latest,
     };
 }
-
-// ---------------------------------------------------------------------------
-// Channels
-// ---------------------------------------------------------------------------
 
 const DEFAULT_CALIBRATION_CONFIG: CalibrationConfig = {
     boardMode: CalibrationBoardMode.AUTO,
@@ -86,10 +78,6 @@ const pointPresentation = new PresentationBuffer<PackedKeypointsFrame>(values =>
     values[0] ?? {pointNames: [], interleaved: new Float32Array()},
 ), 1000);
 const modelKey = (value: ResolvedModelFrame): string => JSON.stringify([value.modelId, value.instanceId]);
-
-// ---------------------------------------------------------------------------
-// Public store — also satisfies KeypointsSource for the KeypointsSourceProvider
-// ---------------------------------------------------------------------------
 
 export const workerDataStore: Omit<KeypointsSource, 'getLatestKeypoints'> & {
     getLatestKeypoints: () => PackedKeypointsFrame | null;

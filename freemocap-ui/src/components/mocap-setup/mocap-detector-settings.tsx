@@ -1,28 +1,18 @@
-import React, { useEffect, useRef } from 'react';
-import SubactionHeader from '@/components/ui-components/SubactionHeader';
-import ValueSelector from '@/components/ui-components/ValueSelector';
-import SegmentedControl from '@/components/ui-components/SegmentedControl';
-import NameDropdownSelector from '@/components/ui-components/NameDropdownSelector';
-import { useMocap } from '@/hooks/useMocap';
-import { useExecutionProviderOptions } from '@/hooks/useExecutionProviderOptions';
-import { DetectorType, MediapipeModelComplexity, RTMPOSE_MODELS, RTMPoseModelName } from '@/store/slices/mocap';
+import {DlcModelSettings} from '@/components/mocap-setup/dlc-model-settings';
+import {useExecutionProviderOptions} from "@/hooks/useExecutionProviderOptions";
+import {useAppDispatch, useAppSelector} from '@/store/hooks';
+import {mocapCharucoTrackingChanged} from '@/store/slices/mocap';
+import SettingRow from '@/components/common/settings-layout/setting-row';
+import SettingsGroupHeading from '@/components/common/settings-layout/settings-group-heading';
+import SettingToggleSwitch from '@/components/common/settings-layout/setting-toggle-switch';
+import {useMocap} from '@/hooks/useMocap';
+import {useDetectorOptions, DETECTOR_OPTIONS} from './detector-options';
+import {BOARD_GROUP_INFO, CHARUCO_INFO, DetectorSettingRows, type DetectorSettingsValue} from './detector-setting-rows';
 
-interface MOCAPDetectorSettingsProps {
-    open: boolean;
-    onClose: () => void;
-}
-
-const MEDIAPIPE_COMPLEXITIES: { label: string; value: MediapipeModelComplexity }[] = [
-    { label: "Heavy", value: "heavy" },
-    { label: "Full", value: "full" },
-    { label: "Lite", value: "lite" },
-];
-
-const MOCAPDetectorSettings: React.FC<
-    MOCAPDetectorSettingsProps
-> = ({ open, onClose }) => {
-    const modalRef = useRef<HTMLDivElement>(null);
-
+export default function MocapDetectorSettings() {
+    const detectorOptions = useDetectorOptions(DETECTOR_OPTIONS);
+    const dispatch = useAppDispatch();
+    const detectBoard = useAppSelector(state => state.mocap.config.charucoTrackingEnabled);
     const {
         detectorType,
         rtmPoseModelName,
@@ -43,134 +33,39 @@ const MOCAPDetectorSettings: React.FC<
     } = useMocap();
     const executionProviderOptions = useExecutionProviderOptions(executionProvider);
 
+    const detector = detectorType ?? "rtmpose";
+    const value: DetectorSettingsValue = {
+        detector,
+        model: rtmPoseModelName ?? "rtmw-x-l_256x192",
+        provider: executionProvider ?? null,
+        confidence: rtmPoseConfidenceThreshold ?? 0.4,
+        poseModelSize: mediapipeModelComplexity ?? "heavy",
+        detectionConfidence: mediapipeDetectionConfidence ?? 0.5,
+        presenceConfidence: mediapipePresenceConfidence ?? 0.5,
+        trackingConfidence: mediapipeTrackingConfidence ?? 0.5,
+    };
+    /** Each field the rows report goes to its own setting in the store. */
+    const applyChange = (change: Partial<DetectorSettingsValue>) => {
+        // Posthoc offers DETECTOR_OPTIONS only, so the realtime-only ONNX hands preset never arrives here.
+        if (change.detector === 'rtmw_onnx_hands' || change.detector === 'mediapipe_hands') return;
+        if (change.detector !== undefined) setDetectorType(change.detector);
+        if (change.provider !== undefined) setExecutionProvider(change.provider);
+        if (change.model !== undefined) setRtmPoseModelName(change.model);
+        if (change.confidence !== undefined) setRtmPoseConfidenceThreshold(change.confidence);
+        if (change.poseModelSize !== undefined) setMediapipeModelComplexity(change.poseModelSize);
+        if (change.detectionConfidence !== undefined) setMediapipeDetectionConfidence(change.detectionConfidence);
+        if (change.presenceConfidence !== undefined) setMediapipePresenceConfidence(change.presenceConfidence);
+        if (change.trackingConfidence !== undefined) setMediapipeTrackingConfidence(change.trackingConfidence);
+    };
 
-    useEffect(() => {
-        if (!open) return;
+    return <>
+        <DetectorSettingRows value={value} onChange={applyChange} detectors={detectorOptions}
+            providerOptions={executionProviderOptions} dlcControl={<DlcModelSettings context="posthoc"/>}
+            context="posthoc" rows="all"/>
 
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
-        };
-
-        window.addEventListener('keydown', handleKeyDown);
-        return () => {
-            window.removeEventListener('keydown', handleKeyDown);
-        };
-    }, [open, onClose]);
-
-    if (!open) return null;
-
-    return (
-        <div
-            ref={modalRef}
-            className="flex flex-col w-full br-2 reveal fadeIn gap-1"
-        >
-            <div className="gap-1 flex flex-col">
-
-                {/* Header */}
-                <div className="flex justify-content-space-between items-center">
-                    <SubactionHeader text="Detector Settings" />
-                </div>
-
-                {/* Detector type toggle */}
-                <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-                    <span className="text-sm">Detector</span>
-                    <div className="flex flex-row gap-1">
-                        <SegmentedControl
-                            size="sm"
-                            className="segmented-control-sm bg-darkgray"
-                            value={detectorType ?? "rtmpose"}
-                            options={[
-                                { label: "RTMPose", value: "rtmpose" },
-                                { label: "MediaPipe", value: "mediapipe" },
-                            ]}
-                            onChange={(value) => setDetectorType(value as DetectorType)}
-                        />
-                    </div>
-                </div>
-
-                {/* RTMPose settings */}
-                {(detectorType ?? "rtmpose") === "rtmpose" && (
-                    <>
-                        <div className="flex p-1 flex-col gap-1">
-                            <span className="text-sm text-gray">
-                                133 keypoints (body, hands, face) via YOLOX person detection + RTMPose estimation. Recommended for best accuracy.
-                            </span>
-                        </div>
-                        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-                            <span className="text-sm">Model</span>
-                            <div className="flex flex-row gap-1">
-                                <SegmentedControl
-                                    size="sm"
-                                    className="segmented-control-sm bg-darkgray"
-                                    value={rtmPoseModelName ?? "rtmw-x-l_256x192"}
-                                    options={RTMPOSE_MODELS}
-                                    onChange={(value) =>
-                                        setRtmPoseModelName(value as RTMPoseModelName)
-                                    }
-                                />
-                            </div>
-                        </div>
-                        {/* Execution provider */}
-                        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-                            <span className="text-sm">Execution provider</span>
-                            <NameDropdownSelector
-                                key={executionProvider ?? "auto"}
-                                DropdownclassName="z-111"
-                                options={executionProviderOptions.map(({ label }) => label)}
-                                initialValue={executionProviderOptions.find(({ value }) => value === executionProvider)?.label ?? "Auto"}
-                                onChange={(label) => setExecutionProvider(
-                                    executionProviderOptions.find((option) => option.label === label)?.value ?? null
-                                )}
-                            />
-                        </div>
-                        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-                            <span className="text-sm">Confidence threshold</span>
-                            <ValueSelector
-                                value={rtmPoseConfidenceThreshold ?? 0.004}
-                                min={0} max={1} step={0.001} unit=""
-                                onChange={setRtmPoseConfidenceThreshold}
-                            />
-                        </div>
-                    </>
-                )}
-
-                {/* MediaPipe settings */}
-                {(detectorType ?? "rtmpose") === "mediapipe" && (
-                    <>
-                        <div className="flex p-1 flex-col gap-1">
-                            <span className="text-sm text-gray">
-                                Body (33 pts) + hands (21 pts each) + face (60 pts) in one pass. Faster on CPU, fewer total keypoints than RTMPose.
-                            </span>
-                        </div>
-                        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-                            <span className="text-sm">Pose model size</span>
-                            <div className="flex flex-row gap-1">
-                                <SegmentedControl
-                                    size="sm"
-                                    className="segmented-control-sm bg-darkgray"
-                                    value={mediapipeModelComplexity ?? "heavy"}
-                                    options={MEDIAPIPE_COMPLEXITIES}
-                                    onChange={(value) => setMediapipeModelComplexity(value as MediapipeModelComplexity)}
-                                />
-                            </div>
-                        </div>
-                        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-                            <span className="text-sm">Detection confidence</span>
-                            <ValueSelector value={mediapipeDetectionConfidence ?? 0.5} min={0} max={1} step={0.05} unit="" onChange={setMediapipeDetectionConfidence} />
-                        </div>
-                        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-                            <span className="text-sm">Presence confidence</span>
-                            <ValueSelector value={mediapipePresenceConfidence ?? 0.5} min={0} max={1} step={0.05} unit="" onChange={setMediapipePresenceConfidence} />
-                        </div>
-                        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-                            <span className="text-sm">Tracking confidence</span>
-                            <ValueSelector value={mediapipeTrackingConfidence ?? 0.5} min={0} max={1} step={0.05} unit="" onChange={setMediapipeTrackingConfidence} />
-                        </div>
-                    </>
-                )}
-            </div>
-        </div>
-    );
-};
-
-export default MOCAPDetectorSettings;
+        {detector !== "dlc" && <><SettingsGroupHeading text="Board" info={BOARD_GROUP_INFO}/>
+        <SettingRow label="Detect and reconstruct Charuco board" info={CHARUCO_INFO}
+            control={<SettingToggleSwitch label="Detect and reconstruct Charuco board" isToggled={detectBoard}
+                onToggle={enabled => dispatch(mocapCharucoTrackingChanged(enabled))}/>}/></>}
+    </>;
+}

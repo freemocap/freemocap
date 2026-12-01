@@ -1,34 +1,36 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Object3D } from "three";
 import {
   ViewportStateProvider,
   useViewportState,
 } from "./scene/ViewportStateContext";
 import { ViewportOverlay } from "./scene/ViewportOverlay";
+import { ViewportInspection } from "./scene/ViewportInspection";
 import {
-  useHasKeypointsSourceProvider,
   useKeypointsSource,
+  type KeypointsFrame,
 } from "./KeypointsSourceContext";
-import { useServer } from "@/services";
+import type { ResolvedModelFrame } from "@/services/server/transport/frame-types";
 import { useAppSelector } from "@/store";
+import {selectIsPaused} from '@/store/slices/cameras/cameras-selectors';
 import {
   selectCalibrationConfig,
-  selectLoadedCalibration,
+  type LoadedCalibration,
 } from "@/store/slices/calibration/calibration-slice";
-import { useCalibrationTomlLoader } from "./hooks/useCalibrationTomlLoader";
-import { type ViewportStats } from "./helpers/viewport3d-types";
+import {useReferenceFrameForwarder} from './hooks/useReferenceFrameForwarder';
+import { type InspectionTarget, type ViewportStats } from "./helpers/viewport3d-types";
+import {ViewportFrameSender} from './viewport-frame-transfer';
+
+import {hasVisibleKeypoints, KeypointPackingWorkspace} from './keypoint-storage';
 
 Object3D.DEFAULT_UP.set(0, 0, 1);
 
-/** Returns true if at least one point in the frame is visible (vis > 0 and coords finite). */
-function _frameHasVisiblePoints(frame: { interleaved: Float32Array }): boolean {
-  const arr = frame.interleaved;
-  for (let i = 0; i < arr.length; i += 4) {
-    if (arr[i + 3] > 0 && isFinite(arr[i]) && isFinite(arr[i + 1]) && isFinite(arr[i + 2])) {
-      return true;
-    }
-  }
-  return false;
+/** Borrow model channel views for the occasional camera-fit command. */
+function fittableOrigins(models: ResolvedModelFrame[] | null): KeypointsFrame | null {
+  const pointSources = (models ?? []).flatMap(model => model.segmentOrigins ? [model.segmentOrigins] : []);
+  if (!pointSources.length) return null;
+  const frame = {pointNames: pointSources.flatMap(source => [...source.names]), pointSources};
+  return hasVisibleKeypoints(frame) ? frame : null;
 }
 
 console.debug("[ThreeJsCanvas] creating viewport3d worker");
@@ -57,42 +59,41 @@ if (import.meta.hot) {
 // the remount cancel it, so it only actually fires on genuine navigation away.
 let pendingViewportTeardown: ReturnType<typeof setTimeout> | null = null;
 
-function CenterOfMassForwarder() {
-  const server = useServer();
-  useEffect(() => {
-    return server.subscribeToCenterOfMass((point) => {
-      VIEWPORT_WORKER.postMessage({ type: "centerOfMass", data: point });
-    });
-  }, [server]);
-  return null;
-}
-
-function XcomForwarder() {
-  const server = useServer();
-  useEffect(() => {
-    return server.subscribeToXcom((point) => {
-      VIEWPORT_WORKER.postMessage({ type: "xcom", data: point });
-    });
-  }, [server]);
-  return null;
-}
-
-function BodyKinematicsForwarder() {
-  const server = useServer();
-  useEffect(() => {
-    return server.subscribeToBodyKinematics((bk) => {
-      VIEWPORT_WORKER.postMessage({ type: "bodyKinematics", data: bk });
-    });
-  }, [server]);
-  return null;
-}
-
 function VisibilityForwarder() {
   const { visibility } = useViewportState();
   useEffect(() => {
     VIEWPORT_WORKER.postMessage({ type: "visibility", data: visibility });
   }, [visibility]);
   return null;
+}
+
+
+function InspectionReceiver() {
+  const { setHovered, setPinned } = useViewportState();
+  useEffect(() => {
+    const handler = (
+      e: MessageEvent<{ type?: string; data?: { hovered: InspectionTarget | null; pinned: InspectionTarget | null } }>,
+    ) => {
+      if (e.data?.type === "inspection" && e.data.data) {
+        setHovered(e.data.data.hovered);
+        setPinned(e.data.data.pinned);
+      }
+    };
+    VIEWPORT_WORKER.addEventListener("message", handler);
+    return () => VIEWPORT_WORKER.removeEventListener("message", handler);
+  }, [setHovered, setPinned]);
+  return null;
+}
+
+/** The details card, wired so closing it also clears the worker's pin — the worker owns
+ *  picking state and re-sends its pin with every hover change. */
+function PinnedInspection() {
+  const { setPinned } = useViewportState();
+  const unpin = useCallback(() => {
+    setPinned(null);
+    VIEWPORT_WORKER.postMessage({ type: "unpin" });
+  }, [setPinned]);
+  return <ViewportInspection onUnpin={unpin} />;
 }
 
 function WorkerStatsReceiver() {
@@ -156,20 +157,22 @@ function serializeWheelEvent(e: WheelEvent, rect: DOMRect) {
   };
 }
 
-export function ThreeJsCanvas() {
-  const server = useServer();
+export function ThreeJsCanvas({calibration}: {calibration: LoadedCalibration | null}) {
   const calibrationConfig = useAppSelector(selectCalibrationConfig);
-  const loadedCalibration = useAppSelector(selectLoadedCalibration);
+  const camerasPaused = useAppSelector(selectIsPaused);
   const {
+    isLive,
     subscribeToKeypoints,
-    subscribeToSkeleton,
-    getLatestSkeleton,
+    subscribeToModels,
+    getModels,
+    subscribeToModelFrames,
+    getLatestModelFrames,
   } = useKeypointsSource();
-  const isPlayback = useHasKeypointsSourceProvider();
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const cameraFitWorkspace = useMemo(() => new KeypointPackingWorkspace(), []);
 
-  useCalibrationTomlLoader();
+  useReferenceFrameForwarder(VIEWPORT_WORKER, isLive, calibration);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -214,29 +217,39 @@ export function ThreeJsCanvas() {
   }, []);
 
   useEffect(() => {
-    return subscribeToKeypoints((frame) => {
-      if (!_frameHasVisiblePoints(frame)) return;
-      VIEWPORT_WORKER.postMessage({ type: "keypoints", data: frame });
-    });
-  }, [subscribeToKeypoints]);
+    VIEWPORT_WORKER.postMessage({type: "livePresentation", data: isLive});
+    return () => { VIEWPORT_WORKER.postMessage({type: "presentationReset"}); };
+  }, [isLive]);
 
   useEffect(() => {
-    return subscribeToSkeleton((frame) => {
-      if (!_frameHasVisiblePoints(frame)) return;
-      VIEWPORT_WORKER.postMessage({ type: "skeleton", data: frame });
-    });
-  }, [subscribeToSkeleton]);
+    VIEWPORT_WORKER.postMessage({type: "presentationPaused", data: isLive && camerasPaused});
+  }, [isLive, camerasPaused]);
 
+  // The STATIC model definitions, forwarded only when they change. Large and unchanging
+  // between `model_sequence` bumps — 61 segments + 124 landmarks + 60 connections for the
+  // human alone — so posting them per frame structured-clones all of that thirty times a
+  // second and eats the frame budget. This is the once-per-change hop.
   useEffect(() => {
-    if (isPlayback) return;
-    VIEWPORT_WORKER.postMessage({
-      type: "schemaState",
-      data: {
-        activeTrackerId: server.activeTrackerId,
-        trackerSchemas: server.trackerSchemas,
-      },
+    const existing = getModels();
+    if (existing) VIEWPORT_WORKER.postMessage({ type: "models", data: existing });
+    return subscribeToModels((models) => {
+      VIEWPORT_WORKER.postMessage({ type: "models", data: models });
     });
-  }, [isPlayback, server.activeTrackerId, server.trackerSchemas]);
+  }, [getModels, subscribeToModels]);
+
+  // Transfer owned frame-sized buffers; source views can belong to an entire recording.
+  // Returned buffers are reused only after the worker releases its presentation values.
+  useEffect(() => {
+    const sender = new ViewportFrameSender((message, transfer) => VIEWPORT_WORKER.postMessage(message, transfer ?? []));
+    const receive = (event: MessageEvent) => sender.receive(event.data);
+    VIEWPORT_WORKER.addEventListener('message', receive);
+    const stopPoints = subscribeToKeypoints(frame => sender.sendKeypoints(frame));
+    const stopModels = subscribeToModelFrames(models => sender.sendModels(models));
+    return () => {
+      stopPoints(); stopModels(); sender.dispose();
+      VIEWPORT_WORKER.removeEventListener('message', receive);
+    };
+  }, [isLive, subscribeToKeypoints, subscribeToModelFrames]);
 
   useEffect(() => {
     VIEWPORT_WORKER.postMessage({
@@ -245,21 +258,25 @@ export function ThreeJsCanvas() {
     });
   }, [calibrationConfig]);
 
-  useEffect(() => {
-    VIEWPORT_WORKER.postMessage({
-      type: "calibration",
-      data: loadedCalibration,
-    });
-  }, [loadedCalibration]);
-
   const handleFit = useCallback(() => {
-    // Use skeleton-only data so the bounding box excludes charuco board corners.
-    const skel = getLatestSkeleton();
-    if (!skel) return;
-    VIEWPORT_WORKER.postMessage({ type: "fitCamera", data: skel });
+    // Frame every RECONSTRUCTED thing — a person and a board both belong in the shot —
+    // rather than the raw keypoint cloud, whose untriangulated outliers would blow the
+    // bounding box open.
+    const postFit = (): boolean => {
+      const origins = fittableOrigins(getLatestModelFrames());
+      if (!origins) return false;
+      // Structured cloning a recording-backed view would copy its entire backing
+      // recording. Project into a reusable frame-sized command array first.
+      VIEWPORT_WORKER.postMessage({ type: "fitCamera", data: {
+        pointNames: origins.pointNames,
+        interleaved: cameraFitWorkspace.packFrame(origins),
+      } });
+      return true;
+    };
+    if (!postFit()) return;
 
-    // Refine over 2s — each new skeleton frame recomputes the target so the
-    // camera smoothly converges as the skeleton settles.
+    // Refine over 2s — each new frame recomputes the target so the camera smoothly
+    // converges as the reconstruction settles.
     const start = performance.now();
     const REFINE_DURATION_MS = 2000;
     const interval = setInterval(() => {
@@ -267,12 +284,9 @@ export function ThreeJsCanvas() {
         clearInterval(interval);
         return;
       }
-      const latest = getLatestSkeleton();
-      if (latest) {
-        VIEWPORT_WORKER.postMessage({ type: "fitCamera", data: latest });
-      }
+      postFit();
     }, 150);
-  }, [getLatestSkeleton]);
+  }, [getLatestModelFrames, cameraFitWorkspace]);
 
   const handleReset = useCallback(() => {
     VIEWPORT_WORKER.postMessage({ type: "resetCamera" });
@@ -309,11 +323,7 @@ export function ThreeJsCanvas() {
 
     const onPointer = (e: PointerEvent) => {
       if (e.type === "pointerdown") {
-        try {
-          canvas.setPointerCapture(e.pointerId);
-        } catch {
-          /* noop */
-        }
+        canvas.setPointerCapture(e.pointerId);
       }
       const rect = canvas.getBoundingClientRect();
       VIEWPORT_WORKER.postMessage({
@@ -372,14 +382,12 @@ export function ThreeJsCanvas() {
   return (
     <ViewportStateProvider>
       <VisibilityForwarder />
-      <CenterOfMassForwarder />
-      <XcomForwarder />
-      <BodyKinematicsForwarder />
       <WorkerStatsReceiver />
+      <InspectionReceiver />
       <div
         ref={containerRef}
         tabIndex={0}
-        className="3d-viewport-container pos-rel w-full h-full"
+        className="3d-viewport-container vp-root pos-rel w-full h-full"
         style={{ outline: "none" }}
       >
         <canvas
@@ -393,6 +401,7 @@ export function ThreeJsCanvas() {
       
         />
         <ViewportOverlay onFitCamera={handleFit} onResetCamera={handleReset} />
+        <PinnedInspection />
       </div>
     </ViewportStateProvider>
   );

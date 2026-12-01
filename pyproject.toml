@@ -5,8 +5,16 @@ description = "A free and open source markerless motion capture system for every
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "pyarrow>=25.0.1",
+    "polars>=2.0,<3",
+    "plotly>=6,<7",
+    "filelock>=3.0",
+    "PyYAML>=6.0",
     #    "aniposelib>=0.7.0",
-    "numba>=0.65.1",
+    # Numba 0.62 is the last release series with Intel Mac wheels.
+    # See [@numba062IntelMac].
+    "numba==0.62.1; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "numba>=0.65.1; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "libsass>=0.23.0",
     "opencv-contrib-python",#==4.10.*",
     "pyinstaller>=6.11.0",
@@ -16,8 +24,10 @@ dependencies = [
     "scikit-learn>=1.7.2",
     "tomli-w>=1.2.0",
     "scipy-stubs~=1.17.1",
-    "beartype>=0.19",
+    "beartype>=0.22.9,<0.23",  # 0.23.0 mutates class dictionaries during decoration
     "msgspec>=0.19",
+    "cbor2>=5.6.0",
+    "pylsl>=1.18.6,<2",
     #sub-skellies
     "freemocap_blender_addon",
     "skellycam",
@@ -34,26 +44,40 @@ dependencies = [
 # group below; dependency-groups aren't part of a package's published metadata,
 # so this is the only channel pip users have):
 #   pip install freemocap[cuda]   (Windows/Linux, NVIDIA GPU acceleration)
+#   pip install freemocap[trt]    (Windows/Linux, TensorRT with CUDA fallback)
 #   pip install freemocap[cpu]    (macOS, or Windows/Linux without a supported GPU)
 [project.optional-dependencies]
 cuda = ["skellytracker[all-cuda]"]
+trt = ["skellytracker[all-trt]"]
 cpu = ["skellytracker[all-cpu]"]
 
 [tool.uv.sources]
-skellycam = { git = "https://github.com/freemocap/skellycam", branch = "main" }
-skellytracker = { git = "https://github.com/freemocap/skellytracker", branch = "main" }
-skellyforge = { git = "https://github.com/freemocap/skellyforge", branch = "main" }
+# Development uses the sibling checkouts managed by the project workspace.
+skellycam = { path = "../skellycam", editable = true }
+skellytracker = { path = "../skellytracker", editable = true }
+skellyforge = { path = "../skellyforge", editable = true }
+freemocap_blender_addon = { path = "../freemocap_blender_addon", editable = true }
 skelly_synchronize = { git = "https://github.com/freemocap/skellysync", branch = "philip/rewrite" }
-freemocap_blender_addon = { git = "https://github.com/freemocap/freemocap_blender_addon", branch = "main" }
 
+skellylogs = { path = "../utils/skellylogs", editable = true }
+skellypings = { path = "../utils/skellypings", editable = true }
+
+# Clone/switch metadata for the workspace tools; UV installs the paths above.
+[tool.freemocap.workspace.sources]
+skellycam = { git = "https://github.com/freemocap/skellycam", branch = "development" }
+skellytracker = { git = "https://github.com/freemocap/skellytracker", branch = "development" }
+skellyforge = { git = "https://github.com/freemocap/skellyforge", branch = "development" }
+freemocap_blender_addon = { git = "https://github.com/freemocap/freemocap_blender_addon", branch = "development" }
 skellylogs = { git = "https://github.com/freemocap/skellylogs" }
 skellypings = { git = "https://github.com/freemocap/skellypings" }
-#skellymodels = { git = "https://github.com/freemocap/skellymodels" }
 
 [project.scripts]
 freemocap = "freemocap.__main__:run_main"
 [tool.setuptools]
-packages = ["freemocap"]
+packages = { find = { include = ["freemocap", "freemocap.*"], exclude = ["freemocap.__pycache__", "freemocap.*.__pycache__"] } }
+
+[tool.setuptools.package-data]
+freemocap = ["tests/streaming_fixtures/*.bin", "tests/fixtures/*.md", "tests/connected_recording_review.html"]
 
   [tool.uv]
   package = true
@@ -72,9 +96,18 @@ packages = ["freemocap"]
   # (--no-default-groups is required — cuda and cpu both ship skellytracker with a
   # different onnxruntime backend and can't coexist on disk, see the rtmlib note below.)
   default-groups = ["tracker-default"]
+  constraint-dependencies = [
+      # Match the typing package to Intel's NumPy minor version. [@numpyTypingCompat]
+      "numpy-typing-compat==20251206.2.2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+  ]
   override-dependencies = [
-      "numpy>=2.3.4,<2.5",  # <2.5: NumPy 2.5 changed ScalarT internals, breaking beartype's NDArray introspection
-      "pandas>=2.2.2,<3",  # pandas<2.2.2 wheels are built against the NumPy 1.x C ABI and crash importing against NumPy 2.x; <3 avoids the major-version jump
+      # Use core's existing utility source declarations throughout the graph. [@uvDependencyOverrides]
+      "skellylogs",
+      "skellypings",
+      # Intel's Numba 0.62 requires NumPy <2.4; SkellyCam's OpenCV 4.12
+      # requires <2.3. Use their common supported range. [@numba062IntelMac]
+      "numpy>=2.2.6,<2.3; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+      "numpy>=2.3.4,<2.5; sys_platform != 'darwin' or platform_machine != 'x86_64'",  # <2.5: NumPy 2.5 changed ScalarT internals, breaking beartype's NDArray introspection
       "mediapipe==0.10.33; sys_platform != 'darwin' or platform_machine != 'x86_64'",
   ]
 
@@ -85,24 +118,6 @@ packages = ["freemocap"]
   [[tool.uv.index]]
   name = "nvidia"
   url = "https://pypi.nvidia.com"
-
-# rtmlib==0.0.14 hard-depends on the CPU `onnxruntime` package. skellytracker[all-cuda]
-# pulls in `onnxruntime-gpu`. Both share the same top-level `onnxruntime` import and
-# cannot coexist on disk — whichever installs last clobbers the other's
-# `onnxruntime_pybind11_state.pyd`, so the CPU build wins and CUDA/TensorRT execution
-# providers disappear from `onnxruntime.get_available_providers()`.
-#
-# `[[tool.uv.dependency-metadata]]` is only honored for the root project, so
-# skellytracker's own copy of this override does not apply when freemocap resolves —
-# it must be repeated here to strip rtmlib's onnxruntime dep from the resolution graph.
-# rtmlib still imports fine at runtime because onnxruntime-gpu satisfies the import.
-#
-# [[tool.uv.dependency-metadata]] must come after all plain [tool.uv] keys because
-# TOML array tables absorb subsequent sibling keys into their scope.
-[[tool.uv.dependency-metadata]]
-name = "rtmlib"
-version = "0.0.14"
-requires-dist = ["numpy", "opencv-contrib-python", "opencv-python", "tqdm"]
 
 # ---- Version Bumping (bumpver) ----
 # Run with: uv run poe bump-alpha   (see [tool.poe.tasks] in poe_tasks.toml)
@@ -154,20 +169,19 @@ push = true
 # =============================================================================
 
 [dependency-groups]
-# skellytracker's CUDA vs. CPU onnxruntime backend — mutually exclusive, select
+# skellytracker's TensorRT, CUDA-only or CPU backend — select
 # exactly one via --group (see the default-groups note under [tool.uv] above).
 cuda = ["skellytracker[all-cuda]"]
+trt = ["skellytracker[all-trt]"]
 cpu = ["skellytracker[all-cpu]"]
 # Platform-switched default used by plain `uv sync` (via [tool.uv] default-groups):
-# CUDA on Windows/Linux, CPU on macOS — mirrors the old sys_platform-marker setup.
+# CUDA on Windows/Linux, CPU on macOS.
 tracker-default = [
     "skellytracker[all-cuda]; sys_platform != 'darwin'",
     "skellytracker[all-cpu]; sys_platform == 'darwin'",
 ]
-pyceres = [
-    "pyceres>=2.5",
-]
 dev = [
+    "rich>=14.1.0",
     "bumpver",
     "pip-tools",
     "pytest>=8.4.0",

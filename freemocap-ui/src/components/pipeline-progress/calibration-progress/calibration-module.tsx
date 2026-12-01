@@ -1,26 +1,32 @@
+import TooltipSurface from '@/components/ui-components/TooltipSurface';
+import AnchoredInfo from '@/components/ui-components/AnchoredInfo';
+import {RecordingCalibrationOptions} from '@/components/mocap-setup/RecordingCalibrationOptions';
+import SettingRow from '@/components/common/settings-layout/setting-row';
+import CalibrationAlignmentSettings from '@/components/mocap-setup/calibration-alignment-settings';
+import {CalibrationBoardMode, CALIBRATION_SOLVER_LABELS} from "@/store/slices/calibration/calibration-types";
 import React, { useCallback, useMemo, useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import SubactionHeader from "@/components/ui-components/SubactionHeader";
-import ToggleComponent from "@/components/ui-components/ToggleComponent";
 import IconButton from "@/components/ui-components/IconButton";
 import DropdownButton from "@/components/ui-components/DropdownButton";
 import CalibrationSettings from "./calibration-settings";
-import { FloatingOnboarding } from "@/hooks/floatingOnboarding";
-import PromptTooltip from "@/components/ui-components/PromptTooltip";
+import {useCalibrationTomlLoader} from '@/components/viewport3d/hooks/useCalibrationTomlLoader';
+import CalibrationReferenceFrame from './calibration-reference-frame';
 import ButtonSm from "@/components/ui-components/ButtonSm";
 import ImportVideosModal from "@/components/control-panels/mocap-control-panel/ImportVideosModal";
 import charucoBoardImage from "@/assets/images/charuco_board.webp";
 import { useCalibration } from "@/hooks/useCalibration";
 import { useElectronIPC, useServer } from "@/services";
 import { useAppDispatch, useAppSelector } from "@/store";
-import { loadFromStorage, saveToStorage } from "@/store/persistence";
 import {
   calibrationAutoLoadDismissed,
   calibrationLoadedFromBundle,
   loadCalibrationToml,
+  loadMostRecentCalibration,
   selectLoadedCalibration,
 } from "@/store/slices/calibration";
 import { selectIsLoading } from "@/store/slices/cameras/cameras-selectors";
+import { selectPipelineError } from "@/store/slices/realtime";
 import { getTimestampString } from "@/store/slices/recording/getTimestampString";
 import "@/styles/calibration.css";
 
@@ -35,6 +41,7 @@ const SOURCE_ICONS: Record<CalibrationSource, string> = {
 };
 
 interface CalibrationModuleProps {
+  presentation?: 'panel' | 'settings';
   isCalibrated?: boolean;
   /**
    * Optionally override the app mode detection.
@@ -44,6 +51,7 @@ interface CalibrationModuleProps {
 }
 
 const CalibrationModule = ({
+  presentation = 'panel',
   isCalibrated: isCalibratedProp,
   appModeOverride,
 }: CalibrationModuleProps) => {
@@ -53,15 +61,12 @@ const CalibrationModule = ({
   const loadedCalibration = useAppSelector(selectLoadedCalibration);
   const isCamerasLoading = useAppSelector(selectIsLoading);
 
-  const noCamerasConnected = connectedCameraIds.length === 0;
-
   const {
     config,
     error,
     isLoading,
     isRecording,
     recordingProgress,
-    canStartRecording,
     updateCalibrationConfig,
     setManualRecordingPath,
     dispatchStartCalibrationRecording,
@@ -71,7 +76,6 @@ const CalibrationModule = ({
   } = useCalibration();
 
   const [showCalibrationSettings, setShowCalibrationSettings] = useState(false);
-  const [showCharucoInfo, setShowCharucoInfo] = useState(false);
   const [calibrationSource, setCalibrationSource] =
     useState<CalibrationSource>("record");
   const [isStopping, setIsStopping] = useState(false);
@@ -79,35 +83,32 @@ const CalibrationModule = ({
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [showImportVideosModal, setShowImportVideosModal] = useState(false);
 
-  const hasAutoOpened = useRef(false);
-
-  // Derive app mode from the current route, unless overridden by props
   const location = useLocation();
-
-  useEffect(() => {
-    // Only auto-show the calibration tooltip when:
-    // - WebSocket is connected and not failed
-    // - On /streaming page
-    // - Cameras are connected (at least one)
-    // - Cameras are not still loading
-    if (!isConnected || isFailed) return;
-    if (location.pathname !== "/streaming") return;
-    if (connectedCameraIds.length === 0) return;
-    if (isCamerasLoading) return;
-    if (hasAutoOpened.current) return;
-    const dismissed = loadFromStorage<boolean>("calibration-tooltip-dismissed", false);
-    if (!dismissed) {
-      setShowCharucoInfo(true);
-    }
-    hasAutoOpened.current = true;
-  }, [connectedCameraIds.length, isConnected, isFailed, isCamerasLoading, location.pathname]);
-
-  const handleCloseCharucoInfo = useCallback(() => {
-    setShowCharucoInfo(false);
-    saveToStorage("calibration-tooltip-dismissed", true);
-  }, []);
-
   const appMode: AppMode = appModeOverride ?? (location.pathname === "/playback" ? "playback" : "streaming");
+  useCalibrationTomlLoader(appMode === 'streaming' && appModeOverride === undefined);
+  const showsReferenceFrame = appMode === 'streaming' && presentation === 'panel' && appModeOverride === undefined;
+  const referenceFrameControls = <>
+    <CalibrationAlignmentSettings disabled={isLoading || isRecording}/>
+    {showsReferenceFrame
+        ? <CalibrationReferenceFrame calibrationPath={loadedCalibration?.path ?? null}/>
+        : null}
+  </>;
+
+  // In the sidebar these advanced controls start collapsed so they cannot crowd the
+  // camera list. Realtime pipeline errors are only shown inside them, so open on error,
+  // including when a branch change below remounts the disclosure.
+  const pipelineError = useAppSelector(selectPipelineError);
+  const advancedDisclosureRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (pipelineError && advancedDisclosureRef.current) advancedDisclosureRef.current.open = true;
+  }, [pipelineError, isRecording, isCalibratedProp, loadedCalibration]);
+  const advancedCalibrationControls = (
+    <details ref={advancedDisclosureRef} className="settings-disclosure">
+      <summary>{showsReferenceFrame ? "Alignment and reference frame" : "Alignment"}</summary>
+      {referenceFrameControls}
+    </details>
+  );
+  const panelTitle = appModeOverride === undefined ? 'Capture volume' : 'Calibration';
 
   // Cycling calibration messages during recording
   const calibrationMessages = [
@@ -177,9 +178,11 @@ const CalibrationModule = ({
   }, [loadedCalibration?.path]);
 
   const charucoTags = [
-    `${config.charucoBoard.squares_x}x${config.charucoBoard.squares_y}`,
+    config.boardMode === CalibrationBoardMode.AUTO
+      ? "AUTO"
+      : `${config.charucoBoard.squares_x}x${config.charucoBoard.squares_y}`,
     `${config.charucoBoard.square_length_mm}mm`,
-    config.solverMethod === "anipose" ? "Anipose" : "Pyceres",
+    CALIBRATION_SOLVER_LABELS[config.solverMethod],
   ];
 
   const handleToggleSettings = () => {
@@ -221,11 +224,16 @@ const CalibrationModule = ({
   }, [api, isElectron, dispatch]);
 
   const handleClearCalibration = useCallback(() => {
+    if (appMode === 'streaming') {
+      dispatch(calibrationAutoLoadDismissed(null));
+      void dispatch(loadMostRecentCalibration());
+      return;
+    }
     if (loadedCalibration) {
       dispatch(calibrationAutoLoadDismissed(loadedCalibration.path));
     }
     dispatch(calibrationLoadedFromBundle(null));
-  }, [dispatch, loadedCalibration]);
+  }, [dispatch, loadedCalibration, appMode]);
 
   /**
    * Whether the "Record and Calibrate" option should appear in the dropdown.
@@ -242,6 +250,15 @@ const CalibrationModule = ({
    */
   const dropdownItems = (
     <div className="flex flex-col gap-1 calibrate-module-dropdown-list">
+      {appMode === 'playback' && <RecordingCalibrationOptions/>}
+      <ButtonSm
+        iconClass="tomlfile-icon"
+        text="Load most recent calibration TOML (default)"
+        buttonType="secondary"
+        className="full-width"
+        onClick={() => {void dispatch(loadMostRecentCalibration());}}
+        disabled={!isConnected || isLoading}
+      />
       {/* 
         "Record and Calibrate" is only available in streaming mode.
         In playback mode, this option is hidden since recording doesn't make sense.
@@ -249,21 +266,15 @@ const CalibrationModule = ({
       {shouldShowRecordAndCalibrate && (
         <ButtonSm
           iconClass="record-icon"
-          text="Record and Calibrate"
+          text="Record calibration videos"
           className="full-width"
           textClass="text-align-left"
           onClick={handleRecordAndCalibrate}
-          disabled={noCamerasConnected && !isLoading}
-          tooltip={true}
-          tooltipPosition="pos-right"
-          tooltipText={
-            noCamerasConnected ? "Connect cameras to record" : undefined
-          }
         />
       )}
       <ButtonSm
         iconClass="importVideos-icon"
-        text="Import Calibration videos"
+        text="Import calibration videos"
         className="full-width"
         textClass="text-align-left"
         onClick={handleOpenImportVideos}
@@ -271,7 +282,7 @@ const CalibrationModule = ({
       />
       <ButtonSm
         iconClass="tomlfile-icon"
-        text="Import .toml file"
+        text="Load calibration TOML"
         className="full-width"
         textClass="text-align-left"
         onClick={handleImportToml}
@@ -280,6 +291,12 @@ const CalibrationModule = ({
     </div>
   );
 
+  const calibrationDropdown = <DropdownButton
+    dropdownClassName="calibration-source-menu"
+    buttonProps={{text: 'Set up calibration', rightSideIcon: 'dropdown', iconClass: 'calibrate-icon',
+      className: presentation === 'settings' ? 'button sm' : 'button sm min-w-full justify-center', buttonType: 'secondary'}}
+    dropdownItems={dropdownItems}/>;
+
   const errorBanner = error && (
     <div className="toast-notification gap-4 error flex items-center justify-content-space-between elevated-sharp">
       <p className="text sm">{error}</p>
@@ -287,6 +304,8 @@ const CalibrationModule = ({
     </div>
   );
 
+  const calibrationHelp = <AnchoredInfo title="How to calibrate" text="Print a ChArUco board and enter its measured square size. Show it to every camera while recording; move and rotate it through the capture volume."
+    imageSrc={charucoBoardImage} link={{label: 'Download ChArUco board', url: 'https://docs.freemocap.org/documentation/multi-camera-calibration.html'}}/>;
   const importVideosModal = (
     <ImportVideosModal
       open={showImportVideosModal}
@@ -301,7 +320,9 @@ const CalibrationModule = ({
     return (
       <>
       {importVideosModal}
+    
       <div className="calibration-module-recording flex flex-col p-1 bg-middark br-2 pos-rel gap-1 min-w-0 w-full">
+        <SubactionHeader text={panelTitle}/>
         {errorBanner}
         <div className="flex flex-row items-center min-w-0 w-full">
           <div className="flex flex-col flex-1 justify-content-space-between items-center min-w-0 w-full">
@@ -320,14 +341,7 @@ const CalibrationModule = ({
                   {recordingProgress.toFixed(0)}%
                 </span>
                 */}
-                <IconButton
-                  icon="explainer-icon"
-                  className="button sm"
-                  onClick={() => {}} // shows onboarding tooltips
-                  tooltip
-                  tooltipText="How to calibrate"
-                  tooltipPosition="pos-left"
-                />
+                {calibrationHelp}
               </div>
             </div>
             {/* TODO: recordingProgress doesn't update during recording, fix and re-enable
@@ -378,11 +392,28 @@ const CalibrationModule = ({
     );
   }
 
+  if (presentation === 'settings') {
+    return <>
+      {importVideosModal}
+      {errorBanner}
+      <SettingRow label="Calibration source" info={{title: 'Calibration source',
+        text: 'Load the latest calibration, choose a TOML file, or create a calibration from videos.'}}
+        control={<>{calibrationDropdown}{loadedCalibration && <IconButton icon="cancelcalibrate-icon"
+          onClick={handleClearCalibration} tooltip tooltipText={appMode === 'streaming' ? 'Use most recent calibration' : 'Clear calibration'}/>}</>}/>
+      <SettingRow label="Board and solver" info={{title: 'Board and solver',
+        text: 'Configure the ChArUco board dimensions, measured square size, and calibration solver. These settings apply when creating a calibration.'}}
+        control={<ButtonSm text="Configure board…" iconClass="settings-icon" buttonType="secondary" onClick={handleToggleSettings}/>}/>
+      {showCalibrationSettings && <CalibrationSettings onClose={handleCloseSettings}/>}
+      {referenceFrameControls}
+    </>;
+  }
+
   // Calibrated
   if (isCalibrated) {
     return (
       <>
       {importVideosModal}
+    
       <div
         className="calibration-module-calibarted z-4 flex flex-col p-1 bg-middark br-1 pos-rel"
         style={{ minWidth: 0 }}
@@ -399,23 +430,24 @@ const CalibrationModule = ({
             >
               <div className="calibrate-icon-group flex flex-row items-center">
                 <span className="icon calibrated-icon icon-size-20" />
+                <SubactionHeader text={panelTitle}/>
                 <p className="text md text-success p-1">Calibrated</p>
               </div>
               <div
                 className="recording-path-preview tooltip-wrapper pos-rel flex flex-row items-center flex-1 p-1"
                 style={{ minWidth: 0, overflow: "visible" }}
               >
-                <div className="recording-path-part">
+                <div className="recording-path-part" style={{minWidth: 0, maxWidth: "20%"}}>
                   <p className="text-gray text md">{calibrationPathDir}</p>
                 </div>
                 <p
                   className="text-gray text md text-nowrap text-align-left"
-                  style={{ flexShrink: 0 }}
+                  style={{ minWidth: 0, display: "flex", flex: 1 }}
                 >
-                  {calibrationPathFilename}
+                  <span style={{overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0}}>{calibrationPathFilename.slice(0, Math.ceil(calibrationPathFilename.length / 2))}</span><span style={{flexShrink: 0}}>{calibrationPathFilename.slice(Math.ceil(calibrationPathFilename.length / 2))}</span>
                 </p>
                 {loadedCalibration?.path && (
-                  <div
+                  <TooltipSurface
                     className="tooltip-container elevated-sharp pos-bottom p-01 br-2 bg-dark"
                     style={{ minWidth: "auto", width: 270, maxWidth: "90vw" }}
                   >
@@ -423,7 +455,7 @@ const CalibrationModule = ({
                       <p
                         className="text-white text md"
                         style={{
-                          fontFamily: "monospace",
+                          fontFamily: 'var(--font-mono)',
                           whiteSpace: "normal",
                           wordBreak: "break-all",
                         }}
@@ -431,19 +463,12 @@ const CalibrationModule = ({
                         {loadedCalibration.path}
                       </p>
                     </div>
-                  </div>
+                  </TooltipSurface>
                 )}
               </div>
             </div>
             <div className="flex flex-row gap-1 items-center">
-              <IconButton
-                icon="explainer-icon"
-                className="button sm"
-                onClick={() => {}} // shows onboarding tooltips
-                tooltip
-                tooltipText="How to calibrate"
-                tooltipPosition="pos-left"
-              />
+              {calibrationHelp}
             </div>
           </div>
         </div>
@@ -471,10 +496,12 @@ const CalibrationModule = ({
             className="button sm"
             onClick={handleClearCalibration}
             tooltip
-            tooltipText="Clear calibration"
+            tooltipText={appMode === 'streaming' ? 'Use most recent calibration' : 'Clear calibration'}
             tooltipPosition="pos-left"
           />
         </div>
+        {calibrationDropdown}
+        {advancedCalibrationControls}
       </div>
       </>
     );
@@ -484,42 +511,15 @@ const CalibrationModule = ({
   return (
     <>
     {importVideosModal}
+    
     <div className="calibration-module-idle  flex flex-col p-1 bg-middark br-2 pos-rel order-2 ">
       {errorBanner}
       <div className="flex flex-row items-center">
         <div className="flex flex-row flex-1 justify-content-space-between items-center w-100">
-          <SubactionHeader text="Calibration" />
+          <SubactionHeader text={panelTitle} />
           <div data-onboarding="calibration:what-is-calibration" className="flex flex-row pos-rel gap-1 items-center">
-            <IconButton
-              icon="explainer-icon"
-              className="button sm"
-              onClick={() => setShowCharucoInfo(prev => !prev)}
-              tooltip
-              tooltipText="How to calibrate"
-              tooltipPosition="pos-left"
-            />
-            <FloatingOnboarding
-              target='[data-onboarding="calibration:what-is-calibration"]'
-            >
-              <PromptTooltip
-                show={showCharucoInfo}
-                title="How to Calibrate your cameras"
-                text="Print a ChArUco board and show it to each camera while recording, pan and rotate it so it can be captured from different angles for accurate 3D tracking."
-                image={true}
-                imageSrc={charucoBoardImage}
-                position="pos-right"
-                variant="default"
-                button={true}
-                buttonText="Download ChArUco Board"
-                onButtonClick={() =>
-                  window.open(
-                    "https://docs.freemocap.org/documentation/multi-camera-calibration.html",
-                    "_blank",
-                  )
-                }
-                onClose={handleCloseCharucoInfo}
-              />
-            </FloatingOnboarding>
+            {calibrationHelp}
+
           </div>
         </div>
       </div>
@@ -560,30 +560,17 @@ const CalibrationModule = ({
           The calibration dropdown is always visible.
           However, the "Record and Calibrate" option inside it is hidden in playback mode.
         */}
-        <DropdownButton
-          buttonProps={{
-            text: "Calibrate",
-            iconClass: "calibrate-icon",
-            className: "button sm min-w-full justify-center",
-            buttonType: "secondary",
-          }}
-          dropdownItems={dropdownItems}
-          dropdownClassName=""
-        />
+        {calibrationDropdown}
       </div>
-      
-      <ToggleComponent
-        text="Align to initial Charuco ground plane"
-        iconClass="snaptogrid-icon"
-        isToggled={config.useGroundplane}
-        onToggle={(checked) =>
-          updateCalibrationConfig({ useGroundplane: checked })
-        }
-        disabled={isLoading}
-      />
+
+      {advancedCalibrationControls}
     </div>
     </>
   );
 };
 
 export default CalibrationModule;
+
+
+
+

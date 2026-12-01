@@ -10,11 +10,13 @@ import {
 import type { CalibrationCameraData } from "@/store/slices/calibration/calibration-slice";
 import { useWorkerData } from "../WorkerDataContext";
 import { useViewportState } from "../scene/ViewportStateContext";
+import {useReferenceTransform} from '../scene/ReferenceFrame';
+import {LAYER_HEX} from '../helpers/layer-colors';
 
 const FRUSTUM_DEPTH_MM = 75;
 const BODY_SIZE_MM = 20;
-const FRUSTUM_COLOR = "#08855e";
-const BODY_COLOR = "#08855e";
+const FRUSTUM_COLOR = LAYER_HEX.cameras;
+const BODY_COLOR = LAYER_HEX.cameras;
 
 interface CameraPose {
     position: Vector3;
@@ -36,9 +38,9 @@ function computePose(cam: CalibrationCameraData): CameraPose | null {
     const m4 = new Matrix4().setFromMatrix3(m3);
     const quaternion = new Quaternion().setFromRotationMatrix(m4);
 
-    const fx = cam.matrix?.[0]?.[0] ?? 1;
-    const fy = cam.matrix?.[1]?.[1] ?? fx;
-    const [w, h] = cam.size ?? [1280, 720];
+    const fx = cam.intrinsics.fx;
+    const fy = cam.intrinsics.fy;
+    const [w, h] = cam.image_size;
     const halfW = FRUSTUM_DEPTH_MM * (w / (2 * fx));
     const halfH = FRUSTUM_DEPTH_MM * (h / (2 * fy));
 
@@ -99,6 +101,7 @@ function MocapCameraInstance({ cam }: { cam: CalibrationCameraData }) {
 }
 
 export function MocapCameraRenderer() {
+    const referenceTransform = useReferenceTransform();
     const { loadedCalibration: loaded } = useWorkerData();
     const { statsRef } = useViewportState();
 
@@ -109,10 +112,12 @@ export function MocapCameraRenderer() {
     if (!loaded || loaded.cameras.length === 0) return null;
 
     return (
-        <>
+        <group matrix={referenceTransform ?? new Matrix4()} matrixAutoUpdate={false}>
+        <group rotation={[0, 0, Math.PI / 2]}>
             {loaded.cameras.map((cam) => (
                 <MocapCameraInstance key={cam.id} cam={cam} />
             ))}
-        </>
+        </group>
+        </group>
     );
 }

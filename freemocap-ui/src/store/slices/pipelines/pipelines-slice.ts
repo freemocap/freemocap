@@ -1,6 +1,32 @@
 import {createSelector, createSlice, PayloadAction} from '@reduxjs/toolkit';
-import {RootState} from '../../types';
+import {RootState} from '../../root-state-types';
 import {stopAllPipelines, stopPipeline} from './pipelines-thunks';
+import type {ProcessingPlan, TaskOperation, TaskRegistrySnapshot} from '@/services/server/transport/message-contract';
+import {loadFromStorage} from '@/store/persistence';
+import {serverDisconnected} from '@/store/slices/connection/connection-slice';
+
+export function isRealtimeTask(task: TaskRegistrySnapshot['tasks'][number]): boolean {
+    return task.task_type === 'realtime_startup';
+}
+
+export function phaseForTask(phase: string): PipelinePhase {
+    const phases: Record<string, PipelinePhase> = {
+        queued: PipelinePhase.QUEUED, setting_up: PipelinePhase.SETTING_UP,
+        processing_images: PipelinePhase.PROCESSING_VIDEOS, collecting_camera_output: PipelinePhase.COLLECTING,
+        building_recorders: PipelinePhase.AGGREGATING, triangulating: PipelinePhase.AGGREGATING,
+        filtering: PipelinePhase.AGGREGATING, reconstructing: PipelinePhase.AGGREGATING,
+        exporting_csv: PipelinePhase.FINALIZING,
+        exporting_blender: PipelinePhase.FINALIZING, validating_observations: PipelinePhase.SOLVING,
+        running_solver: PipelinePhase.SOLVING, saving_calibration: PipelinePhase.SAVING,
+        complete: PipelinePhase.COMPLETE, failed: PipelinePhase.FAILED,
+        cancelled: PipelinePhase.FAILED, running: PipelinePhase.FINALIZING,
+        probing: PipelinePhase.SETTING_UP, detecting_lag: PipelinePhase.SOLVING,
+        trimming: PipelinePhase.PROCESSING_VIDEOS, verifying: PipelinePhase.COLLECTING,
+    };
+    const value = phases[phase];
+    if (!value) throw new Error(`Unknown task phase: ${phase}`);
+    return value;
+}
 
 // ==================== Pipeline Types ====================
 
@@ -8,6 +34,7 @@ export const PipelineType = {
     CALIBRATION: 'calibration',
     MOCAP: 'mocap',
     SYNC: 'sync',
+    EXPORT: 'export',
 } as const;
 export type PipelineType = (typeof PipelineType)[keyof typeof PipelineType];
 
@@ -15,6 +42,9 @@ export const PipelinePhase = {
     QUEUED: 'queued',
     SETTING_UP: 'setting_up',
     PROCESSING_VIDEOS: 'processing_videos',
+    COLLECTING: 'collecting_camera_output',
+    SOLVING: 'running_solver',
+    SAVING: 'saving_calibration',
     AGGREGATING: 'aggregating',
     FINALIZING: 'finalizing',
     COMPLETE: 'complete',
@@ -31,32 +61,53 @@ export const PIPELINE_TYPE_CONFIG: Record<PipelineType, PipelineTypeConfig> = {
     [PipelineType.CALIBRATION]: {label: 'Calibration', color: '#26C6DA'},
     [PipelineType.MOCAP]:       {label: 'Mocap',        color: '#AB47BC'},
     [PipelineType.SYNC]:        {label: 'Synchronize',  color: '#66BB6A'},
+    [PipelineType.EXPORT]:      {label: 'Export',       color: '#FFA726'},
 };
 
 export const PHASE_LABELS: Record<PipelinePhase, string> = {
     [PipelinePhase.QUEUED]: 'Queued',
     [PipelinePhase.SETTING_UP]: 'Setting Up',
     [PipelinePhase.PROCESSING_VIDEOS]: 'Processing Videos',
-    [PipelinePhase.AGGREGATING]: 'Aggregating',
-    [PipelinePhase.FINALIZING]: 'Finalizing',
+    [PipelinePhase.COLLECTING]: 'Detect points in camera videos',
+    [PipelinePhase.SOLVING]: 'Calibrate cameras',
+    [PipelinePhase.SAVING]: 'Save results',
+    [PipelinePhase.AGGREGATING]: 'Reconstruct and save 3D motion',
+    [PipelinePhase.FINALIZING]: 'Save requested exports',
     [PipelinePhase.COMPLETE]: 'Complete',
     [PipelinePhase.FAILED]: 'Failed',
 };
 
+export const CALIBRATION_STAGES: readonly PipelinePhase[] = [
+    PipelinePhase.COLLECTING, PipelinePhase.SOLVING, PipelinePhase.SAVING,
+];
+
 export interface PipelineProgress {
+    basePipelineId: string;
+    cameraId: string | null;
     pipelineId: string;
     pipelineType: PipelineType;
     phase: PipelinePhase;
-    progress: number; // 0-100
+    progress: number | null; // 0-100; null means unmeasured
     detail: string;
     recordingName: string;
     recordingPath: string;
+    operations?: TaskOperation[];
+    /** The plan this task runs, fixed when it was admitted. */
+    plan?: ProcessingPlan | null;
+    timing?: TaskRegistrySnapshot['tasks'][number]['timing'];
+    taskStatus?: TaskRegistrySnapshot['tasks'][number]['status'];
+    calibrationStage?: PipelinePhase;
     completedAt?: number; // timestamp when completed/failed
 }
 
 // ==================== State ====================
 
 interface PipelinesState {
+    realtimeTasks: TaskRegistrySnapshot['tasks'];
+    recordingOwners: TaskRegistrySnapshot['recording_owners'];
+    serverInstanceId: string | null;
+    registryRevision: number;
+    cancellationError: string | null;
     activePipelines: Record<string, PipelineProgress>;
     dismissedBasePipelineIds: string[];
     showCompleted: boolean;
@@ -64,9 +115,17 @@ interface PipelinesState {
     snackbarVisible: boolean;
 }
 
+const dismissedTasks = loadFromStorage<{serverInstanceId: string | null; dismissedBasePipelineIds: string[]}>(
+    'pipelines.dismissals', {serverInstanceId: null, dismissedBasePipelineIds: []});
+
 const initialState: PipelinesState = {
+    realtimeTasks: [],
+    recordingOwners: [],
+    serverInstanceId: dismissedTasks.serverInstanceId,
+    registryRevision: -1,
+    cancellationError: null,
     activePipelines: {},
-    dismissedBasePipelineIds: [],
+    dismissedBasePipelineIds: dismissedTasks.dismissedBasePipelineIds,
     showCompleted: false,
     filterText: '',
     snackbarVisible: false,
@@ -74,48 +133,55 @@ const initialState: PipelinesState = {
 
 // ==================== Slice ====================
 
-function forceBasePipelineFailed(state: PipelinesState, baseId: string, detail: string) {
-    const now = Date.now();
-    for (const [id, p] of Object.entries(state.activePipelines)) {
-        const colonIdx = id.indexOf(':');
-        const thisBase = colonIdx !== -1 ? id.slice(0, colonIdx) : id;
-        if (thisBase === baseId && p.phase !== PipelinePhase.COMPLETE && p.phase !== PipelinePhase.FAILED) {
-            state.activePipelines[id] = {...p, phase: PipelinePhase.FAILED, detail, completedAt: now};
-        }
-    }
-}
-
-function forceAllActiveFailed(state: PipelinesState, detail: string) {
-    const now = Date.now();
-    for (const [id, p] of Object.entries(state.activePipelines)) {
-        if (p.phase !== PipelinePhase.COMPLETE && p.phase !== PipelinePhase.FAILED) {
-            state.activePipelines[id] = {...p, phase: PipelinePhase.FAILED, detail, completedAt: now};
-        }
-    }
+function dismissCompletedTasks(state: PipelinesState): void {
+    state.dismissedBasePipelineIds = [...new Set([
+        ...state.dismissedBasePipelineIds,
+        ...Object.values(state.activePipelines)
+            .filter(pipeline => pipeline.cameraId === null && pipeline.completedAt !== undefined)
+            .map(pipeline => pipeline.basePipelineId),
+    ])];
 }
 
 export const pipelinesSlice = createSlice({
     name: 'pipelines',
     initialState,
     reducers: {
-        pipelineProgressUpdated: (state, action: PayloadAction<PipelineProgress>) => {
-            const incoming = action.payload;
-            const isTerminal = incoming.phase === PipelinePhase.COMPLETE || incoming.phase === PipelinePhase.FAILED;
-            // Derive base pipeline ID (everything before the first colon)
-            const colonIdx = incoming.pipelineId.indexOf(':');
-            const baseId = colonIdx !== -1 ? incoming.pipelineId.slice(0, colonIdx) : incoming.pipelineId;
-            // Open snackbar when this base pipeline ID is not yet tracked at all
-            const baseIsNew = !Object.keys(state.activePipelines).some(id => {
-                const c = id.indexOf(':');
-                return (c !== -1 ? id.slice(0, c) : id) === baseId;
-            });
-            state.activePipelines[incoming.pipelineId] = {
-                ...incoming,
-                completedAt: isTerminal ? Date.now() : undefined,
-            };
-            if (baseIsNew) {
-                state.snackbarVisible = true;
-                state.dismissedBasePipelineIds = state.dismissedBasePipelineIds.filter(id => id !== baseId);
+        taskSnapshotReceived: (state, action: PayloadAction<TaskRegistrySnapshot>) => {
+            const snapshot = action.payload;
+            if (state.serverInstanceId === snapshot.server_instance_id && snapshot.revision <= state.registryRevision) return;
+            const sameServer = state.serverInstanceId === snapshot.server_instance_id;
+            const previous = sameServer ? state.activePipelines : {};
+            state.serverInstanceId = snapshot.server_instance_id;
+            state.registryRevision = snapshot.revision;
+            state.recordingOwners = snapshot.recording_owners;
+            state.realtimeTasks = snapshot.tasks.filter(isRealtimeTask);
+            if (!sameServer) state.dismissedBasePipelineIds = [];
+            const newTaskStarted = snapshot.tasks.some(task => !isRealtimeTask(task) && ['queued', 'running'].includes(task.status) && !previous[task.task_id]);
+            if (newTaskStarted) {
+                state.dismissedBasePipelineIds = [...new Set([
+                    ...state.dismissedBasePipelineIds,
+                    ...snapshot.tasks.filter(task => !['queued', 'running'].includes(task.status)).map(task => task.task_id),
+                ])];
+            }
+            state.activePipelines = {};
+            for (const task of snapshot.tasks) {
+                if (task.task_type === 'realtime_startup') continue;
+                const common = {pipelineType: task.task_type, recordingName: task.recording?.recording_name ?? '',
+                    recordingPath: task.recording?.full_path ?? '', basePipelineId: task.task_id};
+                const phase = phaseForTask(task.progress.phase);
+                const terminal = !['queued', 'running'].includes(task.status);
+                state.activePipelines[task.task_id] = {...common, pipelineId: task.task_id, cameraId: null,
+                    operations: task.operations, plan: task.plan ?? null, taskStatus: task.status, timing: task.timing,
+                    phase, progress: task.progress.progress_fraction === null ? null : Math.round(task.progress.progress_fraction * 100),
+                    detail: task.progress.detail, completedAt: terminal ? Date.parse(task.updated_at) : undefined,
+                    calibrationStage: CALIBRATION_STAGES.includes(phase) ? phase : undefined};
+                for (const camera of task.cameras) {
+                    state.activePipelines[camera.node_id] = {...common, pipelineId: camera.node_id, cameraId: camera.camera_id,
+                        phase: phaseForTask(camera.progress.phase),
+                        progress: camera.progress.progress_fraction === null ? null : Math.round(camera.progress.progress_fraction * 100),
+                        detail: camera.progress.detail};
+                }
+                if (!previous[task.task_id] && !terminal) state.snackbarVisible = true;
             }
         },
         toggleShowCompleted: (state) => {
@@ -128,6 +194,7 @@ export const pipelinesSlice = createSlice({
             state.snackbarVisible = true;
         },
         pipelineSnackbarHidden: (state) => {
+            dismissCompletedTasks(state);
             state.snackbarVisible = false;
         },
         pipelineDismissed: (state, action: PayloadAction<string>) => {
@@ -136,35 +203,36 @@ export const pipelinesSlice = createSlice({
             }
         },
         allPipelinesCleared: (state) => {
-            state.activePipelines = {};
-            state.dismissedBasePipelineIds = [];
+            dismissCompletedTasks(state);
             // snackbarVisible intentionally unchanged — panel stays open/closed as-is
         },
     },
     extraReducers: (builder) => {
-        // Regardless of whether the server stop succeeded or failed, the user
-        // asked to stop — force the UI to a terminal FAILED state so it never
-        // gets stuck in an active/running limbo.
         builder
-            .addCase(stopPipeline.fulfilled, (state, action) => {
-                forceBasePipelineFailed(state, action.payload, 'Stopped by user');
+            .addCase(serverDisconnected, (state) => {
+                state.realtimeTasks = [];
+                // A reconnect can replay the same registry revision. Accept it
+                // again after clearing connection-scoped realtime statuses.
+                state.registryRevision = -1;
             })
+            .addCase(stopPipeline.pending, (state) => {
+                state.cancellationError = null;
+            })
+
             .addCase(stopPipeline.rejected, (state, action) => {
-                const baseId = (action.payload ?? action.meta.arg) as string;
-                forceBasePipelineFailed(state, baseId, 'Stop failed — marked stopped');
+                state.cancellationError = action.error.message ?? 'Pipeline cancellation failed';
             })
-            .addCase(stopAllPipelines.fulfilled, (state) => {
-                forceAllActiveFailed(state, 'Stopped by user');
+            .addCase(stopAllPipelines.rejected, (state, action) => {
+                state.cancellationError = action.error.message ?? 'Some pipelines could not be cancelled';
             })
-            .addCase(stopAllPipelines.rejected, (state) => {
-                forceAllActiveFailed(state, 'Stop failed — marked stopped');
-            });
+            ;
     },
 });
 
 // ==================== Selectors ====================
 
 export const selectActivePipelines = (state: RootState) => state.pipelines.activePipelines;
+export const selectRealtimeTasks = (state: RootState) => state.pipelines.realtimeTasks;
 export const selectShowCompleted = (state: RootState) => state.pipelines.showCompleted;
 export const selectFilterText = (state: RootState) => state.pipelines.filterText;
 
@@ -227,8 +295,8 @@ const selectAllGroupsUnfiltered = createSelector(
         const groups = new Map<string, PipelineGroup>();
 
         for (const p of Object.values(pipelines)) {
-            const colonIdx = p.pipelineId.indexOf(':');
-            const basePipelineId = colonIdx !== -1 ? p.pipelineId.slice(0, colonIdx) : p.pipelineId;
+            const basePipelineId = p.basePipelineId;
+
 
             if (!groups.has(basePipelineId)) {
                 groups.set(basePipelineId, {
@@ -244,7 +312,7 @@ const selectAllGroupsUnfiltered = createSelector(
                 });
             }
             const group = groups.get(basePipelineId)!;
-            if (colonIdx !== -1) {
+            if (p.cameraId !== null) {
                 group.videoNodes.push(p);
             } else {
                 group.aggregator = p;
@@ -258,9 +326,13 @@ const selectAllGroupsUnfiltered = createSelector(
         for (const group of groups.values()) {
             const allMembers = [...group.videoNodes, ...(group.aggregator ? [group.aggregator] : [])];
 
-            group.isFailed = allMembers.some((p) => p.phase === PipelinePhase.FAILED);
-            group.isComplete = !!group.aggregator && group.aggregator.phase === PipelinePhase.COMPLETE;
-            group.isActive = allMembers.some((p) => !isTerminalPhase(p));
+            group.isFailed = group.aggregator?.taskStatus !== undefined
+                ? group.aggregator.taskStatus === 'failed' : allMembers.some((p) => p.phase === PipelinePhase.FAILED);
+            group.isComplete = group.aggregator?.taskStatus !== undefined
+                ? group.aggregator.taskStatus === 'complete' : !!group.aggregator && group.aggregator.phase === PipelinePhase.COMPLETE;
+            group.isActive = group.aggregator?.taskStatus !== undefined
+                ? ['queued', 'running'].includes(group.aggregator.taskStatus)
+                : !group.isFailed && !group.isComplete && allMembers.some((p) => !isTerminalPhase(p));
             group.recordingName = group.aggregator?.recordingName || group.videoNodes[0]?.recordingName || '';
             group.recordingPath = group.aggregator?.recordingPath || group.videoNodes[0]?.recordingPath || '';
             group.pipelineType = group.aggregator?.pipelineType ?? group.videoNodes[0]?.pipelineType ?? null;
@@ -310,8 +382,8 @@ export const selectActiveBasePipelineCount = createSelector(
         for (const p of Object.values(pipelines)) {
             const isTerminal = p.phase === PipelinePhase.COMPLETE || p.phase === PipelinePhase.FAILED;
             if (!isTerminal) {
-                const colonIdx = p.pipelineId.indexOf(':');
-                activeBaseIds.add(colonIdx !== -1 ? p.pipelineId.slice(0, colonIdx) : p.pipelineId);
+                const basePipelineId = p.basePipelineId;
+                activeBaseIds.add(basePipelineId);
             }
         }
         return activeBaseIds.size;
@@ -323,6 +395,7 @@ export const selectActiveBasePipelineCount = createSelector(
 export const selectSnackbarVisible = (state: RootState) => state.pipelines.snackbarVisible;
 export const selectDismissedBasePipelineIds = (state: RootState) => state.pipelines.dismissedBasePipelineIds;
 
-export const {pipelineProgressUpdated, toggleShowCompleted, filterTextChanged, pipelineSnackbarShown, pipelineSnackbarHidden, pipelineDismissed, allPipelinesCleared} = pipelinesSlice.actions;
+export const {taskSnapshotReceived, toggleShowCompleted, filterTextChanged, pipelineSnackbarShown, pipelineSnackbarHidden, pipelineDismissed, allPipelinesCleared} = pipelinesSlice.actions;
 
 export default pipelinesSlice.reducer;
+

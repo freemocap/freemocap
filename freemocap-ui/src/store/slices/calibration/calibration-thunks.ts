@@ -1,35 +1,42 @@
+import {serverClient, recordingRequest} from '@/services/server/sdk';
+import {recordingProcessingUrl} from '@/services/recording/posthoc-processing';
 import {createAsyncThunk} from "@reduxjs/toolkit";
 import {RootState} from "@/store";
 import {selectCalibrationRecordingPath} from "./calibration-slice";
-import {getDetailedErrorMessage} from "@/store/slices/thunk-helpers";
+import {getDetailedErrorMessage, describeError} from "@/store/slices/thunk-helpers";
 import {serverUrls} from "@/services";
-import {electronIpc} from "@/services/electron-ipc/electron-ipc";
+import {LoadedCalibrationSchema} from "./calibration-types";
 import type {LoadedCalibration} from "./calibration-slice";
-import {pipelineProgressUpdated, PipelinePhase, PipelineType} from "@/store/slices/pipelines";
+import {fetchTaskSnapshot} from "@/store/slices/pipelines/pipelines-thunks";
 import {getTimestampString} from "@/store/slices/recording/getTimestampString";
+import {pipelineConfigUpdated} from '@/store/slices/realtime/realtime-slice';
+import type {RealtimePipelineConfig} from '@/store/slices/realtime/realtime-types';
+import {selectActiveRecordingFullPath} from '@/store/slices/active-recording/active-recording-slice';
 
-export const checkPyceresAvailability = createAsyncThunk<
-    { available: boolean; message?: string | null },
-    void,
-    { state: RootState; rejectValue: string }
+/** Discover and load as one request so a subsequent manual selection always wins. */
+export const loadRecordingCalibrationDefault = createAsyncThunk<
+    LoadedCalibration | null, string, {state: RootState; rejectValue: string}
 >(
-    'calibration/checkPyceresAvailability',
-    async (_, { rejectWithValue }) => {
+    'calibration/loadRecordingDefault',
+    async (directory, {getState, requestId, rejectWithValue}) => {
+        const isCurrent = () => getState().calibration.loadRequestId === requestId
+            && selectActiveRecordingFullPath(getState()) === directory;
         try {
-            const response = await fetch(serverUrls.endpoints.calibrationPyceresAvailability);
-            if (!response.ok) {
-                return rejectWithValue(await getDetailedErrorMessage(response));
-            }
-            const data = await response.json();
-            return {
-                available: !!data.available,
-                message: data.message ?? null,
-            };
+            const response = await serverClient().responses.calibration_file_options_freemocap_calibration_files_get({query:{recording_directory:directory},});
+            if (!response.ok) throw new Error(await getDetailedErrorMessage(response));
+            const {recording_path: path}: {recording_path: string | null} = await response.json();
+            if (!isCurrent()) throw Object.assign(new Error('Recording selection changed'), {name: 'AbortError'});
+            // A recording without a calibration can still use the existing selection.
+            const calibration = path ? await readCalibration(path) : getState().calibration.loadedCalibration;
+            if (!isCurrent()) throw Object.assign(new Error('Recording selection changed'), {name: 'AbortError'});
+            return calibration;
         } catch (error) {
-            const msg = error instanceof Error ? error.message : 'Unknown error';
-            return rejectWithValue(msg);
+            if (!isCurrent()) throw Object.assign(new Error('Recording selection changed'), {name: 'AbortError'});
+            if (error instanceof Error && error.name === 'AbortError') throw error;
+            return rejectWithValue(describeError(error));
         }
-    }
+    },
+    {condition: (directory, {getState}) => getState().calibration.defaultRecordingPath !== directory},
 );
 
 export const loadCalibrationForRecording = createAsyncThunk<
@@ -40,21 +47,14 @@ export const loadCalibrationForRecording = createAsyncThunk<
     'calibration/loadCalibrationForRecording',
     async ({ recordingId, recordingParentDirectory }, { rejectWithValue }) => {
         try {
-            const params = new URLSearchParams();
-            if (recordingParentDirectory) {
-                params.set('recording_parent_directory', recordingParentDirectory);
-            }
-            const qs = params.toString();
-            const url = `${serverUrls.getHttpUrl()}/freemocap/playback/${encodeURIComponent(recordingId)}/calibration${qs ? `?${qs}` : ''}`;
-            const resp = await fetch(url);
+            const resp = await serverClient().responses.recordings_get_recording_calibration({path:{recording_id:recordingId},query:{recording_parent_directory:recordingParentDirectory},});
             if (resp.status === 404) {
-                console.warn(`[calibration] No calibration found for recording: ${recordingId}`);
                 return null;
             }
             if (!resp.ok) {
                 return rejectWithValue(`Calibration fetch failed: ${resp.status}`);
             }
-            return (await resp.json()) as LoadedCalibration;
+            return LoadedCalibrationSchema.parse(await resp.json());
         } catch (error) {
             const msg = error instanceof Error ? error.message : 'Unknown error';
             return rejectWithValue(msg);
@@ -70,19 +70,77 @@ export const loadCalibrationToml = createAsyncThunk<
     'calibration/loadCalibrationToml',
     async ({ path, force }, { getState, rejectWithValue }) => {
         try {
-            if (!electronIpc) return null;
             const existing = getState().calibration.loadedCalibration;
             if (!force && existing && existing.path === path) {
                 return existing;
             }
-            const result = await electronIpc.fileSystem.readCalibrationToml.query({ path });
-            return result as LoadedCalibration;
+            return await readCalibration(path);
         } catch (error) {
             const msg = error instanceof Error ? error.message : 'Unknown error';
             console.error('❌ Failed to load calibration TOML:', msg);
             return rejectWithValue(msg);
         }
     }
+);
+
+async function readCalibration(path: string): Promise<LoadedCalibration> {
+    const response = await serverClient().responses.calibration_content_freemocap_calibration_content_get({query:{path},});
+    if (!response.ok) throw new Error(await getDetailedErrorMessage(response));
+    return LoadedCalibrationSchema.parse(await response.json());
+}
+
+async function readMostRecentCalibration(): Promise<LoadedCalibration | null> {
+    const response = await serverClient().responses.most_recent_calibration_freemocap_calibration_most_recent_get();
+    if (!response.ok) throw new Error(await getDetailedErrorMessage(response));
+    return LoadedCalibrationSchema.nullable().parse(await response.json());
+}
+
+export const restoreCalibrationSelection = createAsyncThunk<
+    LoadedCalibration | null, void, {state: RootState; rejectValue: string}
+>(
+    'calibration/restoreSelection',
+    async (_, {dispatch, getState, requestId, rejectWithValue}) => {
+        try {
+            const response = await serverClient().responses.running_pipeline_config_freemocap_realtime_config_get({});
+            if (!response.ok) throw new Error(await getDetailedErrorMessage(response));
+            const config: RealtimePipelineConfig | null = await response.json();
+            if (config === null) return await readMostRecentCalibration();
+            if (getState().calibration.loadRequestId !== requestId) return null;
+            dispatch(pipelineConfigUpdated(config));
+            const path = config.aggregator_config.calibration_toml_path;
+            if (path === null) return await readMostRecentCalibration();
+            return await readCalibration(path);
+        } catch (error) {
+            return rejectWithValue(describeError(error));
+        }
+    },
+);
+
+export const loadMostRecentCalibration = createAsyncThunk<
+    LoadedCalibration | null, void, {state: RootState; rejectValue: string}
+>(
+    'calibration/loadMostRecent',
+    async (_, {rejectWithValue}) => {
+        try {
+            return await readMostRecentCalibration();
+        } catch (error) {
+            return rejectWithValue(describeError(error));
+        }
+    },
+);
+
+/** Resolve the live startup default; the calling apply action sends the config. */
+export const loadRealtimeCalibrationDefault = createAsyncThunk<
+    LoadedCalibration | null, void, {state: RootState; rejectValue: string}
+>(
+    'calibration/loadRealtimeDefault',
+    async (_, {rejectWithValue}) => {
+        try {
+            return await readMostRecentCalibration();
+        } catch (error) {
+            return rejectWithValue(describeError(error));
+        }
+    },
 );
 
 export const startCalibrationRecording = createAsyncThunk<
@@ -113,14 +171,10 @@ export const startCalibrationRecording = createAsyncThunk<
                 calibrationTaskConfig,
             });
 
-            const response = await fetch(serverUrls.endpoints.calibrationStartRecording, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const response = await serverClient().responses.capture_start_calibration_recording({headers: { 'Content-Type': 'application/json' }, body: {
                     calibrationRecordingDirectory,
                     calibrationTaskConfig,
-                }),
-            });
+                }});
 
             if (!response.ok) {
                 const errorMessage = await getDetailedErrorMessage(response);
@@ -153,29 +207,18 @@ export const stopCalibrationRecording = createAsyncThunk<
             console.log(`🎬 Stoping calibration recording and starting calibration with: ${JSON.stringify(calibrationTaskConfig, null, 2)}`);
 
 
-            const response = await fetch(serverUrls.endpoints.calibrationStopRecording, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({calibrationTaskConfig}),
-            });
+            const response = await serverClient().responses.capture_stop_calibration_recording({headers: { 'Content-Type': 'application/json' }, body: {calibrationTaskConfig}});
 
             if (!response.ok) {
                 const errorMessage = await getDetailedErrorMessage(response);
                 return rejectWithValue(errorMessage);
             }
 
-            const result = await response.json();
+            const accepted = await response.json();
+            const result = {...accepted, success: true, pipeline_id: accepted.task_id, recording_name: accepted.recording_id};
             console.log('✅ Stopped calibration recording:', result);
             if (result.pipeline_id) {
-                dispatch(pipelineProgressUpdated({
-                    pipelineId: result.pipeline_id,
-                    pipelineType: PipelineType.CALIBRATION,
-                    phase: PipelinePhase.QUEUED,
-                    progress: 0,
-                    detail: 'Pipeline queued, starting workers...',
-                    recordingName: result.recording_name ?? '',
-                    recordingPath: result.recording_path ?? '',
-                }));
+                void dispatch(fetchTaskSnapshot());
             }
             return result;
         } catch (error) {
@@ -188,15 +231,16 @@ export const stopCalibrationRecording = createAsyncThunk<
 
 export const calibrateRecording = createAsyncThunk<
     { success: boolean; message?: string; results?: unknown; pipeline_id?: string },
-    void,
+    {recordingPath: string},
     { state: RootState; rejectValue: string }
 >(
     'calibration/calibrateRecording',
-    async (_, { getState, rejectWithValue, dispatch }) => {
+    async ({recordingPath}, { getState, rejectWithValue, dispatch }) => {
         try {
             const state = getState();
             const calibrationTaskConfig = state.calibration.config;
-            const calibrationRecordingDirectory = selectCalibrationRecordingPath(state);
+            const calibrationRecordingDirectory = recordingPath;
+            if (!recordingPath.trim()) throw new Error("Select a recording to calibrate");
 
 
             console.log('🔧 Calibrating recording:', {
@@ -204,32 +248,18 @@ export const calibrateRecording = createAsyncThunk<
                 calibrationTaskConfig,
             });
 
-            const response = await fetch(serverUrls.endpoints.calibrateRecording, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    calibrationRecordingDirectory,
-                    calibrationTaskConfig,
-                }),
-            });
+            const response = await serverClient().responses.process_recording_freemocap_recordings__recording_id__processing_post({...recordingRequest(calibrationRecordingDirectory),headers: { 'Content-Type': 'application/json' }, body: {kind:'calibration',config:calibrationTaskConfig}});
 
             if (!response.ok) {
                 const errorMessage = await getDetailedErrorMessage(response);
                 return rejectWithValue(errorMessage);
             }
 
-            const result = await response.json();
+            const accepted = await response.json();
+            const result = {...accepted, success: true, pipeline_id: accepted.task_id, recording_name: accepted.recording_id};
             console.log('✅ Calibration completed:', result);
             if (result.pipeline_id) {
-                dispatch(pipelineProgressUpdated({
-                    pipelineId: result.pipeline_id,
-                    pipelineType: PipelineType.CALIBRATION,
-                    phase: PipelinePhase.QUEUED,
-                    progress: 0,
-                    detail: 'Pipeline queued, starting workers...',
-                    recordingName: calibrationRecordingDirectory?.split(/[/\\]/).pop() ?? '',
-                    recordingPath: calibrationRecordingDirectory ?? '',
-                }));
+                void dispatch(fetchTaskSnapshot());
             }
             return result;
         } catch (error) {
@@ -239,3 +269,4 @@ export const calibrateRecording = createAsyncThunk<
         }
     }
 );
+

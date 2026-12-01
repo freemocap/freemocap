@@ -1,5 +1,7 @@
+import {serverClient} from '@/services/server/sdk';
+import {createRecordingExport, waitForTaskResult} from '@/services/recording/recording-exports';
 import {createAsyncThunk} from '@reduxjs/toolkit';
-import {RootState} from '@/store/types';
+import {RootState} from '@/store/root-state-types';
 import {serverUrls} from '@/services';
 import {getDetailedErrorMessage} from '@/store/slices/thunk-helpers';
 import {selectActiveRecordingFullPath} from '@/store/slices/active-recording/active-recording-slice';
@@ -18,7 +20,7 @@ export const detectBlender = createAsyncThunk<
     'blender/detect',
     async (_, {rejectWithValue}) => {
         try {
-            const response = await fetch(serverUrls.endpoints.blenderDetect);
+            const response = await serverClient().responses.detect_blender_freemocap_blender_detect_get();
             if (!response.ok) {
                 return rejectWithValue(await getDetailedErrorMessage(response));
             }
@@ -31,7 +33,8 @@ export const detectBlender = createAsyncThunk<
         } catch (e) {
             return rejectWithValue(e instanceof Error ? e.message : 'Unknown error');
         }
-    }
+    },
+    {condition: (_, {getState}) => !getState().blender.isDetecting}
 );
 
 interface ExportBlenderResult {
@@ -60,21 +63,12 @@ export const exportRecordingToBlender = createAsyncThunk<
 
             const blenderExePath = blender.blenderExePath ?? blender.detectedBlenderExePath;
 
-            const response = await fetch(serverUrls.endpoints.blenderExport, {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({
-                    recordingFolderPath,
-                    blenderExePath,
-                    autoOpenBlendFile: blender.autoOpenBlendFile,
-                    blenderExportConfig: state.mocap.config.blender_export,
-                }),
+            const task = await createRecordingExport(recordingFolderPath, {
+                kind: 'blender', blenderExePath, autoOpenBlendFile: blender.autoOpenBlendFile,
+                route: blender.importRoute, package: blender.packageName,
+                developmentBuildHash: blender.developmentBuildHash, blenderExportConfig: blender.exportConfig,
             });
-
-            if (!response.ok) {
-                return rejectWithValue(await getDetailedErrorMessage(response));
-            }
-            const data = await response.json();
+            const data = await waitForTaskResult<{success: boolean; message?: string; blender_file_path?: string}>(task.task_id);
             return {
                 success: !!data.success,
                 message: data.message ?? null,
@@ -112,14 +106,12 @@ export const openRecordingInBlender = createAsyncThunk<
 
             const blenderExePath = blender.blenderExePath ?? blender.detectedBlenderExePath;
 
-            const response = await fetch(serverUrls.endpoints.blenderOpen, {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({
+            const response = await serverClient().responses.open_in_blender_endpoint_freemocap_blender_open_post({headers: {'Content-Type': 'application/json'}, body: {
                     recordingFolderPath,
                     blenderExePath,
-                }),
-            });
+                    package: blender.packageName,
+                    developmentBuildHash: blender.developmentBuildHash,
+                }});
 
             if (!response.ok) {
                 return rejectWithValue(await getDetailedErrorMessage(response));

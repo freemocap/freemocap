@@ -3,6 +3,7 @@ import logging
 import queue
 import time
 from dataclasses import dataclass
+from collections.abc import Callable
 
 from freemocap.pubsub.pubsub_topics import AggregationNodeOutputMessage
 
@@ -25,6 +26,8 @@ def drive_realtime_lockstep(
     mock_group,
     num_frames: int,
     per_frame_timeout: float = 30.0,
+    startup_timeout: float | None = None,
+    before_frame: Callable | None = None,
 ) -> RealtimeDriveResult:
     logger.info(
         f"Starting lockstep drive: {num_frames} frames  "
@@ -37,27 +40,39 @@ def drive_realtime_lockstep(
     last_progress_log = t_start
 
     for frame_index in range(num_frames):
+        if before_frame is not None:
+            before_frame(frame_index, pipeline)
         mock_group.write_frame(frame_index)
 
         got: AggregationNodeOutputMessage | None = None
-        deadline = time.perf_counter() + per_frame_timeout
+        # A cold native model/engine build is startup work, not steady-state
+        # frame processing. Keep both waits bounded and independently visible.
+        frame_timeout = startup_timeout if frame_index == 0 and startup_timeout is not None else per_frame_timeout
+        deadline = time.perf_counter() + frame_timeout
         while time.perf_counter() < deadline:
             if not pipeline.alive:
                 raise RuntimeError(
                     f"Realtime pipeline died while waiting for frame {frame_index} "
                     f"(processed {len(outputs)} frames). Check worker logs above."
                 )
+            if not pipeline.result_ready_event.wait(timeout=0.2):
+                continue
             try:
                 msg = sub.get(timeout=0.2)
             except queue.Empty:
                 continue
-            if isinstance(msg, AggregationNodeOutputMessage) and msg.frame_number >= frame_index:
+            if isinstance(msg, AggregationNodeOutputMessage):
+                if msg.frame_number != frame_index:
+                    raise AssertionError(
+                        f"Expected replay frame {frame_index}, received {msg.frame_number}; "
+                        "lockstep replay must not skip, duplicate, or reorder frames"
+                    )
                 got = msg
                 break
         if got is None:
             raise TimeoutError(
                 f"No aggregation output for frame {frame_index} within "
-                f"{per_frame_timeout}s (processed {len(outputs)} frames)."
+                f"{frame_timeout}s (processed {len(outputs)} frames)."
             )
         outputs.append(got)
 
@@ -69,7 +84,7 @@ def drive_realtime_lockstep(
             elapsed = now - t_start
             fps = (frame_index + 1) / elapsed if elapsed > 0 else 0.0
             has_kp = len(got.keypoints_arrays) > 0
-            has_skel = bool(got.skeleton)
+            has_skel = bool(got.reconstructions)
             logger.info(
                 f"  frame {frame_index + 1}/{num_frames}  "
                 f"elapsed={elapsed:.1f}s  fps={fps:.1f}  "

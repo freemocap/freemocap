@@ -2,14 +2,18 @@ import React, { useEffect, useState } from "react";
 import clsx from "clsx";
 import IconButton from "./IconButton";
 import ButtonSm from "./ButtonSm";
+import TooltipSurface from './TooltipSurface';
 
 type TooltipPosition = "pos-top" | "pos-top-left" | "pos-top-right" | "pos-bottom" | "pos-bottom-left" | "pos-bottom-right" | "pos-left" | "pos-right";
 type TooltipVariant = "default" | "warning" | "boarding";
 
 interface PromptTooltipProps {
+  onClick?: () => void;
+  onMouseEnter?: () => void;
+  onMouseLeave?: () => void;
   show?: boolean;
   title?: string;
-  text: string;
+  text: React.ReactNode;
   image?: boolean;
   imageSrc?: string;
   button?: boolean;
@@ -26,6 +30,9 @@ interface PromptTooltipProps {
 }
 
 const PromptTooltip: React.FC<PromptTooltipProps> = ({
+  onClick,
+  onMouseEnter,
+  onMouseLeave,
   show = false,
   title = "",
   text,
@@ -64,7 +71,10 @@ const PromptTooltip: React.FC<PromptTooltipProps> = ({
   };
 
   return (
-    <div
+    <TooltipSurface open onDismiss={handleClose}
+      onClick={onClick}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
       className={clsx(
         "prompt-tooltip-container text-wrap border-1 border-solid border-mid-black tooltip-container elevated-sharp",
         position,
@@ -89,7 +99,7 @@ const PromptTooltip: React.FC<PromptTooltipProps> = ({
         <div className="icon-button-holder flex flex-row pos-abs top-4 right-4 z-2">
           <IconButton
             icon="close-icon"
-            onClick={handleClose}
+            onClick={(event) => {event.stopPropagation(); handleClose();}}
             className="tertiary icon-size-20"
           />
         </div>
@@ -109,7 +119,7 @@ const PromptTooltip: React.FC<PromptTooltipProps> = ({
         )}
 
         <div className="tooltip-description-holder flex flex-row pos-rel">
-          <p className="text-white text md" style={{ whiteSpace: "pre-line" }}>{text}</p>
+          <div className="tooltip-help-content text md" style={{ whiteSpace: "pre-line" }}>{text}</div>
         </div>
 
         {button && (
@@ -124,7 +134,7 @@ const PromptTooltip: React.FC<PromptTooltipProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </TooltipSurface>
   );
 };
 

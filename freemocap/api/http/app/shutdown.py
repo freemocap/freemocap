@@ -2,19 +2,17 @@
 Clean shutdown endpoint with proper async handling.
 """
 import logging
-import os
-import signal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from skellycam.utilities.wait_functions import await_100ms
+from skellycam.core.camera_group.camera_group_manager import close_camera_groups
 
 logger = logging.getLogger(__name__)
 
 shutdown_router = APIRouter(tags=["App"])
 
 
-@shutdown_router.get(
+@shutdown_router.post(
     "/shutdown",
     summary="Gracefully shutdown the server",
     response_model=dict[str, str]
@@ -31,13 +29,12 @@ async def shutdown_server(
     Returns:
         JSON response confirming shutdown initiation
     """
-    logger.api(f"Shutdown requested via API - {request.url}")
+    logger.info(f"Shutdown requested via API - {request.url}")
 
-    # Send SIGTERM to ourselves - this triggers the existing shutdown flow
+    # The server supervisor observes this flag and runs graceful shutdown.
+    await close_camera_groups()
     request.app.state.global_kill_flag.value = True
-    await await_100ms()
-    os.kill(os.getpid(), signal.SIGTERM)
-    logger.info("Sent SIGTERM signal to initiate shutdown")
+    logger.info("Requested server shutdown")
     return JSONResponse(
         content={
             "status": "shutdown_initiated",

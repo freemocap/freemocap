@@ -1,16 +1,24 @@
-import importlib.util
+from skellycam.core.camera_group.camera_errors import CameraStateConflict
+from freemocap.api.http.capture.capture_models import LegacyCaptureStopped
+from freemocap.core.recording.recording_access import RecordingBusyError
+from freemocap.core.pipeline.posthoc.pipeline_phases import PosthocPipelineType
 import json
 import logging
 from copy import deepcopy
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
+from filelock import Timeout
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, ConfigDict
-from skellycam.core.recorders.videos.parse_video_filename import VIDEO_EXTENSIONS
+from skellycam.core.recorders.videos.video_filename import VIDEO_EXTENSIONS
 from skellycam.core.recorders.videos.recording_info import RecordingInfo
 
 from freemocap.app.freemocap_application import get_freemocap_app
 from freemocap.core.tasks.calibration.calibration_task_config import PosthocCalibrationPipelineConfig
+from freemocap.core.tasks.calibration.shared.calibration_paths import find_recording_calibration, get_last_successful_calibration_toml_path
+from freemocap.core.tasks.calibration.shared.loaded_calibration import LoadedCalibration
+from freemocap.core.tasks.calibration.shared.calibration_update import CalibrationUpdateRequest
 from freemocap.pubsub.pubsub_topics import (
     CalibrationRecordingStateMessage,
     CalibrationRecordingStateTopic,
@@ -19,7 +27,86 @@ from freemocap.system.default_paths import FREEMOCAP_TEST_DATA_PATH
 
 logger = logging.getLogger(__name__)
 
-calibration_router = APIRouter(prefix="/calibration", tags=["Capture Volume Calibration"])
+calibration_router = APIRouter(prefix="/calibration", tags=["Calibration tools"])
+
+
+class CalibrationFileOptions(BaseModel):
+    recording_path: str | None
+
+
+def _load_calibration(path: Path) -> LoadedCalibration:
+    try:
+        return LoadedCalibration.from_path(path)
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=404, detail="Calibration file not found") from error
+    except (OSError, ValueError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@calibration_router.get("/most-recent")
+def most_recent_calibration() -> LoadedCalibration | None:
+    path = get_last_successful_calibration_toml_path()
+    try:
+        return LoadedCalibration.from_path(path)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@calibration_router.get("/content")
+def calibration_content(path: Path) -> LoadedCalibration:
+    return _load_calibration(path)
+
+
+@calibration_router.post("/transform")
+async def transform_calibration(request: CalibrationUpdateRequest, http_request: Request) -> LoadedCalibration:
+    # A short file-locked write must finish before queued processing can take over.
+    # The existing calibration revision check serializes competing edits.
+    try:
+        with http_request.app.state.recording_access.read(path=request.path, cancel=lambda: None):
+            return await _save_calibration_transform(request)
+    except RecordingBusyError as error:
+        raise HTTPException(status_code=409, detail={
+            'code': 'recording_busy', 'owner': error.owner.model_dump(mode='json'),
+        }) from error
+
+
+async def _save_calibration_transform(request: CalibrationUpdateRequest) -> LoadedCalibration:
+    pipelines = [
+        pipeline
+        for pipeline in get_freemocap_app().realtime_pipeline_manager.pipelines.values()
+        if pipeline.alive
+    ]
+    try:
+        if len(pipelines) > 1:
+            raise ValueError("Saving a transform requires at most one active realtime pipeline.")
+        if pipelines:
+            pipeline = pipelines[0]
+            selected = pipeline.config.aggregator_config.calibration_toml_path
+            selected_path = Path(selected) if selected is not None else get_last_successful_calibration_toml_path()
+            if (
+                selected_path.expanduser().resolve()
+                != request.path.expanduser().resolve()
+            ):
+                raise ValueError("The active pipeline is using a different calibration.")
+            return await pipeline.save_calibration_transform(request=request)
+        return await run_in_threadpool(request.save)
+    except FileNotFoundError as error:
+        raise HTTPException(status_code=404, detail="Calibration file not found") from error
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except (OSError, Timeout) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@calibration_router.get("/files")
+def calibration_file_options(recording_directory: str) -> CalibrationFileOptions:
+    try:
+        local = find_recording_calibration(recording_folder=Path(recording_directory).expanduser())
+    except (NotADirectoryError, ValueError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return CalibrationFileOptions(recording_path=str(local) if local else None)
 
 
 # ==================== Request/Response Models ====================
@@ -57,7 +144,7 @@ class CalibrateRecordingRequest(BaseModel):
         recording_dir = Path(self.calibration_recording_directory).expanduser()
         return RecordingInfo(
             recording_directory=str(recording_dir.parent),
-            recording_name=recording_dir.stem,
+            recording_name=recording_dir.name,
             mic_device_index=-1,
         )
 
@@ -86,11 +173,6 @@ class CalibrateRecordingResponse(BaseModel):
     message: str | None = None
     results: dict | None = None
     pipeline_id: str | None = None
-
-
-class PyceresAvailabilityResponse(BaseModel):
-    available: bool
-    message: str | None = None
 
 
 # ==================== Helpers ====================
@@ -135,7 +217,7 @@ def _reject_if_recording_directory_not_empty(recording_info: RecordingInfo) -> N
 # ==================== Endpoints ====================
 
 
-@calibration_router.post("/recording/start")
+@calibration_router.post("/recording/start", include_in_schema=False, deprecated=True)
 async def start_calibration_recording(
         request: CalibrateRecordingRequest,
 ) -> StartCalibrationRecordingResponse:
@@ -177,22 +259,24 @@ async def start_calibration_recording(
         return StartCalibrationRecordingResponse(success=True, message="Recording started")
     except HTTPException:
         raise
+    except CameraStateConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except Exception as e:
         logger.exception(f"Error starting calibration recording: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@calibration_router.post("/recording/stop")
+@calibration_router.post("/recording/stop", include_in_schema=False, deprecated=True)
 async def stop_calibration_recording(
         request: StopCalibrationRecordingRequest,
-) -> dict:
+) -> LegacyCaptureStopped:
     """Stop current calibration recording and launch posthoc calibration pipeline."""
     app = get_freemocap_app()
     try:
         recording_info = await app.stop_recording_all()
         if recording_info is None:
             logger.warning("No active recording to stop")
-            return {"success": True}
+            return LegacyCaptureStopped()
 
         # Notify realtime pipelines that calibration recording has stopped
         # so the CharucoRecorderNode flushes its buffer to the cache file.
@@ -210,13 +294,7 @@ async def stop_calibration_recording(
                     f"to pipeline [{pipeline.id}]"
                 )
                 # Restore skeleton inference paused at recording start.
-                try:
-                    pipeline.exit_calibration_charuco_only_mode()
-                except Exception:
-                    logger.exception(
-                        f"Failed to restore skeleton inference for pipeline "
-                        f"[{pipeline.id}]"
-                    )
+                pipeline.exit_calibration_charuco_only_mode()
 
         logger.info(f"Recording stopped - saved to: {recording_info.full_recording_path}")
         pipeline = await app.create_posthoc_calibration_pipeline(
@@ -224,29 +302,17 @@ async def stop_calibration_recording(
             calibration_config=request.calibration_config,
         )
         logger.info("Calibration recording stopped, posthoc calibration pipeline launched")
-        return {
-            "success": True,
-            "pipeline_id": pipeline.id,
-            "recording_name": recording_info.recording_name,
-            "recording_path": str(recording_info.full_recording_path),
-        }
+        return LegacyCaptureStopped.completed(recording_info=recording_info, pipeline_id=pipeline.id)
+    except RecordingBusyError as error:
+        raise HTTPException(status_code=409, detail=error.owner.model_dump(mode='json')) from error
+    except CameraStateConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except Exception as e:
         logger.exception(f"Error stopping calibration recording: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@calibration_router.get("/solver-methods/pyceres-availability")
-def get_pyceres_availability() -> PyceresAvailabilityResponse:
-    """Check whether the optional `pyceres` package (required by the 'Accurate' solver) is installed."""
-    if importlib.util.find_spec("pyceres") is not None:
-        return PyceresAvailabilityResponse(available=True)
-    return PyceresAvailabilityResponse(
-        available=False,
-        message="The 'pyceres' package is not installed in this environment.",
-    )
-
-
-@calibration_router.post("/recording/calibrate")
+@calibration_router.post("/recording/calibrate", include_in_schema=False, deprecated=True)
 async def calibrate_recording(request: CalibrateRecordingRequest) -> CalibrateRecordingResponse:
     """Process and calibrate a previously recorded session."""
     app = get_freemocap_app()
@@ -264,6 +330,22 @@ async def calibrate_recording(request: CalibrateRecordingRequest) -> CalibrateRe
             results={},
             pipeline_id=pipeline.id,
         )
+    except RecordingBusyError as error:
+        raise HTTPException(status_code=409, detail=error.owner.model_dump(mode='json')) from error
     except Exception as e:
         logger.exception(f"Error calibrating recording: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+@calibration_router.delete("/posthoc/pipelines/{pipeline_id}", include_in_schema=False, deprecated=True)
+def cancel_posthoc_pipeline(pipeline_id: str) -> None:
+    if not get_freemocap_app().posthoc_pipeline_manager.stop_pipeline(
+        pipeline_id=pipeline_id, pipeline_type=PosthocPipelineType.CALIBRATION,
+    ):
+        raise HTTPException(status_code=404, detail="Pipeline not found in calibration/posthoc")
+
+
+@calibration_router.delete("/posthoc/pipelines", include_in_schema=False, deprecated=True)
+def cancel_posthoc_pipelines() -> None:
+    get_freemocap_app().posthoc_pipeline_manager.stop_all_pipelines(pipeline_type=PosthocPipelineType.CALIBRATION)
+
+

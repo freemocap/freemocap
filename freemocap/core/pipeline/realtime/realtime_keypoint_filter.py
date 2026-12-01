@@ -1,138 +1,130 @@
-"""
-RealtimeKeypointFilter: lightweight One Euro filter for the realtime pipeline.
-
-Applies per-keypoint One Euro smoothing to 2D or 3D positions and predicts
-(extrapolates) positions for keypoints that temporarily disappear, so the
-output stream doesn't blink when tracking is lost for a few frames.
-
-Predicted positions are extrapolations, not measurements: every ``filter``
-call reports which keypoints were predicted this frame so downstream consumers
-(bone-length estimation) can exclude them while still using them for display.
-
-Works on ``dict[str, ndarray(dims,)]`` — set ``dims=2`` for pixel-space
-(camera node) or ``dims=3`` for world-space (aggregator).
-"""
-
-import logging
-from dataclasses import dataclass, field
-
+"""Dense causal smoothing with elapsed-time prediction and owned output arrays."""
+from dataclasses import dataclass
+from collections.abc import Mapping
 import numpy as np
+from skellyforge.core.data_tensors.channel_values import ChannelValues
 
-from freemocap.core.tasks.mocap.realtime_filtering.one_euro_filter import OneEuroFilter1D
-
-logger = logging.getLogger(__name__)
-
-
-@dataclass(slots=True, frozen=True)
+@dataclass(frozen=True, slots=True)
 class FilteredKeypoints:
-    """Smoothed keypoints for one frame, with provenance.
+    positions: ChannelValues
+    predicted_mask: np.ndarray
+    retained_mask: np.ndarray | None = None
 
-    positions : dict[str, ndarray(dims,)]
-        Smoothed positions; includes extrapolations for recently-seen
-        keypoints absent this frame.
-    predicted_names : frozenset[str]
-        Names whose position this frame is an extrapolation, not a
-        measurement. Must not feed length estimation.
-    """
+    @property
+    def predicted_names(self):
+        return frozenset(self.positions.names[index] for index in np.flatnonzero(self.predicted_mask))
 
-    positions: dict[str, np.ndarray]
-    predicted_names: frozenset[str]
+    @property
+    def observed_positions(self) -> ChannelValues:
+        return self.positions.with_values(self.positions.data_values, self.positions.entry_present & ~self.predicted_mask)
 
+    @property
+    def sample_status(self) -> ChannelValues:
+        status = self.positions.entry_present.astype(np.uint8)
+        status[self.predicted_mask] = 2
+        if self.retained_mask is not None:
+            status[self.retained_mask] = 3
+        return ChannelValues(self.positions.names, status, component_names=())
 
 @dataclass
 class RealtimeKeypointFilter:
-    """One Euro filter applied per-keypoint with velocity-decay gap filling.
-
-    Works with 2D (pixel) or 3D (world) keypoints via the ``dims`` parameter.
-    Each dimension gets an independent ``OneEuroFilter1D`` instance.
-    """
-
-    # Number of spatial dimensions (2 = pixel, 3 = world).
     dims: int = 3
-
-    # Minimum cutoff frequency (Hz) when the keypoint is nearly stationary.
     min_cutoff: float = 1.0
-    # Speed coefficient. For mm-space (~0.007); for pixel-space (~0.0001).
     beta: float = 0.007
-    # Cutoff for the velocity-estimate filter (Hz).
     d_cutoff: float = 1.0
+    gap_duration_s: float = 0.3
+    prediction_duration_s: float = 0.1
+    velocity_half_life_s: float = 0.08
+    smoothing_enabled: bool = True
 
-    max_prediction_frames: int = 3
-    prediction_velocity_decay: float = 0.5
+    def __post_init__(self):
+        self.component_names = tuple(f'component_{index}' for index in range(self.dims))
+        self.reset()
 
-    # Per-keypoint state: each value is a tuple of ``dims`` OneEuroFilter1D
-    # instances, one per spatial axis.
-    _filters: dict[str, tuple[OneEuroFilter1D, ...]] = field(default_factory=dict, init=False, repr=False)
-    _prediction_counts: dict[str, int] = field(default_factory=dict, init=False, repr=False)
-    _last_t: float | None = field(default=None, init=False, repr=False)
+    def _extend(self, names):
+        if names == self._last_input_names:
+            return
+        self._last_input_names = names
+        added = tuple(name for name in names if name not in self._columns)
+        if not added:
+            return
+        self._names += added
+        self._columns = {name: index for index, name in enumerate(self._names)}
+        self._positions = np.concatenate((self._positions, np.full((len(added), self.dims), np.nan)))
+        self._velocities = np.concatenate((self._velocities, np.zeros((len(added), self.dims))))
+        self._times = np.concatenate((self._times, np.full(len(added), np.nan)))
+        self._previous_present = np.concatenate((self._previous_present, np.zeros(len(added), bool)))
+        # Allocate working arrays only when the declared entity layout grows.
+        self._difference = np.empty_like(self._positions)
+        self._factor = np.empty_like(self._positions)
+        self._elapsed = np.empty(len(self._names))
 
-    # ------------------------------------------------------------------
-    def filter(
-        self, *, t: float, raw_keypoints: dict[str, np.ndarray],
-    ) -> FilteredKeypoints:
-        """Return smoothed + gap-filled keypoints with predicted-name provenance.
-
-        Args:
-            t: Monotonic timestamp in seconds.
-            raw_keypoints: Keypoints keyed by name. Each value is a
-                           ``(dims,)`` ndarray. NaN-free — caller is
-                           responsible for pre-filtering.
-
-        Returns:
-            ``FilteredKeypoints`` — smoothed positions including predictions
-            for recently-seen keypoints absent this frame, plus the set of
-            names that were predicted rather than observed.
-        """
-        if self._last_t is not None and t <= self._last_t:
-            logger.warning(
-                f"Non-monotonic timestamp: t={t} <= last_t={self._last_t}. "
-                f"Skipping filter for this frame."
-            )
-            return FilteredKeypoints(positions=raw_keypoints, predicted_names=frozenset())
+    def filter(self, *, t: float, raw_keypoints: Mapping[str, np.ndarray]) -> FilteredKeypoints:
+        points = raw_keypoints if isinstance(raw_keypoints, ChannelValues) else ChannelValues.from_mapping(raw_keypoints, component_names=self.component_names)
+        if self._names and points.component_names != self.component_names:
+            raise ValueError('Filter component identities must remain unchanged until reset')
+        if points.data_values.shape[1:] != (self.dims,):
+            raise ValueError('Filter components must match the declared dimension count')
+        if not np.isfinite(t) or (self._last_t is not None and t <= self._last_t):
+            raise ValueError('Filter timestamps must be finite and strictly increasing')
+        self.component_names = points.component_names
         self._last_t = t
+        self._extend(points.names)
+        raw = points.aligned(self._names)
+        present = points.aligned_presence(self._names) & np.isfinite(raw).all(axis=-1)
+        initialized = np.isfinite(self._times)
+        np.subtract(t, self._times, out=self._elapsed)
+        fresh = present & (~initialized | (~self._previous_present & (self._elapsed > self.gap_duration_s)))
+        active = present & ~fresh
+        np.copyto(self._positions, raw, where=fresh[:, None])
+        self._velocities[fresh] = 0.
+        self._elapsed[~active] = 1.
+        dt = self._elapsed[:, None]
+        # Whole-array ufuncs retain reusable work storage; no per-point objects.
+        np.subtract(raw, self._positions, out=self._difference, where=active[:, None])
+        np.divide(self._difference, dt, out=self._difference, where=active[:, None])
+        derivative_factor = 2*np.pi*self.d_cutoff*dt
+        derivative_factor /= 1 + derivative_factor
+        np.subtract(self._difference, self._velocities, out=self._difference, where=active[:, None])
+        np.multiply(self._difference, derivative_factor, out=self._difference, where=active[:, None])
+        np.add(self._velocities, self._difference, out=self._velocities, where=active[:, None])
+        if self.smoothing_enabled:
+            np.abs(self._velocities, out=self._factor)
+            self._factor *= self.beta
+            self._factor += self.min_cutoff
+            self._factor *= 2*np.pi*dt
+            self._factor /= self._factor + 1
+            np.subtract(raw, self._positions, out=self._difference, where=active[:, None])
+            np.multiply(self._difference, self._factor, out=self._difference, where=active[:, None])
+            np.add(self._positions, self._difference, out=self._positions, where=active[:, None])
+        else:
+            np.copyto(self._positions, raw, where=present[:, None])
+        self._times[present] = t
+        np.subtract(t, self._times, out=self._elapsed)
+        generated = ~present & initialized & (self._elapsed <= self.gap_duration_s + 1e-9) & (self.gap_duration_s > 0)
+        held = generated & (self._elapsed > self.prediction_duration_s)
+        # Integrate exponentially decaying velocity analytically. Prediction is
+        # independent of how many missing frames have been processed.
+        horizon = np.minimum(self._elapsed, self.prediction_duration_s)
+        decay_rate = np.log(2.) / self.velocity_half_life_s
+        travel_time = -np.expm1(-decay_rate * horizon) / decay_rate
+        output = self._positions.copy()  # Publication owns its values across future calls.
+        np.multiply(self._velocities, travel_time[:, None], out=self._difference, where=generated[:, None])
+        np.add(output, self._difference, out=output, where=generated[:, None])
+        available = present | generated
+        output[~available] = np.nan
+        np.copyto(self._previous_present, present)
+        return FilteredKeypoints(ChannelValues(self._names, output, available, component_names=self.component_names), generated, held)
 
-        result: dict[str, np.ndarray] = {}
-
-        # Process keypoints present this frame.
-        for name, pos in raw_keypoints.items():
-            pos_f = pos.astype(float)
-            if name not in self._filters:
-                self._filters[name] = tuple(
-                    OneEuroFilter1D(
-                        t0=t, x0=float(pos_f[i]),
-                        min_cutoff=self.min_cutoff,
-                        beta=self.beta,
-                        d_cutoff=self.d_cutoff,
-                    )
-                    for i in range(self.dims)
-                )
-                self._prediction_counts[name] = 0
-                result[name] = pos_f
-            else:
-                self._prediction_counts[name] = 0
-                result[name] = np.array([
-                    self._filters[name][i](t=t, x=float(pos_f[i]))
-                    for i in range(self.dims)
-                ])
-
-        # Predict keypoints absent this frame (gap filling).
-        predicted: set[str] = set()
-        for name, filts in self._filters.items():
-            if name in raw_keypoints:
-                continue
-            count = self._prediction_counts.get(name, 0)
-            if count < self.max_prediction_frames:
-                result[name] = np.array([
-                    filts[i].predict(t=t, velocity_decay=self.prediction_velocity_decay)
-                    for i in range(self.dims)
-                ])
-                self._prediction_counts[name] = count + 1
-                predicted.add(name)
-
-        return FilteredKeypoints(positions=result, predicted_names=frozenset(predicted))
-
-    def reset(self) -> None:
-        """Clear all filter state (call on calibration / coordinate change)."""
-        self._filters.clear()
-        self._prediction_counts.clear()
+    def reset(self):
+        self._last_input_names = None
+        self._names = ()
+        self._columns = {}
+        self._positions = np.empty((0, self.dims), np.float64)
+        self._velocities = np.empty_like(self._positions)
+        self._times = np.empty(0, np.float64)
+        self._previous_present = np.empty(0, bool)
+        self._difference = np.empty_like(self._positions)
+        self._factor = np.empty_like(self._positions)
+        self._elapsed = np.empty(0)
         self._last_t = None

@@ -4,7 +4,7 @@ import {Color} from "three";
 export const SKELETON_COLORS = {
     left:       new Color('#4488FF'),
     right:      new Color('#FF4444'),
-    center:     new Color('#00AA00'),
+    center:     new Color('#c8b86a'),
     leftHand:   new Color('#00FFFF'),
     rightHand:  new Color('#FF00FF'),
     face:       new Color('#FFD700'),
@@ -18,7 +18,7 @@ export const SKELETON_COLORS = {
 export const SKELETON_KEYPOINT_COLORS = {
     left:       new Color('#7788BB'),   // muted blue-grey
     right:      new Color('#BB7777'),   // muted red-grey
-    center:     new Color('#888888'),   // muted grey
+    center:     new Color('#A3965A'),   // muted sand (matches the center bones)
     leftHand:   new Color('#00FFFF'),   // cyan
     rightHand:  new Color('#FF00FF'),   // magenta
     face:       new Color('#CCAA44'),   // muted gold

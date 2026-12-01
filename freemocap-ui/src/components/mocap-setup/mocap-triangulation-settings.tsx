@@ -1,91 +1,18 @@
-import React from "react";
-import { useAppDispatch, useAppSelector } from "../../store/hooks";
-import {
-    triangulationConfigUpdated,
-    selectMocapTriangulationConfig
-} from "../../store/slices/mocap";
+import CameraMatchingSettings from './camera-matching-settings';
+import {OutlierRejectionRows} from './outlier-rejection-rows';
+import {cameraMatchingUpdated} from '@/store/slices/mocap';
+import {useAppDispatch, useAppSelector} from '@/store/hooks';
+import {triangulationConfigUpdated, selectMocapTriangulationConfig} from '@/store/slices/mocap';
 
-import ValueSelector from "../ui-components/ValueSelector";
-import ToggleComponent from "../ui-components/ToggleComponent";
-import SubactionHeader from "../ui-components/SubactionHeader";
-
-const TriangulationSettings: React.FC = () => {
+export default function TriangulationSettings() {
     const dispatch = useAppDispatch();
     const config = useAppSelector(selectMocapTriangulationConfig);
+    const matching = useAppSelector(state => state.mocap.config.cameraMatching);
 
-    return (
-        <div className="flex flex-col gap-1">
-            <SubactionHeader text="Triangulation Settings" />
+    return <>
+        <CameraMatchingSettings config={matching} showFailurePolicy={true}
+            onChange={value => dispatch(cameraMatchingUpdated(value))}/>
 
-            <ToggleComponent
-                text="Use outlier rejection"
-                isToggled={config.use_outlier_rejection}
-                onToggle={(checked) =>
-                    dispatch(
-                        triangulationConfigUpdated({
-                            use_outlier_rejection: checked,
-                        })
-                    )
-                }
-            />
-
-            <div className={`flex flex-row p-1 items-center justify-content-space-between ${config.use_outlier_rejection ? '' : 'disabled'}`}>
-                <div className="flex items-center gap-1 flex-wrap">
-                    <span className="icon icon-size-20 subcat-icon"></span>
-                    <span className="text sm"> Minimum Cameras for Triangulation </span>
-                </div>
-                <ValueSelector
-                    value={config.minimum_cameras_for_triangulation}
-                    min={2}
-                    max={100}
-                    onChange={(minimum_cameras_for_triangulation) =>
-                        dispatch(
-                            triangulationConfigUpdated({
-                                minimum_cameras_for_triangulation: minimum_cameras_for_triangulation,
-                            })
-                        )
-                    }
-                />
-            </div>
-
-            <div className={`flex flex-row p-1 items-center justify-content-space-between ${config.use_outlier_rejection ? '' : 'disabled'}`}>
-                <div className="flex items-center gap-1 flex-wrap">
-                    <span className="icon icon-size-20 subcat-icon"></span>
-                    <span className="text sm"> Maximum Cameras to Drop </span>
-                </div>
-                <ValueSelector
-                    value={config.maximum_cameras_to_drop}
-                    min={0}
-                    max={100}
-                    onChange={(maximum_cameras_to_drop) =>
-                        dispatch(
-                            triangulationConfigUpdated({
-                                maximum_cameras_to_drop: maximum_cameras_to_drop,
-                            })
-                        )
-                    }
-                />
-            </div>
-
-            <div className={`flex flex-row p-1 items-center justify-content-space-between ${config.use_outlier_rejection ? '' : 'disabled'}`}>
-                <div className="flex items-center gap-1 flex-wrap">
-                    <span className="icon icon-size-20 subcat-icon"></span>
-                    <span className="text sm"> Target Reprojection Error </span>
-                </div>
-                <ValueSelector
-                    value={config.target_reprojection_error}
-                    min={0.001}
-                    max={1.0}
-                    step={0.01}
-                    onChange={(target_reprojection_error) =>
-                        dispatch(
-                            triangulationConfigUpdated({target_reprojection_error})
-                        )
-                    }
-                />
-            </div>
-        </div>
-    );
-};
-
-export default TriangulationSettings;
+        <OutlierRejectionRows config={config} onChange={value => dispatch(triangulationConfigUpdated(value))}/>
+    </>;
+}

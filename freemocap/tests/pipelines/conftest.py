@@ -1,19 +1,23 @@
+from freemocap.core.pipeline.inference_service import InferenceService
+from unittest.mock import Mock
 """Shared fixtures for the end-to-end pipeline tests.
 
 These tests run the REAL posthoc + realtime pipelines against the canonical test
-recording at ``FREEMOCAP_TEST_DATA_PATH`` (3 synchronized videos, 222 frames: a
-7x5 charuco calibration sequence followed by mocap movement). Pipelines run
-in-place in the recording folder, exactly as the app runs them.
+recording at ``FREEMOCAP_TEST_DATA_PATH`` (``~/freemocap_data/recordings/freemocap_test_data``
+by default — 3 synchronized videos, 222 frames: a 7x5 charuco calibration sequence
+followed by mocap movement). Pipelines run in-place in the recording folder, exactly
+as the app runs them.
 
-If the recording isn't found locally, it's downloaded once per session (lazily,
-on first use of the ``test_recording_path`` fixture) and cached under
-``~/.cache/freemocap/test_data`` (mirrors the download-once-and-cache pattern in
-skellytracker's conftest.py — see ``_get_or_download_test_recording``). Any
-failure there just records an error string; tests that need the recording skip
-with that message rather than the whole session failing to collect.
+Get-or-download: if the recording is not already at that canonical path, it is
+downloaded once per session (lazily, on first use of the ``test_recording_path``
+fixture) and unzipped directly there — no separate cache tier, so there is exactly
+one place on disk this recording ever lives. Any failure just records an error
+string; tests that need the recording skip with that message rather than the whole
+session failing to collect.
 """
 import logging
 import multiprocessing
+import os
 import time
 import zipfile
 from pathlib import Path
@@ -25,10 +29,6 @@ from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellycam.core.recorders.videos.recording_info import RecordingInfo
 from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
 
-from freemocap.core.kinematics.segment_lengths import (
-    SegmentLengthReport,
-    build_segment_length_report,
-)
 from freemocap.core.pipeline.posthoc.posthoc_pipeline_manager import PosthocPipelineManager
 from freemocap.core.tasks.calibration.calibration_task_config import (
     PosthocCalibrationPipelineConfig,
@@ -36,17 +36,14 @@ from freemocap.core.tasks.calibration.calibration_task_config import (
 from freemocap.core.tasks.calibration.shared.calibration_paths import (
     get_last_successful_calibration_toml_path,
 )
-from freemocap.core.tasks.mocap.mocap_task_config import PosthocMocapPipelineConfig
 from freemocap.system.default_paths import FREEMOCAP_TEST_DATA_PATH
 
-from freemocap.tests.pipelines.anthropometry import load_posthoc_body_positions
 from freemocap.tests.pipelines.helpers import wait_for_pipeline
 
 logger = logging.getLogger(__name__)
 
 _TEST_RECORDING_URL = "https://github.com/freemocap/skellysamples/releases/download/test_data_v06_09_25/freemocap_test_data.zip"
 _MAX_RETRIES = 3
-_VIDEO_CACHE_DIR = Path.home() / ".cache" / "freemocap" / "test_data"
 
 
 class _SessionInfo:
@@ -71,19 +68,19 @@ def _find_recording_root(search_root: Path) -> Path | None:
 
 
 def _get_or_download_test_recording() -> Path | None:
-    """Three-tier lookup: canonical freemocap_data path, then cache, then download."""
-    canonical = Path(FREEMOCAP_TEST_DATA_PATH)
+    """Get-or-download: the canonical path, or a download unzipped straight into it.
+
+    No separate cache tier - the canonical `freemocap_data` recordings folder IS the
+    cache. A second location would just be a second place this recording could go
+    stale.
+    """
+    canonical = Path(os.environ.get("FREEMOCAP_TEST_DATA_PATH", FREEMOCAP_TEST_DATA_PATH))
     if _has_synchronized_videos(canonical):
         logger.debug(f"Using existing test recording at {canonical}")
         return canonical
 
-    cached_root = _find_recording_root(_VIDEO_CACHE_DIR)
-    if cached_root is not None and _has_synchronized_videos(cached_root):
-        logger.debug(f"Using cached test recording at {cached_root}")
-        return cached_root
-
-    _VIDEO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    zip_path = _VIDEO_CACHE_DIR / "freemocap_test_data.zip"
+    canonical.mkdir(parents=True, exist_ok=True)
+    zip_path = canonical / "freemocap_test_data.zip"
 
     for attempt in range(_MAX_RETRIES):
         try:
@@ -102,36 +99,33 @@ def _get_or_download_test_recording() -> Path | None:
 
     try:
         with zipfile.ZipFile(zip_path, "r") as zf:
-            zf.extractall(_VIDEO_CACHE_DIR)
+            zf.extractall(canonical)
     except zipfile.BadZipFile as e:
         logger.warning(f"Downloaded zip is corrupt: {e}")
         zip_path.unlink(missing_ok=True)
         return None
+    finally:
+        zip_path.unlink(missing_ok=True)
 
-    return _find_recording_root(_VIDEO_CACHE_DIR)
+    # The zip's own top-level folder (whatever it's named) may not BE `canonical` -
+    # find where synchronized_videos/ actually landed and flatten it up to canonical.
+    found = _find_recording_root(canonical)
+    if found is None:
+        return None
+    if found != canonical:
+        for item in found.iterdir():
+            item.rename(canonical / item.name)
+        for parent in found.parents:
+            if parent == canonical:
+                break
+            try:
+                parent.rmdir()
+            except OSError:
+                break
+    return canonical if _has_synchronized_videos(canonical) else None
 
 
 def pytest_addoption(parser):
-    parser.addoption(
-        "--realtime-max-frames",
-        action="store",
-        default=250,
-        type=int,
-        help=(
-            "Cap the number of frames fed to the realtime pipeline in E2E tests "
-            "(0 = all frames). Lets the longer sample-data run terminate early so "
-            "you don't wait through the whole recording every time."
-        ),
-    )
-    parser.addoption(
-        "--use-sample-data",
-        action="store_true",
-        default=False,
-        help=(
-            "Run posthoc pipeline tests against freemocap_sample_data (~1100 frames) "
-            "instead of the default freemocap_test_data (222 frames)."
-        ),
-    )
     parser.addoption(
         "--fail-on-skip",
         action="store_true",
@@ -167,9 +161,8 @@ def _resolve_test_recording_once() -> None:
     result = _get_or_download_test_recording()
     if result is None:
         _SessionInfo.test_recording_error = (
-            f"Could not find test recording at {FREEMOCAP_TEST_DATA_PATH}, in the "
-            f"cache at {_VIDEO_CACHE_DIR}, or by downloading from {_TEST_RECORDING_URL} "
-            f"after {_MAX_RETRIES} attempts."
+            f"Could not find test recording at {FREEMOCAP_TEST_DATA_PATH}, nor download "
+            f"it from {_TEST_RECORDING_URL}, after {_MAX_RETRIES} attempts."
         )
         logger.warning(_SessionInfo.test_recording_error)
     else:
@@ -177,52 +170,12 @@ def _resolve_test_recording_once() -> None:
 
 
 @pytest.fixture(scope="session")
-def realtime_max_frames(request) -> int:
-    """Frame cap for realtime E2E runs (0 = no cap). From --realtime-max-frames."""
-    val = int(request.config.getoption("--realtime-max-frames"))
-    logger.info(f"realtime_max_frames={val} (0 = no cap)")
-    return val
-
-
-@pytest.fixture(scope="session")
-def sample_recording_path() -> Path:
-    """The full (non-downsampled, ~1100-frame) sample recording.
-
-    No download source is known for this one (unlike freemocap_test_data), so
-    it's local-only: skip if it isn't already on disk.
-    """
-    path = Path(FREEMOCAP_TEST_DATA_PATH).parent / "freemocap_sample_data"
-    logger.info(f"Looking for sample recording at: {path}")
-    if not _has_synchronized_videos(path):
-        logger.warning(f"Sample data not found at {path} — skipping")
-        pytest.skip(f"Sample data not found at {path}")
-    videos = sorted((path / "synchronized_videos").glob("*.mp4"))
-    logger.info(f"Sample recording found: {path} ({len(videos)} videos)")
-    return path
-
-
-@pytest.fixture(scope="session")
-def sample_synchronized_videos_dir(sample_recording_path: Path) -> Path:
-    d = sample_recording_path / "synchronized_videos"
-    logger.info(f"sample_synchronized_videos_dir: {d}")
-    return d
-
-
-@pytest.fixture(scope="session")
 def test_recording_path(request) -> Path:
-    use_sample = request.config.getoption("--use-sample-data")
-    if use_sample:
-        path = Path(FREEMOCAP_TEST_DATA_PATH).parent / "freemocap_sample_data"
-        label = "sample data (~1100 frames)"
-        if not _has_synchronized_videos(path):
-            logger.warning(f"{label} not found at {path} — skipping")
-            pytest.skip(f"{label} not found at {path}.")
-    else:
-        label = "test data (222 frames)"
-        _resolve_test_recording_once()
-        if _SessionInfo.test_recording_error is not None:
-            pytest.skip(_SessionInfo.test_recording_error)
-        path = _SessionInfo.test_recording_path
+    label = "test data (222 frames)"
+    _resolve_test_recording_once()
+    if _SessionInfo.test_recording_error is not None:
+        pytest.skip(_SessionInfo.test_recording_error)
+    path = _SessionInfo.test_recording_path
 
     videos = sorted((path / "synchronized_videos").glob("*.mp4"))
     logger.info(
@@ -243,7 +196,7 @@ def synchronized_videos_dir(test_recording_path: Path) -> Path:
 def recording_info(test_recording_path: Path) -> RecordingInfo:
     info = RecordingInfo(
         recording_directory=str(test_recording_path.parent),
-        recording_name=test_recording_path.stem,
+        recording_name=test_recording_path.name,
         mic_device_index=-1,
     )
     logger.info(
@@ -274,6 +227,8 @@ def global_kill_flag():
 @pytest.fixture(scope="session")
 def thread_worker_registry(global_kill_flag) -> WorkerRegistry:
     logger.info("Creating WorkerRegistry (THREAD mode, no heartbeat)")
+    # The websocket log queue that PipelineIPC needs is created session-wide by the
+    # autouse fixture in freemocap/tests/conftest.py.
     registry = WorkerRegistry(global_kill_flag=global_kill_flag, worker_mode=WorkerMode.THREAD)
     logger.info("WorkerRegistry created")
     return registry
@@ -282,7 +237,7 @@ def thread_worker_registry(global_kill_flag) -> WorkerRegistry:
 @pytest.fixture(scope="session")
 def posthoc_manager(global_kill_flag, thread_worker_registry):
     logger.info("Creating PosthocPipelineManager...")
-    manager = PosthocPipelineManager(
+    manager = PosthocPipelineManager(inference_service=Mock(spec=InferenceService),
         global_kill_flag=global_kill_flag,
         worker_registry=thread_worker_registry,
     )
@@ -320,61 +275,3 @@ def calibration_toml_path(
     size_kb = toml_path.stat().st_size / 1024
     logger.info(f"Calibration TOML written: {toml_path}  ({size_kb:.1f} KB)")
     return toml_path
-
-
-@pytest.fixture(scope="session")
-def posthoc_mocap_output_dir(
-    recording_info: RecordingInfo,
-    posthoc_manager: PosthocPipelineManager,
-    calibration_toml_path: Path,
-    test_recording_path: Path,
-) -> Path:
-    """Run posthoc mocap once for the session; return the output_data directory."""
-    logger.info(
-        f"=== MOCAP PIPELINE START ===  recording={recording_info.recording_name!r}  "
-        f"calibration={calibration_toml_path.name}"
-    )
-    t0 = time.perf_counter()
-    config = PosthocMocapPipelineConfig(
-        export_to_blender=False,
-        auto_open_blend_file=False,
-    )
-    logger.info("MocapConfig: calibration_toml_path=None (most-recent fallback)  export_to_blender=False")
-    pipeline = posthoc_manager.create_mocap_pipeline(
-        recording_info=recording_info,
-        mocap_config=config,
-    )
-    logger.info(f"Mocap pipeline created: id={pipeline.id}")
-    wait_for_pipeline(pipeline)
-    elapsed = time.perf_counter() - t0
-    logger.info(f"=== MOCAP PIPELINE DONE  ({elapsed:.1f}s) ===")
-
-    output_dir = test_recording_path / "output_data"
-    if not output_dir.exists():
-        pytest.fail(f"Posthoc mocap completed but output_data not found at {output_dir}")
-
-    npy_files = sorted(output_dir.glob("*.npy"))
-    csv_files = sorted(output_dir.glob("*.csv"))
-    logger.info(
-        f"output_data: {output_dir}  |  "
-        f"{len(npy_files)} .npy  |  {len(csv_files)} .csv"
-    )
-    for f in npy_files + csv_files:
-        logger.info(f"  {f.name}  ({f.stat().st_size / 1024:.1f} KB)")
-    return output_dir
-
-
-@pytest.fixture(scope="session")
-def posthoc_segment_report(posthoc_mocap_output_dir: Path) -> SegmentLengthReport:
-    """Anthropometric segment-length report built from the trusted posthoc output."""
-    logger.info(f"Building segment-length report from: {posthoc_mocap_output_dir}")
-    positions = load_posthoc_body_positions(posthoc_mocap_output_dir)
-    logger.info(f"Loaded {len(positions)} landmarks from posthoc body CSV")
-    report = build_segment_length_report(positions)
-    logger.info(
-        f"Segment report built: {len(report.stats)} segments  |  "
-        f"implied height={report.implied_height_median_mm:.0f}mm  |  "
-        f"cv={report.implied_height_cv:.3f}"
-    )
-    logger.info("\n" + report.summary())
-    return report

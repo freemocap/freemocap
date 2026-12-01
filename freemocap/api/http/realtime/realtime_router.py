@@ -1,13 +1,16 @@
 import logging
+from typing import Literal
 
 from fastapi import APIRouter, Body, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 from skellycam.core.camera_group.camera_group import CameraConfigs
 from skellycam.core.types.type_overloads import CameraGroupIdString, CameraIdString
 
-from freemocap.app.freemocap_application import get_freemocap_app
+from freemocap.app.freemocap_application import RealtimeStartupConfigurationError, RealtimeStartupStopped, get_freemocap_app
 from freemocap.core.pipeline.realtime.realtime_aggregator_node import RealtimePipelineConfig
 from freemocap.core.pipeline.realtime.realtime_pipeline import RealtimePipeline
+from freemocap.core.pipeline.realtime.startup_status import realtime_startup_snapshot
+from freemocap.core.tasks.mocap.realtime_filtering.realtime_filter_config import RealtimeFilterConfig
 from freemocap.pubsub.pubsub_topics import (
     SkeletonFitterResetMessage,
     SkeletonFitterResetTopic,
@@ -15,7 +18,82 @@ from freemocap.pubsub.pubsub_topics import (
 
 logger = logging.getLogger(__name__)
 
-realtime_router = APIRouter(prefix="/realtime", tags=["Realtime Processing Pipeline"])
+realtime_router = APIRouter(prefix="/realtime", tags=["Realtime processing"])
+
+
+class RealtimeStartupResponse(BaseModel):
+    status: Literal["idle", "running", "stopping", "ready", "failed", "stopped"]
+    phase: str
+    elapsed_seconds: float
+    phase_elapsed_seconds: float
+    pipeline_id: str | None = None
+    message: str | None = None
+    error: str | None = None
+    delayed: bool = False
+    preview_ready: bool = False
+
+
+@realtime_router.get("/startup", operation_id="realtime_startup_status")
+def realtime_startup_status() -> RealtimeStartupResponse:
+    """Observe startup without waiting for camera or native inference operations."""
+    return RealtimeStartupResponse(**realtime_startup_snapshot(get_freemocap_app()))
+
+
+@realtime_router.post("/startup/stop", operation_id="stop_realtime_startup")
+async def stop_realtime_startup() -> RealtimeStartupResponse:
+    """Request a safe stop; native work remains owned until its boundary/cleanup."""
+    await get_freemocap_app().stop_realtime_startup()
+    return realtime_startup_status()
+
+
+class TemporalConfigStatus(BaseModel):
+    defaults: RealtimeFilterConfig = Field(default_factory=RealtimeFilterConfig)
+    requested: RealtimeFilterConfig | None = None
+    applied: RealtimeFilterConfig | None = None
+
+
+def _running_pipeline() -> RealtimePipeline | None:
+    pipelines = [pipeline for pipeline in get_freemocap_app().realtime_pipeline_manager.pipelines.values() if pipeline.alive]
+    if len(pipelines) > 1:
+        raise HTTPException(status_code=409, detail="Multiple running pipelines require an explicit pipeline selection")
+    return pipelines[0] if pipelines else None
+
+
+@realtime_router.get("/filter-config")
+def temporal_config_status() -> TemporalConfigStatus:
+    pipeline = _running_pipeline()
+    return TemporalConfigStatus(
+        requested=pipeline.config.aggregator_config.realtime_filter_config if pipeline else None,
+        applied=pipeline.applied_filter_config if pipeline else None,
+    )
+
+
+@realtime_router.put("/filter-config")
+def update_temporal_config(config: RealtimeFilterConfig) -> TemporalConfigStatus:
+    """Update numerical processing without reconnecting or configuring cameras.
+
+    Applied values come from a completed worker frame, not the outgoing command.
+    Clients can poll GET while awaiting the next processed frame.
+    """
+    pipeline = _running_pipeline()
+    if pipeline is None:
+        raise HTTPException(status_code=409, detail="No running realtime pipeline")
+    updated = pipeline.config.model_copy(deep=True)
+    updated.aggregator_config.realtime_filter_config = config
+    try:
+        pipeline.update_config(updated)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    return temporal_config_status()
+
+
+@realtime_router.get("/config", response_model_by_alias=False)
+def running_pipeline_config() -> RealtimePipelineConfig | None:
+    """Read the running configuration without applying client defaults."""
+    pipelines = [pipeline for pipeline in get_freemocap_app().realtime_pipeline_manager.pipelines.values() if pipeline.alive]
+    if len(pipelines) > 1:
+        raise HTTPException(status_code=409, detail="Multiple running pipelines require an explicit pipeline selection")
+    return pipelines[0].config if pipelines else None
 
 
 class RealtimePipelineConnectRequest(BaseModel):
@@ -35,6 +113,7 @@ class RealtimePipelineConnectRequest(BaseModel):
     )
 
 class RealtimePipelineCreateResponse(BaseModel):
+    resolved_config: RealtimePipelineConfig
     camera_group_id: CameraGroupIdString = Field(
         description="ID of the camera group attached to the pipeline",
     )
@@ -44,6 +123,7 @@ class RealtimePipelineCreateResponse(BaseModel):
     @classmethod
     def from_pipeline(cls, pipeline: RealtimePipeline) -> "RealtimePipelineCreateResponse":
         return cls(
+            resolved_config=pipeline.config,
             camera_group_id=pipeline.camera_group.id,
             pipeline_id=pipeline.id,
         )
@@ -68,7 +148,10 @@ async def pipeline_apply_endpoint(
         ],
     ),
 ) -> RealtimePipelineCreateResponse:
-    logger.api(f"Received `realtime/apply` POST request - \n {request.model_dump_json(indent=2)}")
+    camera_settings = request.realtime_config.camera_node_config
+    logger.api("Applying realtime pipeline: detector=%s skeleton=%s charuco=%s cameras=%s",
+               camera_settings.detector_type, camera_settings.skeleton_tracking_enabled,
+               camera_settings.charuco_tracking_enabled, request.realtime_camera_ids)
     try:
         app = get_freemocap_app()
         if request.camera_configs is None:
@@ -88,32 +171,18 @@ async def pipeline_apply_endpoint(
                                                                                 camera_configs=camera_configs,
                                                                                 realtime_camera_ids=request.realtime_camera_ids,)
         response = RealtimePipelineCreateResponse.from_pipeline(pipeline=pipeline)
-        logger.api(f"`pipeline/connect` POST request handled successfully - \n {response.model_dump_json(indent=2)}")
+        logger.api("Applied realtime pipeline %s to camera group %s", response.pipeline_id, response.camera_group_id)
         return response
+    except RealtimeStartupConfigurationError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except RealtimeStartupStopped as error:
+        raise HTTPException(status_code=409, detail={"code": "startup_stopped", "message": str(error)}) from error
     except Exception as e:
         logger.error(f"Error when processing `pipeline/connect` request: {type(e).__name__} - {e}")
         logger.exception(e)
         raise HTTPException(
             status_code=500,
             detail=f"Error when processing `pipeline/connect` request: {type(e).__name__} - {e}",
-        )
-
-
-@realtime_router.delete(
-    "/all/close",
-    summary="Disconnect/shutdown all processing pipelines",
-)
-async def pipeline_close_endpoint() -> None:
-    logger.api("Received `pipeline/close` DELETE request")
-    try:
-        get_freemocap_app().close_pipelines()
-        logger.api("`pipeline/close` DELETE request handled successfully")
-    except Exception as e:
-        logger.error(f"Error when processing `pipeline/close` request: {type(e).__name__} - {e}")
-        logger.exception(e)
-        raise HTTPException(
-            status_code=500,
-            detail=f"Error when processing `pipeline/close` request: {type(e).__name__} - {e}",
         )
 
 
@@ -128,8 +197,7 @@ async def reset_skeleton_fitter_endpoint() -> None:
     Each pipeline's fitter clears its learned bone lengths and enters the ritual:
     a countdown (so the subject can get into view and hold still), a quality-gated
     capture window (only consecutive good frames count), then a freeze that
-    re-anchors each bone's trust region on the captured length. Poll
-    `GET /realtime/skeleton-fitter-state` for progress. Fire-and-forget: 204 No Content.
+    re-anchors each bone's trust region on the captured length. Observe fitter state in WebSocket frames. The command returns 204 No Content.
     """
     logger.api("Received `realtime/reset-skeleton-fitter` POST request")
     try:
@@ -150,3 +218,12 @@ async def reset_skeleton_fitter_endpoint() -> None:
             status_code=500,
             detail=f"Error resetting skeleton fitter: {type(e).__name__} - {e}",
         )
+
+
+# These commands stop the same realtime manager used by apply/config.
+from freemocap.api.http.mocap.mocap_router import cancel_realtime_pipeline, cancel_realtime_pipelines
+
+realtime_router.add_api_route('/pipelines/{pipeline_id}', cancel_realtime_pipeline, methods=['DELETE'],
+                              operation_id='stop_realtime_pipeline')
+realtime_router.add_api_route('/pipelines', cancel_realtime_pipelines, methods=['DELETE'],
+                              operation_id='stop_realtime_pipelines')

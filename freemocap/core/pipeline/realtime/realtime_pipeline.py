@@ -14,16 +14,16 @@ import multiprocessing
 import multiprocessing.synchronize
 import uuid
 from dataclasses import dataclass
+from skellytracker.core.tracker.tracker_presets import DlcTrackerMetadata, dlc_tracker_metadata
 from queue import Empty
 
 from pydantic import BaseModel, ConfigDict
-from freemocap.core.tracking.tracker_definitions import RTMPOSE_WHOLEBODY_DEFINITION, MEDIAPIPE_WHOLEBODY_DEFINITION
 from skellycam.core.camera.config.camera_config import CameraConfigs
-from skellycam.core.camera_group.camera_group import CameraGroup
-from skellycam.core.ipc.process_management.managed_worker import WorkerMode
+from freemocap.core.pipeline.realtime.capture_group import CaptureGroup
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellycam.core.types.type_overloads import CameraIdString, CameraGroupIdString
 
+from freemocap.core.pipeline.inference_service import InferenceService
 from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC
 from freemocap.core.pipeline.realtime.camera_node import CameraNode
 from freemocap.core.pipeline.realtime.realtime_aggregator_node import RealtimeAggregatorNode
@@ -33,10 +33,13 @@ from freemocap.core.pipeline.realtime.realtime_skeleton_inference_node import (
     RealtimeSkeletonInferenceNode,
 )
 from freemocap.core.types.type_overloads import PipelineIdString, TopicSubscriptionQueue, FrameNumberInt
-from freemocap.core.viz.frontend_keypoints_serializer import build_keypoints_payload
-from freemocap.core.viz.frontend_payload import FrontendPayload, FrontendImagePacket
 from freemocap.pubsub.pubsub_manager import PubSubTopicManager
+from freemocap.core.tasks.calibration.shared.calibration_update import CalibrationUpdateRequest
+from freemocap.core.tasks.calibration.shared.loaded_calibration import LoadedCalibration
 from freemocap.pubsub.pubsub_topics import (
+    CalibrationUpdateCommand,
+    CalibrationUpdateResultMessage,
+    CalibrationUpdateResultTopic,
     AggregationNodeOutputTopic,
     AggregationNodeOutputMessage,
     PipelineConfigUpdateMessage,
@@ -59,25 +62,102 @@ class RealtimePipelineState(BaseModel):
 @dataclass
 class RealtimePipeline:
     id: PipelineIdString
-    camera_group: CameraGroup
+    camera_group: CaptureGroup
     config: RealtimePipelineConfig
     camera_nodes: dict[CameraIdString, CameraNode]
     aggregation_node: RealtimeAggregatorNode
     skeleton_inference_node: RealtimeSkeletonInferenceNode | None
     charuco_recorder_node: CharucoRecorderNode | None
     aggregation_output_subscription: TopicSubscriptionQueue
+    pipeline_config_subscription: TopicSubscriptionQueue
     result_ready_event: multiprocessing.synchronize.Event
     result_consumed_event: multiprocessing.synchronize.Event
     ipc: PipelineIPC
     pubsub: PubSubTopicManager
     worker_registry: WorkerRegistry
+    inference_service: InferenceService
     started: bool = False
+    tracker_metadata: DlcTrackerMetadata | None = None
+    _latest_aggregation_output: AggregationNodeOutputMessage | None = None
     # Config stashed while a calibration recording temporarily forces Charuco-only
     # mode (skeleton inference paused). None whenever not in that mode.
     _pre_calibration_config: RealtimePipelineConfig | None = None
+    _calibration_update_subscription: TopicSubscriptionQueue | None = None
+    _calibration_update_task: asyncio.Task[LoadedCalibration] | None = None
+
+    @property
+    def calibration_update_pending(self) -> bool:
+        return (
+            self._calibration_update_task is not None
+            and not self._calibration_update_task.done()
+        )
+
+    @property
+    def applied_filter_config(self):
+        """Settings on the latest completed aggregator frame, if one exists."""
+        output = self._latest_aggregation_output
+        return output.pipeline_config.aggregator_config.realtime_filter_config if output is not None else None
+
+    async def save_calibration_transform(
+        self, *, request: CalibrationUpdateRequest,
+    ) -> LoadedCalibration:
+        if self.calibration_update_pending:
+            raise ValueError("A calibration save is already in progress.")
+        if self._pre_calibration_config is not None:
+            raise ValueError("Finish calibration recording before saving a transform.")
+        if not self.alive:
+            raise ValueError("The realtime pipeline is no longer running.")
+        if self._calibration_update_subscription is None:
+            self._calibration_update_subscription = self.pubsub.get_subscription(
+                CalibrationUpdateResultTopic,
+            )
+        self._calibration_update_task = asyncio.create_task(
+            self._save_calibration_transform(request=request),
+        )
+        # A disconnected HTTP client must not cancel the runtime-state handoff.
+        return await asyncio.shield(self._calibration_update_task)
+
+    async def _save_calibration_transform(
+        self, *, request: CalibrationUpdateRequest,
+    ) -> LoadedCalibration:
+        command = CalibrationUpdateCommand(
+            request_id=str(uuid.uuid4()), request=request,
+        )
+        self.pubsub.publish(
+            topic_type=PipelineConfigUpdateTopic,
+            message=PipelineConfigUpdateMessage(
+                pipeline_config=self.config,
+                calibration_update=command,
+            ),
+        )
+        subscription = self._calibration_update_subscription
+        assert subscription is not None
+        while True:
+            try:
+                result: CalibrationUpdateResultMessage = subscription.get_nowait()
+            except Empty:
+                if not self.alive:
+                    raise ValueError(
+                        "The pipeline stopped before confirming the save. "
+                        "Reload the calibration to check its saved state."
+                    )
+                await asyncio.sleep(0.05)
+                continue
+            if result.request_id != command.request_id:
+                continue
+            if result.error is not None:
+                raise ValueError(result.error)
+            if result.calibration is None:
+                raise ValueError("The worker returned no saved calibration.")
+            config = self.config.model_copy(deep=True)
+            config.aggregator_config.reference_transform = None
+            self.config = config
+            return result.calibration
 
     @property
     def alive(self) -> bool:
+        if self.camera_group.error is not None:
+            return False
         if not self.started:
             return False
         nodes_alive = (
@@ -95,6 +175,19 @@ class RealtimePipeline:
         return self.camera_group.id
 
     @property
+    def failure(self) -> str | None:
+        if self.camera_group.error is not None:
+            return self.camera_group.error
+        nodes = [*self.camera_nodes.values(), self.aggregation_node]
+        if self.skeleton_inference_node is not None:
+            nodes.append(self.skeleton_inference_node)
+        if self.charuco_recorder_node is not None:
+            nodes.append(self.charuco_recorder_node)
+        failures = [f"{node.worker.name} exited with code {node.worker.failure_exitcode}"
+                    for node in nodes if node.worker.failure_exitcode is not None]
+        return "; ".join(failures) if failures else None
+
+    @property
     def camera_ids(self) -> list[CameraIdString]:
         return list(self.camera_nodes.keys())
 
@@ -106,29 +199,30 @@ class RealtimePipeline:
     def create(
             cls,
             *,
-            camera_group: CameraGroup,
+            camera_group: CaptureGroup,
             worker_registry: WorkerRegistry,
             pipeline_config: RealtimePipelineConfig,
+            inference_service: InferenceService,
             realtime_camera_ids: list[CameraIdString] | None = None,
     ) -> "RealtimePipeline":
         global_kill_flag = camera_group.ipc.global_kill_flag
+        tracker_metadata = cls._tracker_metadata_for(pipeline_config)
+
+        # ONE id for the pipeline and its IPC — the aggregator's output message
+        # carries ipc.pipeline_id, and consumers look the pipeline up by its id.
+        pipeline_id: PipelineIdString = str(uuid.uuid4())[:6]
 
         ipc = PipelineIPC.create(
             global_kill_flag=global_kill_flag,
             heartbeat_timestamp=worker_registry.heartbeat_timestamp,
+            pipeline_id=pipeline_id,
         )
         pubsub = PubSubTopicManager.create(
             global_kill_flag=global_kill_flag,
         )
 
+        created_nodes = []
         try:
-            camera_registry = worker_registry
-            if pipeline_config.camera_node_config.worker_mode == WorkerMode.THREAD:
-                camera_registry = WorkerRegistry(
-                    global_kill_flag=global_kill_flag,
-                    worker_mode=WorkerMode.THREAD,
-                )
-
             # Use the realtime subset if provided, otherwise all cameras in the group.
             # The camera group is always started with all selected cameras so their
             # shared memory exists; we just choose which ones feed the pipeline nodes.
@@ -138,12 +232,14 @@ class RealtimePipeline:
                 else list(camera_group.configs.keys())
             )
 
-            camera_nodes = {
-                camera_id: CameraNode.create(
+            camera_nodes = {}
+            for camera_id in pipeline_camera_ids:
+                camera_nodes[camera_id] = CameraNode.create(
                     camera_id=camera_id,
-                    worker_registry=camera_registry,
+                    worker_registry=worker_registry,
                     camera_shm_dto=camera_group.shm.to_dto().camera_shm_dtos[camera_id],
                     config=pipeline_config.camera_node_config,
+                    execution_provider=pipeline_config.skeleton_inference_node_config.execution_provider,
                     ipc=ipc,
                     pubsub=pubsub,
                     skeleton_inference_centralized=(
@@ -151,13 +247,13 @@ class RealtimePipeline:
                     ),
                     log_pipeline_times=pipeline_config.log_pipeline_times,
                 )
-                for camera_id in pipeline_camera_ids
-            }
+                created_nodes.append(camera_nodes[camera_id])
 
             skeleton_inference_node: RealtimeSkeletonInferenceNode | None = None
             if (pipeline_config.use_centralized_inference
                     and pipeline_config.camera_node_config.skeleton_tracking_enabled):
                 skeleton_inference_node = RealtimeSkeletonInferenceNode.create(
+                    inference_service=inference_service,
                     camera_group_id=camera_group.id,
                     camera_ids=pipeline_camera_ids,
                     worker_registry=worker_registry,
@@ -167,18 +263,10 @@ class RealtimePipeline:
                     pubsub=pubsub,
                 )
 
-            # Create CharucoRecorderNode if charuco tracking is enabled.
-            # This node buffers observations during calibration recording windows
-            # so posthoc calibration can skip redundant detection.
+            if skeleton_inference_node is not None:
+                created_nodes.append(skeleton_inference_node)
+
             charuco_recorder_node: CharucoRecorderNode | None = None
-            if pipeline_config.camera_node_config.charuco_tracking_enabled:
-                charuco_recorder_node = CharucoRecorderNode.create(
-                    camera_ids=pipeline_camera_ids,
-                    ipc=ipc,
-                    pubsub=pubsub,
-                    board_config=pipeline_config.camera_node_config.charuco_tracker_config.stages[0].keypoint_detectors[0].board,
-                    worker_registry=worker_registry,
-                )
 
             # Backpressure events between the aggregator and the websocket consumer.
             # The aggregator processes one frame, publishes the result, clears
@@ -208,12 +296,17 @@ class RealtimePipeline:
                 skeleton_fitter_reset_sub=skeleton_fitter_reset_sub,
             )
 
+            created_nodes.append(aggregation_node)
+
             aggregation_output_subscription = pubsub.get_subscription(
                 AggregationNodeOutputTopic,
             )
+            pipeline_config_subscription = pubsub.get_subscription(
+                PipelineConfigUpdateTopic,
+            )
 
             return cls(
-                id=str(uuid.uuid4())[:6],
+                id=pipeline_id,
                 camera_group=camera_group,
                 config=pipeline_config,
                 camera_nodes=camera_nodes,
@@ -221,18 +314,22 @@ class RealtimePipeline:
                 skeleton_inference_node=skeleton_inference_node,
                 charuco_recorder_node=charuco_recorder_node,
                 aggregation_output_subscription=aggregation_output_subscription,
+                pipeline_config_subscription=pipeline_config_subscription,
                 result_ready_event=result_ready_event,
                 result_consumed_event=result_consumed_event,
                 ipc=ipc,
                 pubsub=pubsub,
                 worker_registry=worker_registry,
+                inference_service=inference_service,
+                tracker_metadata=tracker_metadata,
             )
-        except Exception:
-            logger.exception(
-                "RealtimePipeline.create() failed after starting pubsub relay "
-                "-- closing pubsub to avoid leaking its non-daemon relay thread"
-            )
-            pubsub.close()
+        except BaseException:
+            try:
+                _shutdown_pipeline_nodes(ipc=ipc, nodes=created_nodes, pubsub=pubsub)
+            except Exception:
+                logger.exception("Cleanup after realtime pipeline construction failure also failed")
+            finally:
+                camera_group.close_transport()
             raise
 
     def start(self) -> None:
@@ -245,135 +342,101 @@ class RealtimePipeline:
             f"[{self.camera_group_id}] with cameras {self.camera_ids}"
         )
 
-        if not self.camera_group.started:
-            logger.debug("Starting camera group...")
-            self.camera_group.start()
+        try:
+            if not self.camera_group.started:
+                logger.debug("Starting camera group...")
+                self.camera_group.start()
 
-        self.aggregation_node.start()
+            self.aggregation_node.start()
 
-        # Start the centralized GPU inference node before camera nodes so its
-        # session (including any TRT engine compilation) is ready by the time
-        # the first frame request lands. First-run TRT compile can take 1–3
-        # minutes; subsequent runs are cache-hits.
-        if self.skeleton_inference_node is not None:
-            logger.info(
-                f"Starting centralized SkeletonInferenceNode for pipeline [{self.id}] — "
-                f"first run may pause for ~1-3 minutes while TensorRT compiles engines."
-            )
-            self.skeleton_inference_node.start()
+            # Start the request consumer before camera nodes. Native sessions
+            # are loaded lazily when the first inference request arrives.
+            if self.skeleton_inference_node is not None:
+                logger.info(
+                    f"Starting centralized SkeletonInferenceNode for pipeline [{self.id}]"
+                )
+                self.skeleton_inference_node.start()
 
-        for camera_id, node in self.camera_nodes.items():
-            node.start()
+            for camera_id, node in self.camera_nodes.items():
+                node.start()
 
-        if self.charuco_recorder_node is not None:
-            self.charuco_recorder_node.start()
-            logger.info(f"CharucoRecorderNode started for pipeline [{self.id}]")
+            if self.charuco_recorder_node is not None:
+                self.charuco_recorder_node.start()
+                logger.info(f"CharucoRecorderNode started for pipeline [{self.id}]")
 
-        logger.info(f"RealtimePipeline [{self.id}] — all workers started")
+            logger.info(f"RealtimePipeline [{self.id}] — all workers started")
+        except BaseException:
+            try:
+                self.shutdown()
+            except Exception:
+                logger.exception("Cleanup after realtime pipeline startup failure also failed")
+            raise
 
     def shutdown(self) -> None:
-        logger.debug(f"Shutting down RealtimePipeline [{self.id}]")
-        self.ipc.shutdown_pipeline()
-
-        # Mark all workers as intentionally terminated BEFORE they die
-        # so the WorkerRegistry child monitor doesn't trigger a cascade kill
-        for node in self.camera_nodes.values():
-            node.worker._intentionally_terminated = True
-        self.aggregation_node.worker._intentionally_terminated = True
+        """Release this pipeline's nodes and queues, including already-dead workers."""
+        self.started = False
+        nodes = [*self.camera_nodes.values()]
         if self.skeleton_inference_node is not None:
-            self.skeleton_inference_node.worker._intentionally_terminated = True
+            nodes.append(self.skeleton_inference_node)
         if self.charuco_recorder_node is not None:
-            self.charuco_recorder_node.worker._intentionally_terminated = True
-
-        # Shut down worker threads BEFORE closing pubsub queues.
-        # On Windows, closing a multiprocessing.Queue while a thread is
-        # reading from it (even get_nowait) can hang on the underlying
-        # pipe handle. Shutting nodes down first gives them a chance to
-        # exit their loops (ipc.should_continue is already False).
-        for node in self.camera_nodes.values():
-            if node.is_alive:
-                node.shutdown()
-        if self.skeleton_inference_node is not None and self.skeleton_inference_node.is_alive:
-            self.skeleton_inference_node.shutdown()
-        if self.charuco_recorder_node is not None and self.charuco_recorder_node.is_alive:
-            self.charuco_recorder_node.shutdown()
-        if self.aggregation_node.is_alive:
-            self.aggregation_node.shutdown()
-
-        self.pubsub.close()
-        logger.debug(f"RealtimePipeline [{self.id}] shut down")
+            nodes.append(self.charuco_recorder_node)
+        nodes.append(self.aggregation_node)
+        try:
+            _shutdown_pipeline_nodes(ipc=self.ipc, nodes=nodes, pubsub=self.pubsub)
+        finally:
+            self.camera_group.close_transport()
 
     def update_config(self, new_config: RealtimePipelineConfig) -> None:
-        """Push a config update to all pipeline workers via pubsub.
+        """Keep inference subscribed while paused; create its worker before enabling it."""
+        if self.calibration_update_pending:
+            raise ValueError("Wait for the calibration save before changing pipeline settings.")
+        if new_config.use_centralized_inference != self.config.use_centralized_inference:
+            raise ValueError("Changing inference execution mode requires restarting the pipeline")
 
-        Also manages SkeletonInferenceNode lifecycle when skeleton_tracking_enabled
-        transitions between True and False, or when detector_type changes while
-        skeleton tracking stays enabled (the centralized inference node holds its
-        tracker/session for its whole lifetime, so a detector swap requires a
-        fresh node rather than an in-place config update).
-        """
-        old_skeleton = self.config.camera_node_config.skeleton_tracking_enabled
-        new_skeleton = new_config.camera_node_config.skeleton_tracking_enabled
         old_detector = self.config.camera_node_config.detector_type
         new_detector = new_config.camera_node_config.detector_type
+        node = self.skeleton_inference_node
+        inference_changed = (
+            new_config.skeleton_inference_node_config != self.config.skeleton_inference_node_config
+            or new_config.camera_node_config.skeleton_settings != self.config.camera_node_config.skeleton_settings
+        )
+        metadata_changed = (inference_changed or new_config.camera_node_config.skeleton_tracking_enabled
+                            != self.config.camera_node_config.skeleton_tracking_enabled)
+        tracker_metadata = self._tracker_metadata_for(new_config) if metadata_changed else self.tracker_metadata
+        if node is not None and (old_detector != new_detector or inference_changed):
+            node.shutdown()
+            self.skeleton_inference_node = None
+            node = None
 
-        self.config = new_config
-        logger.trace(f"Pushing new config to realtime pipeline: {self.id} \n {new_config.model_dump_json(indent=4)}")
+        if (new_config.use_centralized_inference
+                and new_config.camera_node_config.skeleton_tracking_enabled
+                and (node is None or not node.is_alive)):
+            node = RealtimeSkeletonInferenceNode.create(
+                inference_service=self.inference_service,
+                camera_group_id=self.camera_group.id,
+                camera_ids=list(self.camera_nodes),
+                worker_registry=self.worker_registry,
+                camera_group_shm_dto=self.camera_group.shm.to_dto(),
+                config=new_config,
+                ipc=self.ipc,
+                pubsub=self.pubsub,
+            )
+            node.start()
+            self.skeleton_inference_node = node
+
         self.pubsub.publish(
             topic_type=PipelineConfigUpdateTopic,
             message=PipelineConfigUpdateMessage(pipeline_config=new_config),
         )
+        self.config = new_config
+        self.tracker_metadata = tracker_metadata
 
-        if old_skeleton and not new_skeleton:
-            # Skeleton tracking disabled: shut down the centralized inference node.
-            if self.skeleton_inference_node is not None and self.skeleton_inference_node.is_alive:
-                logger.info(f"RealtimePipeline [{self.id}]: skeleton tracking disabled — shutting down SkeletonInferenceNode")
-                self.skeleton_inference_node.shutdown()
-            self.skeleton_inference_node = None
-
-        elif not old_skeleton and new_skeleton and new_config.use_centralized_inference:
-            # Skeleton tracking re-enabled: create and start a fresh inference node.
-            logger.info(
-                f"Starting centralized SkeletonInferenceNode for pipeline [{self.id}] — "
-                f"first run may pause for ~1-3 minutes while TensorRT compiles engines."
-            )
-            self.skeleton_inference_node = RealtimeSkeletonInferenceNode.create(
-                camera_group_id=self.camera_group.id,
-                camera_ids=self.camera_group.camera_ids,
-                worker_registry=self.worker_registry,
-                camera_group_shm_dto=self.camera_group.shm.to_dto(),
-                config=new_config,
-                ipc=self.ipc,
-                pubsub=self.pubsub,
-            )
-            self.skeleton_inference_node.start()
-
-        elif (
-            old_skeleton
-            and new_skeleton
-            and old_detector != new_detector
-            and new_config.use_centralized_inference
-        ):
-            # Detector swapped while tracking stayed on: the centralized inference
-            # node's tracker/session are built once at startup and never rebuilt
-            # from a config update, so it must be torn down and recreated to pick
-            # up the new detector.
-            logger.info(
-                f"RealtimePipeline [{self.id}]: detector_type changed ({old_detector} -> {new_detector}) — "
-                f"restarting SkeletonInferenceNode"
-            )
-            if self.skeleton_inference_node is not None and self.skeleton_inference_node.is_alive:
-                self.skeleton_inference_node.shutdown()
-            self.skeleton_inference_node = RealtimeSkeletonInferenceNode.create(
-                camera_group_id=self.camera_group.id,
-                camera_ids=self.camera_group.camera_ids,
-                worker_registry=self.worker_registry,
-                camera_group_shm_dto=self.camera_group.shm.to_dto(),
-                config=new_config,
-                ipc=self.ipc,
-                pubsub=self.pubsub,
-            )
-            self.skeleton_inference_node.start()
+    @staticmethod
+    def _tracker_metadata_for(config: RealtimePipelineConfig) -> DlcTrackerMetadata | None:
+        camera = config.camera_node_config
+        if camera.detector_type == "dlc" and camera.skeleton_tracking_enabled:
+            return dlc_tracker_metadata(sidecar_path=camera.dlc_model_path)
+        return None
 
     def enter_calibration_charuco_only_mode(self) -> None:
         """Pause skeleton inference for the duration of a calibration recording.
@@ -385,6 +448,8 @@ class RealtimePipeline:
         skeleton tracking is already off. Best-effort: posthoc re-detects any frame
         the cache lacks, so coverage only affects speed, never correctness.
         """
+        if self.calibration_update_pending:
+            raise ValueError("Wait for the calibration save before changing recording mode.")
         if self._pre_calibration_config is not None:
             return  # already in Charuco-only mode
         if not self.config.camera_node_config.skeleton_tracking_enabled:
@@ -416,9 +481,12 @@ class RealtimePipeline:
             f"RealtimePipeline [{self.id}]: exiting Charuco-only mode — "
             f"restoring skeleton inference"
         )
-        restored_config = self._pre_calibration_config
-        self._pre_calibration_config = None
+        restored_config = self._pre_calibration_config.model_copy(deep=True)
+        # Recording temporarily changes detector activity, not the user's live
+        # filter settings. Preserve adjustments made while calibration ran.
+        restored_config.aggregator_config.realtime_filter_config = self.config.aggregator_config.realtime_filter_config
         self.update_config(restored_config)
+        self._pre_calibration_config = None
 
     async def update_camera_configs(self, camera_configs: CameraConfigs) -> CameraConfigs:
         return await self.camera_group.update_camera_settings(
@@ -434,87 +502,48 @@ class RealtimePipeline:
         """
         return await asyncio.to_thread(self.result_ready_event.wait, timeout)
 
-    def get_latest_frontend_payload(
+    def get_latest_aggregator_output(
         self,
         if_newer_than: FrameNumberInt,
-        display_image_sizes: dict[str, dict[str, float]] | None = None,
-    ) -> FrontendImagePacket | None:
+    ) -> AggregationNodeOutputMessage | None:
+        """Retain the newest output and serve each connection's independent cursor."""
         if not self.alive:
-            if self.camera_group.alive:
-                result = self.camera_group.get_latest_frontend_payload(
-                    if_newer_than=if_newer_than,
-                    display_image_sizes=display_image_sizes,
-                )
-                if result is not None:
-                    frame_number, mf_timestamp, frames_bytearray = result
-                    return FrontendImagePacket(
-                        images_bytearray=frames_bytearray,
-                        multiframe_timestamp=mf_timestamp,
-
-                        frontend_payload=FrontendPayload(
-                            frame_number=frame_number,
-                            camera_group_id=self.camera_group.id,
-                        ),
-                    )
             return None
 
         aggregation_output: AggregationNodeOutputMessage | None = None
-        while True:
+        # Publication reaches the queue before the producer clears consumed and
+        # sets ready. Draining early would let that clear erase our acknowledgement.
+        while self.result_ready_event.is_set():
             try:
-                aggregation_output = self.aggregation_output_subscription.get_nowait()
+                candidate = self.aggregation_output_subscription.get_nowait()
             except Empty:
                 break
+            aggregation_output = candidate
 
-        if aggregation_output is None:
-            return None
+        if aggregation_output is not None:
+            self._latest_aggregation_output = aggregation_output
+            self.result_ready_event.clear()
+            self.result_consumed_event.set()
+        latest = self._latest_aggregation_output
+        return latest if latest is not None and latest.frame_number > if_newer_than else None
 
-        # Flip the backpressure events: clear "ready" (we just took it) and
-        # set "consumed" (the aggregator can now process the next frame).
-        # The aggregator should already be idling on the consumed-gate, so
-        # this signal is what kicks off the next pass — in parallel with
-        # the websocket sending this packet to the frontend.
-        self.result_ready_event.clear()
-        self.result_consumed_event.set()
 
-        payload = self.camera_group.get_frontend_payload_by_frame_number(
-            frame_number=aggregation_output.frame_number,
-            display_image_sizes=display_image_sizes,
-        )
-        if payload is not None:
-            frames_bytearray, mf_timestamp = payload
-            detector_type = aggregation_output.pipeline_config.camera_node_config.detector_type
-            if detector_type == "mediapipe":
-                # Mediapipe keypoints use body.{point} naming (stage-prefixed). Embed names
-                # in both the KEYPOINTS_3D block and a SKELETON_3D block so ConnectionRenderer
-                # can draw connections using the mediapipe_wholebody schema. No rigidified
-                # skeleton is available for mediapipe, so raw keypoints serve as the skeleton.
-                keypoints_binary_payload = build_keypoints_payload(
-                    frame_number=aggregation_output.frame_number,
-                    tracker_id=MEDIAPIPE_WHOLEBODY_DEFINITION.name,
-                    point_names=list(aggregation_output.keypoints_arrays.keys()),
-                    keypoints_arrays=aggregation_output.keypoints_arrays,
-                    skeleton_arrays=aggregation_output.keypoints_arrays,
-                    embed_keypoint_names=True,
-                )
-            else:
-                # The rigidified skeleton covers body + hands but not face.
-                # Merge raw face keypoints from keypoints_arrays so the frontend's
-                # SKELETON_3D block includes face points and can draw face connections.
-                rtm_skeleton = dict(aggregation_output.skeleton) if aggregation_output.skeleton else {}
-                for name, coords in aggregation_output.keypoints_arrays.items():
-                    if name.startswith("face_"):
-                        rtm_skeleton[name] = coords
-                keypoints_binary_payload = build_keypoints_payload(
-                    frame_number=aggregation_output.frame_number,
-                    tracker_id=RTMPOSE_WHOLEBODY_DEFINITION.name,
-                    point_names=RTMPOSE_WHOLEBODY_DEFINITION.tracked_points,
-                    keypoints_arrays=aggregation_output.keypoints_arrays,
-                    skeleton_arrays=rtm_skeleton,
-                )
-            return FrontendImagePacket(
-                images_bytearray=frames_bytearray,
-                multiframe_timestamp=mf_timestamp,
-                frontend_payload=FrontendPayload.from_aggregation_output(aggregation_output),
-                keypoints_binary_payload=keypoints_binary_payload,
-            )
-        return None
+def _shutdown_pipeline_nodes(*, ipc, nodes, pubsub) -> None:
+    """Stop only owned nodes before closing their transport; preserve shared services."""
+    errors = []
+    for node in nodes:
+        node.worker.mark_stopping()
+    ipc.shutdown_pipeline()
+    for node in nodes:
+        try:
+            node.shutdown()
+        except Exception as error:
+            errors.append(error)
+    # A thread that failed to stop may still be reading its queues.
+    if not any(node.is_alive for node in nodes):
+        try:
+            pubsub.close()
+        except Exception as error:
+            errors.append(error)
+    if errors:
+        raise ExceptionGroup("Realtime pipeline cleanup failed", errors)

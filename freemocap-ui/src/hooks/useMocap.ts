@@ -1,10 +1,10 @@
 import {useCallback} from 'react';
+import type {StageSelection} from '@/services/recording/posthoc-processing';
 import {useAppDispatch, useAppSelector} from '@/store/hooks';
 import {store} from '@/store';
+import {calibrationAutoLoadDismissed, calibrationLoadedFromBundle, loadCalibrationToml, selectLoadedCalibration} from '@/store/slices/calibration';
 import {useElectronIPC} from '@/services';
 import {
-    calibrationTomlPathChanged,
-    calibrationTomlPathCleared,
     DetectorType,
     MediapipeDetectorConfig,
     MediapipeModelComplexity,
@@ -17,17 +17,15 @@ import {
     mocapMediapipeComplexityChanged,
     mocapMediapipeDetectionConfidenceChanged,
     mocapMediapipeNumFacesChanged,
-    mocapMediapipeNumHandsChanged,
     mocapMediapipePresenceConfidenceChanged,
     mocapMediapipeTrackingConfidenceChanged,
     mocapRtmPoseConfidenceThresholdChanged,
     mocapRtmPoseModelNameChanged,
     mocapExecutionProviderChanged,
     processMocapRecording,
-    RealtimeFilterConfig,
     RTMPoseModelName,
     ExecutionProviderName,
-    selectCalibrationTomlPath,
+    selectMocapExecutionProvider,
     selectCanProcessMocapRecording,
     selectCanStartMocapRecording,
     selectIsUsingManualMocapPath,
@@ -44,10 +42,6 @@ import {
     selectMocapRecordingPath,
     selectMocapRtmPoseConfidenceThreshold,
     selectMocapRtmPoseModelName,
-    selectMocapExecutionProvider,
-    selectSkeletonFilterConfig,
-    skeletonFilterConfigReplaced,
-    skeletonFilterConfigUpdated,
     startMocapRecording,
     stopMocapRecording,
 } from "@/store/slices/mocap";
@@ -62,7 +56,6 @@ function mocapDirectoryInfoEqual(a: MocapDirectoryInfo | null, b: MocapDirectory
         a.hasVideos === b.hasVideos &&
         a.cameraCount === b.cameraCount &&
         a.cameraMocapTomlPath === b.cameraMocapTomlPath &&
-        a.lastSuccessfulCalibrationTomlPath === b.lastSuccessfulCalibrationTomlPath &&
         a.errorMessage === b.errorMessage
     );
 }
@@ -88,13 +81,12 @@ export function useMocap() {
     const mediapipeTrackingConfidence = useAppSelector(selectMocapMediapipeTrackingConfidence);
     const mediapipeNumHands = useAppSelector(selectMocapMediapipeNumHands);
     const mediapipeNumFaces = useAppSelector(selectMocapMediapipeNumFaces);
-    const skeletonFilterConfig = useAppSelector(selectSkeletonFilterConfig);
     const canStartRecording = useAppSelector(selectCanStartMocapRecording);
     const canProcessMocapRecording = useAppSelector(selectCanProcessMocapRecording);
     const mocapRecordingPath = useAppSelector(selectMocapRecordingPath);
     const directoryInfo = useAppSelector(selectMocapDirectoryInfo);
     const isUsingManualPath = useAppSelector(selectIsUsingManualMocapPath);
-    const calibrationTomlPath = useAppSelector(selectCalibrationTomlPath);
+    const calibrationTomlPath = useAppSelector(selectLoadedCalibration)?.path ?? null;
 
     const setDetectorType = useCallback(
         (type: DetectorType) => {
@@ -140,9 +132,6 @@ export function useMocap() {
     const setMediapipeTrackingConfidence = useCallback(
         (v: number) => dispatch(mocapMediapipeTrackingConfidenceChanged(v)), [dispatch]
     );
-    const setMediapipeNumHands = useCallback(
-        (v: number) => dispatch(mocapMediapipeNumHandsChanged(v)), [dispatch]
-    );
     const setMediapipeNumFaces = useCallback(
         (v: number) => dispatch(mocapMediapipeNumFacesChanged(v)), [dispatch]
     );
@@ -161,20 +150,6 @@ export function useMocap() {
         [dispatch]
     );
 
-    const updateSkeletonFilterConfig = useCallback(
-        (updates: Partial<RealtimeFilterConfig>) => {
-            dispatch(skeletonFilterConfigUpdated(updates));
-        },
-        [dispatch]
-    );
-
-    const replaceSkeletonFilterConfig = useCallback(
-        (config: RealtimeFilterConfig) => {
-            dispatch(skeletonFilterConfigReplaced(config));
-        },
-        [dispatch]
-    );
-
     // Local-only variants — update Redux state without triggering a server call.
     // Used when the caller (e.g. RealtimePipelineConfigTree) manages server sync itself.
     const updateDetectorConfigLocalOnly = useCallback(
@@ -187,20 +162,6 @@ export function useMocap() {
     const replaceDetectorConfigLocalOnly = useCallback(
         (config: MediapipeDetectorConfig) => {
             dispatch(mocapDetectorConfigReplaced(config));
-        },
-        [dispatch]
-    );
-
-    const updateSkeletonFilterConfigLocalOnly = useCallback(
-        (updates: Partial<RealtimeFilterConfig>) => {
-            dispatch(skeletonFilterConfigUpdated(updates));
-        },
-        [dispatch]
-    );
-
-    const replaceSkeletonFilterConfigLocalOnly = useCallback(
-        (config: RealtimeFilterConfig) => {
-            dispatch(skeletonFilterConfigReplaced(config));
         },
         [dispatch]
     );
@@ -253,20 +214,20 @@ export function useMocap() {
         dispatch(stopMocapRecording());
     }, [dispatch]);
 
-    const dispatchProcessMocapRecording = useCallback(() => {
-        dispatch(processMocapRecording());
-    }, [dispatch]);
+    const dispatchProcessMocapRecording = useCallback((selection?: StageSelection) =>
+        dispatch(processMocapRecording(selection)), [dispatch]);
 
     const setCalibrationTomlPath = useCallback(
         (path: string) => {
-            dispatch(calibrationTomlPathChanged(path));
+            void dispatch(loadCalibrationToml({path, force: true}));
         },
         [dispatch]
     );
 
     const clearCalibrationTomlPath = useCallback(() => {
-        dispatch(calibrationTomlPathCleared());
-    }, [dispatch]);
+        dispatch(calibrationAutoLoadDismissed(calibrationTomlPath));
+        dispatch(calibrationLoadedFromBundle(null));
+    }, [dispatch, calibrationTomlPath]);
 
     const clearError = useCallback(() => {
         dispatch(mocapErrorCleared());
@@ -285,7 +246,6 @@ export function useMocap() {
         mediapipeTrackingConfidence,
         mediapipeNumHands,
         mediapipeNumFaces,
-        skeletonFilterConfig,
         error: mocapState.error,
         isLoading: mocapState.isLoading,
         isRecording: mocapState.isRecording,
@@ -308,16 +268,11 @@ export function useMocap() {
         setMediapipeDetectionConfidence,
         setMediapipePresenceConfidence,
         setMediapipeTrackingConfidence,
-        setMediapipeNumHands,
         setMediapipeNumFaces,
         updateDetectorConfig,
         replaceDetectorConfig,
-        updateSkeletonFilterConfig,
-        replaceSkeletonFilterConfig,
         updateDetectorConfigLocalOnly,
         replaceDetectorConfigLocalOnly,
-        updateSkeletonFilterConfigLocalOnly,
-        replaceSkeletonFilterConfigLocalOnly,
         setManualRecordingPath,
         clearManualRecordingPath,
         dispatchStartMocapRecording,

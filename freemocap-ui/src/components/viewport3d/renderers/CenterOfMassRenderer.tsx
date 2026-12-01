@@ -3,30 +3,53 @@ import {Mesh, SphereGeometry, MeshBasicMaterial, MeshStandardMaterial, CanvasTex
 import {Line2, LineGeometry, LineMaterial} from "three-stdlib";
 import {useFrame, useThree} from "@react-three/fiber";
 import {useViewportState} from "@/components/viewport3d/scene/ViewportStateContext";
-import {workerDataStore} from "@/components/viewport3d/WorkerDataStore";
+import {useKeypointsSource} from "@/components/viewport3d/KeypointsSourceContext";
+import type {ResolvedModelFrame} from "@/services/server/transport/frame-types";
 import type {Point3d} from "@/components/viewport3d";
+import {LAYER_HEX} from "@/components/viewport3d/helpers/layer-colors";
 
 // Effective radius = 50 × 0.25 = 12.5 world units — about 2× keypoint size.
 const COM_SCALE = 0.35;
 const COM_PROJECTION_SCALE = COM_SCALE * 0.25; // quarter radius
-const COM_COLOR = "#ffffff"; // white
-const COM_COLOR_NUM = 0xffffff; // LineMaterial needs a number
+const COM_COLOR = LAYER_HEX.centerOfMass;
+const COM_COLOR_NUM = Number.parseInt(COM_COLOR.slice(1), 16); // LineMaterial needs a number
 const COM_COLOR_DARK = "#002200"; // near-black green — checker quadrants
 
 // XCoM (Hof 2008) — extrapolated center of mass on the ground plane.
 // Amber/orange to distinguish from the green CoM family.
-const XCOM_COLOR = "#ffaa00";
-const XCOM_COLOR_NUM = 0xffaa00;
+const XCOM_COLOR = LAYER_HEX.xcom;
+const XCOM_COLOR_NUM = Number.parseInt(XCOM_COLOR.slice(1), 16);
+
+/** The balance display's subject: the model whose derived points this draws.
+ *
+ *  A frame carries several models and each one may report a center of mass — every
+ *  skeleton gets one by default. The XCoM, by contrast, is an OPT-IN derived quantity that
+ *  only a model with a mass distribution and a ground reference declares, so a model
+ *  reporting one is a model that asked for this display. That makes the choice a
+ *  model-declared one rather than a guess about which object is "the person".
+ *
+ *  Only one subject is drawn: the projection line and the XCoM segment are a single
+ *  balance picture, and overlaying two of them reads as neither. */
+function balanceSubject(models: ResolvedModelFrame[]): ResolvedModelFrame | null {
+    const withCenterOfMass = models.filter((m) => m.derived.centerOfMass !== null);
+    if (withCenterOfMass.length === 0) return null;
+    return withCenterOfMass.find((m) => m.derived.xcom !== null) ?? withCenterOfMass[0];
+}
+
+function asPoint(triple: [number, number, number] | null): Point3d | null {
+    return triple ? { x: triple[0], y: triple[1], z: triple[2] } : null;
+}
 
 /**
  * Renders CoM sphere, vertical projection dot, CoM→projection connection
  * line, XCoM sphere, and VP→XCoM connection line. Each sub-element is
- * individually gated by visibility.centerOfMass{Sphere,Projection,
- * Connection,Xcom,XcomConnection}.
+ * individually gated by visibility.{comMarker, comFloorPoint, comDropLine,
+ * xcom, xcomLine}.
  */
 export function CenterOfMassRenderer() {
     const { visibility, statsRef } = useViewportState();
     const { invalidate, size } = useThree();
+    const { subscribeToModelFrames } = useKeypointsSource();
 
     const sphereRef = useRef<Mesh>(null);
     const projectionRef = useRef<Mesh>(null);
@@ -139,16 +162,13 @@ export function CenterOfMassRenderer() {
     }, [sphereGeo, projectionGeo, xcomGeo, checkerTexture, sphereMat, projectionMat, xcomMat, lineGeo, lineMat, xcomLineGeo, xcomLineMat]);
 
     useEffect(() => {
-        const unsubCom = workerDataStore.subscribeToCenterOfMass((point) => {
-            comRef.current = point;
+        return subscribeToModelFrames((models) => {
+            const subject = balanceSubject(models);
+            comRef.current = asPoint(subject?.derived.centerOfMass ?? null);
+            xcomPosRef.current = asPoint(subject?.derived.xcom ?? null);
             invalidate();
         });
-        const unsubXcom = workerDataStore.subscribeToXcom((point) => {
-            xcomPosRef.current = point;
-            invalidate();
-        });
-        return () => { unsubCom(); unsubXcom(); };
-    }, [invalidate]);
+    }, [invalidate, subscribeToModelFrames]);
 
     useFrame(() => {
         const sphere = sphereRef.current;
@@ -163,7 +183,7 @@ export function CenterOfMassRenderer() {
 
         // CoM sphere
         if (sphere) {
-            if (hasCom && visibility.centerOfMassSphere) {
+            if (hasCom && visibility.comMarker) {
                 sphere.position.set(com.x, com.y, com.z);
                 sphere.scale.setScalar(COM_SCALE);
                 sphere.visible = true;
@@ -174,7 +194,7 @@ export function CenterOfMassRenderer() {
 
         // Vertical projection dot (on ground plane)
         if (projection) {
-            if (hasCom && visibility.centerOfMassProjection) {
+            if (hasCom && visibility.comFloorPoint) {
                 projection.position.set(com.x, com.y, 0);
                 projection.scale.setScalar(COM_PROJECTION_SCALE);
                 projection.visible = true;
@@ -185,7 +205,7 @@ export function CenterOfMassRenderer() {
 
         // CoM → vertical projection dashed line
         if (line) {
-            if (hasCom && visibility.centerOfMassConnection) {
+            if (hasCom && visibility.comDropLine) {
                 lineGeo.setPositions([com.x, com.y, com.z, com.x, com.y, 0]);
                 line.visible = true;
             } else {
@@ -195,7 +215,7 @@ export function CenterOfMassRenderer() {
 
         // XCoM sphere (on ground plane, amber)
         if (xcomMesh) {
-            if (hasXcom && visibility.centerOfMassXcom) {
+            if (hasXcom && visibility.xcom) {
                 xcomMesh.position.set(xcom.x, xcom.y, 0);
                 xcomMesh.scale.setScalar(COM_PROJECTION_SCALE);
                 xcomMesh.visible = true;
@@ -206,7 +226,7 @@ export function CenterOfMassRenderer() {
 
         // VP → XCoM connection line (solid, amber)
         if (xcomLine) {
-            if (hasCom && hasXcom && visibility.centerOfMassXcomConnection) {
+            if (hasCom && hasXcom && visibility.xcomLine) {
                 xcomLineGeo.setPositions([com.x, com.y, 0, xcom.x, xcom.y, 0]);
                 xcomLine.visible = true;
             } else {

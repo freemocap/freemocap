@@ -1,37 +1,5 @@
-
-import {z} from 'zod';
-
-export const LogRecordSchema = z.object({
-    name: z.string(),
-    msg: z.string().nullable().default(""),
-    args: z.array(z.any()),
-    levelname: z.string(),
-    levelno: z.number(),
-    pathname: z.string(),
-    filename: z.string(),
-    module: z.string(),
-    exc_info: z.string().nullable(),
-    exc_text: z.string().nullable(),
-    stack_info: z.string().nullable(),
-    lineno: z.number(),
-    funcName: z.string(),
-    created: z.number(),
-    msecs: z.number(),
-    relativeCreated: z.number(),
-    thread: z.number(),
-    threadName: z.string(),
-    processName: z.string(),
-    process: z.number(),
-    delta_t: z.string(),
-    message: z.string(),
-    asctime: z.string(),
-    formatted_message: z.string(),
-    type: z.string(),
-    // 'ui' for browser console logs, 'server' (default) for backend logs
-    source: z.string().optional().default('server'),
-});
-
-export type LogRecord = z.infer<typeof LogRecordSchema>;
+import {LogRecordSchema, type LogRecord} from '@freemocap/client';
+export {LogRecordSchema, type LogRecord} from '@freemocap/client';
 
 const MAX_ENTRIES = 10_000;
 
@@ -77,7 +45,12 @@ export class LogStore {
 
     constructor() {
         this.restoreFromSessionStorage();
-        this.saveInterval = setInterval(() => this.persistIfDirty(), AUTO_SAVE_INTERVAL_MS);
+    }
+
+    start(): void {
+        if (this.saveInterval === null) {
+            this.saveInterval = setInterval(() => this.persistIfDirty(), AUTO_SAVE_INTERVAL_MS);
+        }
     }
 
     /** Stop auto-save and flush remaining logs. */
@@ -216,8 +189,8 @@ export class LogStore {
 
             if (restored.length === 0) return;
 
-            if (restored.length > MAX_ENTRIES) {
-                restored.splice(0, restored.length - MAX_ENTRIES);
+            if (restored.length > MAX_PERSISTED_ENTRIES) {
+                restored.splice(0, restored.length - MAX_PERSISTED_ENTRIES);
             }
 
             this.entries = restored;

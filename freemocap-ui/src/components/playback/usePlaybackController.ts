@@ -1,472 +1,186 @@
+import {BrowserVideo, type VideoEntry} from '@/services/recording/browser-video';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {PlaybackSettings} from './SyncedVideoPlayer';
-
-interface VideoEntry {
-    videoId: string;
-    filename: string;
-    streamUrl: string;
-}
+import {PlaybackLabel} from '@/services/recording/playback-label';
+import type {PlaybackRun, PlaybackMedia} from '@/services/recording/playback-data';
+import type {PlaybackBundle} from '@/store/slices/playback-data/playback-data-slice';
 
 interface UsePlaybackControllerArgs {
-    videos: VideoEntry[];
-    recordingFps?: number;
-    frameTimestamps?: Record<string, number[]> | null;
-    initialFrame?: number;
+    videos: VideoEntry[]; recordingId: string | null; recordingParentDirectory: string | null | undefined;
+    bundle: Pick<PlaybackBundle, 'manifest' | 'media' | 'videos'> | null;
+    reloadManifest: () => void;
     onFrameChange?: (frame: number) => void;
+    playbackReady?: boolean;
 }
 
-function formatTimecodeFromSeconds(seconds: number, fps: number): string {
-    if (fps <= 0) return '00:00:00:00';
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = Math.floor(seconds % 60);
-    const f = Math.floor((seconds % 1) * fps);
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    return `${pad(h)}:${pad(m)}:${pad(s)}:${pad(f)}`;
-}
-
-function formatTimecode(frame: number, fps: number): string {
-    if (fps <= 0) return '00:00:00:00';
-    const totalSec = frame / fps;
-    const h = Math.floor(totalSec / 3600);
-    const m = Math.floor((totalSec % 3600) / 60);
-    const s = Math.floor(totalSec % 60);
-    const f = frame % Math.round(fps);
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    return `${pad(h)}:${pad(m)}:${pad(s)}:${pad(f)}`;
-}
-
-function formatSeconds(frame: number, fps: number): string {
-    if (fps <= 0) return '0.000s';
-    return `${(frame / fps).toFixed(3)}s`;
-}
-
-export function usePlaybackController({
-    videos,
-    recordingFps,
-    frameTimestamps,
-    initialFrame = 0,
-    onFrameChange,
-}: UsePlaybackControllerArgs) {
-    const videoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
-    const frameOverlayRefs = useRef<Map<string, HTMLElement>>(new Map());
-    const timeOverlayRefs = useRef<Map<string, HTMLElement>>(new Map());
-
-    // Playback refs (rAF loop reads these, never stale)
-    const isPlayingRef = useRef(false);
-    const currentFrameRef = useRef(0);
-    const totalFramesRef = useRef(0);
-    const fpsRef = useRef(recordingFps || 30);
-    const playbackRateRef = useRef(1);
-    const rafRef = useRef<number | null>(null);
-    const settingsRef = useRef<PlaybackSettings>({showOverlays: true, timestampFormat: 'seconds'});
-    const frameTimestampsRef = useRef<Record<string, number[]> | null>(null);
-    const onFrameChangeRef = useRef(onFrameChange);
-    onFrameChangeRef.current = onFrameChange;
-    const didSeekInitialRef = useRef(false);
-
-    // Leader-based sync
-    const leaderIdRef = useRef<string | null>(null);
-    const FOLLOWER_DRIFT_TOLERANCE_FRAMES = 2;
-    const FOLLOWER_CHECK_INTERVAL = 15;
-    const followerCheckCounter = useRef(0);
-
-    // Throttle React state updates to ~5Hz
-    const lastReactUpdateRef = useRef(0);
-    const REACT_UPDATE_INTERVAL_MS = 200;
-
-    // Slider drag state
-    const isDraggingRef = useRef(false);
-    const wasPlayingBeforeDragRef = useRef(false);
-
-    // React state — ONLY for controls/slider
+export function usePlaybackController({videos, recordingId, recordingParentDirectory, bundle, reloadManifest, onFrameChange, playbackReady = true}: UsePlaybackControllerArgs) {
+    const [media, setMedia] = useState<PlaybackMedia[]>([]);
+    const [error, setError] = useState<string | null>(null);
     const [isPlaying, setIsPlaying] = useState(false);
     const [currentFrame, setCurrentFrame] = useState(0);
-    const [totalFrames, setTotalFrames] = useState(0);
-    const [duration, setDuration] = useState(0);
+    const [requestedFrame, setRequestedFrame] = useState(0);
     const [playbackRate, setPlaybackRate] = useState(1);
-    const [videosReady, setVideosReady] = useState(0);
-    const [settings, setSettings] = useState<PlaybackSettings>({
-        showOverlays: true,
-        timestampFormat: 'timecode',
-    });
     const [isLooping, setIsLooping] = useState(false);
-    const isLoopingRef = useRef(false);
-    const [erroredVideos, setErroredVideos] = useState<Set<string>>(new Set());
-
-    const fps = recordingFps || 30;
-    const allReady = videosReady >= videos.length && videos.length > 0;
-    const currentTime = fpsRef.current > 0 ? currentFrameRef.current / fpsRef.current : 0;
-
-    // Keep refs in sync
-    useEffect(() => { settingsRef.current = settings; }, [settings]);
-    useEffect(() => { isLoopingRef.current = isLooping; }, [isLooping]);
-    useEffect(() => { frameTimestampsRef.current = frameTimestamps ?? null; }, [frameTimestamps]);
+    const [videosReady, setVideosReady] = useState(0);
+    const [erroredVideos, setErroredVideos] = useState(new Set<string>());
+    const [settings, setSettings] = useState<PlaybackSettings>({showOverlays: true, timestampFormat: 'seconds'});
+    const settingsRef = useRef(settings); settingsRef.current = settings;
+    const elements = useRef(new Map<string, HTMLVideoElement>());
+    const [elementRevision, setElementRevision] = useState(0);
+    const players = useRef<BrowserVideo[]>([]);
+    const frameLabels = useRef(new Map<string, PlaybackLabel>());
+    const currentFrameRef = useRef(0);
+    const measuredFps = useRef<number | null>(null);
+    const seekGeneration = useRef(0);
+    const onFrameChangeRef = useRef(onFrameChange); onFrameChangeRef.current = onFrameChange;
+    const videosRef = useRef(videos); videosRef.current = videos;
+    const source = Object.entries(bundle?.videos.sources ?? {}).find(([, value]) => value.videos.some(video => video.streamUrl === videos[0]?.streamUrl));
+    const leader = media.find(item => item.video_source === source?.[0] && item.video_filename === videos[0]?.filename);
+    const totalFrames = leader?.timeline.frame_numbers.length ?? 0;
+    const fps = leader?.nominal_fps ?? 30;
+    const duration = totalFrames / fps;
+    const videoKey = JSON.stringify(videos);
+    const fail = useCallback((failure: Error): void => {setError(failure.message); setIsPlaying(false);}, []);
+    useEffect(() => {if (!playbackReady) setIsPlaying(false);}, [playbackReady]);
+    useEffect(() => {setMedia(bundle?.media ?? []);}, [bundle]);
     useEffect(() => {
-        if (recordingFps && recordingFps > 0) fpsRef.current = recordingFps;
-    }, [recordingFps]);
+        currentFrameRef.current = 0; setCurrentFrame(0); setRequestedFrame(0); setIsPlaying(false);
+    }, [recordingId, recordingParentDirectory]);
 
-    // Track the previous set of video IDs+URLs so we reset state whenever the
-    // recording changes — even when the same cameras are used across recordings.
-    // The `videos` prop is a fresh array on every render (from loadedVideos.map()
-    // in PlaybackPage), so we can't use array reference equality.
-    const prevVideoIdsRef = useRef<string>('');
-
-    // Elect leader and reset per-video-set state when video IDs or stream URLs change
     useEffect(() => {
-        const currentIds = videos.map(v => `${v.videoId}::${v.streamUrl}`).sort().join('|');
-        if (currentIds !== prevVideoIdsRef.current) {
-            prevVideoIdsRef.current = currentIds;
-            isPlayingRef.current = false;
-            setIsPlaying(false);
-            setVideosReady(0);
-            setErroredVideos(new Set());
-            setTotalFrames(0);
-            setDuration(0);
-            setCurrentFrame(0);
-            totalFramesRef.current = 0;
-            currentFrameRef.current = 0;
-            didSeekInitialRef.current = false;
-        }
-        leaderIdRef.current = videos.length > 0 ? videos[0].videoId : null;
-    }, [videos]);
-
-    // Direct DOM overlay updates
-    const updateOverlays = useCallback((frame: number) => {
-        const s = settingsRef.current;
-        const ts = frameTimestampsRef.current;
-        const padLen = Math.max(String(totalFramesRef.current).length, 1);
-        const frameText = 'F' + String(frame).padStart(padLen, '0');
-
-        let timeText: string;
-        if (ts) {
-            const firstKey = Object.keys(ts)[0];
-            const camTs = firstKey ? ts[firstKey] : null;
-            if (camTs && frame < camTs.length) {
-                const realSec = camTs[frame];
-                timeText = s.timestampFormat === 'timecode'
-                    ? formatTimecodeFromSeconds(realSec, fpsRef.current)
-                    : `${realSec.toFixed(3)}s`;
-            } else {
-                timeText = '~' + (s.timestampFormat === 'timecode'
-                    ? formatTimecode(frame, fpsRef.current)
-                    : formatSeconds(frame, fpsRef.current));
-            }
-        } else {
-            timeText = '~' + (s.timestampFormat === 'timecode'
-                ? formatTimecode(frame, fpsRef.current)
-                : formatSeconds(frame, fpsRef.current));
-        }
-
-        frameOverlayRefs.current.forEach((el) => { el.textContent = frameText; });
-        timeOverlayRefs.current.forEach((el) => { el.textContent = timeText; });
-    }, []);
-
-    // Seek all videos to a frame
-    const seekAllToFrame = useCallback((frame: number) => {
-        const clamped = Math.max(0, Math.min(frame, totalFramesRef.current - 1));
-        const targetTime = fpsRef.current > 0 ? clamped / fpsRef.current : 0;
-        videoRefs.current.forEach((el) => { el.currentTime = targetTime; });
-        currentFrameRef.current = clamped;
-        setCurrentFrame(clamped);
-        onFrameChangeRef.current?.(clamped);
-        updateOverlays(clamped);
-    }, [updateOverlays]);
-
-    // Native play/pause
-    const playAllVideos = useCallback(() => {
-        const rate = playbackRateRef.current;
-        const leaderId = leaderIdRef.current;
-        const leader = leaderId ? videoRefs.current.get(leaderId) : null;
-        if (leader) {
-            leader.playbackRate = rate;
-            leader.play().catch(() => {});
-        }
-        videoRefs.current.forEach((el, id) => {
-            if (id === leaderId) return;
-            el.playbackRate = rate;
-            el.play().catch(() => {});
+        setIsPlaying(false); setVideosReady(0); setError(null); setErroredVideos(new Set());
+        setRequestedFrame(currentFrameRef.current);
+        if (!totalFrames || !videosRef.current.length) return;
+        if (source && !source[1].valid) {fail(new Error('Video group has incompatible frame counts. See recording resource errors.')); return;}
+        if (videosRef.current.some(video => !elements.current.has(video.videoId))) return;
+        let active = true;
+        const opened = videosRef.current.map(video => {
+            const element = elements.current.get(video.videoId);
+            if (!element) throw new Error(`Missing video element: ${video.filename}`);
+            return new BrowserVideo(element, video.streamUrl, duration, fail);
         });
-    }, []);
-
-    const pauseAllVideos = useCallback(() => {
-        videoRefs.current.forEach((el) => { el.pause(); });
-    }, []);
-
-    // rAF playback loop
-    const tick = useCallback((timestamp: DOMHighResTimeStamp) => {
-        if (!isPlayingRef.current) return;
-
-        const leaderId = leaderIdRef.current;
-        const leader = leaderId ? videoRefs.current.get(leaderId) : null;
-        if (!leader) {
-            rafRef.current = requestAnimationFrame(tick);
-            return;
-        }
-
-        const leaderTime = leader.currentTime;
-        const newFrame = leaderTime * fpsRef.current;
-
-        if (newFrame >= totalFramesRef.current) {
-            if (isLoopingRef.current) {
-                pauseAllVideos();
-                videoRefs.current.forEach((el) => { el.currentTime = 0; });
-                currentFrameRef.current = 0;
-                followerCheckCounter.current = 0;
-                updateOverlays(0);
-                setCurrentFrame(0);
-                playAllVideos();
-                rafRef.current = requestAnimationFrame(tick);
-                return;
-            }
-            pauseAllVideos();
-            isPlayingRef.current = false;
-            const endFrame = totalFramesRef.current - 1;
-            currentFrameRef.current = endFrame;
-            updateOverlays(endFrame);
-            setIsPlaying(false);
-            setCurrentFrame(endFrame);
-            return;
-        }
-
-        const intFrame = Math.floor(newFrame);
-        const prevIntFrame = Math.floor(currentFrameRef.current);
-        currentFrameRef.current = newFrame;
-
-        if (intFrame !== prevIntFrame) {
-            updateOverlays(intFrame);
-        }
-
-        if (timestamp - lastReactUpdateRef.current >= REACT_UPDATE_INTERVAL_MS) {
-            lastReactUpdateRef.current = timestamp;
-            setCurrentFrame(intFrame);
-            onFrameChangeRef.current?.(intFrame);
-        }
-
-        followerCheckCounter.current++;
-        if (followerCheckCounter.current >= FOLLOWER_CHECK_INTERVAL) {
-            followerCheckCounter.current = 0;
-            const toleranceSec = FOLLOWER_DRIFT_TOLERANCE_FRAMES / fpsRef.current;
-            const rate = playbackRateRef.current;
-            videoRefs.current.forEach((el, id) => {
-                if (id === leaderId) return;
-                if (Math.abs(el.currentTime - leaderTime) > toleranceSec) {
-                    el.currentTime = leaderTime;
-                }
-                if (Math.abs(el.playbackRate - rate) > 0.01) {
-                    el.playbackRate = rate;
-                }
+        players.current = opened;
+        const start = currentFrameRef.current / fps;
+        void Promise.allSettled(opened.map(player => player.open(start))).then(results => {
+            if (!active) return;
+            const failed = new Set<string>();
+            const failures: string[] = [];
+            players.current = opened.filter((player, index) => {
+                const result = results[index];
+                if (result.status === 'fulfilled') return true;
+                failed.add(videosRef.current[index].videoId);
+                failures.push(`${videosRef.current[index].filename}: ${String(result.reason)}`);
+                player.close(); return false;
             });
-        }
-
-        rafRef.current = requestAnimationFrame(tick);
-    }, [pauseAllVideos, playAllVideos, updateOverlays]);
-
-    const startLoop = useCallback(() => {
-        followerCheckCounter.current = 0;
-        lastReactUpdateRef.current = 0;
-        rafRef.current = requestAnimationFrame(tick);
-    }, [tick]);
-
-    const stopLoop = useCallback(() => {
-        if (rafRef.current !== null) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
-    }, []);
-
-    useEffect(() => stopLoop, [stopLoop]);
-
-    // Metadata handler — called by video elements via onLoadedMetadata
-    const handleLoadedMetadata = useCallback((e: React.SyntheticEvent<HTMLVideoElement>) => {
-        const el = e.currentTarget;
-        if (el.duration && el.duration !== Infinity) {
-            const d = el.duration;
-            setDuration((prev) => Math.max(prev, d));
-            const frames = Math.floor(d * fpsRef.current);
-            if (totalFramesRef.current === 0 || frames < totalFramesRef.current) {
-                totalFramesRef.current = frames;
-                setTotalFrames(frames);
-            }
-        }
-        el.pause();
-        setVideosReady((prev) => prev + 1);
-    }, []);
-
-    // Error handler — called by video elements via onError. Counts the video as
-    // "ready" (so the loading gate doesn't hang forever) and records it as failed.
-    const handleVideoError = useCallback((videoId: string) => {
-        setErroredVideos((prev) => {
-            if (prev.has(videoId)) return prev;
-            const next = new Set(prev);
-            next.add(videoId);
-            return next;
+            setErroredVideos(failed); setVideosReady(players.current.length);
+            if (failures.length) setError(failures.join('\n'));
         });
-        setVideosReady((prev) => prev + 1);
-    }, []);
+        return () => {active = false; opened.forEach(player => player.close()); players.current = [];};
+    }, [videoKey, totalFrames, duration, fps, recordingId, recordingParentDirectory, elementRevision, fail]);
 
-    // Playback commands
-    const handlePlayPause = useCallback(() => {
-        if (isPlayingRef.current) {
-            isPlayingRef.current = false;
-            stopLoop();
-            pauseAllVideos();
-            setIsPlaying(false);
-            const leaderId = leaderIdRef.current;
-            const leader = leaderId ? videoRefs.current.get(leaderId) : null;
-            if (leader) {
-                const pauseFrame = Math.floor(leader.currentTime * fpsRef.current);
-                seekAllToFrame(pauseFrame);
-            }
-        } else {
-            if (Math.floor(currentFrameRef.current) >= totalFramesRef.current - 1) {
-                seekAllToFrame(0);
-            }
-            isPlayingRef.current = true;
-            setIsPlaying(true);
-            playAllVideos();
-            startLoop();
-        }
-    }, [seekAllToFrame, startLoop, stopLoop, playAllVideos, pauseAllVideos]);
+    const seek = useCallback(async (frame: number): Promise<void> => {
+        const generation = ++seekGeneration.current;
+        setIsPlaying(false);
+        const target = Math.max(0, Math.min(Math.round(frame), totalFrames - 1));
+        currentFrameRef.current = target; setRequestedFrame(target); setCurrentFrame(target);
+        onFrameChangeRef.current?.(target);
+        const current = players.current;
+        current.forEach(player => player.element.pause());
+        await Promise.all(current.map(player => player.seek(target / fps))).catch(failure => {
+            if (players.current === current && generation === seekGeneration.current) fail(failure);
+        });
+    }, [fps, totalFrames, fail]);
 
-    const handleSeekDrag = useCallback((frame: number) => {
-        if (!isDraggingRef.current) {
-            isDraggingRef.current = true;
-            wasPlayingBeforeDragRef.current = isPlayingRef.current;
-            if (isPlayingRef.current) {
-                isPlayingRef.current = false;
-                stopLoop();
-                pauseAllVideos();
-            }
-        }
-        const clamped = Math.max(0, Math.min(frame, totalFramesRef.current - 1));
-        currentFrameRef.current = clamped;
-        updateOverlays(clamped);
-        setCurrentFrame(clamped);
-        const targetTime = fpsRef.current > 0 ? clamped / fpsRef.current : 0;
-        videoRefs.current.forEach((el) => { el.currentTime = targetTime; });
-    }, [stopLoop, pauseAllVideos, updateOverlays]);
-
-    const handleSeekCommit = useCallback((frame: number) => {
-        const clamped = Math.max(0, Math.min(frame, totalFramesRef.current - 1));
-        seekAllToFrame(clamped);
-        if (wasPlayingBeforeDragRef.current) {
-            isPlayingRef.current = true;
-            setIsPlaying(true);
-            playAllVideos();
-            startLoop();
-        }
-        isDraggingRef.current = false;
-        wasPlayingBeforeDragRef.current = false;
-    }, [seekAllToFrame, playAllVideos, startLoop]);
-
-    const handleFrameStep = useCallback((delta: number) => {
-        if (isPlayingRef.current) { isPlayingRef.current = false; stopLoop(); pauseAllVideos(); setIsPlaying(false); }
-        seekAllToFrame(Math.floor(currentFrameRef.current) + delta);
-    }, [seekAllToFrame, stopLoop, pauseAllVideos]);
-
-    const handlePlaybackRateChange = useCallback((rate: number) => {
-        playbackRateRef.current = rate;
-        setPlaybackRate(rate);
-        videoRefs.current.forEach((el) => { el.playbackRate = rate; });
-    }, []);
-
-    const handleSeekToStart = useCallback(() => {
-        const wasPlaying = isPlayingRef.current;
-        if (wasPlaying) { isPlayingRef.current = false; stopLoop(); pauseAllVideos(); }
-        seekAllToFrame(0);
-        if (wasPlaying) { isPlayingRef.current = true; setIsPlaying(true); playAllVideos(); startLoop(); }
-    }, [seekAllToFrame, stopLoop, startLoop, playAllVideos, pauseAllVideos]);
-
-    const handleSeekToEnd = useCallback(() => {
-        if (isPlayingRef.current) { isPlayingRef.current = false; stopLoop(); pauseAllVideos(); setIsPlaying(false); }
-        seekAllToFrame(totalFramesRef.current - 1);
-    }, [seekAllToFrame, stopLoop, pauseAllVideos]);
-
-    const handleToggleLoop = useCallback(() => {
-        setIsLooping((prev) => !prev);
-    }, []);
-
-    // Seek to initialFrame once all videos are ready
     useEffect(() => {
-        if (allReady && !didSeekInitialRef.current && initialFrame > 0) {
-            didSeekInitialRef.current = true;
-            seekAllToFrame(initialFrame);
-        }
-    }, [allReady, initialFrame, seekAllToFrame]);
+        const current = players.current;
+        current.forEach(player => {player.element.playbackRate = playbackRate;});
+        if (isPlaying && playbackReady) {
+            measuredFps.current = null;
+            void Promise.all(current.map(player => player.element.play())).catch(failure => {if (players.current === current) fail(failure);});
+        } else current.forEach(player => player.element.pause());
+    }, [isPlaying, playbackRate, videosReady, fail, playbackReady]);
 
-    // Keyboard shortcuts
     useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-            switch (e.key) {
-                case ' ': if (e.shiftKey) break; e.preventDefault(); handlePlayPause(); break;
-                case 'ArrowLeft': e.preventDefault(); handleFrameStep(e.shiftKey ? -10 : -1); break;
-                case 'ArrowRight': e.preventDefault(); handleFrameStep(e.shiftKey ? 10 : 1); break;
-                case 'Home': e.preventDefault(); handleSeekToStart(); break;
-                case 'End': e.preventDefault(); handleSeekToEnd(); break;
-                case 'l': case 'L': e.preventDefault(); handleToggleLoop(); break;
+        const leaderElement = players.current[0]?.element;
+        if (!leaderElement || !videosReady) return;
+        let handle = 0;
+        let lastUi = 0;
+        let startTime = performance.now();
+        let count = 0;
+        const tick = (now: number, metadata: VideoFrameCallbackMetadata): void => {
+            const frame = isPlaying ? Math.min(totalFrames - 1, Math.max(0, Math.round(metadata.mediaTime * fps))) : currentFrameRef.current;
+            currentFrameRef.current = frame;
+            onFrameChangeRef.current?.(frame);
+            const seconds = Math.floor(metadata.mediaTime);
+            const timecode = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60,
+                Math.floor((metadata.mediaTime - seconds) * fps)].map(value => String(value).padStart(2, '0')).join(':');
+            const timestamp = settingsRef.current.timestampFormat === 'timecode' ? timecode : `${metadata.mediaTime.toFixed(3)} s`;
+            frameLabels.current.forEach(label => label.draw(`~F${frame} | ${timestamp}`));
+            if (isPlaying) {
+                count++;
+                if (now - startTime >= 500) {measuredFps.current = count * 1000 / (now - startTime); count = 0; startTime = now;}
+            }
+            if (now - lastUi >= 100) {setCurrentFrame(frame); lastUi = now;}
+            handle = leaderElement.requestVideoFrameCallback(tick);
+        };
+        const ended = (): void => {void seek(isLooping ? 0 : totalFrames - 1).then(() => {if (isLooping) setIsPlaying(true);});};
+        leaderElement.addEventListener('ended', ended);
+        handle = leaderElement.requestVideoFrameCallback(tick);
+        return () => {leaderElement.cancelVideoFrameCallback(handle); leaderElement.removeEventListener('ended', ended);};
+    }, [videosReady, isPlaying, isLooping, fps, totalFrames, seek]);
+
+    const setVideoRef = useCallback((id: string, element: HTMLVideoElement | null): void => {
+        if ((elements.current.get(id) ?? null) === element) return;
+        if (element) elements.current.set(id, element); else elements.current.delete(id);
+        setElementRevision(revision => revision + 1);
+    }, []);
+    const setFrameOverlayRef = useCallback((id: string, element: HTMLCanvasElement | null): void => {
+        if (element) frameLabels.current.set(id, new PlaybackLabel(element)); else frameLabels.current.delete(id);
+    }, []);
+    const getDisplayFps = useCallback(() => measuredFps.current, []);
+    const getRecordingTime = useCallback(() => leader?.timeline.timestamps_s[currentFrameRef.current] ?? null, [leader]);
+    const setPlaybackRun = useCallback((run: PlaybackRun): void => {
+        const saved = new Map(run.media.map(item => [JSON.stringify([item.video_source, item.video_filename]), item]));
+        setMedia((bundle?.media ?? []).map(item => saved.get(JSON.stringify([item.video_source, item.video_filename])) ?? item));
+    }, [bundle]);
+    const getCachedFrames = useCallback((): number[] => {
+        const ranges = players.current[0]?.element.buffered;
+        if (!ranges) return [];
+        const frames: number[] = [];
+        for (let i = 0; i < ranges.length; i++) for (let n = Math.ceil(ranges.start(i) * fps); n < Math.min(totalFrames, ranges.end(i) * fps); n++) frames.push(n);
+        return frames;
+    }, [fps, totalFrames]);
+    const handlePlayPause = useCallback((): void => {
+        if (!playbackReady) return;
+        if (isPlaying) setRequestedFrame(currentFrameRef.current);
+        else if (currentFrameRef.current >= totalFrames - 1) {void seek(0).then(() => setIsPlaying(true)); return;}
+        setIsPlaying(value => !value);
+    }, [isPlaying, totalFrames, seek, playbackReady]);
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent): void => {
+            if (event.target instanceof HTMLElement && (event.target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(event.target.tagName))) return;
+            switch (event.key) {
+                case ' ': event.preventDefault(); handlePlayPause(); break;
+                case 'ArrowLeft': event.preventDefault(); seek(currentFrameRef.current - 1); break;
+                case 'ArrowRight': event.preventDefault(); seek(currentFrameRef.current + 1); break;
+                case 'Home': event.preventDefault(); seek(0); break;
+                case 'End': event.preventDefault(); seek(totalFrames - 1); break;
             }
         };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [handlePlayPause, handleFrameStep, handleSeekToStart, handleSeekToEnd, handleToggleLoop]);
-
-    // Ref registration callbacks
-    const setVideoRef = useCallback((videoId: string, el: HTMLVideoElement | null) => {
-        if (el) videoRefs.current.set(videoId, el);
-        else videoRefs.current.delete(videoId);
-    }, []);
-
-    const setFrameOverlayRef = useCallback((videoId: string, el: HTMLElement | null) => {
-        if (el) frameOverlayRefs.current.set(videoId, el);
-        else frameOverlayRefs.current.delete(videoId);
-    }, []);
-
-    const setTimeOverlayRef = useCallback((videoId: string, el: HTMLElement | null) => {
-        if (el) timeOverlayRefs.current.set(videoId, el);
-        else timeOverlayRefs.current.delete(videoId);
-    }, []);
-
+        window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
+    }, [handlePlayPause, seek]);
     return {
-        // State
-        isPlaying,
-        currentFrame,
-        totalFrames,
-        duration,
-        playbackRate,
-        fps,
-        currentTime,
-        settings,
-        isLooping,
-        allReady,
-        videosReady,
-        erroredVideos,
-
-        // Setters
-        setSettings,
-
-        // Handlers
-        handlePlayPause,
-        handleSeekDrag,
-        handleSeekCommit,
-        handleFrameStep,
-        handlePlaybackRateChange,
-        handleSeekToStart,
-        handleSeekToEnd,
-        handleToggleLoop,
-        handleLoadedMetadata,
-        handleVideoError,
-
-        // Ref registration
-        setVideoRef,
-        setFrameOverlayRef,
-        setTimeOverlayRef,
-
-        // Internal refs exposed for SyncedVideoPlayer overlay rendering
-        settingsRef,
-        frameTimestampsRef,
-        fpsRef,
-        currentFrameRef,
-        totalFramesRef,
+        manifest: bundle?.manifest ?? null, setPlaybackRun, reloadManifest, error, getRecordingTime, getCachedFrames, getDisplayFps,
+        seekFrame: isPlaying ? currentFrame : requestedFrame,
+        isPlaying, currentFrame, totalFrames, duration, playbackRate, fps, currentTime: currentFrame / fps, settings,
+        isLooping, videosReady, allReady: videosReady > 0 && videosReady + erroredVideos.size === videos.length,
+        erroredVideos, setSettings, handlePlayPause, isSeeking: false,
+        handleSeekDrag: seek, handleSeekCommit: seek,
+        handleFrameStep: (delta: number): void => {void seek(currentFrameRef.current + delta);},
+        handlePlaybackRateChange: setPlaybackRate,
+        handleSeekToStart: (): void => {void seek(0);}, handleSeekToEnd: (): void => {void seek(totalFrames - 1);},
+        handleToggleLoop: (): void => setIsLooping(value => !value),
+        setVideoRef, setFrameOverlayRef, currentFrameRef,
     };
 }
-
 export type PlaybackController = ReturnType<typeof usePlaybackController>;

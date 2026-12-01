@@ -1,3 +1,5 @@
+import {createPortal} from 'react-dom';
+import {CalibrationBoardMode, CALIBRATION_SOLVER_LABELS} from "@/store/slices/calibration/calibration-types";
 import React, {
   useCallback,
   useEffect,
@@ -10,35 +12,22 @@ import ValueSelector from "@/components/ui-components/ValueSelector";
 import IconButton from "@/components/ui-components/IconButton";
 import NameDropdownSelector from "@/components/ui-components/NameDropdownSelector";
 import { useCalibration } from "@/hooks/useCalibration";
-import { CalibrationSolverMethod } from "@/store/slices/calibration";
 import PromptTooltip from "@/components/ui-components/PromptTooltip";
 import charucoSettingsImage from "@/assets/images/charuco_settings.webp";
 
-type BoardPreset = "5 x 3" | "7 x 5" | "Custom";
+enum BoardPreset { AUTO = "AUTO", LETTER = "5 x 3", TEST = "7 x 5", CUSTOM = "Custom" }
 
 interface BoardPresetDims {
   squares_x: number;
   squares_y: number;
 }
 
-const BOARD_PRESETS: Record<Exclude<BoardPreset, "Custom">, BoardPresetDims> = {
+const BOARD_PRESETS: Record<BoardPreset.LETTER | BoardPreset.TEST, BoardPresetDims> = {
   "5 x 3": { squares_x: 5, squares_y: 3 },
   "7 x 5": { squares_x: 7, squares_y: 5 },
 };
 
-const PRESET_OPTIONS: BoardPreset[] = ["5 x 3", "7 x 5", "Custom"];
-
-const PRESET_OPTIONS_SOLVER = ["Anipose legacy", "Accurate"];
-
-const solverLabelToMethod: Record<string, CalibrationSolverMethod> = {
-  "Anipose legacy": "anipose",
-  Accurate: "pyceres",
-};
-
-const solverMethodToLabel: Record<CalibrationSolverMethod, string> = {
-  anipose: "Anipose legacy",
-  pyceres: "Accurate",
-};
+const PRESET_OPTIONS: BoardPreset[] = Object.values(BoardPreset);
 
 interface CalibrationSettingsProps {
   onClose?: () => void;
@@ -46,16 +35,8 @@ interface CalibrationSettingsProps {
 
 const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
   const modalRef = useRef<HTMLDivElement>(null);
-  const { config, updateCalibrationConfig, pyceresAvailable } = useCalibration();
+  const { config, updateCalibrationConfig } = useCalibration();
   const board = config.charucoBoard;
-
-  const solverOptions = useMemo(
-    () =>
-      pyceresAvailable === false
-        ? PRESET_OPTIONS_SOLVER.filter((label) => label !== "Accurate")
-        : PRESET_OPTIONS_SOLVER,
-    [pyceresAvailable],
-  );
 
   const handleClose = useCallback(() => {
     if (onClose) onClose();
@@ -84,6 +65,7 @@ const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
   }, [handleClose]);
 
   const currentPreset = useMemo<BoardPreset>(() => {
+    if (config.boardMode === CalibrationBoardMode.AUTO) return BoardPreset.AUTO;
     for (const [preset, dims] of Object.entries(BOARD_PRESETS)) {
       if (
         dims.squares_x === board.squares_x &&
@@ -92,8 +74,8 @@ const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
         return preset as BoardPreset;
       }
     }
-    return "Custom";
-  }, [board.squares_x, board.squares_y]);
+    return BoardPreset.CUSTOM;
+  }, [board.squares_x, board.squares_y, config.boardMode]);
 
   const [forcedCustom, setForcedCustom] = useState(false);
   const [showTooltip, setShowTooltip] = useState(() => {
@@ -116,33 +98,31 @@ const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
     });
   }, []);
 
-  const displayedPreset: BoardPreset = forcedCustom ? "Custom" : currentPreset;
+  const displayedPreset: BoardPreset = forcedCustom ? BoardPreset.CUSTOM : currentPreset;
 
   const handlePresetChange = useCallback(
     (value: string) => {
       const preset = value as BoardPreset;
-      if (preset === "Custom") {
+      if (preset === BoardPreset.CUSTOM) {
+        updateCalibrationConfig({boardMode: CalibrationBoardMode.EXPLICIT});
         setForcedCustom(true);
         return;
       }
       setForcedCustom(false);
+      if (preset === BoardPreset.AUTO) {
+        updateCalibrationConfig({boardMode: CalibrationBoardMode.AUTO});
+        return;
+      }
       updateCalibrationConfig({
+        boardMode: CalibrationBoardMode.EXPLICIT,
         charucoBoard: { ...board, ...BOARD_PRESETS[preset] },
       });
     },
     [board, updateCalibrationConfig],
   );
 
-  const handleSolverChange = useCallback(
-    (value: string) => {
-      const method = solverLabelToMethod[value];
-      if (method) updateCalibrationConfig({ solverMethod: method });
-    },
-    [updateCalibrationConfig],
-  );
-
-  return (
-    <div className="z-10 calibration-settings-flyout pos-fixed draggable border-1 border-black elevated-sharp flex flex-col p-1 bg-dark br-2 reveal fadeIn gap-1">
+  return createPortal(
+    <div role="dialog" aria-label="ChArUco board settings" className="calibration-settings-flyout pos-fixed draggable border-1 border-black elevated-sharp flex flex-col p-1 bg-dark br-2 reveal fadeIn gap-1">
       <div
         className="gap-1 flex flex-col right-0 p-2 bg-middark br-1 z-1"
         ref={modalRef}
@@ -153,6 +133,7 @@ const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
         <div className="flex flex-row justify-content-space-between items-center">
           <div className="flex flex-row flex-1 justify-content-space-between items-center w-100">
             <SubactionHeader text="Charuco board settings" />
+            <IconButton icon="close-icon" ariaLabel="Close board settings" onClick={handleClose}/>
             <div
               data-onboarding="calibration:charuco-settings"
               className="flex flex-row pos-rel gap-1 items-center"
@@ -171,7 +152,7 @@ const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
                 text={
                   "Preset: The type of tile-based charuco board, either 3×5 or 7×5.\n" +
                   "Square length: The exact dimension of each black square. Measure this square precisely in millimeters.\n" +
-                  "Solver method: There are two options. Select the appropriate one depending on the use case."
+                  "Solver method: Anipose estimates the camera calibration from board observations."
                 }
                 image={true}
                 imageSrc={charucoSettingsImage}
@@ -185,7 +166,7 @@ const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
 
         {/* Preset dropdown */}
         <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-          <span className="text-sm">Preset</span>
+          <span className="text sm">Preset</span>
           <NameDropdownSelector
             key={displayedPreset}
             options={PRESET_OPTIONS}
@@ -195,9 +176,13 @@ const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
           />
         </div>
 
+        {displayedPreset === BoardPreset.AUTO && <p className="text sm">
+          Detects the board layout only: 5×3 first, then 7×5.
+          Measure your board and enter its square length below; AUTO cannot determine physical size.
+        </p>}
         {/* X Square Size */}
         <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-          <span className="text-sm">X Square Size</span>
+          <span className="text sm">X Square Size</span>
           <ValueSelector
             value={board.squares_x}
             min={2}
@@ -215,7 +200,7 @@ const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
 
         {/* Y Square Size */}
         <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-          <span className="text-sm">Y Square Size</span>
+          <span className="text sm">Y Square Size</span>
           <ValueSelector
             value={board.squares_y}
             min={2}
@@ -235,7 +220,7 @@ const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
 
         {/* Square length */}
         <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-          <span className="text-sm">Square length</span>
+          <span className="text sm">Square length</span>
           <ValueSelector
             value={board.square_length_mm}
             min={1}
@@ -252,26 +237,12 @@ const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
 
         <SubactionHeader text="Solver settings" />
 
-        {/* Method dropdown (only shown when there's a choice to make) */}
-        {solverOptions.length > 1 ? (
-          <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-            <span className="text-sm">Method</span>
-            <NameDropdownSelector
-              key={config.solverMethod}
-              options={solverOptions}
-              initialValue={solverMethodToLabel[config.solverMethod]}
-              onChange={handleSolverChange}
-              className="flex flex-row"
-            />
-          </div>
-        ) : (
-          <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-            <span className="text-sm">Method</span>
-            <span className="text-sm">{solverMethodToLabel[config.solverMethod]}</span>
-          </div>
-        )}
+        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
+          <span className="text sm">Method</span>
+          <span className="text sm">{CALIBRATION_SOLVER_LABELS[config.solverMethod]}</span>
+        </div>
       </div>
-    </div>
+    </div>, document.body
   );
 };
 

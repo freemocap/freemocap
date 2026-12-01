@@ -1,18 +1,21 @@
-import {createSelector, createSlice, PayloadAction} from '@reduxjs/toolkit';
-import {RootState} from '../../types';
+import {CalibrationAlignmentMethodSchema, CalibrationCreationAlignmentMethodSchema, CalibrationBoardMode, CalibrationSolverMethodSchema} from "./calibration-types";
+import {createSelector, createSlice, isAnyOf, PayloadAction} from '@reduxjs/toolkit';
+import {RootState} from '../../root-state-types';
 import {loadFromStorage} from '@/store/persistence';
+import {saveCalibrationTransform} from './calibration-save';
+import {serverDisconnected} from '@/store/slices/connection/connection-slice';
 import {
     calibrateRecording,
-    checkPyceresAvailability,
     loadCalibrationForRecording,
+    loadRecordingCalibrationDefault,
     loadCalibrationToml,
+    loadMostRecentCalibration, loadRealtimeCalibrationDefault, restoreCalibrationSelection,
     startCalibrationRecording,
     stopCalibrationRecording,
 } from '@/store/slices/calibration/calibration-thunks';
 import {
     selectActiveRecordingFullPath,
     selectActiveRecordingOrigin,
-    selectEffectiveRecordingPath,
 } from '@/store/slices/active-recording/active-recording-slice';
 
 export type {
@@ -29,7 +32,6 @@ export interface CalibrationDirectoryInfo {
     canRecord: boolean;
     canCalibrate: boolean;
     cameraCalibrationTomlPath: string | null;
-    lastSuccessfulCalibrationTomlPath: string | null;
     hasSynchronizedVideos: boolean;
     hasVideos: boolean;
     errorMessage: string | null;
@@ -40,43 +42,65 @@ export interface CalibrationState {
     isRecording: boolean;
     recordingProgress: number;
     isLoading: boolean;
+    isSaving: boolean;
     error: string | null;
     directoryInfo: CalibrationDirectoryInfo | null;
     loadedCalibration: LoadedCalibration | null;
+    loadRequestId: string | null;
+    defaultRecordingPath: string | null;
+    mostRecentLoadAttempted: boolean;
     dismissedCalibrationPath: string | null;
-    pyceresAvailable: boolean | null;
-    isCheckingPyceresAvailability: boolean;
 }
 
 const DEFAULT_CALIBRATION_CONFIG: CalibrationConfig = {
+    boardMode: CalibrationBoardMode.AUTO,
     charucoBoard: { squares_x: 5, squares_y: 3, square_length_mm: 54 },
     minSharedViewsPerCamera: 200,
     autoStopOnMinViewCount: true,
-    solverMethod: 'anipose',
-    useGroundplane: false,
+    solverMethod: CalibrationSolverMethodSchema.enum.anipose,
+    alignmentMethod: CalibrationAlignmentMethodSchema.enum.charuco,
 };
 
-const _persistedCalibrationConfig = loadFromStorage<CalibrationConfig | null>('calibration.config', null);
+const _persistedCalibrationConfig = loadFromStorage<
+    (Omit<Partial<CalibrationConfig>, 'alignmentMethod'> & {alignmentMethod?: unknown}) | null
+>('calibration.config', null);
 
 const initialState: CalibrationState = {
-    config: _persistedCalibrationConfig ?? { ...DEFAULT_CALIBRATION_CONFIG },
+    config: {
+        ...DEFAULT_CALIBRATION_CONFIG,
+        ..._persistedCalibrationConfig,
+        alignmentMethod: CalibrationCreationAlignmentMethodSchema.nullable()
+            .catch(DEFAULT_CALIBRATION_CONFIG.alignmentMethod)
+            .parse(_persistedCalibrationConfig?.alignmentMethod === CalibrationAlignmentMethodSchema.enum.person
+                ? null : _persistedCalibrationConfig?.alignmentMethod),
+        solverMethod: CalibrationSolverMethodSchema
+            .catch(DEFAULT_CALIBRATION_CONFIG.solverMethod)
+            .parse(_persistedCalibrationConfig?.solverMethod),
+    },
     isRecording: false,
     recordingProgress: 0,
     isLoading: false,
+    isSaving: false,
     error: null,
     directoryInfo: null,
     loadedCalibration: null,
+    loadRequestId: null,
+    defaultRecordingPath: null,
+    mostRecentLoadAttempted: false,
     dismissedCalibrationPath: null,
-    pyceresAvailable: null,
-    isCheckingPyceresAvailability: false,
 };
 
 export const calibrationSlice = createSlice({
     name: 'calibration',
     initialState,
     reducers: {
+        recordingCalibrationDefaultReset: (state) => {
+            state.defaultRecordingPath = null;
+        },
         calibrationConfigUpdated: (state, action: PayloadAction<Partial<CalibrationConfig>>) => {
-            state.config = { ...state.config, ...action.payload };
+            const config = { ...state.config, ...action.payload };
+            config.alignmentMethod = CalibrationCreationAlignmentMethodSchema.nullable().parse(config.alignmentMethod);
+            state.config = config;
         },
         calibrationProgressUpdated: (state, action: PayloadAction<number>) => {
             state.recordingProgress = action.payload;
@@ -87,13 +111,16 @@ export const calibrationSlice = createSlice({
         calibrationDirectoryInfoUpdated: (state, action: PayloadAction<CalibrationDirectoryInfo>) => {
             state.directoryInfo = action.payload;
         },
-        calibrationPipelineProgressReceived: (state, action: PayloadAction<{phase: string}>) => {
+        calibrationPipelineProgressReceived: (state, action: PayloadAction<{phase: string; detail: string}>) => {
+            if (action.payload.phase === 'failed') state.error = action.payload.detail;
             if (action.payload.phase === 'complete' || action.payload.phase === 'failed') {
                 state.isLoading = false;
             }
         },
         calibrationLoadedFromBundle: (state, action: PayloadAction<LoadedCalibration | null>) => {
+            state.loadRequestId = null;
             state.loadedCalibration = action.payload;
+            state.error = null;
         },
         calibrationAutoLoadDismissed: (state, action: PayloadAction<string | null>) => {
             state.dismissedCalibrationPath = action.payload;
@@ -101,6 +128,26 @@ export const calibrationSlice = createSlice({
         resetCalibrationState: () => initialState,
     },
     extraReducers: (builder) => {
+        builder.addCase(serverDisconnected, (state) => {
+            state.loadRequestId = null;
+            state.isSaving = false;
+            state.error = null;
+        });
+        builder
+            .addCase(saveCalibrationTransform.pending, (state) => {
+                state.isSaving = true;
+                state.error = null;
+            })
+            .addCase(saveCalibrationTransform.fulfilled, (state, action) => {
+                state.isSaving = false;
+                if (state.loadedCalibration?.path === action.payload.path) {
+                    state.loadedCalibration = action.payload;
+                }
+            })
+            .addCase(saveCalibrationTransform.rejected, (state, action) => {
+                state.isSaving = false;
+                state.error = action.payload ?? action.error.message ?? 'Could not save calibration.';
+            });
         builder
             .addCase(startCalibrationRecording.pending, (state) => {
                 state.isLoading = true;
@@ -132,26 +179,6 @@ export const calibrationSlice = createSlice({
             });
 
         builder
-            .addCase(loadCalibrationToml.fulfilled, (state, action) => {
-                if (action.payload) {
-                    state.loadedCalibration = action.payload;
-                }
-            })
-            .addCase(loadCalibrationToml.rejected, (state) => {
-                state.loadedCalibration = null;
-            });
-
-        builder
-            .addCase(loadCalibrationForRecording.fulfilled, (state, action) => {
-                if (action.payload) {
-                    state.loadedCalibration = action.payload;
-                }
-            })
-            .addCase(loadCalibrationForRecording.rejected, (state, action) => {
-                console.warn('[calibration] loadCalibrationForRecording rejected:', action.payload);
-            });
-
-        builder
             .addCase(calibrateRecording.pending, (state) => {
                 state.isLoading = true;
                 state.error = null;
@@ -165,19 +192,24 @@ export const calibrationSlice = createSlice({
             });
 
         builder
-            .addCase(checkPyceresAvailability.pending, (state) => {
-                state.isCheckingPyceresAvailability = true;
+            .addMatcher(isAnyOf(loadRecordingCalibrationDefault.pending, loadCalibrationToml.pending, loadCalibrationForRecording.pending, loadMostRecentCalibration.pending, loadRealtimeCalibrationDefault.pending, restoreCalibrationSelection.pending), (state, action) => {
+                if (loadRecordingCalibrationDefault.pending.match(action)) state.defaultRecordingPath = action.meta.arg;
+                state.loadRequestId = action.meta.requestId;
+                state.error = null;
+                if (isAnyOf(loadMostRecentCalibration.pending, loadRealtimeCalibrationDefault.pending, restoreCalibrationSelection.pending)(action)) state.mostRecentLoadAttempted = true;
             })
-            .addCase(checkPyceresAvailability.fulfilled, (state, action) => {
-                state.isCheckingPyceresAvailability = false;
-                state.pyceresAvailable = action.payload.available;
-                if (!action.payload.available && state.config.solverMethod === 'pyceres') {
-                    state.config.solverMethod = 'anipose';
-                }
+            .addMatcher(isAnyOf(loadRecordingCalibrationDefault.fulfilled, loadCalibrationToml.fulfilled, loadCalibrationForRecording.fulfilled, loadMostRecentCalibration.fulfilled, loadRealtimeCalibrationDefault.fulfilled, restoreCalibrationSelection.fulfilled), (state, action) => {
+                if (state.loadRequestId !== action.meta.requestId) return;
+                state.loadRequestId = null;
+                state.loadedCalibration = action.payload;
+                state.dismissedCalibrationPath = null;
             })
-            .addCase(checkPyceresAvailability.rejected, (state) => {
-                state.isCheckingPyceresAvailability = false;
-                state.pyceresAvailable = false;
+            .addMatcher(isAnyOf(loadRecordingCalibrationDefault.rejected, loadCalibrationToml.rejected, loadCalibrationForRecording.rejected, loadMostRecentCalibration.rejected, loadRealtimeCalibrationDefault.rejected, restoreCalibrationSelection.rejected), (state, action) => {
+                if (state.loadRequestId !== action.meta.requestId) return;
+                state.loadRequestId = null;
+                if (action.meta.aborted) return;
+                state.loadedCalibration = null;
+                state.error = action.payload || action.error.message || 'Failed to load calibration';
             });
     },
 });
@@ -191,7 +223,6 @@ export const selectCalibrationError = (state: RootState) => state.calibration.er
 export const selectCalibrationDirectoryInfo = (state: RootState) => state.calibration.directoryInfo;
 export const selectLoadedCalibration = (state: RootState) => state.calibration.loadedCalibration;
 export const selectDismissedCalibrationPath = (state: RootState) => state.calibration.dismissedCalibrationPath;
-export const selectPyceresAvailable = (state: RootState) => state.calibration.pyceresAvailable;
 
 export const selectCalibrationRecordingPath = selectActiveRecordingFullPath;
 
@@ -200,36 +231,8 @@ export const selectIsUsingManualCalibrationPath = createSelector(
     (origin) => origin === 'browsed',
 );
 
-export const selectCanStartCalibrationRecording = createSelector(
-    [
-        selectCalibrationIsRecording,
-        selectCalibrationIsLoading,
-        selectEffectiveRecordingPath,
-        selectCalibrationDirectoryInfo
-    ],
-    (isRecording, isLoading, effectivePath, directoryInfo) => {
-        return !isRecording && !isLoading && !!effectivePath && (directoryInfo?.canRecord ?? true);
-    }
-);
-
-export const selectCanCalibrate = createSelector(
-    [
-        selectCalibrationRecordingPath,
-        selectCalibrationIsLoading,
-        selectCalibrationIsRecording,
-        selectCalibrationDirectoryInfo,
-    ],
-    (recordingPath, isLoading, isRecording, directoryInfo) => {
-        return (
-            !!recordingPath &&
-            !isLoading &&
-            !isRecording &&
-            (directoryInfo?.canCalibrate ?? true)
-        );
-    }
-);
-
 export const {
+    recordingCalibrationDefaultReset,
     calibrationConfigUpdated,
     calibrationProgressUpdated,
     calibrationErrorCleared,

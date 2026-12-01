@@ -9,35 +9,32 @@ path — it sees the same data shapes and doesn't care about the origin.
 """
 
 import numpy as np
+from skellyforge.core.data_tensors.channel_values import ChannelValues, SPATIAL_COMPONENTS
 from numpy.typing import NDArray
 
 from freemocap.core.tasks.triangulation.helpers.triangulation_result import TriangulationResult
+from freemocap.core.tracking.observation_arrays import observation_arrays
 
 
 def project_2d_observation_to_3d(
     *,
     observation,  # skellytracker.core.data_primitives.observation.Observation
-) -> dict[str, NDArray[np.float64]]:
+) -> ChannelValues:
     """Project a single camera's per-frame observation to 3D on the Y=0 plane.
 
     Returns {point_name: ndarray(3,)} — the same shape as the ``points`` dict
     try_angulate() produces for multi-camera triangulation.
     """
-    kpts = observation.to_keypoints()
-    xy = kpts.xyz[:, :2]  # (n_points, 2)
-    names = kpts.names  # tuple[str, ...]
+    points = observation_arrays(observation)
+    xy = points.image_coordinates
+    names = points.point_names
     h, w = observation.image_size  # (height, width) in pixels
 
     # Strip the stage prefix that Observation.to_keypoints() adds ("body.nose" → "nose")
-    result: dict[str, NDArray[np.float64]] = {}
-    for i, name in enumerate(names):
-        u, v = xy[i]
-        if np.isnan(u) or np.isnan(v):
-            continue
-        dot = name.find(".")
-        canonical = name[dot + 1:] if dot != -1 else name
-        result[canonical] = np.array([u - w / 2, 0.0, h - v], dtype=np.float64)
-    return result
+    values = np.column_stack((xy[:, 0] - w / 2, np.zeros(len(xy)), h - xy[:, 1]))
+    return ChannelValues(tuple(name.split(".", 1)[-1] for name in names), values,
+                         ~np.isnan(xy).any(axis=-1), component_names=SPATIAL_COMPONENTS)
+
 
 
 def project_2d_batch_to_3d(
@@ -71,4 +68,5 @@ def project_2d_batch_to_3d(
         points_3d=points_3d,
         per_camera_weights=np.ones((n_frames, n_points, 1), dtype=np.float64),
         reprojection_error=np.zeros((1, n_frames, n_points), dtype=np.float64),
+        diagnostics=None,
     )

@@ -1,6 +1,6 @@
+import {posthocFilterConfigUpdated} from '@/store/slices/mocap';
 import React, {useCallback, useEffect, useMemo, useState} from "react";
 import {useMocap} from "@/hooks/useMocap";
-import {useCalibration} from "@/hooks/useCalibration";
 import {useDirectoryWatcher} from "@/hooks/useDirectoryWatcher";
 import {useElectronIPC} from "@/services";
 import {CalibrationTomlPicker} from "@/components/common/CalibrationTomlPicker";
@@ -11,10 +11,13 @@ import {BlenderSection} from "@/components/control-panels/mocap-control-panel/Bl
 import {RecordingStatusPanel} from "@/components/common/RecordingStatusPanel";
 import {useRecordingStatus} from "@/hooks/useRecordingStatus";
 import {selectEffectiveRecordingPath} from "@/store/slices/active-recording/active-recording-slice";
-import {useAppSelector} from "@/store";
+import {useAppSelector, useAppDispatch} from "@/store";
 import IconButton from "@/components/ui-components/IconButton";
+import {useRecordingCalibrationDefault} from '@/hooks/useRecordingCalibrationDefault';
 
 export const MocapPanel: React.FC = () => {
+    const dispatch = useAppDispatch();
+    useRecordingCalibrationDefault();
     const {setOverlayVisibility} = useServer();
     const [localError, setLocalError] = useState<string | null>(null);
     const {api, isElectron} = useElectronIPC();
@@ -41,9 +44,6 @@ export const MocapPanel: React.FC = () => {
         detectorType,
     } = useMocap();
 
-    const {
-        directoryInfo: calibrationDirectoryInfo,
-    } = useCalibration();
 
     // Effective path: actual activeRecording if any, otherwise the planned path
     const effectiveMocapPath = useAppSelector(selectEffectiveRecordingPath);
@@ -79,7 +79,8 @@ export const MocapPanel: React.FC = () => {
     }, [charucoEnabled, skeletonEnabled, setOverlayVisibility]);
 
     const [triangulateEnabled, setTriangulateEnabled] = useState(true);
-    const [filterEnabled, setFilterEnabled] = useState(true);
+    const filterEnabled = useAppSelector(state => state.mocap.config.posthoc_filter.enabled);
+    const setFilterEnabled = (enabled: boolean) => dispatch(posthocFilterConfigUpdated({enabled}));
     const [rigidBodyEnabled, setRigidBodyEnabled] = useState(true);
 
     const handleClearError = useCallback((): void => {
@@ -142,23 +143,12 @@ export const MocapPanel: React.FC = () => {
         }
     };
 
-    const effectiveCalibrationTomlPath = useMemo(() => {
-        if (calibrationTomlPath) return calibrationTomlPath;
-        if (directoryInfo?.cameraMocapTomlPath) return directoryInfo.cameraMocapTomlPath;
-        if (calibrationDirectoryInfo?.cameraCalibrationTomlPath) return calibrationDirectoryInfo.cameraCalibrationTomlPath;
-        if (directoryInfo?.lastSuccessfulCalibrationTomlPath) return directoryInfo.lastSuccessfulCalibrationTomlPath;
-        return null;
-    }, [calibrationTomlPath, directoryInfo?.cameraMocapTomlPath, calibrationDirectoryInfo?.cameraCalibrationTomlPath, directoryInfo?.lastSuccessfulCalibrationTomlPath]);
+    const effectiveCalibrationTomlPath = calibrationTomlPath;
 
-    const tomlSource = useMemo(() => {
-        if (calibrationTomlPath) return "manual" as const;
-        if (directoryInfo?.cameraMocapTomlPath) return "auto" as const;
-        if (calibrationDirectoryInfo?.cameraCalibrationTomlPath) return "calibration-panel" as const;
-        if (directoryInfo?.lastSuccessfulCalibrationTomlPath) return "last-successful" as const;
-        return "auto" as const;
-    }, [calibrationTomlPath, directoryInfo?.cameraMocapTomlPath, calibrationDirectoryInfo?.cameraCalibrationTomlPath, directoryInfo?.lastSuccessfulCalibrationTomlPath]);
 
-    const displayError = error || localError || directoryInfo?.errorMessage;
+
+    const calibrationError = useAppSelector(state => state.calibration.error);
+    const displayError = error || localError || calibrationError || directoryInfo?.errorMessage;
 
     const {
         status: recordingStatus,
@@ -182,15 +172,8 @@ export const MocapPanel: React.FC = () => {
         if (isRecording) return "Stop recording before processing";
         if (isLoading) return "Processing already in progress";
         if (!mocapRecordingPath) return "Select a recording folder to process";
-        if (!directoryInfo?.hasVideos) return "No videos found in the selected recording folder";
-        const hasAnyCalibration =
-            directoryInfo?.cameraCount === 1 ||
-            !!calibrationTomlPath ||
-            !!directoryInfo?.cameraMocapTomlPath ||
-            !!directoryInfo?.lastSuccessfulCalibrationTomlPath;
-        if (!hasAnyCalibration) return "No calibration file found — select a calibration TOML or run calibration first";
-        return "Cannot process recording";
-    }, [canProcessMocapRecording, isRecording, isLoading, mocapRecordingPath, directoryInfo, calibrationTomlPath]);
+        return null;
+    }, [canProcessMocapRecording, isRecording, isLoading, mocapRecordingPath]);
 
     return (
         <CollapsibleSidebarSection
@@ -206,8 +189,8 @@ export const MocapPanel: React.FC = () => {
                     {/* Process button at TOP per requirements */}
                     <button
                         className="button sm secondary w-full"
-                        onClick={dispatchProcessMocapRecording}
-                        disabled={!canProcessMocapRecording || isLoading}
+                        onClick={() => dispatchProcessMocapRecording()}
+                        disabled={!canProcessMocapRecording}
                         title={processBlockedReason ?? undefined}
                     >
                         Process Selected Recording
@@ -231,7 +214,7 @@ export const MocapPanel: React.FC = () => {
                             <div className="flex flex-row gap-1 items-center">
                                 <p className="text sm text-gray">Recording ID</p>
                             </div>
-                            <p className="text md text-white" style={{fontFamily: "monospace", fontWeight: 600}}>
+                            <p className="text md text-white" style={{fontFamily: 'var(--font-mono)', fontWeight: 600}}>
                                 {recordingId}
                             </p>
                         </div>
@@ -300,9 +283,9 @@ export const MocapPanel: React.FC = () => {
                     {/* Calibration TOML — redesigned compact picker */}
                     <CalibrationTomlPicker
                         tomlPath={effectiveCalibrationTomlPath}
-                        source={tomlSource}
+                        
                         onSelect={handleSelectCalibrationToml}
-                        onUseAutoDetected={clearCalibrationTomlPath}
+                        onClear={clearCalibrationTomlPath}
                         disabled={!isElectron}
                     />
 

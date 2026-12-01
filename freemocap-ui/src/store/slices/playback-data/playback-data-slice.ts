@@ -1,14 +1,21 @@
-import {createAsyncThunk, createSlice} from '@reduxjs/toolkit';
-import {RootState} from '@/store/types';
+import {serverClient} from '@/services/server/sdk';
+import {recordingLocationKey} from '@/services/recording/recording-location';
+import {PlaybackManifestSchema, type PlaybackManifest, type PlaybackMedia} from '@/services/recording/playback-data';
+import {createAsyncThunk, createSlice, type PayloadAction} from '@reduxjs/toolkit';
+import {RootState} from '@/store/root-state-types';
 import {serverUrls} from '@/services';
 import type {RecordingStatusSummary} from '@/types/recording-status';
 import type {LoadedCalibration} from '@/store/slices/calibration/calibration-slice';
+import {LoadedCalibrationSchema} from '@/store/slices/calibration/calibration-types';
 
 // ---------------------------------------------------------------------------
 // Types matching the backend RecordingBundle response
 // ---------------------------------------------------------------------------
 
 export interface PlaybackBundle {
+    manifest: PlaybackManifest | null;
+    errors: Array<{resource: string; item: string; message: string}>;
+    media: PlaybackMedia[];
     recordingId: string;
     recordingFps: number | null;
     totalFrames: number | null;
@@ -27,16 +34,13 @@ export interface PlaybackBundle {
             }>;
         }>;
     };
-    timestamps: {
-        timestamps?: Record<string, number[]>;
-        warnings?: string[];
-    };
     calibration: LoadedCalibration | null;
-    trackerSchema: Record<string, unknown>;
-    statusSummary: RecordingStatusSummary;
+    trackerSchema: Record<string, unknown> | null;
+    statusSummary: RecordingStatusSummary | null;
 }
 
 export interface PerRecordingPlaybackData {
+    requestId: string | null;
     bundle: PlaybackBundle | null;
     isLoading: boolean;
     error: string | null;
@@ -56,11 +60,13 @@ const initialState: PlaybackDataState = {
 };
 
 const emptyEntry = (): PerRecordingPlaybackData => ({
+    requestId: null,
     bundle: null,
     isLoading: false,
     error: null,
     fetchedAt: null,
 });
+
 
 // ---------------------------------------------------------------------------
 // Thunk
@@ -72,20 +78,14 @@ export const fetchPlaybackBundle = createAsyncThunk<
     { state: RootState; rejectValue: string }
 >(
     'playbackData/fetchBundle',
-    async ({recordingId, recordingParentDirectory}, {rejectWithValue}) => {
+    async ({recordingId, recordingParentDirectory}, {rejectWithValue, signal}) => {
         try {
-            const bundleUrl = serverUrls.endpoints.playbackBundle(recordingId);
-            const params = new URLSearchParams();
-            if (recordingParentDirectory) {
-                params.set('recording_parent_directory', recordingParentDirectory);
-            }
-            const queryString = params.toString();
-            const url = queryString ? `${bundleUrl}?${queryString}` : bundleUrl;
-            const response = await fetch(url);
+            const response = await serverClient().responses.recordings_get_recording_bundle({path:{recording_id:recordingId},query:{recording_parent_directory:recordingParentDirectory},signal});
             if (!response.ok) {
                 throw new Error(`Bundle fetch failed: ${response.status}`);
             }
             const data = await response.json();
+            const manifest = PlaybackManifestSchema.nullable().parse(data.manifest);
 
             const baseUrl = serverUrls.getHttpUrl();
             const sources: PlaybackBundle['videos']['sources'] = {};
@@ -105,6 +105,9 @@ export const fetchPlaybackBundle = createAsyncThunk<
 
             return {
                 recordingId: data.recording_id,
+                manifest,
+                errors: data.errors,
+                media: data.media,
                 recordingFps: data.recording_fps ?? null,
                 totalFrames: data.total_frames ?? null,
                 durationSeconds: data.duration_seconds ?? null,
@@ -112,16 +115,9 @@ export const fetchPlaybackBundle = createAsyncThunk<
                     preferredSource: data.videos.preferred_source,
                     sources,
                 },
-                timestamps: data.timestamps ?? {},
-                calibration: data.calibration ?? null,
-                trackerSchema: data.tracker_schema ?? {
-                    name: 'fallback',
-                    tracker_type: 'unknown',
-                    tracked_points: [],
-                    connections: [],
-                    landmark_schema: 'generic',
-                },
-                statusSummary: data.status_summary ?? {},
+                calibration: LoadedCalibrationSchema.nullable().parse(data.calibration ?? null),
+                trackerSchema: data.tracker_schema,
+                statusSummary: data.status_summary,
             };
         } catch (error) {
             return rejectWithValue(
@@ -130,10 +126,10 @@ export const fetchPlaybackBundle = createAsyncThunk<
         }
     },
     {
-        condition: ({recordingId}, {getState}) => {
+        condition: ({recordingId, recordingParentDirectory}, {getState}) => {
             const state = getState();
-            const existing = state.playbackData.byRecordingId[recordingId];
-            if (existing?.bundle || existing?.isLoading) return false;
+            const existing = state.playbackData.byRecordingId[recordingLocationKey(recordingId, recordingParentDirectory)];
+            if (existing?.isLoading) return false;
             return true;
         },
     },
@@ -146,17 +142,24 @@ export const fetchPlaybackBundle = createAsyncThunk<
 export const playbackDataSlice = createSlice({
     name: 'playbackData',
     initialState,
-    reducers: {},
+    reducers: {
+        recordingPlaybackInvalidated: (state, action: PayloadAction<{recordingId: string; recordingParentDirectory: string}>) => {
+            const key = recordingLocationKey(action.payload.recordingId, action.payload.recordingParentDirectory);
+            state.byRecordingId[key] = emptyEntry();
+        },
+    },
     extraReducers: (builder) => {
         builder
             .addCase(fetchPlaybackBundle.pending, (state, action) => {
-                const id = action.meta.arg.recordingId;
+                const id = recordingLocationKey(action.meta.arg.recordingId, action.meta.arg.recordingParentDirectory);
                 const prev = state.byRecordingId[id] ?? emptyEntry();
-                state.byRecordingId[id] = {...prev, isLoading: true, error: null};
+                state.byRecordingId[id] = {...prev, requestId: action.meta.requestId, isLoading: true, error: null};
             })
             .addCase(fetchPlaybackBundle.fulfilled, (state, action) => {
-                const id = action.payload.recordingId;
+                const id = recordingLocationKey(action.meta.arg.recordingId, action.meta.arg.recordingParentDirectory);
+                if (state.byRecordingId[id]?.requestId !== action.meta.requestId) return;
                 state.byRecordingId[id] = {
+                    requestId: null,
                     bundle: action.payload,
                     isLoading: false,
                     error: null,
@@ -164,10 +167,12 @@ export const playbackDataSlice = createSlice({
                 };
             })
             .addCase(fetchPlaybackBundle.rejected, (state, action) => {
-                const id = action.meta.arg.recordingId;
+                const id = recordingLocationKey(action.meta.arg.recordingId, action.meta.arg.recordingParentDirectory);
+                if (state.byRecordingId[id]?.requestId !== action.meta.requestId) return;
                 const prev = state.byRecordingId[id] ?? emptyEntry();
                 state.byRecordingId[id] = {
                     ...prev,
+                    requestId: null,
                     isLoading: false,
                     error: action.payload ?? 'Failed to fetch playback bundle',
                     fetchedAt: null,
@@ -180,16 +185,21 @@ export const playbackDataSlice = createSlice({
 // Selectors
 // ---------------------------------------------------------------------------
 
-export const selectPlaybackBundle = (recordingId: string | null | undefined) =>
+export const selectPlaybackBundle = (recordingId: string | null | undefined, parent: string | null | undefined) =>
     (state: RootState): PlaybackBundle | null => {
         if (!recordingId) return null;
-        return state.playbackData.byRecordingId[recordingId]?.bundle ?? null;
+        return state.playbackData.byRecordingId[recordingLocationKey(recordingId, parent)]?.bundle ?? null;
     };
 
-export const selectPlaybackBundleIsLoading = (recordingId: string | null | undefined) =>
+export const selectPlaybackBundleIsLoading = (recordingId: string | null | undefined, parent: string | null | undefined) =>
     (state: RootState): boolean => {
         if (!recordingId) return false;
-        return state.playbackData.byRecordingId[recordingId]?.isLoading ?? false;
+        return state.playbackData.byRecordingId[recordingLocationKey(recordingId, parent)]?.isLoading ?? false;
     };
 
+export const selectPlaybackBundleError = (recordingId: string | null, parent: string | null | undefined) =>
+    (state: RootState): string | null => recordingId
+        ? state.playbackData.byRecordingId[recordingLocationKey(recordingId, parent)]?.error ?? null : null;
+
 export default playbackDataSlice.reducer;
+export const {recordingPlaybackInvalidated} = playbackDataSlice.actions;

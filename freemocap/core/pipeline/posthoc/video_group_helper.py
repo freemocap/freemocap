@@ -3,17 +3,18 @@ Simplified VideoHelper with OpenCV best practices.
 Includes smart frame reading and caching.
 """
 
-import json
 import logging
 from collections import OrderedDict
 from pathlib import Path
 
-import cv2
 import numpy as np
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 
-from skellycam.core.recorders.videos.parse_video_filename import ParsedVideoFilename, VIDEO_EXTENSIONS
-from skellycam.core.types.type_overloads import CameraIdString, CameraIndexInt
+from skellycam.core.recorders.videos.video_filename import VIDEO_EXTENSIONS
+from skellycam.core.recorders.videos.sequential_video_reader import SequentialVideoReader
+from skellycam.core.recorders.videos.video_file_metadata import VideoFileMetadata
+from skellycam.core.recorders.videos.video_associations import VideoAssociations
+from skellycam.core.types.type_overloads import CameraIdString
 
 logger = logging.getLogger(__name__)
 
@@ -50,21 +51,6 @@ class VideoMetadata(BaseModel):
                     f"end_frame ({end_frame}) exceeds total frame_count ({total_frame_count})"
                 )
         return values
-
-    @property
-    def parsed_filename(self) -> ParsedVideoFilename:
-        return ParsedVideoFilename.from_path(self.file_path)
-
-    @property
-    def recording_name(self) -> str:
-        return self.parsed_filename.recording_name
-
-    @property
-    def camera_id(self) -> CameraIdString:
-        return self.parsed_filename.camera_id
-    @property
-    def camera_index(self) -> CameraIndexInt:
-        return self.parsed_filename.camera_index
 
 
 
@@ -117,7 +103,7 @@ class VideoHelper(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     video_path: Path
-    video_reader: cv2.VideoCapture = Field(exclude=True)
+    video_reader: SequentialVideoReader = Field(exclude=True)
     metadata: VideoMetadata
     cache: FrameCache = Field(default_factory=lambda: FrameCache())
 
@@ -144,35 +130,15 @@ class VideoHelper(BaseModel):
             video_path: Path to the video file
             cache_size_mb: Maximum cache size in megabytes
         """
-        if not video_path.exists():
-            raise FileNotFoundError(f"Video file not found: {video_path}")
-
-        # Open video capture
-        video_reader = cv2.VideoCapture(str(video_path))
-        if not video_reader.isOpened():
-            raise RuntimeError(f"Failed to open video file: {video_path}")
-
-        # Extract metadata
-        width = int(video_reader.get(cv2.CAP_PROP_FRAME_WIDTH))
-        height = int(video_reader.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        fps = video_reader.get(cv2.CAP_PROP_FPS)
-        frame_count = int(video_reader.get(cv2.CAP_PROP_FRAME_COUNT))
-        fourcc_code = int(video_reader.get(cv2.CAP_PROP_FOURCC))
-
-        # Convert fourcc to string
-        fourcc = "".join([chr((fourcc_code >> 8 * i) & 0xFF) for i in range(4)])
-
-        # Calculate duration
-        duration_seconds = frame_count / fps if fps > 0 else 0.0
-
+        properties = VideoFileMetadata.from_path(path=video_path)
         metadata = VideoMetadata(
-            file_path = video_path,
-            width=width,
-            height=height,
-            fps=fps,
-            frame_count=frame_count,
-            fourcc=fourcc,
-            duration_seconds=duration_seconds
+            file_path=properties.file_path,
+            width=properties.width,
+            height=properties.height,
+            fps=properties.reported_fps,
+            frame_count=properties.reported_frame_count,
+            fourcc=properties.fourcc,
+            duration_seconds=properties.reported_frame_count / properties.reported_fps,
         )
 
         # Create cache
@@ -180,7 +146,7 @@ class VideoHelper(BaseModel):
 
         return cls(
             video_path=video_path,
-            video_reader=video_reader,
+            video_reader=SequentialVideoReader(path=video_path),
             metadata=metadata,
             cache=cache
         )
@@ -216,9 +182,10 @@ class VideoHelper(BaseModel):
         # Check cache first
         cached_frame = self.cache.get(frame_number)
         if cached_frame is not None:
+            self.last_read_frame = frame_number
             return cached_frame
 
-        frame = self._read_sequential(frame_number)
+        frame = self.video_reader.read_bgr(frame_number=frame_number)
 
 
         if frame is None:
@@ -227,29 +194,6 @@ class VideoHelper(BaseModel):
         # Cache the frame
         self.cache.put(frame_number, frame)
         self.last_read_frame = frame_number
-
-        return frame
-
-
-
-    def _read_sequential(self, frame_number: int) -> np.ndarray:
-        """Read a frame by seeking forward from the last read position.
-
-        Skips the frames between the last read and the target with grab() (cheap,
-        no decode), then read()s the target frame itself (grab + decode). The
-        target must be grabbed too — calling retrieve() alone would decode the
-        previously-grabbed frame, and on the very first read (last_read_frame=-1)
-        there is no grabbed frame at all.
-        """
-        frames_to_skip = frame_number - self.last_read_frame - 1
-        for _ in range(frames_to_skip):
-            if not self.video_reader.grab():
-                raise RuntimeError(f"Failed to grab frame while seeking to {frame_number}")
-
-        # Grab + decode the target frame.
-        ret, frame = self.video_reader.read()
-        if not ret or frame is None:
-            raise RuntimeError(f"Failed to retrieve frame {frame_number}")
 
         return frame
 
@@ -323,7 +267,7 @@ class VideoHelper(BaseModel):
 
     def close(self) -> None:
         """Clean up resources."""
-        self.video_reader.release()
+        self.video_reader.close()
         self.cache.clear()
 
     def __str__(self) -> str:
@@ -363,15 +307,12 @@ class VideoGroupHelper(BaseModel):
         extra="forbid",
         frozen=True
     )
+    # The group owns open readers; callers must close the group after use.
     videos: dict[CameraIdString, VideoHelper]
-    video_metadata_by_id: dict[CameraIdString, VideoMetadata]
-    # True if camera_id keys came from the recording manifest (authoritative).
-    # False if they came from filename parsing (best-effort).
-    keyed_from_manifest: bool = False
-    # True if filename parsing had to fall back to alphabetical reindex
-    # because indices were missing or colliding. Operator should verify
-    # the camera assignment is correct. Always False when keyed_from_manifest.
-    filename_reindex_applied: bool = False
+
+    @property
+    def video_metadata_by_id(self) -> dict[CameraIdString, VideoMetadata]:
+        return {source: video.metadata for source, video in self.videos.items()}
 
     @property
     def camera_ids(self) -> list[CameraIdString]:
@@ -385,7 +326,7 @@ class VideoGroupHelper(BaseModel):
         return list(frame_counts)[0]
 
     @model_validator(mode="after")
-    def validate_videos(self):
+    def validate_videos(self) -> "VideoGroupHelper":
         if len(self.videos) == 0:
             raise ValueError("VideoGroup must contain at least one video.")
         if len(set(video.metadata.frame_count for video in self.videos.values())) != 1:
@@ -393,79 +334,41 @@ class VideoGroupHelper(BaseModel):
         return self
 
     @classmethod
-    def from_video_paths(cls, video_paths: list[str | Path], close_videos: bool = True) -> "VideoGroupHelper":
-        """Create VideoGroupHelper from a list of video file paths.
+    def from_video_paths(cls, video_paths: list[str | Path]) -> "VideoGroupHelper":
+        """Use complete filenames as local source labels, without inferring physical cameras."""
+        paths = [Path(path).expanduser().resolve(strict=True) for path in video_paths]
+        names = [path.name for path in paths]
+        if len(set(names)) != len(names):
+            raise ValueError("Duplicate video filenames require an explicit source-to-video association")
+        return cls.from_source_paths(source_paths=dict(zip(names, paths, strict=True)))
 
-        Camera IDs and indices are extracted via ParsedVideoFilename.from_path(),
-        which tries the canonical SkellyCam format first then falls back to
-        heuristic extraction (cam-prefix, trailing-int, alphabetical ordering).
-        """
-        paths = sorted(Path(p) for p in video_paths)
-        parsed_list = [ParsedVideoFilename.from_path(p) for p in paths]
-
-        # Detect collisions or unknown indices (-1 sentinel) and re-assign
-        indices = [pv.camera_index for pv in parsed_list]
-        reindex_applied = -1 in indices or len(set(indices)) < len(indices)
-        if reindex_applied:
-            filename_index_list = ", ".join(
-                f"{path.name} (idx={pv.camera_index}, id={pv.camera_id})"
-                for pv, path in zip(parsed_list, paths)
-            )
-            logger.warning(
-                f"Camera indices are ambiguous or colliding ({indices}); "
-                f"re-assigning by alphabetical filename order. "
-                f"This usually means the folder contains videos from more than one recording "
-                f"(stale/leftover files). Files: {filename_index_list}. "
-                f"Verify the camera_id → video mapping is correct."
-            )
-            for i, pv in enumerate(parsed_list):
-                pv.camera_index = i
-
-        # Sort by camera_index and build VideoHelper map keyed by camera_id
-        pairs = sorted(zip(parsed_list, paths), key=lambda x: x[0].camera_index)
-
+    @classmethod
+    def from_source_paths(cls, *, source_paths: dict[str, Path]) -> "VideoGroupHelper":
+        """Open an explicitly ordered source mapping and own its readers."""
+        paths = [path.resolve(strict=True) for path in source_paths.values()]
+        if len(set(paths)) != len(paths):
+            raise ValueError("Multiple sources reference the same video file")
+        if any(not source.strip() or source != source.strip() for source in source_paths):
+            raise ValueError("Video source IDs must be nonempty and have no surrounding whitespace")
         videos: dict[CameraIdString, VideoHelper] = {}
-        for pv, path in pairs:
-            videos[pv.camera_id] = VideoHelper.from_video_path(path)
-
-        instance = cls(
-            videos=videos,
-            video_metadata_by_id={vid_id: vid.metadata for vid_id, vid in videos.items()},
-            keyed_from_manifest=False,
-            filename_reindex_applied=reindex_applied,
-        )
-        if close_videos:
-            instance.close()
-        return instance
+        try:
+            for source, path in zip(source_paths, paths, strict=True):
+                videos[source] = VideoHelper.from_video_path(video_path=path)
+            return cls(videos=videos)
+        except Exception:
+            for video in videos.values():
+                video.close()
+            raise
 
     @classmethod
     def from_manifest_videos(
-        cls,
-        *,
-        manifest_videos: dict[str, str],
-        videos_dir: Path,
-        close_videos: bool = True,
+        cls, *, manifest_videos: dict[str, str], videos_dir: Path,
     ) -> "VideoGroupHelper":
-        """Build from an authoritative camera_id → relative-filename mapping."""
-        videos: dict[CameraIdString, VideoHelper] = {}
-        for camera_id, filename in manifest_videos.items():
-            video_path = videos_dir / filename
-            if not video_path.exists():
-                raise FileNotFoundError(
-                    f"Manifest references video '{filename}' for camera '{camera_id}' "
-                    f"but the file does not exist at {video_path}"
-                )
-            videos[camera_id] = VideoHelper.from_video_path(video_path)
-
-        instance = cls(
-            videos=videos,
-            video_metadata_by_id={vid_id: vid.metadata for vid_id, vid in videos.items()},
-            keyed_from_manifest=True,
-            filename_reindex_applied=False,
+        """Build from declared source IDs; declarations are not proof of physical identity."""
+        paths = VideoAssociations.model_validate(manifest_videos, strict=True).resolve_paths(
+            video_folder=videos_dir,
         )
-        if close_videos:
-            instance.close()
-        return instance
+        return cls.from_source_paths(source_paths=paths)
 
     @classmethod
     def from_video_folder_path(cls, video_folder_path: Path) -> "VideoGroupHelper":
@@ -483,8 +386,8 @@ class VideoGroupHelper(BaseModel):
         """Build a VideoGroup for a recording.
 
         Prefers the manifest's `videos` map (camera_id → filename) when
-        present; falls back to filename parsing of the synchronized-videos
-        folder when the manifest is missing or has no videos map.
+        present; otherwise uses full filenames as local source labels.
+        No physical camera association is inferred from those labels.
         """
         recording_path_obj = Path(recording_path)
         videos_dir = recording_path_obj / video_subfolder_name
@@ -497,7 +400,7 @@ class VideoGroupHelper(BaseModel):
             )
         return cls.from_video_folder_path(videos_dir)
 
-    def close(self):
+    def close(self) -> None:
         for video in self.videos.values():
             video.close()
 
@@ -506,8 +409,6 @@ class VideoGroupHelper(BaseModel):
             f"VideoGroupHelper:",
             f"  number_of_videos     = {len(self.videos)}",
             f"  frame_count          = {self.frame_count}",
-            f"  keyed_from_manifest  = {self.keyed_from_manifest}",
-            f"  filename_reindex_applied = {self.filename_reindex_applied}",
             f"  camera_ids:",
         ]
         for camera_id in self.camera_ids:
@@ -537,29 +438,9 @@ def _frame_count_mismatch_detail(videos: dict[CameraIdString, "VideoHelper"]) ->
 
 
 def _load_manifest_videos(recording_path: Path) -> dict[str, str] | None:
-    """Return the manifest's `videos` map if present, else None.
+    associations = VideoAssociations.from_recording_folder(recording_folder=recording_path)
+    return associations.root if associations is not None else None
 
-    The manifest is `{recording_name}_recording_info.json` (or the legacy
-    `{recording_name}_info.json` from SkellyCam). A missing or unreadable
-    manifest, or a manifest without a populated `videos` field, returns None.
-    """
-    candidates = [
-        recording_path / f"{recording_path.name}_recording_info.json",
-        recording_path / f"{recording_path.name}_info.json",
-    ]
-    for path in candidates:
-        if not path.exists():
-            continue
-        try:
-            with open(path, "r") as f:
-                data = json.load(f)
-        except (json.JSONDecodeError, OSError) as e:
-            logger.warning(f"Failed to read recording manifest at {path}: {e}")
-            continue
-        videos = data.get("videos")
-        if isinstance(videos, dict) and videos:
-            return {str(k): str(v) for k, v in videos.items()}
-    return None
 
 # Example usage
 if __name__ == "__main__":

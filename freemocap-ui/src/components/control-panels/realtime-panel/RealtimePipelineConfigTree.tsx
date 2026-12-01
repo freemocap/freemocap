@@ -1,15 +1,20 @@
+import {HandCountInput} from '@/components/mocap-setup/hand-count-input';
+import {DlcModelSettings} from '@/components/mocap-setup/dlc-model-settings';
+import NameDropdownSelector from "@/components/ui-components/NameDropdownSelector";
+import {TemporalFilterControls} from './TemporalFilterControls';
+import {useDetectorOptions, DETECTOR_OPTIONS, REALTIME_DETECTOR_OPTIONS} from '@/components/mocap-setup/detector-options';
+import type {RealtimeDetectorType} from '@/store/slices/realtime/realtime-types';
 import React, {useCallback} from "react";
 import {RealtimePipelineStageTreeItem} from "./RealtimePipelineStageTreeItem";
-import {SkeletonFilterConfigPanel} from "@/components/control-panels/mocap-control-panel/SkeletonFilterConfigPanel";
+import {PosthocFilterConfigPanel} from "@/components/control-panels/mocap-control-panel/PosthocFilterConfigPanel";
 import {useMocap} from "@/hooks/useMocap";
 import {useExecutionProviderOptions} from "@/hooks/useExecutionProviderOptions";
 import {useRealtimePipelineSync} from "@/hooks/useRealtimePipelineSync";
-import {DetectorType, ExecutionProviderName, MediapipeModelComplexity, RTMPOSE_MODELS, RealtimeFilterConfig} from "@/store/slices/mocap";
+import {DetectorType, ExecutionProviderName, MediapipeModelComplexity, RTMPOSE_MODELS} from "@/store/slices/mocap";
 import {useAppDispatch, useAppSelector} from "@/store/hooks";
 import {pipelineConfigUpdated, resetSkeletonFitter} from "@/store/slices/realtime";
 import ValueSelector from "@/components/ui-components/ValueSelector";
-import NameDropdownSelector from "@/components/ui-components/NameDropdownSelector";
-import {selectCalibrationDirectoryInfo} from "@/store/slices/calibration/calibration-slice";
+import {selectLoadedCalibration} from "@/store/slices/calibration/calibration-slice";
 
 export type PipelineContext = "realtime" | "posthoc";
 
@@ -31,7 +36,7 @@ interface PipelineConfigTreeProps {
 
 export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
     context,
-    charucoEnabled,
+    charucoEnabled: requestedCharucoEnabled,
     onCharucoToggle,
     skeletonEnabled,
     onSkeletonToggle,
@@ -42,6 +47,7 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
     rigidBodyEnabled,
     onRigidBodyToggle,
 }) => {
+    const detectorOptions = useDetectorOptions(context === 'realtime' ? REALTIME_DETECTOR_OPTIONS : DETECTOR_OPTIONS);
     const dispatch = useAppDispatch();
 
     // ── Realtime pipeline config (for context="realtime") ──────────────────────
@@ -67,18 +73,18 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
         setMediapipeDetectionConfidence,
         setMediapipePresenceConfidence,
         setMediapipeTrackingConfidence,
-        updateSkeletonFilterConfigLocalOnly,
-        replaceSkeletonFilterConfigLocalOnly,
     } = useMocap();
 
-    const {triggerRealtimeApply, isConnected} = useRealtimePipelineSync();
-    const calibrationDirectoryInfo = useAppSelector(selectCalibrationDirectoryInfo);
+    const {triggerRealtimeApply} = useRealtimePipelineSync();
+    const calibration = useAppSelector(selectLoadedCalibration);
 
     // ── Active detector type unified across contexts ───────────────────────────
-    const activeDetectorType: DetectorType =
+    const activeDetectorType: RealtimeDetectorType =
         context === "realtime"
             ? (cameraNodeConfig.detector_type ?? "rtmpose")
             : (posthocDetectorType ?? "rtmpose");
+
+    const charucoEnabled = activeDetectorType === "dlc" ? false : requestedCharucoEnabled;
 
     // ── Realtime camera node config updater ───────────────────────────────────
     const handleCameraNodeConfigUpdate = useCallback(
@@ -86,6 +92,9 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
             dispatch(pipelineConfigUpdated({
                 ...pipelineConfig,
                 camera_node_config: { ...cameraNodeConfig, ...updates },
+                skeleton_inference_node_config: updates.detector_type === 'rtmw_onnx_hands'
+                    ? {...pipelineConfig.skeleton_inference_node_config, execution_provider: 'cuda'}
+                    : pipelineConfig.skeleton_inference_node_config,
             }));
             triggerRealtimeApply();
         },
@@ -97,7 +106,10 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
             ? (inferenceNodeConfig?.execution_provider ?? null)
             : (posthocExecutionProvider ?? null);
 
-    const executionProviderOptions = useExecutionProviderOptions(activeExecutionProvider);
+    const availableProviderOptions = useExecutionProviderOptions(activeExecutionProvider);
+    const executionProviderOptions = activeDetectorType === 'rtmw_onnx_hands'
+        ? availableProviderOptions.filter(({value}) => value === 'cpu' || value === 'cuda')
+        : availableProviderOptions;
 
     const handleSetExecutionProvider = useCallback((provider: ExecutionProviderName | null) => {
         if (context === "realtime") {
@@ -111,33 +123,16 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
         }
     }, [context, dispatch, pipelineConfig, inferenceNodeConfig, triggerRealtimeApply, setPosthocExecutionProvider]);
 
-    const handleSetDetectorType = useCallback((type: DetectorType) => {
+    const handleSetDetectorType = useCallback((type: RealtimeDetectorType) => {
         if (context === "realtime") {
             handleCameraNodeConfigUpdate({ detector_type: type });
-        } else {
+        } else if (type !== 'rtmw_onnx_hands' && type !== 'mediapipe_hands') {
             setPosThocDetectorType(type);
         }
     }, [context, handleCameraNodeConfigUpdate, setPosThocDetectorType]);
 
-    // ── Skeleton filter config ─────────────────────────────────────────────────
-    const handleUpdateSkeletonFilterConfig = useCallback(
-        (updates: Partial<RealtimeFilterConfig>) => {
-            updateSkeletonFilterConfigLocalOnly(updates);
-            if (context === "realtime") triggerRealtimeApply();
-        },
-        [updateSkeletonFilterConfigLocalOnly, context, triggerRealtimeApply]
-    );
-
-    const handleReplaceSkeletonFilterConfig = useCallback(
-        (config: RealtimeFilterConfig) => {
-            replaceSkeletonFilterConfigLocalOnly(config);
-            if (context === "realtime") triggerRealtimeApply();
-        },
-        [replaceSkeletonFilterConfigLocalOnly, context, triggerRealtimeApply]
-    );
-
     // ── 2D Tracking parent state ──────────────────────────────────────────────
-    const tracking2dAllOn = charucoEnabled && skeletonEnabled;
+    const tracking2dAllOn = activeDetectorType === "dlc" ? skeletonEnabled : charucoEnabled && skeletonEnabled;
     const tracking2dSomeOn = charucoEnabled || skeletonEnabled;
     const tracking2dIndeterminate = tracking2dSomeOn && !tracking2dAllOn;
     const tracking2dChecked = tracking2dAllOn;
@@ -149,7 +144,7 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
     const recon3dChecked = recon3dAllOn;
 
     const handleToggle2dTracking = (newValue: boolean) => {
-        onCharucoToggle(newValue);
+        if (activeDetectorType !== "dlc") onCharucoToggle(newValue);
         onSkeletonToggle(newValue);
     };
 
@@ -174,13 +169,13 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
                 onToggle={handleToggle2dTracking}
 
                 summaryWhenCollapsed={
-                    [charucoEnabled && "Charuco", skeletonEnabled && "Skeleton"]
+                    [charucoEnabled && "Charuco", skeletonEnabled && (activeDetectorType === "dlc" ? "Model keypoints" : "Skeleton")]
                         .filter(Boolean)
                         .join(" + ") || "Off"
                 }
             >
                 {/* Charuco */}
-                <RealtimePipelineStageTreeItem
+                {activeDetectorType !== "dlc" && <RealtimePipelineStageTreeItem
                     itemId="2d-charuco"
                     label="Charuco"
                     checked={charucoEnabled}
@@ -192,15 +187,15 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
                             Settings from `Post Processing::Capture Volume Calibration` section
                         </p>
                     </div>
-                </RealtimePipelineStageTreeItem>
+                </RealtimePipelineStageTreeItem>}
 
                 {/* Skeleton */}
                 <RealtimePipelineStageTreeItem
                     itemId="2d-skeleton"
-                    label="Skeleton"
+                    label={activeDetectorType === "dlc" ? "Model keypoints" : "Skeleton"}
                     checked={skeletonEnabled}
                     onToggle={onSkeletonToggle}
-                    summaryWhenCollapsed={activeDetectorType === "rtmpose" ? "RTMPose" : "MediaPipe"}
+                    summaryWhenCollapsed={activeDetectorType === "dlc" ? "DLC · 2D keypoints" : REALTIME_DETECTOR_OPTIONS.find(option => option.value === activeDetectorType)?.label}
                 >
                     <div className="p-1 flex flex-col gap-1 pl-4" style={{borderLeft: '2px solid var(--color-border-secondary)'}}>
 
@@ -208,20 +203,23 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
                         <div className="flex flex-row gap-1 items-center justify-content-space-between">
                             <span className="text-sm">Detector</span>
                             <div className="flex flex-row gap-1">
-                                {(["rtmpose", "mediapipe"] as DetectorType[]).map((type) => (
+                                {detectorOptions.map(({value: type, label, disabledReason}) => (
                                     <button
                                         key={type}
+                                        disabled={!!disabledReason} title={disabledReason}
                                         className={`button sm br-1 ${activeDetectorType === type ? "primary accent" : "quaternary"}`}
                                         onClick={() => handleSetDetectorType(type)}
                                     >
-                                        {type === "rtmpose" ? "RTMPose" : "MediaPipe"}
+                                        {label}
                                     </button>
                                 ))}
                             </div>
                         </div>
 
+                        {activeDetectorType === "dlc" && <DlcModelSettings context={context}/>}
+
                         {/* RTMPose settings */}
-                        {activeDetectorType === "rtmpose" && context === "posthoc" && (
+                        {(activeDetectorType === "rtmpose" || activeDetectorType === "rtmw_mediapipe_hands" || activeDetectorType === "rtmw_onnx_hands") && context === "posthoc" && (
                             <>
                                 <p className="text-sm text-gray">
                                     133 keypoints (body, hands, face) via YOLOX person detection + RTMPose estimation.
@@ -250,12 +248,12 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
                                 </div>
                             </>
                         )}
-                        {activeDetectorType === "rtmpose" && context === "realtime" && (
+                        {(activeDetectorType === "rtmpose" || activeDetectorType === "rtmw_mediapipe_hands" || activeDetectorType === "rtmw_onnx_hands") && context === "realtime" && (
                             <p className="text-sm text-gray">
                                 133 keypoints (body, hands, face) via YOLOX + RTMPose. Uses GPU batched inference when available.
                             </p>
                         )}
-                        {activeDetectorType === "rtmpose" && (
+                        {(activeDetectorType === "rtmpose" || activeDetectorType === "rtmw_mediapipe_hands" || activeDetectorType === "rtmw_onnx_hands") && (
                             <div className="flex flex-row gap-1 items-center justify-content-space-between flex-wrap pos-rel z-10">
                                 <span className="text-sm">Execution provider</span>
                                 <NameDropdownSelector
@@ -270,13 +268,17 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
                             </div>
                         )}
 
+                        {activeDetectorType === 'mediapipe_hands' && <label>Hand count
+                            <HandCountInput value={cameraNodeConfig.hand_count}
+                                onChange={hand_count => handleCameraNodeConfigUpdate({hand_count})}/>
+                        </label>}
                         {/* MediaPipe settings */}
-                        {activeDetectorType === "mediapipe" && (
+                        {(activeDetectorType === "mediapipe_hands" || activeDetectorType === "mediapipe" || activeDetectorType === "rtmw_mediapipe_hands") && (
                             <>
                                 <p className="text-sm text-gray">
-                                    Body + hands + face via MediaPipe. CPU-only; runs per-camera without GPU batching.
+                                    {activeDetectorType === "mediapipe_hands" ? "MediaPipe hands only." : activeDetectorType === "mediapipe" ? "MediaPipe body, hands and face." : "RTMW body and face with MediaPipe hands; these confidence settings apply to the hands."}
                                 </p>
-                                <div className="flex flex-row gap-1 items-center justify-content-space-between">
+                                {activeDetectorType === "mediapipe" && <div className="flex flex-row gap-1 items-center justify-content-space-between">
                                     <span className="text-sm">Model size</span>
                                     <div className="flex flex-row gap-1">
                                         {(["lite", "full", "heavy"] as MediapipeModelComplexity[]).map((c) => {
@@ -297,7 +299,7 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
                                             );
                                         })}
                                     </div>
-                                </div>
+                                </div>}
                                 <div className="flex flex-row gap-1 items-center justify-content-space-between">
                                     <span className="text-sm">Detection confidence</span>
                                     <ValueSelector
@@ -344,7 +346,7 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
             </RealtimePipelineStageTreeItem>
 
             {/* ── 3D Reconstruction ── */}
-            <RealtimePipelineStageTreeItem
+            {activeDetectorType !== "dlc" && <RealtimePipelineStageTreeItem
                 itemId="3d-reconstruction"
                 label="3D Reconstruction"
                 checked={recon3dChecked}
@@ -363,13 +365,7 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
                     label="Triangulate"
                     checked={triangulateEnabled}
                     onToggle={onTriangulateToggle}
-                    summaryWhenCollapsed={
-                        pipelineConfig.aggregator_config.calibration_toml_path
-                            ? "Custom calibration"
-                            : calibrationDirectoryInfo?.lastSuccessfulCalibrationTomlPath
-                                ? "Auto (last calibration)"
-                                : "No calibration"
-                    }
+                    summaryWhenCollapsed={calibration ? "Selected calibration" : "No calibration"}
                 >
                     <div className="p-1 pl-4 flex flex-col gap-1" style={{borderLeft: '2px solid var(--color-border-secondary)'}}>
                         <p className="text-sm text-gray">
@@ -378,30 +374,8 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
                         </p>
                         <div className="flex flex-col gap-1">
                             <span className="text-sm" style={{wordBreak: 'break-all', color: 'var(--color-text-secondary)'}}>
-                                {pipelineConfig.aggregator_config.calibration_toml_path
-                                    ? `Override: ${pipelineConfig.aggregator_config.calibration_toml_path.split('/').pop()}`
-                                    : calibrationDirectoryInfo?.lastSuccessfulCalibrationTomlPath
-                                        ? `Auto: ${calibrationDirectoryInfo.lastSuccessfulCalibrationTomlPath.split('/').pop()}`
-                                        : "No calibration found — run calibration first"
-                                }
+                                {calibration?.path ?? "No calibration selected"}
                             </span>
-                            {pipelineConfig.aggregator_config.calibration_toml_path && (
-                                <button
-                                    className="button sm"
-                                    onClick={() => {
-                                        dispatch(pipelineConfigUpdated({
-                                            ...pipelineConfig,
-                                            aggregator_config: {
-                                                ...pipelineConfig.aggregator_config,
-                                                calibration_toml_path: null,
-                                            },
-                                        }));
-                                        triggerRealtimeApply();
-                                    }}
-                                >
-                                    Clear override (use latest)
-                                </button>
-                            )}
                         </div>
                     </div>
                 </RealtimePipelineStageTreeItem>
@@ -413,13 +387,10 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
                     checked={filterEnabled}
                     onToggle={onFilterToggle}
 
-                    summaryWhenCollapsed="One Euro, FABRIK"
+                    summaryWhenCollapsed={context === "realtime" ? "Smoothing and timed recovery" : "Butterworth low-pass"}
                 >
                     <div className="p-1 pl-4" style={{borderLeft: '2px solid var(--color-border-secondary)'}}>
-                        <SkeletonFilterConfigPanel
-                            updateSkeletonFilterConfig={handleUpdateSkeletonFilterConfig}
-                            replaceSkeletonFilterConfig={handleReplaceSkeletonFilterConfig}
-                        />
+                        {context === "realtime" ? <TemporalFilterControls/> : <PosthocFilterConfigPanel/>}
                     </div>
                 </RealtimePipelineStageTreeItem>
 
@@ -440,14 +411,13 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
                         <button
                             className="button sm"
                             onClick={handleResetSkeletonFitter}
-                            disabled={!isConnected}
-                            title={isConnected ? "Forget learned bone lengths and re-fit from scratch" : "Connect a realtime pipeline first"}
+                            title="Forget learned bone lengths and re-fit from scratch"
                         >
                             Reset Fitter
                         </button>
                     </div>
                 </RealtimePipelineStageTreeItem>
-            </RealtimePipelineStageTreeItem>
+            </RealtimePipelineStageTreeItem>}
         </div>
     );
 };

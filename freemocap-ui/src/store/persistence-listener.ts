@@ -1,8 +1,21 @@
 import {createListenerMiddleware} from '@reduxjs/toolkit';
-import {RootState} from './types';
+import {RootState} from './root-state-types';
 import {saveToStorage} from './persistence';
 
 export const persistenceListenerMiddleware = createListenerMiddleware();
+
+persistenceListenerMiddleware.startListening({
+    predicate: (_, curr, prev) => {
+        const current = (curr as RootState).pipelines;
+        const previous = (prev as RootState).pipelines;
+        return current.serverInstanceId !== previous.serverInstanceId
+            || current.dismissedBasePipelineIds !== previous.dismissedBasePipelineIds;
+    },
+    effect: (_, api) => {
+        const {serverInstanceId, dismissedBasePipelineIds} = (api.getState() as RootState).pipelines;
+        saveToStorage('pipelines.dismissals', {serverInstanceId, dismissedBasePipelineIds});
+    },
+});
 
 // How long to wait after the last change before writing to localStorage.
 // Rapid sequential actions (e.g. dragging a slider) collapse into one write.
@@ -70,7 +83,8 @@ persistenceListenerMiddleware.startListening({
     effect: async (_, api) => {
         api.cancelActiveListeners();
         await api.delay(DEBOUNCE_MS);
-        saveToStorage('mocap.config', (api.getState() as RootState).mocap.config);
+        const mocap = (api.getState() as RootState).mocap;
+        if (!mocap.exportSettingsError) saveToStorage('mocap.config', mocap.config);
     },
 });
 
@@ -90,7 +104,11 @@ persistenceListenerMiddleware.startListening({
     predicate: (_, curr, prev) => {
         const c = (curr as RootState).blender;
         const p = (prev as RootState).blender;
-        return c.blenderExePath !== p.blenderExePath
+        return c.exportConfig !== p.exportConfig
+            || c.developmentBuildHash !== p.developmentBuildHash
+            || c.importRoute !== p.importRoute
+            || c.packageName !== p.packageName
+            || c.blenderExePath !== p.blenderExePath
             || c.exportToBlenderEnabled !== p.exportToBlenderEnabled
             || c.autoOpenBlendFile !== p.autoOpenBlendFile;
     },
@@ -99,6 +117,10 @@ persistenceListenerMiddleware.startListening({
         await api.delay(DEBOUNCE_MS);
         const s = api.getState() as RootState;
         saveToStorage('blender.settings', {
+            developmentBuildHash: s.blender.developmentBuildHash,
+            exportConfig: s.blender.exportConfig,
+            importRoute: s.blender.importRoute,
+            packageName: s.blender.packageName,
             blenderExePath: s.blender.blenderExePath,
             exportToBlenderEnabled: s.blender.exportToBlenderEnabled,
             autoOpenBlendFile: s.blender.autoOpenBlendFile,

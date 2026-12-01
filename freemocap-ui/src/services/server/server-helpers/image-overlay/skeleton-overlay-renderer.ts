@@ -1,73 +1,59 @@
 // skeleton-overlay-renderer.ts
 //
-// Schema-driven 2D skeleton overlay. Point names and connections come from a
-// `TrackedObjectDefinition` pushed over the `tracker_schemas` handshake
-// message. The renderer knows nothing about RTMPose, MediaPipe, or any
-// specific landmark layout — it draws whatever the active schema advertises.
+// Self-describing 2D skeleton overlay. Point names and connections ride the
+// observation itself (overlay channels carry names inline; connections are the
+// model's parent→child edges), so the renderer knows nothing about RTMPose,
+// MediaPipe, or any specific tracker layout.
 
 import {
     BaseOverlayRenderer,
     DrawStyle,
-    Point2D,
+
 } from "@/services/server/server-helpers/image-overlay/image-overlay-system";
-import {TrackedObjectDefinition} from "@/services/server/server-helpers/tracked-object-definition";
+import type {SkeletonObservation} from './skeleton-types';
+import {OverlayLayer, type OverlayFrame} from '../../transport/frame-types';
+import {snapshotEqual} from '../../transport/snapshot-equality';
 
-export interface SkeletonPoint {
-    name: string;
-    x: number;
-    y: number;
-    z?: number;
-    visibility?: number;
+interface PreparedOverlay {
+    connectionGroups: OverlayFrame['connectionGroups'];
+    layer: OverlayLayer;
+    names: readonly string[];
+    columns: readonly string[];
+    connections: readonly (readonly [string, string])[];
+    styles: DrawStyle[];
+    edges: Int32Array;
+    edgeStyles: DrawStyle[];
+    offsets: number[];
 }
-
-export interface SkeletonObservation {
-    message_type: 'skeleton_overlay';
-    camera_id: string;
-    frame_number: number;
-    tracker_id: string;
-    image_width: number;
-    image_height: number;
-    points: SkeletonPoint[];
-    // Debug: person bounding box in image pixel coords (xyxy). NaN = absent.
-    bbox_x1?: number;
-    bbox_y1?: number;
-    bbox_x2?: number;
-    bbox_y2?: number;
-    bbox_from_detector?: boolean;
-}
-
-// Debug HUD (frame number + tracker/point counts) drawn on top of every camera
-// feed. It's redrawn every frame per camera — two stroked+filled text draws plus
-// a font set each — which showed up as ~12% of main-thread time during streaming.
-// Off by default; flip to true when debugging the overlay pipeline.
-const SHOW_SKELETON_DEBUG_HUD = false;
-
 // Classification used for colour routing. Kept deliberately loose — any name
 // containing "left" / "right" is treated as a side, otherwise center.
 type Side = 'left' | 'right' | 'center';
 
 function classifySide(name: string): Side {
     const lc = name.toLowerCase();
-    if (lc.includes('left')) return 'left';
-    if (lc.includes('right')) return 'right';
+    if (lc.includes('left') || lc.endsWith('.l')) return 'left';
+    if (lc.includes('right') || lc.endsWith('.r')) return 'right';
     return 'center';
 }
 
 function classifyHand(name: string): 'left_hand' | 'right_hand' | null {
     const lc = name.toLowerCase();
-    if (lc.startsWith('left_hand') || lc.includes('left_hand_')) return 'left_hand';
-    if (lc.startsWith('right_hand') || lc.includes('right_hand_')) return 'right_hand';
+    // The hand segment + the finger segments (thumb/index/middle/ring/little)
+    // are all hand parts; the tracker's hand keypoints carry `left_hand_` too.
+    if (!/hand|thumb|index|middle|ring|pinky|finger|little/.test(lc)) return null;
+    if (lc.startsWith('left_') || lc.endsWith('.l')) return 'left_hand';
+    if (lc.startsWith('right_') || lc.endsWith('.r')) return 'right_hand';
     return null;
 }
 
 function classifyFace(name: string): boolean {
     const lc = name.toLowerCase();
-    return lc.startsWith('face') || lc.startsWith('face_') || lc.startsWith('face.');
+    // Face segment names (eyes / ears / nose / jaw / mouth) + the tracker's
+    // face_* keypoint prefix.
+    return /eye|ear|nose|jaw|mouth/.test(lc) || lc.startsWith('face');
 }
 
 export class SkeletonOverlayRenderer extends BaseOverlayRenderer {
-    private schema: TrackedObjectDefinition | null = null;
-
     // --- Styles keyed by classification ---
 
     private readonly bodyStyleCenter: DrawStyle = {
@@ -109,9 +95,9 @@ export class SkeletonOverlayRenderer extends BaseOverlayRenderer {
     private readonly rightHandStyle: DrawStyle = {
         pointColor: '#FF6400',
         pointStroke: '#AA4400',
-        pointRadius: 3,
+        pointRadius: 2,
         lineColor: '#FF6400',
-        lineWidth: 1.5,
+        lineWidth: 1,
         labelColor: '#FF6400',
         labelStroke: this.TEXT_STROKE,
         labelFontSize: 8,
@@ -121,9 +107,9 @@ export class SkeletonOverlayRenderer extends BaseOverlayRenderer {
     private readonly leftHandStyle: DrawStyle = {
         pointColor: '#00AAFF',
         pointStroke: '#0066AA',
-        pointRadius: 3,
+        pointRadius: 2,
         lineColor: '#00AAFF',
-        lineWidth: 1.5,
+        lineWidth: 1,
         labelColor: '#00AAFF',
         labelStroke: this.TEXT_STROKE,
         labelFontSize: 8,
@@ -142,14 +128,9 @@ export class SkeletonOverlayRenderer extends BaseOverlayRenderer {
         showLabels: false,
     };
 
-    /** Provide or update the tracker schema that drives connection lookup. */
-    public setSchema(schema: TrackedObjectDefinition | null): void {
-        this.schema = schema;
-    }
-
     /**
-     * Composite skeleton overlay onto frame. Points come from the observation;
-     * connections come from `this.schema` (resolved by name).
+     * Composite skeleton overlay onto frame. Points AND connections ride the
+     * observation itself — it is fully self-describing.
      */
     public async compositeFrame(
         sourceBitmap: ImageBitmap,
@@ -168,73 +149,100 @@ export class SkeletonOverlayRenderer extends BaseOverlayRenderer {
         return this.createBitmap(sourceBitmap);
     }
 
+    private readonly preparedLayers: PreparedOverlay[] = [];
+    private layerIndex = 0;
+
+    private prepareLayer(values: OverlayFrame, connections: readonly (readonly [string, string])[] = []): PreparedOverlay {
+        const position = this.layerIndex++;
+        const previous = this.preparedLayers[position];
+        if (values.data.length !== values.names.length * values.columns.length)
+            throw new Error('Camera overlay values do not match their declared layout');
+        if (previous && previous.layer === values.layer && snapshotEqual(previous.names, values.names) && snapshotEqual(previous.columns, values.columns)
+            && snapshotEqual(previous.connections, connections)
+            && snapshotEqual(previous.connectionGroups, values.connectionGroups)) return previous;
+        if (new Set(values.columns).size !== values.columns.length) throw new Error('Camera overlay components must be unique');
+        const components = values.layer === OverlayLayer.BOXES ? ['x1', 'y1', 'x2', 'y2', 'confidence', 'detector_ran'] : ['x', 'y', 'visibility'];
+        const offsets = components.map(component => values.columns.indexOf(component));
+        if (offsets.some(offset => offset < 0)) throw new Error('Camera overlay is missing required components');
+        const styles = values.names.map(name => values.connectionGroups !== undefined ? this.bodyStyleCenter : this.styleFor(name));
+        const rowsByName = new Map(values.names.map((name, row) => [name, row]));
+        // Prepare detector metadata only when it changes, never flatten edges per frame.
+        const declaredEdges = values.connectionGroups
+            ? values.connectionGroups.flatMap(group => group.pairs.map(pair => ({pair, color: group.color})))
+            : connections.map(pair => ({pair, color: undefined}));
+        const edges = new Int32Array(declaredEdges.length * 2), edgeStyles: DrawStyle[] = [];
+        declaredEdges.forEach(({pair: [first, second], color}, index) => {
+            edges[index * 2] = rowsByName.get(first) ?? -1;
+            edges[index * 2 + 1] = rowsByName.get(second) ?? -1;
+            const firstStyle = this.styleFor(first);
+            const style = firstStyle === this.bodyStyleCenter ? this.styleFor(second) : firstStyle;
+            edgeStyles.push(color ? {...style, lineColor: color} : style);
+        });
+        return this.preparedLayers[position] = {layer: values.layer, names: values.names, columns: values.columns, connections,
+            connectionGroups: values.connectionGroups, styles, edges, edgeStyles, offsets};
+    }
+
     private drawSkeletonOverlay(observation: SkeletonObservation): void {
         this.ctx.save();
-
-        const { scaleX, scaleY } = this;
-
-        const pointMap = new Map<string, Point2D>();
-        for (const p of observation.points) {
-            pointMap.set(p.name, {
-                x: p.x * scaleX,
-                y: p.y * scaleY,
-                id: p.name,
-                visibility: p.visibility,
-            });
+        try {
+            this.layerIndex = 0;
+            let keypointCount = 0, landmarkCount = 0;
+            for (const values of observation.pointLayers) keypointCount += this.drawPointLayer(values, false);
+            for (const layer of observation.landmarkLayers) landmarkCount += this.drawPointLayer(layer.values, true, layer.connections);
+            for (const values of observation.boxLayers) this.drawBoxLayer(values);
+            this.preparedLayers.length = this.layerIndex;
+            this.drawStats(observation, keypointCount, landmarkCount);
+        } finally {
+            this.ctx.restore();
         }
-
-        // Connections first (underneath the points), then points.
-        if (this.schema && this.schema.name === observation.tracker_id) {
-            this.drawConnections(pointMap, this.schema);
-        }
-
-        this.drawAllPoints(pointMap);
-
-        // Debug: draw person bounding box.
-        this.drawBbox(observation);
-
-        if (SHOW_SKELETON_DEBUG_HUD) {
-            this.drawInfo(observation);
-        }
-
-        this.ctx.restore();
     }
 
-    private drawBbox(obs: SkeletonObservation): void {
-        const { bbox_x1, bbox_y1, bbox_x2, bbox_y2, bbox_from_detector } = obs;
-        if (bbox_x1 === undefined || bbox_y1 === undefined
-            || bbox_x2 === undefined || bbox_y2 === undefined) return;
-        if (!isFinite(bbox_x1) || !isFinite(bbox_y1)
-            || !isFinite(bbox_x2) || !isFinite(bbox_y2)) return;
-
-        const { scaleX, scaleY } = this;
-        const x1 = bbox_x1 * scaleX;
-        const y1 = bbox_y1 * scaleY;
-        const x2 = bbox_x2 * scaleX;
-        const y2 = bbox_y2 * scaleY;
-
-        const color = bbox_from_detector ? '#00FF00' : '#FF8C00'; // green=YOLOX, orange=track
-        const label = bbox_from_detector ? 'YOLOX' : 'track';
-        const w = x2 - x1;
-        const h = y2 - y1;
-        if (w <= 0 || h <= 0) return;
-
-        this.ctx.strokeStyle = color;
-        this.ctx.lineWidth = 1.5;
-        this.ctx.strokeRect(x1, y1, w, h);
-
-        // Label at top-left of bbox.
-        this.drawText(
-            label,
-            x1,
-            Math.max(y1 - 4, 12),
-            10,
-            color,
-            this.TEXT_STROKE,
-            2,
-        );
+    private drawPointLayer(values: OverlayFrame, landmarks: boolean, connections: readonly (readonly [string, string])[] = []): number {
+        const prepared = this.prepareLayer(values, connections);
+        const {data, names, columns} = values, stride = columns.length;
+        const [xOffset, yOffset] = prepared.offsets;
+        for (let edge = 0; edge < prepared.edgeStyles.length; edge++) {
+            const first = prepared.edges[edge * 2], second = prepared.edges[edge * 2 + 1];
+            if (first < 0 || second < 0) continue;
+            const x1 = data[first * stride + xOffset] * this.scaleX, y1 = data[first * stride + yOffset] * this.scaleY;
+            const x2 = data[second * stride + xOffset] * this.scaleX, y2 = data[second * stride + yOffset] * this.scaleY;
+            if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) continue;
+            const style = prepared.edgeStyles[edge];
+            this.ctx.strokeStyle = style.lineColor; this.ctx.lineWidth = style.lineWidth;
+            this.ctx.beginPath(); this.ctx.moveTo(x1, y1); this.ctx.lineTo(x2, y2); this.ctx.stroke();
+        }
+        let finiteCount = 0;
+        for (let row = 0; row < names.length; row++) {
+            const x = data[row * stride + xOffset] * this.scaleX, y = data[row * stride + yOffset] * this.scaleY;
+            if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+            finiteCount++;
+            const style = prepared.styles[row];
+            if (values.handedness && values.trackerId && values.names[row] === 'wrist') {
+                this.drawText(`${values.trackerId} · ${values.handedness}`, x + 5, y - 5, 12,
+                    '#FFFFFF', this.TEXT_STROKE, 2);
+            }
+            this.ctx.beginPath(); this.ctx.arc(x, y, style.pointRadius, 0, Math.PI * 2);
+            if (landmarks) {this.ctx.strokeStyle = style.pointColor; this.ctx.lineWidth = 2; this.ctx.stroke();}
+            else {this.ctx.fillStyle = style.pointColor; this.ctx.fill();}
+        }
+        return finiteCount;
     }
 
+    private drawBoxLayer(values: OverlayFrame): void {
+        const prepared = this.prepareLayer(values), stride = values.columns.length;
+        const [left, top, right, bottom, confidenceOffset, detectorOffset] = prepared.offsets;
+        for (let row = 0; row < values.names.length; row++) {
+            const offset = row * stride, data = values.data;
+            const x1 = data[offset + left] * this.scaleX, y1 = data[offset + top] * this.scaleY;
+            const x2 = data[offset + right] * this.scaleX, y2 = data[offset + bottom] * this.scaleY;
+            if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2) || x2 <= x1 || y2 <= y1) continue;
+            const color = data[offset + detectorOffset] >= 0.5 ? '#00FF00' : '#FF8C00';
+            const confidence = data[offset + confidenceOffset], name = values.names[row];
+            const label = Number.isFinite(confidence) ? `${name} ${confidence.toFixed(2)}` : name;
+            this.ctx.strokeStyle = color; this.ctx.lineWidth = 1.5; this.ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+            this.drawText(label, x1, Math.max(y1 - 4, 12), 10, color, this.TEXT_STROKE, 2);
+        }
+    }
     private styleFor(name: string): DrawStyle {
         if (classifyFace(name)) return this.faceStyle;
         const hand = classifyHand(name);
@@ -246,69 +254,49 @@ export class SkeletonOverlayRenderer extends BaseOverlayRenderer {
         return this.bodyStyleCenter;
     }
 
-    private drawConnections(
-        pointMap: Map<string, Point2D>,
-        schema: TrackedObjectDefinition,
-    ): void {
-        for (const [a, b] of schema.connections) {
-            const start = pointMap.get(a);
-            const end = pointMap.get(b);
-            if (!start || !end || !this.isValidPoint(start) || !this.isValidPoint(end)) continue;
+    /** The always-on stats block — a vertical column: a filled dot =
+     *  "N keypoints", an open circle = "N landmarks", then the frame number.
+     *  Stacked so it reads cleanly and fits narrow (portrait) camera feeds. */
+    private drawStats(observation: SkeletonObservation, kp: number, lm: number): void {
+        const fontSize = 11;
+        const lineHeight = 16;
+        const pad = 8;
+        const glyphRadius = 3;
+        const glyphX = 6 + pad + glyphRadius;
+        const textX = glyphX + glyphRadius + 6;
 
-            // Segment color picked from endpoint classification — if either
-            // endpoint is hand/face/side the line takes that colour.
-            const style = this.styleFor(a) === this.bodyStyleCenter ? this.styleFor(b) : this.styleFor(a);
+        const rows: { glyph: 'dot' | 'ring' | null; label: string }[] = [
+            { glyph: 'dot', label: `${kp} keypoints` },
+            { glyph: 'ring', label: `${lm} landmarks` },
+            { glyph: null, label: `frame ${observation.frame_number}` },
+        ];
 
-            this.ctx.strokeStyle = style.lineColor;
-            this.ctx.lineWidth = style.lineWidth;
-            this.ctx.beginPath();
-            this.ctx.moveTo(start.x, start.y);
-            this.ctx.lineTo(end.x, end.y);
-            this.ctx.stroke();
-        }
+        const textWidth = (s: string): number => s.length * (fontSize * 0.6);
+        const maxLabelWidth = Math.max(...rows.map((r) => textWidth(r.label)));
+        const bgWidth = textX + maxLabelWidth + pad;
+        const bgHeight = pad * 2 + rows.length * lineHeight;
+
+        this.ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        this.ctx.fillRect(6, 6, bgWidth, bgHeight);
+
+        rows.forEach((row, i) => {
+            const rowY = 6 + pad + i * lineHeight + lineHeight / 2;
+
+            if (row.glyph === 'dot') {
+                this.ctx.fillStyle = '#FFFFFF';
+                this.ctx.beginPath();
+                this.ctx.arc(glyphX, rowY, glyphRadius, 0, Math.PI * 2);
+                this.ctx.fill();
+            } else if (row.glyph === 'ring') {
+                this.ctx.strokeStyle = '#FFFFFF';
+                this.ctx.lineWidth = 2;
+                this.ctx.beginPath();
+                this.ctx.arc(glyphX, rowY, glyphRadius, 0, Math.PI * 2);
+                this.ctx.stroke();
+            }
+
+            this.drawText(row.label, textX, rowY, fontSize, '#DDDDDD', '#111111', 2);
+        });
     }
 
-    private drawAllPoints(pointMap: Map<string, Point2D>): void {
-        // Bucket by style so we can call drawPoints with one style per batch.
-        const buckets = new Map<DrawStyle, Point2D[]>();
-        for (const point of pointMap.values()) {
-            const style = this.styleFor(point.id as string);
-            const list = buckets.get(style);
-            if (list) list.push(point);
-            else buckets.set(style, [point]);
-        }
-        for (const [style, points] of buckets) {
-            this.drawPoints(points, style);
-        }
-    }
-
-    private drawInfo(observation: SkeletonObservation): void {
-        const {points, frame_number, tracker_id} = observation;
-
-        this.ctx.fillStyle = this.INFO_BG;
-        this.ctx.fillRect(5, 5, 500, 60);
-
-        this.drawText(
-            `Frame: ${frame_number}`,
-            10,
-            25,
-            14,
-            this.TEXT_COLOR,
-            this.TEXT_STROKE,
-            2,
-        );
-
-        const schemaSuffix = this.schema
-            ? (this.schema.name === tracker_id ? '' : ' (schema mismatch!)')
-            : ' (schema pending)';
-        this.drawText(
-            `Tracker: ${tracker_id} — points: ${points.length}${schemaSuffix}`,
-            10,
-            50,
-            14,
-            points.length > 0 ? '#00FF00' : '#FF4444',
-            this.TEXT_STROKE,
-            2,
-        );
-    }
 }

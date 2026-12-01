@@ -7,12 +7,16 @@ import {RenderPass} from "three/examples/jsm/postprocessing/RenderPass.js";
 import {UnrealBloomPass} from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import {SceneCamera} from "./scene/SceneCamera";
 import {SceneEnvironment} from "./scene/SceneEnvironment";
+import {ReferenceFrame} from './scene/ReferenceFrame';
 import {KeypointsRenderer} from "./renderers/KeypointsRenderer";
 import {FaceRenderer} from "@/components/viewport3d/renderers/FaceRenderer";
-import {ConnectionRenderer} from "@/components/viewport3d/renderers/ConnectionRenderer";
+import {ModelConnectionRenderer} from "@/components/viewport3d/renderers/ModelConnectionRenderer";
 import {MocapCameraRenderer} from "@/components/viewport3d/renderers/MocapCameraRenderer";
 import {CenterOfMassRenderer} from "@/components/viewport3d/renderers/CenterOfMassRenderer";
-import {BodyKinematicsRenderer} from "@/components/viewport3d/renderers/BodyKinematicsRenderer";
+import {RigidBodyBoneRenderer} from "@/components/viewport3d/renderers/RigidBodyBoneRenderer";
+import {SkellyMeshRenderer} from "./renderers/SkellyMeshRenderer";
+import {SegmentAxesRenderer} from "@/components/viewport3d/renderers/SegmentAxesRenderer";
+import {ViewportPicker} from "@/components/viewport3d/renderers/ViewportPicker";
 import {useViewportState} from "@/components/viewport3d/scene/ViewportStateContext";
 import {useKeypointsSource} from "./KeypointsSourceContext";
 import {workerDataStore} from "./WorkerDataStore";
@@ -25,18 +29,18 @@ import {workerDataStore} from "./WorkerDataStore";
  */
 function DataInvalidator() {
     const invalidate = useThree(state => state.invalidate);
-    const { subscribeToKeypoints, subscribeToSkeleton } = useKeypointsSource();
+    const { subscribeToKeypoints, subscribeToModelFrames } = useKeypointsSource();
 
     useEffect(() => {
         const unsubs = [
             subscribeToKeypoints(() => invalidate()),
-            subscribeToSkeleton(() => invalidate()),
+            subscribeToModelFrames(() => invalidate()),
             workerDataStore.subscribeToVisibility(() => invalidate()),
             workerDataStore.subscribeToCalibration(() => invalidate()),
-            workerDataStore.subscribeToSchemaState(() => invalidate()),
+            workerDataStore.subscribeToReferenceTransform(() => invalidate()),
         ];
         return () => unsubs.forEach(fn => fn());
-    }, [invalidate, subscribeToKeypoints, subscribeToSkeleton]);
+    }, [invalidate, subscribeToKeypoints, subscribeToModelFrames]);
 
     return null;
 }
@@ -111,12 +115,16 @@ export function ThreeJsScene({ cameraControlsRef }: ThreeJsSceneProps) {
             {import.meta.env.DEV && <FrameProfiler />}
             <SceneCamera controlsRef={cameraControlsRef} />
             <SceneEnvironment />
+            <ReferenceFrame />
             <KeypointsRenderer />
             {visibility.centerOfMass && <CenterOfMassRenderer />}
-            {visibility.bodyKinematics && <BodyKinematicsRenderer />}
-            {visibility.connections && <ConnectionRenderer />}
-            {visibility.face && <FaceRenderer />}
+            {visibility.boneLines && <ModelConnectionRenderer />}
+            {(visibility.face || visibility.faceConnections) && <FaceRenderer />}
             {visibility.cameras && <MocapCameraRenderer />}
+            {visibility.bones && <RigidBodyBoneRenderer />}
+            {visibility.skellyMesh && <SkellyMeshRenderer />}
+            {visibility.segmentAxes && <SegmentAxesRenderer />}
+            <ViewportPicker />
             <BloomLayer />
         </>
     );

@@ -55,11 +55,11 @@ export const UpdateBanner: React.FC = () => {
         dismissUpdate,
     } = useAutoUpdate();
 
-    if (status === 'idle' || 
+    if (status === 'idle' ||
         status === 'checking') {
         return null;
     }
-    
+
     if (status === 'up-to-date') {
         return (
             <div

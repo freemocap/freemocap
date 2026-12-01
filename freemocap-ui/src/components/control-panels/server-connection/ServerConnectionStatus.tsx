@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useServerPanel } from './useServerPanel';
 import DropdownButton from '@/components/ui-components/DropdownButton';
@@ -16,12 +16,12 @@ export const ServerConnectionStatus: React.FC<{ compact?: boolean }> = ({ compac
     const { t } = useTranslation();
     const panel = useServerPanel();
     const {
-        isConnected, connectedCameraIds, isElectron,
+        isConnected, isFailed, connectedCameraIds, isElectron,
         autoConnectWs, autoLaunchServer,
         serverRunning, serverLoading, currentExePath,
-        candidates, candidatesLoading, processInfo, error,
+        candidates, candidatesLoading, processInfo, error, shutdownNotice,
         selectedExePath, setSelectedExePath,
-        hostDraft, setHostDraft, portDraft, setPortDraft,
+        serverHost, serverPort, hostDraft, setHostDraft, portDraft, setPortDraft,
         startServer, stopServer, resetServer,
         refreshCandidates, browseForExecutable,
         handleToggleAutoLaunch, handleToggleAutoConnectWs,
@@ -30,14 +30,15 @@ export const ServerConnectionStatus: React.FC<{ compact?: boolean }> = ({ compac
     } = panel;
 
     const serverPid = useAppSelector(selectServerPid);
+    const serverApiUrl = `http://${serverHost}:${serverPort}/docs`;
 
-    const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
 
-    const wsState = isConnected ? STATES.CONNECTED : autoConnectWs ? STATES.CONNECTING : STATES.DISCONNECTED;
+    const wsState = isConnected ? STATES.CONNECTED : isFailed ? STATES.DISCONNECTED : autoConnectWs ? STATES.CONNECTING : STATES.DISCONNECTED;
 
     // Connectedness is the websocket, full stop — the server is reachable iff the
     // websocket is open. The launched-process state never feeds this.
     const getOverallStatus = () => {
+        if (isFailed) return { text: 'Not connected', iconClass: 'warning-icon' };
         if (wsState === STATES.CONNECTED) return { text: t('connected'), iconClass: 'connected-icon' };
         if (wsState === STATES.CONNECTING) return { text: t('connecting'), iconClass: 'loader-icon' };
         return { text: 'Not Connected', iconClass: 'warning-icon' };
@@ -79,30 +80,33 @@ export const ServerConnectionStatus: React.FC<{ compact?: boolean }> = ({ compac
                 iconClass: overallStatus.iconClass,
                 rightSideIcon: 'dropdown',
                 textColor: 'text-gray',
-                className: 'connection-status-button-opener full-width',
+                className: `connection-status-button-opener full-width${isConnected ? '' : ' connection-idle-outline'}`,
             }}
             dropdownClassName="connection-status-dropdown bg-dark"
             dropdownItems={
                 <div className="connection-container flex flex-col p-1 gap-2 br-1 bg-darkgray border-mid-black">
                     <div className="group-0 connection-group flex flex-col gap-1 bg-middark br-1 p-1">
-                        {/* Launch server executable (Electron only) — process control, NOT
-                            connection status. The server is "connected" iff the websocket is open. */}
-                        {isElectron && (
-                            <div className="row-1 gap-1 p-1 br-1 flex justify-content-space-between items-center h-25">
-                                <div className="text-container overflow-hidden flex items-center gap-1">
-                                    <span className={`${serverStatusColor} br-5 icon icon-warning icon-size-20`} style={{ width: 8, height: 8, flexShrink: 0 }} />
-                                    <p className="text text-nowrap text-left bg">
-                                        {serverRunning ? t('running') : serverLoading ? t('connecting') : t('stopped')}
-                                    </p>
-                                </div>
-                                <ButtonSm
-                                    text={serverRunning ? 'Stop server' : 'Launch server'}
-                                    onClick={() => (serverRunning ? stopServer() : startServer())}
-                                    disabled={serverLoading}
-                                    className={serverRunning ? 'quaternary flex-shrink-0' : 'quaternary flex-shrink-0'}
-                                />
+                        {/* Launching needs Electron; HTTP shutdown works for any configured backend. */}
+                        <div className="row-1 gap-1 p-1 br-1 flex justify-content-space-between items-center h-25">
+                            <div className="text-container overflow-hidden flex items-center gap-1">
+                                <span className={`${isConnected ? 'bg-green' : serverStatusColor} br-5 icon icon-warning icon-size-20`} style={{ width: 8, height: 8, flexShrink: 0 }} />
+                                <p className="text text-nowrap text-left bg">
+                                    {isConnected ? t('running') : serverRunning ? 'Process running' : 'Not connected'}
+                                </p>
                             </div>
-                        )}
+                            {isElectron && !serverRunning && !isConnected && <ButtonSm
+                                text="Launch server"
+                                onClick={startServer}
+                                disabled={serverLoading}
+                                className="quaternary flex-shrink-0"
+                            />}
+                            <ButtonSm
+                                text="Stop server"
+                                onClick={stopServer}
+                                disabled={serverLoading}
+                                className="quaternary flex-shrink-0"
+                            />
+                        </div>
 
                         {/* WebSocket row */}
                         <div className="row-2 gap-1 p-1 br-1 flex justify-content-space-between items-center h-25">
@@ -120,24 +124,15 @@ export const ServerConnectionStatus: React.FC<{ compact?: boolean }> = ({ compac
                         </div>
                     </div>
 
-                    {/* Advanced settings toggle */}
-                    <div className="open-advanced-settings-button-container flex flex-row flex-wrap justify-content-center pl-1 pr-1">
-                        <ButtonSm
-                            text={showAdvancedSettings ? 'Hide settings and preferences' : 'Show settings and preferences'}
-                            onClick={() => setShowAdvancedSettings((prev) => !prev)}
-                            iconClass="settings-icon"
-                            className="full-width text-center"
-                            rightSideIcon="dropdown"
-                        />
-                    </div>
+                    {error && <p role="alert" className="text sm text-warning p-2 border-1 border-warning br-1 text-wrap">{error}</p>}
+                    {shutdownNotice && <p role="status" className="text sm text-gray p-2 text-wrap">{shutdownNotice}</p>}
 
                     {/* Detailed settings */}
-                    {showAdvancedSettings && (
                         <>
                             {/* Server Process Section (Electron only) */}
                             {isElectron && (
                                 <div className="server-process-section bg-middark flex flex-col gap-1 br-1 p-2">
-                                    <SubactionHeader text="Server Process" />
+                                    <SubactionHeader text="App-launched server" />
 
                                     <ToggleComponent
                                         text={t('autoLaunch')}
@@ -198,14 +193,14 @@ export const ServerConnectionStatus: React.FC<{ compact?: boolean }> = ({ compac
                                         <ButtonSm
                                             text={t('launchServer')}
                                             onClick={startServer}
-                                            disabled={serverRunning || serverLoading}
+                                            disabled={serverRunning || isConnected || serverLoading}
                                             className="secondary"
                                             
                                         />
                                         <ButtonSm
                                             text={t('stopServer')}
                                             onClick={stopServer}
-                                            disabled={!serverRunning || serverLoading}
+                                            disabled={serverLoading}
                                             className="secondary flex-1"
                                         />
                                         <ButtonSm
@@ -223,9 +218,6 @@ export const ServerConnectionStatus: React.FC<{ compact?: boolean }> = ({ compac
                                         </p>
                                     )}
 
-                                    {error && (
-                                        <p className="text sm text-warning p-2 mt-1 border-1 border-warning br-1 text-wrap">{error}</p>
-                                    )}
                                 </div>
                             )}
 
@@ -266,9 +258,21 @@ export const ServerConnectionStatus: React.FC<{ compact?: boolean }> = ({ compac
                                         />
                                     </div>
                                 </div>
+                                <div className="server-api-access flex flex-col gap-1 p-1">
+                                    <span className="text sm text-gray">Server API</span>
+                                    <a
+                                        className="server-api-link text sm flex items-center gap-1"
+                                        href={serverApiUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        title="Open interactive API documentation in your browser"
+                                    >
+                                        <span className="server-api-url">{serverApiUrl}</span>
+                                        <span className="externallink-icon icon icon-size-20 flex-shrink-0" aria-hidden="true" />
+                                    </a>
+                                </div>
                             </div>
                         </>
-                    )}
                 </div>
             }
             

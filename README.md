@@ -1,6 +1,10 @@
 
 # SPECIAL INSTRUCTIONS FOR THE `/development` BRANCH 
 
+Recording storage and processing work starts with the maintained
+[Recording contract](RECORDING_CONTRACT.md): folder ownership, per-run settings,
+retention, compatibility, and reproducible validation.
+
 ## Installation
 ### Python server
 0. Install `uv` 
@@ -17,24 +21,85 @@
    - Windows: `.venv/bin/activate`
    - Mac/Linux: `source .venv/bin/activate`
 6. Install dependencies
-  - `uv sync` — installs skellytracker with NVIDIA GPU acceleration on Windows/Linux, or CPU-only on macOS, automatically
+  - `uv sync` — installs skellytracker with TensorRT and CUDA on Windows/Linux, or CPU-only on macOS, automatically
   - No supported GPU on Windows/Linux? Force the CPU-only build instead: `uv sync --no-default-groups --group cpu`
 ### React GUI
 0. Install Node.js
    - https://nodejs.org/en/download/
-1. Change directory to the `freemocap-ui` folder 
+1. Change directory to the `freemocap-ui` folder
    - `cd freemocap-ui`
 2. Install dependencies
    - `npm install`
+   - This also installs and builds the local `@freemocap/client` package in
+     `packages/freemocap-client`. `npm run dev`, `npm run build` and the UI test
+     scripts rebuild it first when its sources change, so no separate client
+     step is needed.
 
 ## Run the FreeMoCap application in development mode 
 1. Start the Python Server:
-   - `python freemocap/__main__.py`
-   - The server should start on `http://localhost:8005`
+   - `python -m freemocap`
+   - The server should start on `http://localhost:53117`
 2. Start the React GUI:
    - `npm run dev`
    - An Electron window should pop up with the FreeMoCap GUI
 
+
+### Intel Mac development and local builds
+
+Intel Macs use the CPU tracker and platform-specific native dependency versions.
+Use Python 3.11 or 3.12 and a current uv executable:
+
+```sh
+uv sync --python 3.11 --no-default-groups --group cpu --group dev
+.venv/bin/python -m freemocap
+```
+
+The backend's default address is `http://localhost:53117`. For UI development,
+use Node 22.12 or newer, enter `freemocap-ui`, run `npm ci`, then `npm run dev`.
+Run these commands from Core in the FreeMoCap polyrepo workspace. The editable
+paths in Core’s pyproject.toml must point to the sibling checkouts. Before installing
+the UI, build its shared client in packages/freemocap-client with npm ci and npm run build.
+
+Use RTMPose with the CPU execution provider. MediaPipe remains visible but
+is disabled on Intel, with an explanation supplied by the connected backend.
+MediaPipe 0.10.21 has Intel wheels and the pose Tasks API used here, but its
+NumPy <2 and protobuf <5 requirements conflict with the current dependency set
+[@mediapipe01021Intel; @mediapipe01021Requirements; @mediapipe01021Pose].
+Intel uses ONNX Runtime 1.23.2, Numba 0.62.1, and NumPy 2.2.6; the typing package
+matches that NumPy minor version [@numba062IntelMac; @numpyTypingCompat].
+Other platforms retain their existing constraints.
+
+For a local Intel app, from this repository root with the CPU environment and
+UI dependencies installed, use a fresh generated output directory:
+
+```sh
+FREEMOCAP_BUILD_VARIANT=cpu .venv/bin/python -m PyInstaller freemocap.spec
+# Preserve framework symlinks; do not flatten the Python framework when copying.
+# The destination freemocap-ui/freemocap_server must not already exist.
+cp -a dist/freemocap_server freemocap-ui/freemocap_server
+cd freemocap-ui
+npm run build -- --mac --x64 --dir --publish never --config.mac.identity=null --config.mac.notarize=false
+cd ..
+node tools/sign_local_macos_app.cjs /absolute/path/to/the/generated/FreeMoCap.app
+```
+
+The final signing command applies the existing camera/microphone entitlements
+and verifies the resulting signature. An unsigned app can start and enumerate
+cameras yet be denied camera capture. Launch the signed app through Finder and
+allow camera access when macOS prompts. This ad-hoc signature is for local
+testing; release CI uses Developer ID signing and notarization.
+
+The release matrix builds Apple Silicon and Intel separately, using
+`macos-15-intel` for native x86_64 builds [@githubHostedIntelRunner]. Each app must
+contain a server built for its own architecture.
+
+The earlier development-streaming build at c27fc299 was tested on macOS
+14.3.1 x86_64 for backend startup, health/OpenAPI endpoints, CPU inference, log
+decoding, and camera access in a locally signed app. The SFN26 build still needs
+native validation. Full multi-camera recording/processing, clean-machine installation,
+and the new hosted Intel release job remain to be validated. The local native
+build reported an unresolved Numba OpenMP library; audio synchronization and
+other Numba workloads still need explicit packaged testing.
 
 ## Build the FreeMoCap application 
 (NOTE - This is not necessary for development, and does not handle the Python server yet)
@@ -59,8 +124,8 @@ system and platform for decentralized scientific research, education, and traini
 
 <p align="center">
 
-<a href="https://doi.org/10.5281/zenodo.7233714">
-    <img src="https://zenodo.org/badge/DOI/10.5281/zenodo.7233714.svg" alt=DOI-via-Zenodo.org>
+<a href="https://doi.org/10.5281/zenodo.7233713">
+    <img src="https://zenodo.org/badge/DOI/10.5281/zenodo.7233713.svg" alt=DOI-via-Zenodo.org>
   </a>
 
 <a href="https://github.com/psf/black">
@@ -163,8 +228,22 @@ uv venv
 uv sync
 ```
 
-This installs `skellytracker` with NVIDIA GPU acceleration on Windows/Linux, or
-CPU-only on macOS, automatically. If you're on Windows/Linux without a
+This installs `skellytracker` with CUDA on Windows/Linux and CPU-only on macOS.
+The default is declared in `pyproject.toml` and locked in `uv.lock`.
+Auto and older saved TensorRT selections use CUDA when available, with the
+existing platform fallback otherwise. Explicit CPU selections remain CPU.
+There is no background TensorRT preparation or automatic provider switching.
+
+The **Realtime processing** toolbar button starts and stops processing. During
+startup it shows the current stage and a spinner; click it to cancel startup.
+The button turns green when processing is ready and offers retry after a failure.
+Errors appear in the application's error banner. Startup updates use the existing
+WebSocket progress subscription, with no recurring HTTP status polling.
+Camera images stream as soon as capture produces them. The same stream adds
+matched processing results when available; a processing delay or failure returns
+to raw preview, clearing old overlays without restarting capture.
+
+If you're on Windows/Linux without a
 supported GPU, force the CPU-only build instead:
 
 ```bash
@@ -194,9 +273,11 @@ ___
 
 ## Documentation 
 
-Our documenation is hosted at: https://freemocap.github.io/documentation/index_md.html
+Our documentation is hosted at: https://docs.freemocap.org/
 
-That site is built using `writerside` from this repository: https://github.com/freemocap/documentation
+The public Docusaurus site lives in https://github.com/freemocap/freemocap.github.io.
+Core architecture documentation lives in `freemocap-docs/docs/` in this repository.
+The integrated server contract is documented in `freemocap-docs/docs/architecture/api-boundary.mdx`.
 
 ___
 

@@ -1,4 +1,13 @@
-export type CalibrationSolverMethod = 'anipose' | 'pyceres';
+import {z} from 'zod';
+import {CalibrationSolverMethodSchema, CalibrationCreationAlignmentMethodSchema, LoadedCalibrationSchema, type CalibrationSolverMethod} from '@freemocap/client/recording';
+export * from '@freemocap/client/recording';
+
+export enum CalibrationBoardMode { AUTO = "auto", EXPLICIT = "explicit" }
+
+
+export const CALIBRATION_SOLVER_LABELS: Record<CalibrationSolverMethod, string> = {
+    [CalibrationSolverMethodSchema.enum.anipose]: 'Anipose',
+};
 
 export interface CharucoBoardConfig {
     squares_x: number;
@@ -7,28 +16,18 @@ export interface CharucoBoardConfig {
 }
 
 export interface CalibrationConfig {
+    boardMode: CalibrationBoardMode;
     charucoBoard: CharucoBoardConfig;
     minSharedViewsPerCamera: number;
     autoStopOnMinViewCount: boolean;
     solverMethod: CalibrationSolverMethod;
-    useGroundplane: boolean;
+    alignmentMethod: z.infer<typeof CalibrationCreationAlignmentMethodSchema> | null;
 }
 
-export interface CalibrationCameraData {
-    id: string;
-    name: string;
-    size: [number, number];
-    matrix: number[][];
-    distortions: number[];
-    rotation: [number, number, number];
-    translation: [number, number, number];
-    world_orientation: number[][];
-    world_position: [number, number, number];
-}
-
-export interface LoadedCalibration {
-    path: string;
-    mtimeMs: number;
-    cameras: CalibrationCameraData[];
-    metadata: Record<string, any> | null;
-}
+export const SceneCalibrationSchema = LoadedCalibrationSchema.pick({cameras: true});
+export type SceneCalibration = z.infer<typeof SceneCalibrationSchema>;
+export const CalibrationSceneSchema = z.object({
+    calibration: SceneCalibrationSchema.nullable(),
+    referenceTransform: z.array(z.number()).length(16).nullable(),
+});
+export type CalibrationScene = z.infer<typeof CalibrationSceneSchema>;

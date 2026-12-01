@@ -1,19 +1,17 @@
 """
 run_calibration_task: posthoc calibration processing.
 
-Routes to either the legacy anipose solver or the new pyceres bundle
-adjustment solver based on task_config.solver_method.
-
-Both paths use the shared CharucoBoardDefinition for board geometry and
-return a CalibrationResult. Saving is handled uniformly here via
-CalibrationResult.dump_anipose_toml.
+Uses the Anipose solver with CharucoBoardDefinition for board geometry
+and returns a CalibrationResult. Saving is handled here via
+CalibrationResult.save_toml.
 
 Called by PosthocAggregationNode after all frames are collected.
 Pre-bind task_config via functools.partial when creating the pipeline.
 """
 
-import json
 import logging
+import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -30,13 +28,10 @@ from freemocap.core.tasks.calibration.calibration_task_config import PosthocCali
     CalibrationSolverMethod
 from freemocap.core.tasks.calibration.shared.calibration_result import CalibrationResult
 from freemocap.core.tasks.calibration.charuco_board.charuco_corners import CornerObservation, CharucoCornersObservation
-from freemocap.core.tasks.calibration.shared.calibration_paths import get_last_successful_calibration_toml_path
 from freemocap.core.tasks.calibration.shared.calibration_save import save_calibration_copies
 from freemocap.core.tasks.calibration.shared.compare_calibrations import compute_calibration_health
 from freemocap.core.tasks.calibration.shared.groundplane_alignment import GroundPlaneResult
-from freemocap.core.tasks.mocap.mocap_helpers.charuco_model_from_observations import charuco_model_from_observations
-from freemocap.core.tracking.observation_buffer import ObservationBuffer
-from freemocap.utilities.toml_mixin import numpy_to_python
+
 
 logger = logging.getLogger(__name__)
 
@@ -48,11 +43,7 @@ logger = logging.getLogger(__name__)
 
 def _create_board(task_config: PosthocCalibrationPipelineConfig) -> CharucoBoardDefinition:
     """Create the shared charuco board definition from pipeline config."""
-    return CharucoBoardDefinition(
-        squares_x=task_config.charuco_board.squares_x,
-        squares_y=task_config.charuco_board.squares_y,
-        square_length_mm=task_config.charuco_board.square_length_mm,
-    )
+    return task_config.charuco_board.model_copy(deep=True)
 
 
 # =============================================================================
@@ -137,25 +128,19 @@ def _save_result(
         *,
         result: CalibrationResult,
         recording_info: RecordingInfo,
-        solver_method: str,
+        solver_method: CalibrationSolverMethod,
         ground_plane: GroundPlaneResult | None = None,
 ) -> Path:
     """Save CalibrationResult to all standard locations via anipose-compatible TOML."""
-    metadata: dict = {
-        "solver_method": solver_method,
-        "recording_info": recording_info.model_dump(),
-    }
-    if ground_plane is not None:
-        groundplane_metadata = {
-            "groundplane_applied": True,
-            "groundplane_method": ground_plane.method,
-            "groundplane_recording_id": recording_info.recording_name,
-            "groundplane_result": ground_plane.to_dict()
-        }
-        metadata.update(groundplane_metadata)
+    result = result.model_copy(deep=True)
+    result.solver_method = solver_method
+    result.recording_info = recording_info
+    result.alignment_method = ground_plane.method if ground_plane is not None else None
+    result.alignment_recording_id = recording_info.recording_name if ground_plane is not None else None
+    result.alignment_result = ground_plane
 
     recording_toml = save_calibration_copies(
-        save_fn=lambda path: result.dump_anipose_toml(path=path, metadata=metadata),
+        save_fn=result.save_toml,
         recording_name=recording_info.recording_name,
         recording_folder_path=recording_info.full_recording_path,
     )
@@ -164,55 +149,7 @@ def _save_result(
 
 
 # =============================================================================
-# PYCERES CALIBRATION PATH
-# =============================================================================
-
-
-def _run_pyceres_path(
-        *,
-        all_observations: list[CharucoCornersObservation],
-        board: CharucoBoardDefinition,
-        task_config: PosthocCalibrationPipelineConfig,
-        video_metadata: dict[CameraIdString, VideoMetadata],
-) -> tuple[CalibrationResult, GroundPlaneResult | None]:
-    """Run calibration using the pyceres bundle adjustment solver."""
-    try:
-        from freemocap.core.tasks.calibration.pyceres_calibration.pyceres_calibration_pipeline import run_pyceres_calibration
-    except ImportError as e:
-        raise RuntimeError(
-            "The 'Accurate' calibration solver requires the optional `pyceres` package, "
-            "which is not installed in this environment. Install it with "
-            "`uv sync --group pyceres`, or select the 'Anipose legacy' solver instead."
-        ) from e
-
-    if len(all_observations) == 0:
-        raise ValueError("No valid charuco observations found")
-
-    camera_ids = list(video_metadata.keys())
-    image_sizes: dict[str, tuple[int, int]] = {
-        camera_id: (vm.width, vm.height)
-        for camera_id, vm in video_metadata.items()
-    }
-
-    result, ground_plane = run_pyceres_calibration(
-        board=board,
-        all_observations=all_observations,
-        image_sizes=image_sizes,
-        camera_ids=camera_ids,
-        config=task_config.pyceres_solver_config,
-        use_groundplane=task_config.use_groundplane,
-    )
-
-    logger.info(
-        f"Pyceres calibration complete — "
-        f"reprojection error: {result.reprojection_error_px:.4f}px, "
-        f"time: {result.time_seconds:.2f}s"
-    )
-    return result, ground_plane
-
-
-# =============================================================================
-# ANIPOSE CALIBRATION PATH (legacy)
+# ANIPOSE CALIBRATION PATH
 # =============================================================================
 
 
@@ -224,8 +161,9 @@ def _run_anipose_path(
         recording_info: RecordingInfo,
         video_metadata: dict[CameraIdString, VideoMetadata],
 ) -> tuple[CalibrationResult, GroundPlaneResult | None]:
-    """Run calibration using the legacy anipose solver."""
+    """Run calibration using the Anipose solver."""
     logger.info("Starting anipose calibration...")
+    solver_started = time.perf_counter()
 
     result, ground_plane = run_anipose_calibration(
         charuco_observations_by_frame=charuco_observations_by_frame,
@@ -239,6 +177,11 @@ def _run_anipose_path(
         f"Anipose calibration complete — "
         f"reprojection error: {result.reprojection_error_px:.4f}px"
     )
+    logger.info('Processing statistics: %s', json.dumps(dict(stage='Calibration solver', values={
+        'Elapsed wall time (s)': round(time.perf_counter() - solver_started, 3),
+        'Cameras': len(result.cameras),
+        'Calibration reprojection error (px)': result.reprojection_error_px,
+    })))
     return result, ground_plane
 
 
@@ -280,19 +223,11 @@ def run_posthoc_calibration_task(
     # ---- Create shared board definition ----
     board = _create_board(task_config=task_config)
 
-    # ---- Convert to shared observation format (used by pyceres and health check) ----
+    # ---- Convert observations for the calibration health check ----
     all_observations = _convert_all_observations(
         charuco_observations_by_frame=charuco_observations_by_frame,
         board_def=board,
     )
-
-    # Save observations so comparison tools can run board reconstruction tests
-    observations_json_path = Path(recording_info.full_recording_path) / "output_data" / "charuco_observations.json"
-    observations_json_path.parent.mkdir(parents=True, exist_ok=True)
-    observations_json_path.write_text(
-        json.dumps([numpy_to_python(obs.model_dump()) for obs in all_observations], indent=4)
-    )
-    logger.info(f"Saved {len(all_observations)} charuco observations to {observations_json_path}")
 
     _reporter.report(stage=CalibrationStage.RUNNING_SOLVER, detail=f"Running {task_config.solver_method.value} solver")
 
@@ -308,13 +243,6 @@ def run_posthoc_calibration_task(
                 recording_info=recording_info,
                 video_metadata=video_metadata,
             )
-        case CalibrationSolverMethod.PYCERES:
-            result, ground_plane = _run_pyceres_path(
-                all_observations=all_observations,
-                board=board,
-                task_config=task_config,
-                video_metadata=video_metadata,
-            )
         case _:
             raise ValueError(f"Unknown solver method: {task_config.solver_method}")
 
@@ -323,7 +251,7 @@ def run_posthoc_calibration_task(
     _save_result(
         result=result,
         recording_info=recording_info,
-        solver_method=task_config.solver_method.value,
+        solver_method=task_config.solver_method,
         ground_plane=ground_plane,
     )
 
@@ -334,21 +262,6 @@ def run_posthoc_calibration_task(
         all_observations=all_observations,
     )
     logger.info(f"\n{health.summary}")
-
-    # ---- Build charuco board model from observations ----
-    observation_buffers: dict[CameraIdString, ObservationBuffer] = {
-        camera_id: ObservationBuffer() for camera_id in camera_ids
-    }
-    for charuco_obs_by_camera in charuco_observations_by_frame:
-        for camera_id, buf in observation_buffers.items():
-            buf.add_observation(charuco_obs_by_camera[camera_id])
-
-    charuco_model_from_observations(
-        observation_buffers=observation_buffers,
-        board_def=board,
-        calibration_toml_path=get_last_successful_calibration_toml_path(),
-        output_data_folder=Path(recording_info.full_recording_path) / "output_data",
-    )
 
     logger.info(
         f"Posthoc calibration complete! Output saved to {recording_info.full_recording_path}"

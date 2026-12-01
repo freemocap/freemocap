@@ -171,7 +171,10 @@ upx.exe
 /CLAUDE.md
 .aider*
 freemocap-ui/freemocap_server
-freemocap-ui/tsconfig.node.tsbuildinfo
 /.codex/*
-# Local experiment reports retained when switching from development branches.
+
+freemocap-ui/tsconfig.node.tsbuildinfo
+# Isolated editable-install metadata
+/freemocap.egg-info/
+/build/
 /experiments/executable_graph_lab/evidence/

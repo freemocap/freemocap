@@ -19,7 +19,7 @@ export default function PipelineProgressBar({pipeline}: PipelineProgressBarProps
     const isComplete = pipeline.phase === PipelinePhase.COMPLETE;
     const isTerminal = isComplete || isFailed;
 
-    const progressColor = isFailed ? 'var(--color-error)' : isComplete ? 'var(--color-success)' : 'var(--color-info)';
+    const progressColor = isFailed ? 'var(--color-danger)' : isComplete ? 'var(--color-success)' : 'var(--color-info)';
 
     return (
         <div style={{padding: '4px 8px', opacity: isTerminal ? 0.5 : 1}}>
@@ -30,12 +30,12 @@ export default function PipelineProgressBar({pipeline}: PipelineProgressBarProps
                 <p className="text sm text-gray m-0 flex-shrink-0">
                     {isTerminal && pipeline.completedAt
                         ? `${phaseLabel} ${formatTimeAgo(pipeline.completedAt)}`
-                        : `${phaseLabel} ${pipeline.progress}%`
+                        : pipeline.progress === null ? phaseLabel : `${phaseLabel} ${pipeline.progress}%`
                     }
                 </p>
             </div>
             <div className="update-progress-track">
-                <div className="update-progress-fill" style={{width: `${pipeline.progress}%`, backgroundColor: progressColor}}/>
+                <div className="update-progress-fill" style={{width: `${pipeline.progress ?? 0}%`, backgroundColor: progressColor}}/>
             </div>
             {pipeline.detail && (
                 <p className="text sm text-gray block m-0" style={{marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>
@@ -45,3 +45,4 @@ export default function PipelineProgressBar({pipeline}: PipelineProgressBarProps
         </div>
     );
 }
+

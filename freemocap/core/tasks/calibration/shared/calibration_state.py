@@ -5,39 +5,55 @@ Provides optimistic loading, graceful degradation on repeated triangulation
 failure, and periodic file-change detection for hot-reloading.
 """
 
-from __future__ import annotations
-
 import logging
 import os
 import time
+from collections.abc import Mapping
+from pathlib import Path
+from freemocap.core.reconstruction.reference_transform import ReferenceTransform
+from freemocap.core.reconstruction.coordinate_conventions import RECONSTRUCTION_TO_CALIBRATION
+from skellyforge.core.math.geometry.transform_math import Transform
 
 from freemocap.core.pipeline.pipeline_stage_timer import PipelineStageTimer
 
 import numpy as np
+from skellyforge.core.data_tensors.channel_values import ChannelValues, SPATIAL_COMPONENTS
+from numpy.typing import NDArray
+from skellycam.core.types.type_overloads import CameraIdString, CameraIndexInt
+from skellytracker.core.data_primitives.observation import Observation
+from freemocap.core.tracking.observation_arrays import observation_arrays, aligned_coordinates
 
 from freemocap.core.tasks.calibration.shared.calibration_result import CalibrationResult
-from freemocap.core.tasks.calibration.shared.calibration_paths import get_last_successful_calibration_toml_path
-from freemocap.core.tasks.calibration.shared.camera_id_resolution import resolve_camera_id_or_raise
+from freemocap.core.tasks.calibration.shared import calibration_paths
+from freemocap.core.tasks.calibration.shared.calibration_transform import (
+    CalibrationTransform, CalibrationTransformType,
+)
+from freemocap.core.tasks.calibration.shared.calibration_update import CalibrationUpdateRequest
+from freemocap.core.tasks.calibration.shared.loaded_calibration import LoadedCalibration
+from freemocap.core.tasks.calibration.camera_matching.matching_models import CameraMatchingResult, CameraMatchingStatus, MatchingFailurePolicy
+from freemocap.core.tasks.calibration.shared.calibration_camera_binding import (
+    CalibrationBinding,
+    CalibrationMatchKind,
+    bind_calibration_to_live_cameras,
+)
 from freemocap.core.tasks.triangulation.helpers.angulation_result import AngulationResult
+from freemocap.core.tasks.triangulation.helpers.reprojection_diagnostics import NamedReprojectionDiagnostics
 from freemocap.core.tasks.triangulation.helpers.project_single_camera import project_2d_observation_to_3d
 from freemocap.core.tasks.triangulation.helpers.triangulation_config import TriangulationConfig
 from freemocap.core.tasks.triangulation.triangulator import Triangulator
-
-# NOTE: this module uses `from __future__ import annotations`, so beartype
-# (which decorates these functions and resolves annotations at runtime)
-# needs every annotated name to actually exist in this module's namespace.
-# TYPE_CHECKING-only imports are invisible to beartype's forward-ref
-# resolution and raise BeartypeCallHintForwardRefException — so these must
-# stay live imports rather than TYPE_CHECKING-only.
-from skellytracker.core.data_primitives.observation import Observation  # noqa: TC002
-from skellycam.core.types.type_overloads import CameraIdString  # noqa: TC002
-from pathlib import Path  # noqa: TC003
-from numpy.typing import NDArray  # noqa: TC002
 
 logger = logging.getLogger(__name__)
 
 # Invalidate calibration after this many consecutive triangulation failures
 MAX_CONSECUTIVE_FAILURES: int = 10
+
+
+def _same_camera_assignment(first: CalibrationBinding | None, second: CalibrationBinding | None) -> bool:
+    """Compare selected calibration-owned models without ndarray-valued equality."""
+    if first is None or second is None:
+        return first is second
+    return first.by_live_id.keys() == second.by_live_id.keys() and all(
+        camera is second.by_live_id[source] for source, camera in first.by_live_id.items())
 
 
 def _strip_stage_prefix(name: str) -> str:
@@ -56,37 +72,43 @@ class CalibrationStateTracker:
     Uses the pure Triangulator (DLT from CameraModel) rather than AniposeCameraGroup.
 
     Lifecycle:
-      1. On creation, optimistically try to load the latest calibration.
+      1. On creation, load the selected calibration, or the latest successful
+         calibration when no explicit path is supplied.
       2. Triangulation requests go through try_triangulate(), which returns
          None if no valid calibration is loaded.
       3. If triangulation fails repeatedly (MAX_CONSECUTIVE_FAILURES), the
          calibration is invalidated. A single bad frame does not kill 3D.
       4. check_for_update() polls the calibration file mtime and reloads
-         if the file has changed. Existing calibration is preserved if the
-         file is unchanged or if loading the new file fails.
+         if the file has changed. Unreadable calibration invalidates geometry
+         and raises an error.
     """
 
     def __init__(self) -> None:
+        self._source_calibration: CalibrationResult | None = None
+        self._reference_transform: ReferenceTransform | None = None
         self._calibration: CalibrationResult | None = None
         self._triangulator: Triangulator | None = None
         self._is_valid: bool = False
         self._consecutive_failure_count: int = 0
         self._calibration_path: Path | None = None
         self._calibration_file_mtime: float | None = None
-        # Explicit calibration TOML to load from. None => use the canonical
-        # most-recent calibration (and hot-reload that file).
+        # None selects the canonical latest successful calibration.
         self._configured_path: Path | None = None
         # Maps frozenset of active calibration-name strings -> pre-built sub-Triangulator.
         # Lazily populated on first frame with a given camera subset; reused thereafter.
         self._subset_triangulator_cache: dict[frozenset, Triangulator] = {}
-        # Maps runtime CameraIdString -> resolved calibration camera name.
-        # Lazily populated. Cleared when the incoming camera ID set changes.
-        self._cam_id_name_cache: dict[str, str] = {}
-        # Last seen frozenset of incoming camera IDs, for detecting camera set changes.
-        self._last_incoming_cam_ids: frozenset | None = None
-        # Rate-limit per-frame diagnostic logs (fire once per root cause category).
-        self._logged_no_visible_pts: bool = False
-        self._logged_all_reproj_bad: bool = False
+        # Which calibration camera describes which live camera, and whether the
+        # calibration applies to this camera set at all. Recomputed only when the
+        # calibration or the live camera set changes -- never per frame.
+        self._binding: CalibrationBinding | None = None
+        self._binding_key: tuple | None = None
+        # The key we have already spoken about, so a persistent mismatch is reported
+        # exactly once rather than on every frame.
+        self._binding_reported_key: tuple | None = None
+        # Bumped on every successful load. Part of the binding key so that reloading a
+        # DIFFERENT calibration with the same camera set still re-evaluates.
+        self._calibration_generation: int = 0
+
         # self._timer = PipelineStageTimer(name="CalibrationStateTracker")
 
     @classmethod
@@ -95,21 +117,50 @@ class CalibrationStateTracker:
 
         Args:
             calibration_toml_path: Explicit calibration TOML to load from.
-                If None, the canonical most-recent calibration is used.
+                If None, use and watch the latest successful calibration.
         """
         tracker = cls()
         tracker._configured_path = calibration_toml_path
         tracker._try_load_latest()
         return tracker
 
+    def set_reference_transform(self, *, reference_transform: ReferenceTransform | None) -> bool:
+        """Replace the absolute offset from source geometry, without accumulating edits."""
+        if reference_transform == self._reference_transform:
+            return False
+        self._reference_transform = reference_transform
+        if self._source_calibration is None:
+            return False
+        calibration = self._transform_source(calibration=self._source_calibration)
+        triangulator = Triangulator(cameras=calibration.cameras)
+        self._calibration = calibration
+        self._triangulator = triangulator
+        self._calibration_generation += 1
+        self._subset_triangulator_cache.clear()
+        self._binding = None
+        self._binding_key = None
+        return True
+
+    def _transform_source(self, *, calibration: CalibrationResult) -> CalibrationResult:
+        if self._reference_transform is None:
+            return calibration
+        offset = self._reference_transform.to_transform()
+        transform = Transform(
+            rotation=RECONSTRUCTION_TO_CALIBRATION.convert_quaternion(quaternion=offset.rotation),
+            translation=RECONSTRUCTION_TO_CALIBRATION.convert_displacement(displacement=offset.translation),
+        )
+        return calibration.model_copy(update={
+            "cameras": [camera.in_world_frame(transform=transform) for camera in calibration.cameras],
+        })
+
     def set_source_path(self, calibration_toml_path: Path | None) -> bool:
         """Re-point the tracker at a different calibration source (live update).
 
         If the configured path changed, reloads immediately from the new
-        source. None => fall back to the canonical most-recent calibration.
+        source. None returns to the latest successful calibration.
 
         Returns:
-            True if a new calibration was loaded as a result.
+            True if the calibration source changed.
         """
         if calibration_toml_path == self._configured_path:
             return False
@@ -117,84 +168,242 @@ class CalibrationStateTracker:
             f"Calibration source path changed: {self._configured_path} -> {calibration_toml_path}"
         )
         self._configured_path = calibration_toml_path
-        return self._try_load_from_path(self._resolve_source_path())
+        self._invalidate()
+        self._try_load_latest()
+        return True
 
     @property
     def is_valid(self) -> bool:
         return self._is_valid and self._triangulator is not None
 
     @property
+    def binding(self) -> CalibrationBinding | None:
+        """How the live cameras map onto the calibration, or None before `bind_live_cameras`."""
+        return self._binding
+
+    @property
+    def generation(self) -> int:
+        return self._calibration_generation
+
+    def reset_matching(self, *, camera_indices: Mapping[str, int]) -> bool:
+        previous_binding, was_applicable = self._binding, self.is_applicable()
+        self._binding_key = None
+        self.bind_live_cameras(live_camera_indices=camera_indices)
+        return (not _same_camera_assignment(previous_binding, self._binding)
+                or was_applicable != self.is_applicable())
+
+    def apply_matching(self, *, source_ids: tuple[str, ...], result: CameraMatchingResult, failure_policy: MatchingFailurePolicy) -> bool:
+        """Install accepted metadata and report changes that invalidate reconstruction history."""
+        if self._calibration is None:
+            raise ValueError("Cannot install camera matching without calibration")
+        if result.status is CameraMatchingStatus.INSUFFICIENT:
+            return False
+        accepted = result.status in (CameraMatchingStatus.INITIAL_ACCEPTED, CameraMatchingStatus.MATCHED)
+        if not accepted:
+            if failure_policy is MatchingFailurePolicy.STOP:
+                raise ValueError(f"Camera matching stopped by configured failure policy: {result.status}")
+            logger.info(f"Camera geometry matching: {result.status}; retaining the current camera binding (continue policy)")
+            return False
+        if result.assignment is None:
+            raise ValueError("Accepted camera matching requires an assignment")
+        previous_binding, was_applicable = self._binding, self.is_applicable()
+        self._binding = CalibrationBinding(
+            by_live_id={source: self._calibration.cameras[result.assignment[index]]
+                        for index, source in enumerate(source_ids)},
+            kind=CalibrationMatchKind.GEOMETRY,
+            applicable=True, reason=f"Camera geometry matching: {result.status}",
+            live_camera_ids=source_ids, calibration_camera_ids=tuple(camera.id for camera in self._calibration.cameras),
+        )
+        assignment_changed = not _same_camera_assignment(previous_binding, self._binding)
+        if assignment_changed:
+            self._subset_triangulator_cache.clear()
+        logger.info(self._binding.reason)
+        self._is_valid = True
+        self._consecutive_failure_count = 0
+        return assignment_changed or was_applicable != self.is_applicable()
+
+    def is_applicable(self) -> bool:
+        """Whether the loaded calibration actually describes the current camera set.
+
+        Distinct from `is_valid`: a calibration can be perfectly well-formed and simply
+        not describe the cameras that are plugged in right now. That is an expected
+        condition, not a failure, and it must never discard the calibration.
+        """
+        return self.is_valid and self._binding is not None and self._binding.applicable
+
+    def bind_live_cameras(
+        self,
+        *,
+        live_camera_indices: Mapping[CameraIdString, CameraIndexInt],
+    ) -> CalibrationBinding | None:
+        """Resolve the live camera set against the loaded calibration.
+
+        Cheap to call often: the answer is memoized on (calibration generation, live
+        camera id+index set) and only recomputed when one of those changes. The result
+        is reported exactly ONCE per key -- a calibration that does not fit the current
+        cameras is normal, so it gets one WARNING and then silence, not a line per frame.
+
+        Returns None when there is no calibration loaded at all.
+        """
+        if self._calibration is None:
+            return None
+
+        key = (
+            self._calibration_generation,
+            frozenset(live_camera_indices.items()),
+        )
+        if key == self._binding_key and self._binding is not None:
+            return self._binding
+
+        binding = bind_calibration_to_live_cameras(
+            calibration_cameras=self._calibration.cameras,
+            live_camera_indices=live_camera_indices,
+        )
+        self._binding = binding
+        self._binding_key = key
+        # A different binding means a different set of active cameras for the triangulator.
+        self._subset_triangulator_cache.clear()
+
+        if self._binding_reported_key != key:
+            self._binding_reported_key = key
+            if binding.kind is CalibrationMatchKind.EXACT:
+                logger.info(f"Calibration applies to the live cameras. {binding.reason}")
+            elif binding.kind is CalibrationMatchKind.INDEX:
+                logger.warning(f"Calibration matched by index, not id. {binding.reason}")
+            else:
+                # Not an error. Cameras get replugged; the calibration on hand often
+                # will not fit. Say it once, then run 2D-only until something changes.
+                logger.warning(
+                    f"Loaded calibration does not describe the connected cameras -- "
+                    f"skipping triangulation (2D only) until the calibration or the "
+                    f"camera set changes. {binding.reason}"
+                )
+        return binding
+
+    @property
+    def triangulator(self) -> Triangulator:
+        """The loaded triangulator — raises when there is no valid calibration.
+
+        Callers gate on ``is_valid`` first; this property fails loud rather
+        than returning None for an unchecked caller.
+        """
+        if self._triangulator is None:
+            raise ValueError("No valid calibration — triangulator is not available")
+        return self._triangulator
+
+    @property
     def calibration_path(self) -> Path | None:
         return self._calibration_path
 
-    def check_for_update(self) -> bool:
-        """Check if the calibration file on disk has changed, and reload if so.
+    @property
+    def calibration(self) -> CalibrationResult | None:
+        """The loaded calibration, or None when there is no valid calibration."""
+        return self._calibration
 
-        Safe to call frequently (e.g. once per second). Does nothing if
-        the file is unchanged or missing. Preserves existing calibration
-        if the new file fails to load.
+    def commit_reference_transform(self, *, request: CalibrationUpdateRequest) -> LoadedCalibration:
+        """Bake the active offset into the selected file, then consume that offset.
 
-        Returns:
-            True if a new calibration was loaded.
+        Called by the owning worker between frames. Nothing in runtime state is
+        changed until replacement geometry is prepared and the file save succeeds.
         """
-        try:
-            path = self._resolve_source_path()
-            if not path.exists():
-                return False
-            mtime = os.path.getmtime(path)
-            if mtime == self._calibration_file_mtime:
-                return False
-            logger.info(
-                f"Calibration file changed on disk at {path} "
-                f"(mtime={mtime}, previous_mtime={self._calibration_file_mtime})"
+        if (
+            self._resolve_source_path().expanduser().resolve()
+            != request.path.expanduser().resolve()
+        ):
+            raise ValueError("The selected calibration changed before saving.")
+        if self._reference_transform is None:
+            raise ValueError("There is no active runtime transform to save.")
+        expected = CalibrationTransform.from_transform(
+            operation=CalibrationTransformType.MANUAL,
+            transform=self._reference_transform.to_transform(),
+        )
+        if len(request.transformations) != 1:
+            raise ValueError("Save the single active runtime transform.")
+        requested = request.transformations[0]
+        if (
+            requested.operation != expected.operation
+            or not requested.to_transform().rotation.is_same_rotation(
+                other=expected.to_transform().rotation,
             )
-            return self._try_load_from_path(path)
-        except Exception as e:
-            logger.debug(f"Error checking calibration file: {e}")
-            return False
+            or not np.allclose(
+                requested.translation_mm, expected.translation_mm,
+                rtol=0, atol=1e-9,
+            )
+        ):
+            raise ValueError("The runtime transform changed before saving.")
+        # Persist the worker's exact preview, after checking the client's intent.
+        request = CalibrationUpdateRequest(
+            path=request.path,
+            expected_mtime_ms=request.expected_mtime_ms,
+            transformations=(expected,),
+            recording_id=request.recording_id,
+        )
+        with request.prepare() as prepared:
+            triangulator = Triangulator(cameras=prepared.calibration.cameras)
+            response = prepared.commit()
+            self._reference_transform = None
+            self._source_calibration = prepared.calibration
+            self._calibration = prepared.calibration
+            self._triangulator = triangulator
+            self._calibration_path = response.path
+            self._calibration_file_mtime = response.mtime_ms / 1000
+            self._is_valid = True
+            self._consecutive_failure_count = 0
+            self._calibration_generation += 1
+            self._subset_triangulator_cache.clear()
+            self._binding = None
+            self._binding_key = None
+            return response
 
-    def _resolve_source_path(self) -> Path:
-        """The calibration file to load/poll: the explicitly configured TOML
-        if set, else the canonical most-recent calibration."""
-        return self._configured_path or get_last_successful_calibration_toml_path()
+    def check_for_update(self) -> bool:
+        """Watch the selected/default file, including the first calibration save."""
+        path = self._resolve_source_path()
+        try:
+            mtime = path.stat().st_mtime
+        except FileNotFoundError:
+            if self._configured_path is not None:
+                self._invalidate()
+                raise
+            if self.is_valid:
+                self._invalidate()
+            self._calibration_file_mtime = None
+            return False
+        except OSError:
+            self._invalidate()
+            raise
+        if mtime == self._calibration_file_mtime:
+            return False
+        return self._try_load_from_path(path=path)
 
     def _try_load_latest(self) -> bool:
-        """Try to load the calibration file from the configured/most-recent path.
-
-        Returns:
-            True if calibration was loaded successfully.
-        """
-        try:
-            path = self._resolve_source_path()
-            if path.exists():
-                logger.info(f"Found calibration file at {path}")
-                return self._try_load_from_path(path)
-            else:
-                logger.warning(
-                    f"No calibration file found at {path}. "
-                    f"Triangulation will be disabled until a calibration TOML is present at this path."
-                )
-                return False
-        except Exception as e:
-            logger.debug(f"No existing calibration found: {e}")
+        """Load the explicit selection or the canonical latest calibration."""
+        path = self._resolve_source_path()
+        if self._configured_path is None and not path.exists():
+            logger.warning(f"No calibration found at {path}; waiting for a successful calibration save.")
             return False
+        return self._try_load_from_path(path=path)
+
+    def _resolve_source_path(self) -> Path:
+        return self._configured_path or calibration_paths.get_last_successful_calibration_toml_path()
 
     def _try_load_from_path(self, path: Path) -> bool:
         """Attempt to load calibration from an anipose-format TOML file.
 
         On success, replaces the current calibration state.
-        On failure, logs the error and leaves the existing state untouched.
+        On failure, invalidates calibration and propagates the error.
 
         Returns:
             True if calibration was loaded successfully.
         """
         try:
-            calibration = CalibrationResult.load_anipose_toml(path)
+            source_calibration = CalibrationResult.load_toml(path)
+            calibration = self._transform_source(calibration=source_calibration)
             cameras = calibration.cameras
             triangulator = Triangulator(cameras=cameras)
 
             # Only swap state after everything succeeded
             self._triangulator = triangulator
+            self._source_calibration = source_calibration
             self._calibration = calibration
             self._calibration_path = path
             self._is_valid = True
@@ -204,15 +413,15 @@ class CalibrationStateTracker:
                 f"Loaded calibration from {path} with "
                 f"{len(cameras)} cameras: {[c.id for c in cameras]}"
             )
+            self._calibration_generation += 1
             self._subset_triangulator_cache.clear()
-            self._cam_id_name_cache.clear()
-            self._last_incoming_cam_ids = None
-            self._logged_no_visible_pts = False
-            self._logged_all_reproj_bad = False
+            self._binding = None
+            self._binding_key = None
+
             return True
-        except Exception as e:
-            logger.warning(f"Failed to load calibration from {path}: {e}", exc_info=True)
-            return False
+        except Exception:
+            self._invalidate()
+            raise
 
     def try_angulate(
         self,
@@ -224,7 +433,7 @@ class CalibrationStateTracker:
     ) -> AngulationResult | None:
         """Attempt triangulation with reprojection error gating.
 
-        Uses to_keypoints() to get named 2D observations from each camera,
+        Uses shared observation arrays to align named image coordinates from each camera,
         finds points visible in ≥2 cameras, triangulates via DLT, and rejects
         points whose mean reprojection error exceeds max_reprojection_error_px.
 
@@ -233,6 +442,9 @@ class CalibrationStateTracker:
         path, where reprojection error is undefined) — or None if no valid
         calibration is loaded or triangulation failed.
         """
+        # A metric reference offset cannot be applied to pixel-space planar output.
+        if self._reference_transform is not None and len(frame_observations_by_camera) < 2:
+            return None
         if not self.is_valid:
             # Single-camera: projection doesn't need calibration
             if len(frame_observations_by_camera) == 1:
@@ -240,45 +452,48 @@ class CalibrationStateTracker:
                 self._consecutive_failure_count = 0
                 return AngulationResult(
                     points=project_2d_observation_to_3d(observation=obs),
-                    errors_px=None,
+                    errors_px=None, diagnostics=None,
                 )
+            return None
+
+        # Identity is settled before we get here, by `bind_live_cameras`. A calibration
+        # that does not describe these cameras is an expected condition, already reported
+        # once -- it is not a triangulation failure and must not touch the failure counter.
+        if not self.is_applicable():
             return None
 
         if triangulation_config is None:
             triangulation_config = TriangulationConfig()
 
         try:
-            calibration_camera_ids = self._triangulator.camera_ids
+            binding = self._binding
+            assert binding is not None  # guaranteed by is_applicable()
 
-            # Detect when the incoming camera set changes (rare: reconnect, etc.)
-            # and clear the name-resolution cache so stale entries don't linger.
-            incoming_cam_ids: frozenset[str] = frozenset(frame_observations_by_camera.keys())
-            if incoming_cam_ids != self._last_incoming_cam_ids:
-                self._cam_id_name_cache.clear()
-                self._last_incoming_cam_ids = incoming_cam_ids
-
-            # Resolve runtime cam_id -> calibration camera name once per cam.
+            # Map live cam_id -> calibration camera. The Triangulator is built from
+            # calibration CameraModels, so its keys are calibration ids.
             matched_obs_by_cam: dict[str, Observation] = {}
             for cam_id, obs in frame_observations_by_camera.items():
-                if cam_id not in self._cam_id_name_cache:
-                    self._cam_id_name_cache[cam_id] = _match_camera_name(
-                        cam_id=cam_id,
-                        calibration_camera_names=calibration_camera_ids,
-                    )
-                matched_obs_by_cam[self._cam_id_name_cache[cam_id]] = obs
+                camera_model = binding.by_live_id.get(cam_id)
+                if camera_model is None:
+                    # A camera the binding does not cover (it appeared after the last
+                    # bind). Skip its observation; the next bind will pick it up.
+                    continue
+                matched_obs_by_cam[camera_model.id] = obs
 
             if len(matched_obs_by_cam) == 0:
-                return AngulationResult(points={}, errors_px={})
+                return AngulationResult(points=ChannelValues.empty(component_names=SPATIAL_COMPONENTS), errors_px=ChannelValues.empty(component_names=()), diagnostics=None)
             if len(matched_obs_by_cam) == 1:
+                if self._reference_transform is not None:
+                    return None
                 obs = next(iter(matched_obs_by_cam.values()))
                 result = project_2d_observation_to_3d(observation=obs)
                 self._consecutive_failure_count = 0
-                return AngulationResult(points=result, errors_px=None)
+                return AngulationResult(points=result, errors_px=None, diagnostics=None)
 
             # Reuse a cached sub-triangulator for this camera subset; only build
             # a new one when we see a novel active-camera combination.
             active_cam_set: frozenset[str] = frozenset(matched_obs_by_cam.keys())
-            if active_cam_set == frozenset(calibration_camera_ids):
+            if active_cam_set == frozenset(self._triangulator.camera_ids):
                 sub_triangulator = self._triangulator
             elif active_cam_set in self._subset_triangulator_cache:
                 sub_triangulator = self._subset_triangulator_cache[active_cam_set]
@@ -293,39 +508,15 @@ class CalibrationStateTracker:
             ordered_cam_names: list[str] = sub_triangulator.camera_ids
             n_cameras = len(ordered_cam_names)
 
-            # All observations are now the same Observation type; use to_keypoints()
-            # uniformly. Stack (n_cameras, n_points, 2) then filter to ≥2-camera points.
+            # Align all observed names across cameras; the solver reports unavailable
+            # reconstructions when too few cameras observed a point.
             ordered_obs: list[Observation] = [
                 matched_obs_by_cam[c] for c in ordered_cam_names
             ]
-            first_kpts = ordered_obs[0].to_keypoints()
-            canonical_names: tuple[str, ...] = first_kpts.names
-
-            _t0 = time.perf_counter()
-            stacked = np.stack(
-                [np.ascontiguousarray(obs.to_keypoints().xyz[:, :2], dtype=np.float64)
-                 for obs in ordered_obs]
-            )
-            point_names_seq: tuple[str, ...] = canonical_names
-            # Filter to points visible in ≥2 cameras
-            visible_per_point = (~np.isnan(stacked[..., 0])).sum(axis=0)
-            keep_mask = visible_per_point >= 2
-            if not bool(keep_mask.any()):
-                if not self._logged_no_visible_pts:
-                    self._logged_no_visible_pts = True
-                    logger.warning(
-                        f"Triangulation frame {frame_number}: no keypoints visible in ≥2 cameras "
-                        f"(all {len(canonical_names)} keypoints are NaN in at least {n_cameras - 1} cameras). "
-                        f"Check that the person is visible to multiple cameras and confidence gating is not too aggressive."
-                    )
-                return AngulationResult(points={}, errors_px={})
-            if not bool(keep_mask.all()):
-                stacked = stacked[:, keep_mask, :]
-                point_names_seq = tuple(
-                    n for n, k in zip(canonical_names, keep_mask.tolist()) if k
-                )
-            # self._timer.record("build_stacked", (time.perf_counter() - _t0) * 1e3)
-
+            keypoints = [observation_arrays(observation) for observation in ordered_obs]
+            point_names_seq = tuple(dict.fromkeys(name for points in keypoints for name in points.point_names))
+            stacked = np.stack([aligned_coordinates(points, point_names=point_names_seq, image_only=True)
+                                for points in keypoints])
             # Triangulate the single frame
             _t0 = time.perf_counter()
             triangulation_result = sub_triangulator.triangulate(
@@ -337,24 +528,14 @@ class CalibrationStateTracker:
 
             # Reprojection error gate (in pixels, mean across valid cameras)
             _t0 = time.perf_counter()
-            mean_reproj_error = sub_triangulator.mean_reprojection_error(
-                points_3d=points_3d,
-                points_2d_pixel=stacked,
-            )  # (n_points,)
+            errors = triangulation_result.reprojection_error
+            counts = np.isfinite(errors).sum(axis=0)
+            mean_reproj_error = np.divide(np.nansum(errors, axis=0), counts,
+                                         out=np.full(errors.shape[1:], np.nan), where=counts > 0)
             bad_mask = mean_reproj_error > max_reprojection_error_px
             if np.any(bad_mask):
                 n_bad = int(np.sum(bad_mask))
                 n_total = len(point_names_seq)
-                if n_bad == n_total and not self._logged_all_reproj_bad:
-                    self._logged_all_reproj_bad = True
-                    logger.warning(
-                        f"Triangulation frame {frame_number}: ALL {n_total} keypoints rejected by "
-                        f"reprojection error gate (threshold={max_reprojection_error_px}px, "
-                        f"min_error={float(mean_reproj_error.min()):.1f}px, "
-                        f"max_error={float(mean_reproj_error.max()):.1f}px). "
-                        f"Calibration may be stale or cameras may have moved. "
-                        f"Try re-running calibration or increasing max_reprojection_error_px in filter settings."
-                    )
                 points_3d[bad_mask] = np.nan
 #             self._timer.record("mean_reproj_error", (time.perf_counter() - _t0) * 1e3)
 
@@ -364,62 +545,44 @@ class CalibrationStateTracker:
             # its mean reprojection error alongside its position.
             _t0 = time.perf_counter()
             valid_pt_mask = ~np.isnan(points_3d).any(axis=1)
-            points: dict[str, NDArray[np.float64]] = {}
-            errors_px: dict[str, float] = {}
-            for i, name in enumerate(point_names_seq):
-                if valid_pt_mask[i]:
-                    stripped = _strip_stage_prefix(name)
-                    points[stripped] = points_3d[i]
-                    errors_px[stripped] = float(mean_reproj_error[i])
-#             self._timer.record("result_dict", (time.perf_counter() - _t0) * 1e3)
-#             self._timer.maybe_report()
+            names = tuple(_strip_stage_prefix(name) for name in point_names_seq)
+            points = ChannelValues(names, points_3d, valid_pt_mask, component_names=SPATIAL_COMPONENTS)
+            errors_px = ChannelValues(names, mean_reproj_error, valid_pt_mask, component_names=())
 
             # Triangulation succeeded — reset failure counter
             self._consecutive_failure_count = 0
-            return AngulationResult(points=points, errors_px=errors_px)
+            return AngulationResult(points=points, errors_px=errors_px, diagnostics=NamedReprojectionDiagnostics(
+                source_ids=tuple(binding.live_id_for_calibration_id[name] for name in ordered_cam_names),
+                point_names=point_names_seq, values=triangulation_result.diagnostics,
+            ))
 
-        except Exception as e:
+        except (ValueError, IndexError, np.linalg.LinAlgError) as e:
+            # NUMERICAL failure only. Camera-identity mismatch is settled up front by
+            # `bind_live_cameras` and can no longer reach this counter; anything else
+            # (a TypeError, an AttributeError) is a programming error and must escape.
             self._consecutive_failure_count += 1
             if self._consecutive_failure_count >= MAX_CONSECUTIVE_FAILURES:
                 logger.error(
-                    f"Triangulation failed {self._consecutive_failure_count} times "
-                    f"consecutively — invalidating calibration. Last error: {e}",
-                    exc_info=True,
+                    f"Triangulation failed numerically {self._consecutive_failure_count} times "
+                    f"consecutively — invalidating calibration. Last error: {e}"
                 )
                 self._invalidate()
             else:
-                logger.warning(
+                logger.debug(
                     f"Triangulation failed (failure "
                     f"{self._consecutive_failure_count}/{MAX_CONSECUTIVE_FAILURES}): {e}",
                 )
             return None
 
     def _invalidate(self) -> None:
+        self._calibration_generation += 1
+        self._source_calibration = None
         self._is_valid = False
         self._triangulator = None
         self._calibration = None
         self._calibration_path = None
         self._subset_triangulator_cache.clear()
-        self._cam_id_name_cache.clear()
-        self._last_incoming_cam_ids = None
+        self._binding = None
+        self._binding_key = None
+        self._binding_reported_key = None
         # Preserve _calibration_file_mtime so we can detect when the file changes
-
-
-def _match_camera_name(
-    *,
-    cam_id: CameraIdString,
-    calibration_camera_names: list[str],
-) -> str:
-    """Match a runtime camera_id to a calibration camera name.
-
-    Uses exact equality first, then the same fallback ladder as the
-    SkellyCam video filename parser (cam-prefix, trailing-int, opaque
-    digit). Raises `CameraIdMismatchError` (a `KeyError`) on miss — the
-    caller's existing exception handling treats this as a triangulation
-    failure that increments the consecutive-failure counter.
-    """
-    return resolve_camera_id_or_raise(
-        cam_id,
-        calibration_camera_names,
-        context="runtime frame camera_id vs calibration TOML",
-    )

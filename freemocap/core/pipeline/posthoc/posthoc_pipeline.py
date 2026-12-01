@@ -9,9 +9,9 @@ The pipeline is parameterized by:
 The pipeline self-terminates when processing is complete. All processes exit
 naturally when their work is done.
 """
+from freemocap.core.pipeline.posthoc.annotation_input import AnnotationInput
+
 import logging
-import multiprocessing
-import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from multiprocessing.sharedctypes import Synchronized
@@ -32,7 +32,9 @@ from freemocap.core.pipeline.posthoc.video_group_helper import VideoGroupHelper
 from freemocap.core.pipeline.posthoc.video_node import VideoNode
 from freemocap.core.types.type_overloads import PipelineIdString
 from freemocap.pubsub.pubsub_manager import PubSubTopicManager
-from freemocap.core.pipeline.posthoc.progress_messages import PipelineProgressMessage
+from freemocap.core.pipeline.posthoc.progress_messages import PipelineProgressMessage, VideoNodeProgressMessage
+from freemocap.core.pipeline.posthoc.progress_messages import AggregatorNodeProgressMessage
+from freemocap.core.pipeline.posthoc.pipeline_phases import AggregatorPhase
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +82,7 @@ class PosthocPipeline(PipelineABC):
     def create(
         cls,
         *,
+        pipeline_id: PipelineIdString,
         recording_info: RecordingInfo,
         detector_config: TrackerConfig,
         aggregation_task_fn: PosthocAggregationNodeTaskFn,
@@ -87,6 +90,7 @@ class PosthocPipeline(PipelineABC):
         worker_registry: WorkerRegistry,
         global_kill_flag: Synchronized,
         save_annotated_video: bool = True,
+        annotation_input: AnnotationInput = AnnotationInput.RAW,
         execution_provider: ExecutionProviderName | None = None,
     ) -> "PosthocPipeline":
         """
@@ -100,10 +104,7 @@ class PosthocPipeline(PipelineABC):
             worker_registry: For creating managed processes.
             global_kill_flag: Shared app-wide kill flag.
             save_annotated_video: Write annotated video output during detection.
-                If an annotated video already exists, new annotations are layered
-                on top of the existing one.
-            execution_provider: ONNX Runtime execution provider for RTMPose
-                (None = auto-select best available).
+                Annotation input is selected independently by annotation_input.
         """
         recording_path = Path(recording_info.full_recording_path)
 
@@ -111,45 +112,47 @@ class PosthocPipeline(PipelineABC):
             recording_path=str(recording_path),
         )
 
-        pipeline_id: PipelineIdString = str(uuid.uuid4())[:6]
 
-        ipc = PipelineIPC.create(
-            global_kill_flag=global_kill_flag,
-            heartbeat_timestamp=worker_registry.heartbeat_timestamp,
-            pipeline_id=pipeline_id,
-        )
-        pubsub = PubSubTopicManager.create(
-            global_kill_flag=global_kill_flag,
-        )
+        try:
+            ipc = PipelineIPC.create(
+                global_kill_flag=global_kill_flag,
+                heartbeat_timestamp=worker_registry.heartbeat_timestamp,
+                pipeline_id=pipeline_id,
+            )
+            pubsub = PubSubTopicManager.create(
+                global_kill_flag=global_kill_flag,
+            )
 
-        video_nodes: dict[CameraIdString, VideoNode] = {}
-        for camera_id, video_helper in video_group.videos.items():
-            video_nodes[camera_id] = VideoNode.create(
-                camera_id=camera_id,
-                video_path=video_helper.video_path,
-                detector_config=detector_config,
-                execution_provider=execution_provider,
+            video_nodes: dict[CameraIdString, VideoNode] = {}
+            for camera_id, video_helper in video_group.videos.items():
+                video_nodes[camera_id] = VideoNode.create(
+                    camera_id=camera_id,
+                    video_path=video_helper.video_path,
+                    detector_config=detector_config,
+                    execution_provider=execution_provider,
+                    worker_registry=worker_registry,
+                    ipc=ipc,
+                    pubsub=pubsub,
+                    recording_path=recording_path,
+                    save_annotated_video=save_annotated_video,
+                    annotation_input=annotation_input,
+                    pipeline_id=pipeline_id,
+                    pipeline_type=pipeline_type,
+                )
+
+            aggregation_node = PosthocAggregationNode.create(
+                aggregation_task_fn=aggregation_task_fn,
+                video_metadata=video_group.video_metadata_by_id,
+                pipeline_id=pipeline_id,
+                pipeline_type=pipeline_type,
+                recording_info=recording_info,
                 worker_registry=worker_registry,
                 ipc=ipc,
                 pubsub=pubsub,
-                recording_path=recording_path,
-                save_annotated_video=save_annotated_video,
-                pipeline_id=pipeline_id,
-                pipeline_type=pipeline_type,
             )
 
-        aggregation_node = PosthocAggregationNode.create(
-            aggregation_task_fn=aggregation_task_fn,
-            video_metadata=video_group.video_metadata_by_id,
-            pipeline_id=pipeline_id,
-            pipeline_type=pipeline_type,
-            recording_info=recording_info,
-            worker_registry=worker_registry,
-            ipc=ipc,
-            pubsub=pubsub,
-        )
-
-        video_group.close()
+        finally:
+            video_group.close()
 
         return cls(
             id=pipeline_id,
@@ -185,13 +188,13 @@ class PosthocPipeline(PipelineABC):
     def shutdown(self) -> None:
         """Force-shutdown the pipeline (for cleanup or cancellation)."""
         logger.debug(f"Shutting down PosthocPipeline [{self.id}]")
+        for node in [*self.video_nodes.values(), self.aggregation_node]:
+            node.worker.mark_stopping()
         self.ipc.shutdown_pipeline()
-        self.pubsub.close()
         for node in self.video_nodes.values():
-            if node.is_alive:
-                node.shutdown()
-        if self.aggregation_node.is_alive:
-            self.aggregation_node.shutdown()
+            node.shutdown()
+        self.aggregation_node.shutdown()
+        self.pubsub.close()
         logger.debug(f"PosthocPipeline [{self.id}] shut down")
 
     def get_progress_messages(self) -> list[PipelineProgressMessage]:
@@ -211,6 +214,22 @@ class PosthocPipeline(PipelineABC):
         for message in fresh:
             self._latest_progress_by_id[message.pipeline_id] = message
 
+        failures = [node.worker for node in [*self.video_nodes.values(), self.aggregation_node]
+                    if node.worker.failure_exitcode is not None]
+        video_errors = [message for message in self._latest_progress_by_id.values()
+                        if isinstance(message, VideoNodeProgressMessage) and message.phase == AggregatorPhase.FAILED]
+        if failures or video_errors:
+            self.ipc.shutdown_pipeline()
+            self._latest_progress_by_id[self.id] = AggregatorNodeProgressMessage(
+                pipeline_id=self.id, pipeline_type=str(self.pipeline_type),
+                phase=AggregatorPhase.FAILED, progress_fraction=0.0,
+                detail="; ".join(
+                    [f"Camera {message.camera_id} failed: {message.detail}" for message in video_errors]
+                    + [f"{worker.name} exited with code {worker.failure_exitcode}" for worker in failures]
+                ),
+                recording_name=self.recording_info.recording_name,
+                recording_path=str(self.recording_info.full_recording_path),
+            )
         return list(self._latest_progress_by_id.values())
 
     def drain_and_get_messages(self) -> list[PipelineProgressMessage]:

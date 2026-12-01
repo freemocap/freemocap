@@ -1,3 +1,5 @@
+import {recordingQuery} from '../services/recording/recording-location';
+
 export const DEFAULT_HOST = 'localhost';
 export const DEFAULT_PORT = 53117;
 export const WS_PATH = '/websocket/connect';
@@ -36,6 +38,11 @@ class ServerUrls {
         return `ws://${this.host}:${this.port}${WS_PATH}`;
     }
 
+    recordingResource(recordingId: string, resource = '', parent?: string | null,
+                      parameters: Record<string, string> = {}): string {
+        return `${this.getHttpUrl()}/freemocap/recordings/${encodeURIComponent(recordingId)}${resource}${recordingQuery(parent, parameters)}`;
+    }
+
     get endpoints() {
         const baseUrl = this.getHttpUrl();
 
@@ -49,52 +56,46 @@ class ServerUrls {
             camerasConnectOrUpdate: `${baseUrl}/skellycam/camera/group/apply`,
             closeAll: `${baseUrl}/skellycam/camera/group/close/all`,
             updateConfigs: `${baseUrl}/skellycam/camera/update`,
-            pauseUnpauseCameras: `${baseUrl}/skellycam/camera/group/all/pause_unpause`,
+            pauseUnpauseCameras: `${baseUrl}/skellycam/camera/group/all/pause`,
             detectMicrophones: `${baseUrl}/skellycam/camera/microphone/detect`,
             // Recording endpoints
             startRecording: `${baseUrl}/skellycam/camera/group/all/record/start`,
             stopRecording: `${baseUrl}/skellycam/camera/group/all/record/stop`,
 
             // Playback endpoints
-            playbackRecordings: `${baseUrl}/freemocap/playback/recordings`,
+            playbackRecordings: `${baseUrl}/freemocap/recordings`,
             playbackVideos: (recordingId: string) =>
-                `${baseUrl}/freemocap/playback/${encodeURIComponent(recordingId)}/videos`,
+                this.recordingResource(recordingId, '/videos'),
             playbackVideoStream: (recordingId: string, videoId: string) =>
-                `${baseUrl}/freemocap/playback/${encodeURIComponent(recordingId)}/videos/${encodeURIComponent(videoId)}`,
-            playbackAllTimestamps: (recordingId: string) =>
-                `${baseUrl}/freemocap/playback/${encodeURIComponent(recordingId)}/timestamps`,
-            playbackVideoTimestamps: (recordingId: string, videoId: string) =>
-                `${baseUrl}/freemocap/playback/${encodeURIComponent(recordingId)}/videos/${encodeURIComponent(videoId)}/timestamps`,
+                this.recordingResource(recordingId, `/videos/${encodeURIComponent(videoId)}`),
             playbackRecordingStatus: (recordingId: string) =>
-                `${baseUrl}/freemocap/playback/${encodeURIComponent(recordingId)}/status`,
+                this.recordingResource(recordingId, '/status'),
             playbackBundle: (recordingId: string) =>
-                `${baseUrl}/freemocap/playback/${encodeURIComponent(recordingId)}/bundle`,
+                this.recordingResource(recordingId, '/playback/bundle'),
 
 
             // Realtime pipeline endpoints
             realtimeConnectOrUpdate: `${baseUrl}/freemocap/realtime/apply`,
-            realtimeClose: `${baseUrl}/freemocap/realtime/all/close`,
+            realtimeClose: `${baseUrl}/freemocap/realtime/pipelines`,
             resetSkeletonFitter: `${baseUrl}/freemocap/realtime/reset-skeleton-fitter`,
 
             // Calibration endpoints
-            calibrationStartRecording: `${baseUrl}/freemocap/calibration/recording/start`,
-            calibrationStopRecording: `${baseUrl}/freemocap/calibration/recording/stop`,
-            calibrateRecording: `${baseUrl}/freemocap/calibration/recording/calibrate`,
-            calibrationPyceresAvailability: `${baseUrl}/freemocap/calibration/solver-methods/pyceres-availability`,
+            calibrationStartRecording: `${baseUrl}/freemocap/capture/calibration/start`,
+            calibrationMostRecent: `${baseUrl}/freemocap/calibration/most-recent`,
+            calibrationContent: `${baseUrl}/freemocap/calibration/content`,
+            calibrationTransform: `${baseUrl}/freemocap/calibration/transform`,
+            calibrationStopRecording: `${baseUrl}/freemocap/capture/calibration/stop`,
 
             // Mocap endpoints
-            mocapStartRecording: `${baseUrl}/freemocap/mocap/recording/start`,
-            mocapStopRecording: `${baseUrl}/freemocap/mocap/recording/stop`,
-            processMocapRecording: `${baseUrl}/freemocap/mocap/recording/process`,
-            importVideos: `${baseUrl}/freemocap/mocap/recording/import`,
-            checkVideoSync: `${baseUrl}/freemocap/mocap/recording/check_sync`,
-            synchronizeVideos: `${baseUrl}/freemocap/mocap/recording/synchronize`,
+            mocapStartRecording: `${baseUrl}/freemocap/capture/mocap/start`,
+            mocapStopRecording: `${baseUrl}/freemocap/capture/mocap/stop`,
+            importVideos: `${baseUrl}/freemocap/recording-import`,
+            checkVideoSync: `${baseUrl}/freemocap/recording-import/check-sync`,
+            synchronizeVideos: `${baseUrl}/freemocap/recording-import/synchronize`,
             synchronizeVideosResult: (jobId: string) =>
-                `${baseUrl}/freemocap/mocap/recording/synchronize/${encodeURIComponent(jobId)}`,
+                `${baseUrl}/freemocap/tasks/${encodeURIComponent(`sync:${jobId}`)}`,
 
             // Posthoc pipeline control
-            stopPipeline: (pipelineId: string) => `${baseUrl}/freemocap/posthoc/pipeline/${encodeURIComponent(pipelineId)}`,
-            stopAllPipelines: `${baseUrl}/freemocap/posthoc/pipeline`,
 
             // Telemetry
             trackTelemetry: `${baseUrl}/freemocap/telemetry/track`,

@@ -4,8 +4,7 @@ import {DirectoryStatusPanel} from "@/components/common/DirectoryStatusPanel";
 import {useMocap} from "@/hooks/useMocap";
 import {useElectronIPC} from "@/services";
 import {MediapipeConfigPanel} from "@/components/control-panels/mocap-control-panel/MediapipeConfigPanel";
-import {SkeletonFilterConfigPanel} from "@/components/control-panels/mocap-control-panel/SkeletonFilterConfigPanel";
-import {useCalibration} from "@/hooks/useCalibration";
+import {PosthocFilterConfigPanel} from "@/components/control-panels/mocap-control-panel/PosthocFilterConfigPanel";
 import IconButton from "@/components/ui-components/IconButton";
 
 export const MocapTaskTreeItem: React.FC = () => {
@@ -35,10 +34,6 @@ export const MocapTaskTreeItem: React.FC = () => {
         clearError,
     } = useMocap();
 
-    // Get the most recent calibration recording path from calibration state
-    const {
-        directoryInfo: calibrationDirectoryInfo,
-    } = useCalibration();
 
     useEffect(() => {
         if (mocapRecordingPath) {
@@ -127,13 +122,8 @@ export const MocapTaskTreeItem: React.FC = () => {
         return "Using default recording directory";
     }, [isUsingManualPath]);
 
-    // Effective calibration path (considers all sources)
-    const effectiveCalibrationTomlPath = useMemo(() => {
-        if (calibrationTomlPath) return calibrationTomlPath;
-        if (directoryInfo?.cameraMocapTomlPath) return directoryInfo.cameraMocapTomlPath;
-        if (calibrationDirectoryInfo?.cameraCalibrationTomlPath) return calibrationDirectoryInfo.cameraCalibrationTomlPath;
-        return null;
-    }, [calibrationTomlPath, directoryInfo?.cameraMocapTomlPath, calibrationDirectoryInfo?.cameraCalibrationTomlPath]);
+    // The calibration selected in the shared panel.
+    const effectiveCalibrationTomlPath = calibrationTomlPath;
 
     // Mocap status derivation
     const mocapStatus: "ok" | "none" | "bad" = useMemo(() => {
@@ -190,15 +180,8 @@ export const MocapTaskTreeItem: React.FC = () => {
         if (isRecording) return "Stop recording before processing";
         if (isLoading) return "Processing already in progress";
         if (!mocapRecordingPath) return "Select a recording folder to process";
-        if (!directoryInfo?.hasVideos) return "No videos found in the selected recording folder";
-        const hasAnyCalibration =
-            directoryInfo?.cameraCount === 1 ||
-            !!calibrationTomlPath ||
-            !!directoryInfo?.cameraMocapTomlPath ||
-            !!directoryInfo?.lastSuccessfulCalibrationTomlPath;
-        if (!hasAnyCalibration) return "No calibration file found — select a calibration TOML or run calibration first";
-        return "Cannot process recording";
-    }, [canProcessMocapRecording, isRecording, isLoading, mocapRecordingPath, directoryInfo, calibrationTomlPath]);
+        return null;
+    }, [canProcessMocapRecording, isRecording, isLoading, mocapRecordingPath]);
 
     // Primary controls: status icon + refresh + record start/stop
     const headerControls = (
@@ -213,7 +196,6 @@ export const MocapTaskTreeItem: React.FC = () => {
                         e.stopPropagation();
                         dispatchStopMocapRecording();
                     }}
-                    disabled={isLoading}
                     title="Stop mocap recording"
                 />
             ) : (
@@ -223,8 +205,8 @@ export const MocapTaskTreeItem: React.FC = () => {
                         e.stopPropagation();
                         dispatchStartMocapRecording();
                     }}
-                    disabled={!canStartRecording || isLoading}
-                    title={canStartRecording ? "Start mocap recording" : "Cannot record yet"}
+                    disabled={!canStartRecording}
+                    title={canStartRecording ? "Start mocap recording" : "Set a recording folder first"}
                 />
             )}
         </div>
@@ -257,7 +239,7 @@ export const MocapTaskTreeItem: React.FC = () => {
                         <button
                             className="button sm primary flex-1"
                             onClick={dispatchStartMocapRecording}
-                            disabled={!canStartRecording || isLoading}
+                            disabled={!canStartRecording}
                         >
                             <span className="icon play-icon icon-size-20" /> Start Mocap Recording
                         </button>
@@ -265,7 +247,6 @@ export const MocapTaskTreeItem: React.FC = () => {
                             <button
                                 className="button sm btn-danger flex-1"
                                 onClick={dispatchStopMocapRecording}
-                                disabled={isLoading}
                             >
                                 <span className="icon stopstreaming-icon icon-size-20" /> Stop Recording
                             </button>
@@ -330,7 +311,7 @@ export const MocapTaskTreeItem: React.FC = () => {
                             </p>
                             {effectiveCalibrationTomlPath && (
                                 <p className="text sm block" style={{
-                                    fontFamily: "monospace",
+                                    fontFamily: 'var(--font-mono)',
                                     color: 'var(--color-success)',
                                     wordBreak: "break-all",
                                 }}>
@@ -343,7 +324,7 @@ export const MocapTaskTreeItem: React.FC = () => {
                                     onClick={clearCalibrationTomlPath}
                                     disabled={!calibrationTomlPath}
                                 >
-                                    Use Most Recent
+                                    Clear calibration
                                 </button>
                                 <button
                                     className={`button sm flex-1 ${calibrationTomlPath ? "primary" : "secondary"}`}
@@ -375,13 +356,13 @@ export const MocapTaskTreeItem: React.FC = () => {
                     <MediapipeConfigPanel />
 
                     {/* Skeleton Filter Config */}
-                    <SkeletonFilterConfigPanel />
+                    <PosthocFilterConfigPanel />
 
                     {/* Process Recording Button */}
                     <button
                         className="button sm secondary w-full"
-                        onClick={dispatchProcessMocapRecording}
-                        disabled={!canProcessMocapRecording || isLoading}
+                        onClick={() => dispatchProcessMocapRecording()}
+                        disabled={!canProcessMocapRecording}
                         title={processBlockedReason ?? undefined}
                     >
                         Process Selected Recording

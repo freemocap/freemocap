@@ -1,8 +1,10 @@
 import { useNavigate } from "react-router-dom";
 import { useAppDispatch } from "@/store/hooks";
-import { activeRecordingSet } from "@/store/slices/active-recording/active-recording-slice";
+import { activeRecordingSet, splitParentAndName } from "@/store/slices/active-recording/active-recording-slice";
 import { useElectronIPC } from "@/services";
 import {
+  CALIBRATION_STAGES,
+  PipelineType,
   PipelineGroup,
   PipelinePhase,
   PipelineProgress,
@@ -10,6 +12,8 @@ import {
   PIPELINE_TYPE_CONFIG,
 } from "@/store/slices/pipelines";
 import { stopPipeline } from "@/store/slices/pipelines/pipelines-thunks";
+import ProcessingTiming from "./ProcessingTiming";
+import OperationProgressBars from "./OperationProgressBars";
 import IconButton from "@/components/ui-components/IconButton";
 
 function formatTimeAgo(timestamp: number): string {
@@ -34,17 +38,17 @@ function SubProgressBar({
   const isComplete = pipeline.phase === PipelinePhase.COMPLETE;
   const isTerminal = isComplete || isFailed;
   const isIndeterminate =
-    isAggregator && !isTerminal && pipeline.phase !== PipelinePhase.SETTING_UP;
+    !isTerminal && pipeline.progress === null;
 
   const rightText =
     isTerminal && pipeline.completedAt
       ? formatTimeAgo(pipeline.completedAt)
       : isIndeterminate
-        ? pipeline.detail || PHASE_LABELS[pipeline.phase]
-        : `${pipeline.progress}%`;
+        ? "Running"
+        : `${pipeline.progress ?? 0}%`;
 
   const progressColor = isFailed
-    ? "var(--color-error)"
+    ? "var(--color-danger)"
     : isComplete
       ? "var(--color-success)"
       : "var(--color-info)";
@@ -62,7 +66,7 @@ function SubProgressBar({
           <div
             className="update-progress-fill h-full sub-progress-fill"
             style={{
-              width: `${pipeline.progress}%`,
+              width: `${pipeline.progress ?? 0}%`,
               backgroundColor: progressColor,
             }}
           />
@@ -74,10 +78,12 @@ function SubProgressBar({
           />
         )}
       </div>
-      {isFailed && pipeline.detail && (
+      {pipeline.detail && (
         <p
           title={pipeline.detail}
-          className="text md text-error block m-0 truncate pipeline-group-card__error-text"
+          role="status"
+          className={`text md block m-0 ${isFailed ? "text-error" : ""}`}
+          style={{whiteSpace: "normal", overflowWrap: "anywhere"}}
         >
           {pipeline.detail}
         </p>
@@ -97,17 +103,9 @@ export default function PipelineGroupCard({
   const navigate = useNavigate();
   const { api } = useElectronIPC();
 
-  const overallProgress =
-    group.aggregator?.progress ??
-    (group.videoNodes.length > 0
-      ? Math.round(
-          group.videoNodes.reduce((sum, n) => sum + n.progress, 0) /
-            group.videoNodes.length,
-        )
-      : 0);
 
   const borderColor = group.isFailed
-    ? "var(--color-error)"
+    ? "var(--color-danger)"
     : group.isComplete
       ? "var(--color-success)"
       : "var(--color-border-secondary)";
@@ -129,9 +127,13 @@ export default function PipelineGroupCard({
 
   const handleLoadPlayback = () => {
     if (!group.recordingName) return;
+    if (!fullPath) throw new Error('Completed pipeline has no recording directory');
+    const location = splitParentAndName(fullPath);
+    if (!location) throw new Error('Completed pipeline has no recording directory');
     dispatch(
       activeRecordingSet({
-        recordingName: group.recordingName,
+        recordingName: location.recordingName,
+        baseDirectory: location.baseDirectory,
         origin: "browsed",
       }),
     );
@@ -175,7 +177,7 @@ export default function PipelineGroupCard({
         
         <div className="flex flex-row gap-2 items-center">
             <p className="text bg text-white flex-shrink-0 m-0 mr-2">
-          {overallProgress}%
+          {group.isFailed ? "Failed" : group.isComplete ? "Complete 100%" : group.isActive ? "Running" : "Stopped"}
                 </p>
             <IconButton
               title="Open folder"
@@ -200,13 +202,14 @@ export default function PipelineGroupCard({
                 icon="stop-alert-icon"
                 className="icon-size-25 p-01"
                 onClick={() => dispatch(stopPipeline(group.basePipelineId))}
-                style={{ color: "var(--color-error)" }}
+                style={{ color: "var(--color-danger)" }}
                 tooltip={true}
                 tooltipText="Stop pipeline"
               />
             )}
             {onDismiss && (
               <IconButton
+                ariaLabel="Dismiss pipeline"
                 icon="close-icon"
                 className="icon-size-25 p-01"
                 onClick={onDismiss}
@@ -222,14 +225,13 @@ export default function PipelineGroupCard({
           <span className="pipeline-group-card__bold">{recordingName}</span>
         </p>
       </div>
+      <ProcessingTiming timing={group.aggregator?.timing ?? null} running={group.isActive}/>
       {group.videoNodes.length > 0 && (
         <div
           className={`flex flex-col gap-2 pl-2 pipeline-group-card__border-left ${group.aggregator ? "pipeline-group-card__border-left-aggregator" : "pipeline-group-card__border-left-no-aggregator"}`}
         >
           {group.videoNodes.map((node) => {
-            const cameraId = node.pipelineId.includes(":")
-              ? node.pipelineId.split(":").slice(1).join(":")
-              : node.pipelineId;
+            const cameraId = node.cameraId;
             return (
               <SubProgressBar
                 key={node.pipelineId}
@@ -243,21 +245,35 @@ export default function PipelineGroupCard({
 
       {group.aggregator && (
         <div className="flex flex-col gap-2 p-2 br-2 bg-darkgray ">
-          <SubProgressBar
+          {group.aggregator.operations?.length ? <OperationProgressBars operations={group.aggregator.operations} plan={group.aggregator.plan ?? null}/> : group.pipelineType === PipelineType.CALIBRATION &&
+            (group.aggregator.calibrationStage || group.isComplete) ? (
+            CALIBRATION_STAGES.map((stage, index) => {
+              const aggregator = group.aggregator!;
+              const activeIndex = CALIBRATION_STAGES.indexOf(aggregator.calibrationStage!);
+              const completed = group.isComplete || index < activeIndex;
+              const active = !completed && index === activeIndex;
+              return <SubProgressBar key={stage} label={PHASE_LABELS[stage]} isAggregator={true}
+                pipeline={{...aggregator,
+                  phase: completed ? PipelinePhase.COMPLETE : active ? aggregator.phase : PipelinePhase.QUEUED,
+                  progress: completed ? 100 : active ? aggregator.progress : 0,
+                  detail: active ? aggregator.detail : '',
+                  completedAt: undefined,
+                }}/>
+            })
+          ) : <SubProgressBar
             pipeline={group.aggregator}
             isAggregator={true}
             label={
               group.aggregator.phase === PipelinePhase.COMPLETE
-                ? "Aggregation complete"
+                ? "Processing complete"
                 : group.aggregator.phase === PipelinePhase.FAILED
-                  ? "Aggregation failed"
-                  : group.videoNodes.length > 0
-                    ? `Aggregating ${group.videoNodes.length} camera${group.videoNodes.length !== 1 ? "s" : ""}`
-                    : PHASE_LABELS[group.aggregator.phase]
+                  ? "Processing failed"
+                  : PHASE_LABELS[group.aggregator.phase]
             }
-          />
+          />}
         </div>
       )}
     </div>
   );
 }
+

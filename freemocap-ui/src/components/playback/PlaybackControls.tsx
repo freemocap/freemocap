@@ -1,3 +1,5 @@
+import TooltipSurface from '@/components/ui-components/TooltipSurface';
+import {DisplayFramerate} from './DisplayFramerate';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import SegmentedControl from "@/components/ui-components/SegmentedControl";
@@ -5,17 +7,22 @@ import type { PlaybackSettings } from "./SyncedVideoPlayer";
 import { useTranslation } from "react-i18next";
 import IconButton from "@/components/ui-components/IconButton";
 import PromptTooltip from "@/components/ui-components/PromptTooltip";
+import { useDismissibleTooltip } from "@/hooks/useDismissibleTooltip";
 import SubactionHeader from "@/components/ui-components/SubactionHeader";
 import ToggleComponent from "@/components/ui-components/ToggleComponent";
-import { useDismissibleTooltip } from "@/hooks/useDismissibleTooltip";
+import {CachedTimeline} from './CachedTimeline';
 
 interface PlaybackControlsProps {
+    playbackReady?: boolean;
     isPlaying: boolean;
     currentTime: number;
     duration: number;
     playbackRate: number;
     currentFrame: number;
+    seekFrame: number;
     totalFrames: number;
+    getCachedFrames: () => number[];
+    getDisplayFps: () => number | null;
     fps: number;
     recordingFps?: number;
     settings: PlaybackSettings;
@@ -52,12 +59,16 @@ function formatTimestamp(seconds: number, fps: number, format: "seconds" | "time
 }
 
 export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
+    playbackReady = true,
     isPlaying,
     currentTime,
     duration,
     playbackRate,
     currentFrame,
+    seekFrame,
     totalFrames,
+    getCachedFrames,
+    getDisplayFps,
     fps,
     recordingFps,
     settings,
@@ -85,10 +96,10 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
     const [speedDropdownOpen, setSpeedDropdownOpen] = useState(false);
     const speedButtonRef = useRef<HTMLButtonElement>(null);
     const speedPopupRef = useRef<HTMLDivElement>(null);
-
     const [syncInfoOpen, openSyncInfo, dismissSyncInfo] = useDismissibleTooltip(
         "freemocap:tooltip:syncInfo",
     );
+
 
     const updateSetting = <K extends keyof PlaybackSettings>(key: K, value: PlaybackSettings[K]) => {
         onSettingsChange({ ...settings, [key]: value });
@@ -149,7 +160,9 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
         <div className="playback-controls bg-dark br-2 flex flex-row flex-wrap row-reverse justify-center gap-2 p-2 m-1 mt-0">
             {/* Timeline Scrubber */}
             <div className="playback-timeline-scrubber flex flex-row items-center">
-                <div className="playback-timeline-track flex-1 bg-middark relative">
+                <div className="playback-timeline-track flex-1 bg-middark relative"
+                    title="Green: video buffered by the browser.">
+                    <CachedTimeline totalFrames={totalFrames} getCachedFrames={getCachedFrames}/>
                     <input
                         type="range"
                         dir="ltr"
@@ -157,24 +170,24 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                         min={0}
                         max={Math.max(totalFrames - 1, 1)}
                         step={1}
-                        value={currentFrame}
+                        value={seekFrame}
                         style={
                             {
-                                "--progress-percent": `${totalFrames > 1 ? (currentFrame / (totalFrames - 1)) * 100 : 0}%`,
+                                "--progress-percent": `${totalFrames > 1 ? (seekFrame / (totalFrames - 1)) * 100 : 0}%`,
                             } as React.CSSProperties
                         }
                         onChange={(e) => onSeekDrag(Number(e.target.value))}
-                        onMouseUp={(e) => onSeekCommit(Number(e.currentTarget.value))}
-                        onTouchEnd={(e) => onSeekCommit(Number(e.currentTarget.value))}
+                        onPointerUp={(e) => onSeekCommit(Number(e.currentTarget.value))}
                     />
 
                     <div className="playback-timeline-frame-counter pos-abs z-2 text-white gap-3 flex flex-row items-center">
                         Frame {currentFrame} / {totalFrames}
                         {recordingFps != null && recordingFps > 0 && (
                             <span title={t("recordingCaptureFps")}>
-                                · Rec: {recordingFps} fps
+                                · Rec: {recordingFps.toFixed(2)} fps
                             </span>
                         )}
+                        <DisplayFramerate getDisplayFps={getDisplayFps}/>
                     </div>
 
                     <span className="playback-timeline-start-time pos-abs z-2 text-white" title={t("estimatedTime")}>
@@ -209,11 +222,11 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                             title={t("playbackSpeed")}
                         >
                             <span className="text-gray text md text-nowrap">{playbackRate}×</span>
-                            <div className="tooltip-container elevated-sharp pos-top p-01 br-2 bg-dark">
+                            <TooltipSurface className="tooltip-container elevated-sharp pos-top p-01 br-2 bg-dark">
                                 <div className="tooltip-inner br-1 pl-2 pr-2 pt-1 pb-1 border-1 border-mid-black border-solid">
                                     <p className="text-white text md">{t("playbackSpeed")}</p>
                                 </div>
-                            </div>
+                            </TooltipSurface>
                         </button>
 
                         {speedDropdownOpen && (
@@ -261,12 +274,15 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                         tooltipPosition="pos-top"
                     />
                     <IconButton
-                        icon={isPlaying ? "pause-icon" : "play-icon"}
+                        icon={!playbackReady ? "loader-icon" : isPlaying ? "pause-icon" : "play-icon"}
+                        disabled={!playbackReady}
                         onClick={onPlayPause}
-                        title={isPlaying ? "Pause (Space)" : "Play (Space)"}
+                        ariaLabel={!playbackReady ? "Preparing playback data" : isPlaying ? "Pause" : "Play"}
+                        tooltipPortal={true}
+                        title={!playbackReady ? "Preparing playback data… Play will be available when it’s ready." : isPlaying ? "Pause (Space)" : "Play (Space)"}
                         className={clsx("playback-btn-play", "icon-size-25", isPlaying && "playing")}
                         tooltip={true}
-                        tooltipText={isPlaying ? t("pause") : t("play")}
+                        tooltipText={!playbackReady ? "Preparing playback data… Play will be available when it’s ready." : isPlaying ? t("pause") : t("play")}
                         tooltipPosition="pos-top"
                     />
                     <IconButton
@@ -299,7 +315,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                                 onClick={() => onSourceChange(src)}
                                 style={{textTransform: "capitalize", fontSize: "0.7rem"}}
                             >
-                                {src}
+                                {src === "synchronized" ? "Raw" : "Annotated"}
                             </button>
                         ))}
                     </div>

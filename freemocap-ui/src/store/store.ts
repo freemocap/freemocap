@@ -1,5 +1,6 @@
 import {configureStore} from "@reduxjs/toolkit";
 import {cameraConfigListenerMiddleware} from "@/store/camera-config-listener";
+import {calibrationSelectionListenerMiddleware} from './calibration-selection-listener';
 import {persistenceListenerMiddleware} from "@/store/persistence-listener";
 import {cameraSlice} from "@/store/slices/cameras";
 import {recordingSlice} from "@/store/slices/recording";
@@ -15,11 +16,16 @@ import {ffmpegSlice} from "@/store/slices/ffmpeg/ffmpeg-slice";
 import {recordingStatusSlice} from "@/store/slices/recording-status/recording-status-slice";
 import {activeRecordingSlice} from "@/store/slices/active-recording/active-recording-slice";
 import playbackDataReducer from "@/store/slices/playback-data/playback-data-slice";
+import { modelSlice } from "@/store/slices/model";
+import { conventionSlice } from "@/store/slices/convention";
+import { cameraLayoutSlice } from "@/store/slices/camera-layout";
+import {processingStagesSlice} from "@/store/slices/processing-stages";
 
 export const store = configureStore({
     middleware: (getDefaultMiddleware) =>
         getDefaultMiddleware()
             .concat(cameraConfigListenerMiddleware.middleware)
+            .concat(calibrationSelectionListenerMiddleware.middleware)
             .concat(persistenceListenerMiddleware.middleware),
     reducer: {
         cameras: cameraSlice.reducer,
@@ -36,5 +42,9 @@ export const store = configureStore({
         recordingStatus: recordingStatusSlice.reducer,
         activeRecording: activeRecordingSlice.reducer,
         playbackData: playbackDataReducer,
+        model: modelSlice.reducer,
+        convention: conventionSlice.reducer,
+        cameraLayout: cameraLayoutSlice.reducer,
+        processingStages: processingStagesSlice.reducer,
     },
 });

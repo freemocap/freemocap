@@ -49,6 +49,27 @@ logger = logging.getLogger(__name__)
 PosthocAggregationNodeTaskFn = Callable[..., None]
 
 
+def describe_incomplete_collection(
+    *, outputs_by_frame: dict[int, dict[str, VideoNodeOutputMessage | None]],
+) -> str:
+    missing_by_camera: dict[str, int] = {}
+    incomplete_positions = 0
+    expected_outputs = sum(len(outputs) for outputs in outputs_by_frame.values())
+    for outputs in outputs_by_frame.values():
+        missing = [camera_id for camera_id, output in outputs.items() if output is None]
+        incomplete_positions += bool(missing)
+        for camera_id in missing:
+            missing_by_camera[camera_id] = missing_by_camera.get(camera_id, 0) + 1
+    missing_outputs = sum(missing_by_camera.values())
+    return (
+        f"Frame collection stopped before completion: {expected_outputs - missing_outputs}/{expected_outputs} "
+        f"camera/frame output messages received; {missing_outputs} messages missing across "
+        f"{incomplete_positions}/{len(outputs_by_frame)} frame positions. "
+        f"Missing messages by camera: {missing_by_camera}. "
+        "These counts describe undelivered processing outputs, not missing board detections."
+    )
+
+
 @dataclass
 class PosthocAggregationNode(AggregatorNode):
     progress_subscription: TopicSubscriptionQueue
@@ -68,6 +89,8 @@ class PosthocAggregationNode(AggregatorNode):
     ) -> "PosthocAggregationNode":
         _progress_queue: multiprocessing.queues.Queue = multiprocessing.Queue()
         shutdown_self_flag, worker = cls._create_worker(
+            owner_shutdown_flag=ipc.pipeline_shutdown_flag,
+            worker_mode=worker_registry.worker_mode,
             target=cls._run,
             name=f"Pipeline-{pipeline_id}-PosthocAggregationNode",
             worker_registry=worker_registry,
@@ -121,13 +144,17 @@ class PosthocAggregationNode(AggregatorNode):
         frame_numbers = list(range(start_frame, end_frame))
         camera_ids = list(video_metadata.keys())
         total_expected = len(frame_numbers) * len(camera_ids)
+        collection_label = (
+            "Board detection in videos" if pipeline_type == PosthocPipelineType.CALIBRATION
+            else "Processing camera videos"
+        )
 
         aggregator_progress_pub.put(AggregatorNodeProgressMessage(
             pipeline_id=pipeline_id,
             pipeline_type=str(pipeline_type),
             phase=AggregatorPhase.COLLECTING_CAMERA_OUTPUT,
             progress_fraction=0.0,
-            detail=f"Collecting observations from {len(camera_ids)} cameras ({total_expected} total)",
+            detail=f"{collection_label}: 0/{total_expected} camera frames processed ({len(camera_ids)} cameras)",
             recording_name=rec_name,
             recording_path=rec_path_str,
         ))
@@ -152,11 +179,16 @@ class PosthocAggregationNode(AggregatorNode):
                 unit="obs",
                 leave=True,
                 dynamic_ncols=True,
+                mininterval=0.25,
             ) as pbar:
                 while not shutdown_self_flag.value and ipc.should_continue:
                     try:
                         msg: VideoNodeOutputMessage = video_node_output_subscription.get(timeout=0.001)
                     except Empty:
+                        continue
+                    except InterruptedError:
+                        # Windows Ctrl+C interrupts the wait syscall during
+                        # shutdown; re-check the loop condition.
                         continue
 
                     if msg.camera_id not in camera_ids:
@@ -181,7 +213,7 @@ class PosthocAggregationNode(AggregatorNode):
                             pipeline_type=str(pipeline_type),
                             phase=AggregatorPhase.COLLECTING_CAMERA_OUTPUT,
                             progress_fraction=received_count / total_expected,
-                            detail=f"Collecting observations {received_count}/{total_expected}",
+                            detail=f"{collection_label}: {received_count}/{total_expected} camera frames processed",
                             recording_name=rec_name,
                             recording_path=rec_path_str,
                         ))
@@ -198,8 +230,9 @@ class PosthocAggregationNode(AggregatorNode):
             missing_frames = [frame_number for frame_number, complete in got_all_by_frame.items() if not complete]
             if missing_frames:
                 raise RuntimeError(
-                    f"Pipeline {pipeline_id} ended with {len(missing_frames)} missing frames out of {total_expected}, "
-                    f"incomplete frames (shutdown_flag={shutdown_self_flag.value}, "
+                    f"Pipeline {pipeline_id}: "
+                    f"{describe_incomplete_collection(outputs_by_frame=video_outputs_by_frame)} "
+                    f"(shutdown_flag={shutdown_self_flag.value}, "
                     f"should_continue={ipc.should_continue})"
                 )
 

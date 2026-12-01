@@ -177,7 +177,7 @@ linear-gradient(to right, #3b82f6 0%, #3b82f6 var(--progress-percent), #212121 v
 
   white-space: nowrap;
 
-  font-family: "Courier New", monospace;
+  font-family: var(--font-mono);
 
   font-weight: 600;
 
@@ -337,4 +337,42 @@ linear-gradient(to right, #3b82f6 0%, #3b82f6 var(--progress-percent), #212121 v
   to {
     transform: scale(1);
   }
+}
+.playback-resource-errors {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8rem;
+}
+
+.playback-resource-errors summary {
+  cursor: pointer;
+}
+
+.playback-resource-error-details {
+  max-height: 10rem;
+  overflow: auto;
+  color: var(--color-text-muted);
+}
+
+.playback-resource-error-details pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: inherit;
+}
+.playback-cache-timeline {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 4px;
+  color: var(--color-success, #69a87b);
+  pointer-events: none;
+  z-index: 3;
+}
+
+
+.playback-display-framerate {
+  min-width: 18ch;
+  font-variant-numeric: tabular-nums;
 }

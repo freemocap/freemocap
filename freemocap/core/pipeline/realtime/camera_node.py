@@ -5,6 +5,9 @@ publishes CameraNodeOutputMessages.
 Runs indefinitely until shutdown. Responds to pipeline config updates
 (toggling trackers, changing charuco board params, etc).
 """
+from skellytracker.core.sessions.execution_provider_name import ExecutionProviderName
+from freemocap.core.tracking.capture_timing import tracker_capture_timestamp_ms
+from freemocap.core.streaming.outputs.capture_time import camera_capture_timestamp_ns
 import logging
 import queue
 import time
@@ -21,7 +24,7 @@ from freemocap.core.pipeline.abcs.source_node_abc import SourceNode
 from freemocap.core.pipeline.realtime.camera_node_config import CameraNodeConfig
 from freemocap.core.types.type_overloads import TopicPublicationQueue
 from freemocap.core.pipeline.pipeline_stage_timer import PipelineStageTimer
-from freemocap.core.pipeline.realtime.realtime_keypoint_filter import RealtimeKeypointFilter
+from freemocap.core.pipeline.realtime.temporal_pipeline import capture_timestamp
 from freemocap.pubsub.pubsub_manager import PubSubTopicManager
 from freemocap.pubsub.pubsub_topics import (
     ProcessFrameNumberTopic,
@@ -34,8 +37,31 @@ from freemocap.pubsub.pubsub_topics import (
 )
 
 import numpy as np
+from skellyforge.core.data_tensors.channel_values import ChannelValues
+from skellytracker.core.data_primitives.keypoints import Keypoints
+
+from skellytracker.core.data_primitives.observation import Observation
 
 logger = logging.getLogger(__name__)
+
+_CHARUCO_MISS_SKIP_FRAMES = 10
+"""After a frame where the board was not seen, skip charuco detection for this
+many frames. One probe per window while the board is absent; a hit resumes
+per-frame detection immediately."""
+
+
+def _board_was_seen(observation: Observation | None) -> bool:
+    """A board counts as seen when at least three corner positions are finite.
+
+    Three non-collinear corners are the minimum a reconstruction can use, so the
+    skip gate triggers exactly when the detector's output could not matter."""
+    if observation is None:
+        return False
+    stage = observation.stages.get("charuco")
+    keypoints = getattr(stage, "keypoints", None)
+    if keypoints is None or keypoints.xyz is None or len(keypoints.xyz) == 0:
+        return False
+    return int(np.isfinite(keypoints.xyz).all(axis=1).sum()) >= 3
 
 
 def _build_charuco_tracker_from_config(node_config: CameraNodeConfig):
@@ -55,33 +81,14 @@ def _build_charuco_tracker_from_config(node_config: CameraNodeConfig):
     return build_charuco_tracker(board_def)
 
 
-def _build_skeleton_tracker_from_config(node_config: CameraNodeConfig):
-    """Return (Tracker, session) for skeleton detection in per-camera mode."""
-    if node_config.detector_type == "mediapipe":
-        from freemocap.core.tracking.tracker_factory import build_mediapipe_tracker
-        return build_mediapipe_tracker(
-            model_complexity=node_config.mediapipe_model_complexity,
-            detection_confidence=node_config.mediapipe_detection_confidence,
-            presence_confidence=node_config.mediapipe_presence_confidence,
-            tracking_confidence=node_config.mediapipe_tracking_confidence,
-            num_hands=node_config.mediapipe_num_hands,
-            num_faces=node_config.mediapipe_num_faces,
-        )
-
-    from freemocap.core.tracking.tracker_factory import (
-        build_skeleton_onnx_session,
-        build_skeleton_tracker,
-    )
-
-    model_name = node_config.rtmpose_model_name
-    confidence_threshold = node_config.rtmpose_confidence_threshold
-    onnx_session = build_skeleton_onnx_session(batch_size=1, model_name=model_name)
-    tracker = build_skeleton_tracker(
-        onnx_session=onnx_session,
-        model_name=model_name,
-        confidence_threshold=confidence_threshold,
-    )
-    return tracker, onnx_session
+def _build_skeleton_tracker_from_config(node_config: CameraNodeConfig, execution_provider=None):
+    """Create Tracker's selected preset with application-owned resource lifetime."""
+    from freemocap.core.tracking.execution_providers import application_provider
+    from freemocap.core.tracking.tracker_factory import build_configured_tracker, tracker_config_for_settings
+    execution_provider = application_provider(execution_provider)
+    tracker = build_configured_tracker(config=tracker_config_for_settings(node_config),
+                                       batch_size=1, execution_provider=execution_provider)
+    return tracker, tracker.sessions.get("onnx", tracker.sessions.get("mediapipe"))
 
 
 @dataclass
@@ -100,8 +107,11 @@ class CameraNode(SourceNode):
             pubsub: PubSubTopicManager,
             skeleton_inference_centralized: bool = False,
             log_pipeline_times: bool = False,
+            execution_provider: ExecutionProviderName | None = None,
     ) -> "CameraNode":
         shutdown_self_flag, worker = cls._create_worker(
+            owner_shutdown_flag=ipc.pipeline_shutdown_flag,
+            worker_mode=config.worker_mode,
             target=cls._run,
             name=f"RealtimeCameraNode-{camera_id}",
             worker_registry=worker_registry,
@@ -113,6 +123,7 @@ class CameraNode(SourceNode):
                 camera_shm_dto=camera_shm_dto,
                 skeleton_inference_centralized=skeleton_inference_centralized,
                 log_pipeline_times=log_pipeline_times,
+                execution_provider=execution_provider,
                 process_frame_number_sub=pubsub.get_subscription(
                     ProcessFrameNumberTopic,
                 ),
@@ -147,6 +158,7 @@ class CameraNode(SourceNode):
             camera_shm_dto: SharedMemoryRingBufferDTO,
             skeleton_inference_centralized: bool = False,
             log_pipeline_times: bool = False,
+            execution_provider: ExecutionProviderName | None = None,
     ) -> None:
         import cv2
         from skellytracker.core.tracker.tracker_state import TrackerState
@@ -164,33 +176,27 @@ class CameraNode(SourceNode):
         skeleton_session = None
         skeleton_state = TrackerState()
 
-        if config.charuco_tracking_enabled and config.charuco_tracker_config is not None:
-            charuco_tracker, charuco_session = _build_charuco_tracker_from_config(config)
-
-        if (
-                config.skeleton_tracking_enabled
-                and config.skeleton_tracker_config is not None
-                and not skeleton_inference_centralized
-        ):
-            # In centralized GPU mode, the dedicated SkeletonInferenceNode owns
-            # the ONNX session and serves all cameras via batched inference.
-            skeleton_tracker, skeleton_session = _build_skeleton_tracker_from_config(config)
-
-        keypoint_filter: RealtimeKeypointFilter | None = None
-        if config.enable_keypoint_filter:
-            keypoint_filter = RealtimeKeypointFilter(
-                dims=2,
-                min_cutoff=config.keypoint_filter_min_cutoff,
-                beta=config.keypoint_filter_beta,
-                d_cutoff=config.keypoint_filter_d_cutoff,
-            )
-
-        frame_recarray: np.recarray | None = None
-        timer = None
-        if log_pipeline_times:
-            timer = PipelineStageTimer(name=f"CameraNode-{camera_id}")
+        # After a miss, skip detection for `_CHARUCO_MISS_SKIP_FRAMES` frames.
+        charuco_skip_until_frame_number = -1
 
         try:
+            if config.charuco_tracking_enabled and config.charuco_tracker_config is not None:
+                charuco_tracker, charuco_session = _build_charuco_tracker_from_config(config)
+
+            if (
+                    config.skeleton_tracking_enabled
+                    and config.skeleton_tracker_config is not None
+                    and not skeleton_inference_centralized
+            ):
+                # In centralized GPU mode, the dedicated SkeletonInferenceNode owns
+                # the ONNX session and serves all cameras via batched inference.
+                skeleton_tracker, skeleton_session = _build_skeleton_tracker_from_config(config, execution_provider)
+
+            frame_recarray: np.recarray | None = None
+            timer = None
+            if log_pipeline_times:
+                timer = PipelineStageTimer(name=f"CameraNode-{camera_id}")
+
             logger.debug(f"RealtimeCameraNode [{camera_id}] entering main loop")
             while ipc.should_continue and not shutdown_self_flag.value:
                 # ---- Handle config updates ----
@@ -199,14 +205,18 @@ class CameraNode(SourceNode):
                         update_msg: PipelineConfigUpdateMessage = pipeline_config_sub.get_nowait()
                     except queue.Empty:
                         break
+                    new_provider = update_msg.pipeline_config.skeleton_inference_node_config.execution_provider
                     new_config: CameraNodeConfig = update_msg.pipeline_config.camera_node_config
                     logger.debug(f"RealtimeCameraNode [{camera_id}] received config update")
 
-                    if new_config.charuco_tracking_enabled and new_config.charuco_tracker_config is not None:
+                    if (new_config.charuco_tracking_enabled and new_config.charuco_tracker_config is not None
+                            and (new_config.charuco_tracker_config != config.charuco_tracker_config
+                                 or new_config.charuco_tracking_enabled != config.charuco_tracking_enabled)):
                         if charuco_tracker is not None:
                             charuco_tracker.close()
                         charuco_tracker, charuco_session = _build_charuco_tracker_from_config(new_config)
                         charuco_state = TrackerState()
+                        charuco_skip_until_frame_number = -1
                     elif not new_config.charuco_tracking_enabled:
                         if charuco_tracker is not None:
                             charuco_tracker.close()
@@ -217,10 +227,13 @@ class CameraNode(SourceNode):
                             new_config.skeleton_tracking_enabled
                             and new_config.skeleton_tracker_config is not None
                             and not skeleton_inference_centralized
+                            and (new_config.skeleton_settings != config.skeleton_settings
+                                 or new_config.skeleton_tracking_enabled != config.skeleton_tracking_enabled
+                                 or new_provider != execution_provider)
                     ):
                         if skeleton_tracker is not None:
                             skeleton_tracker.close()
-                        skeleton_tracker, skeleton_session = _build_skeleton_tracker_from_config(new_config)
+                        skeleton_tracker, skeleton_session = _build_skeleton_tracker_from_config(new_config, new_provider)
                         skeleton_state = TrackerState()
                     elif not new_config.skeleton_tracking_enabled or skeleton_inference_centralized:
                         if skeleton_tracker is not None:
@@ -228,16 +241,7 @@ class CameraNode(SourceNode):
                         skeleton_tracker = None
                         skeleton_session = None
 
-                    if new_config.enable_keypoint_filter:
-                        keypoint_filter = RealtimeKeypointFilter(
-                            dims=2,
-                            min_cutoff=new_config.keypoint_filter_min_cutoff,
-                            beta=new_config.keypoint_filter_beta,
-                            d_cutoff=new_config.keypoint_filter_d_cutoff,
-                        )
-                    else:
-                        keypoint_filter = None
-
+                    execution_provider = new_provider
                     config = new_config
 
                 # ---- Check shared memory validity every iteration ----
@@ -252,6 +256,10 @@ class CameraNode(SourceNode):
                 try:
                     frame_msg: ProcessFrameNumberMessage = process_frame_number_sub.get(timeout=0.005)
                 except queue.Empty:
+                    continue
+                except InterruptedError:
+                    # Windows Ctrl+C interrupts the wait syscall during
+                    # shutdown; re-check the loop condition.
                     continue
                 frame_recarray = camera_shm.get_data_by_index(
                     index=frame_msg.frame_number,
@@ -285,48 +293,28 @@ class CameraNode(SourceNode):
                 if skeleton_tracker is not None:
                     t0 = time.perf_counter() if timer is not None else 0.0
                     skeleton_observation, skeleton_state = skeleton_tracker.process_image(
-                        image, actual_frame_number, skeleton_state
+                        image, actual_frame_number, skeleton_state,
+                        timestamp_ms=tracker_capture_timestamp_ms([frame_recarray]),
                     )
                     if timer is not None:
                         timer.record("skeleton_detection", (time.perf_counter() - t0) * 1e3)
 
-                    body_stage = skeleton_observation.stages.get("body")
-                    if body_stage is not None and body_stage.keypoints is not None:
-                        # Apply 1€ filter to 2D keypoints before publishing.
-                        if keypoint_filter is not None:
-                            t0 = time.perf_counter() if timer is not None else 0.0
-                            kpts = body_stage.keypoints
-                            raw_2d = kpts.to_named_dict(dimensions=2)
-                            filtered_2d = keypoint_filter.filter(
-                                t=time.perf_counter(),
-                                raw_keypoints=raw_2d,
-                            )
-                            xyz = kpts.xyz
-                            for name, coords in filtered_2d.positions.items():
-                                try:
-                                    idx = kpts.index_of(name)
-                                    xyz[idx, 0] = coords[0]
-                                    xyz[idx, 1] = coords[1]
-                                except KeyError:
-                                    pass
-                            if timer is not None:
-                                timer.record("keypoint_filter_2d", (time.perf_counter() - t0) * 1e3)
-
-                        # Confidence gating: NaN-out low-confidence 2D keypoints.
-                        kpts = body_stage.keypoints
-                        low_conf = kpts.visibility < config.confidence_threshold
-                        if low_conf.any():
-                            kpts.xyz[low_conf, :2] = np.nan
-                            if timer is not None:
-                                timer.record("confidence_gate_dropped", float(low_conf.sum()))
-
                 if charuco_tracker is not None:
-                    t0 = time.perf_counter() if timer is not None else 0.0
-                    charuco_observation, charuco_state = charuco_tracker.process_image(
-                        image, actual_frame_number, charuco_state
-                    )
-                    if timer is not None:
-                        timer.record("charuco_detection", (time.perf_counter() - t0) * 1e3)
+                    if actual_frame_number > charuco_skip_until_frame_number:
+                        t0 = time.perf_counter() if timer is not None else 0.0
+                        charuco_observation, charuco_state = charuco_tracker.process_image(
+                            image, actual_frame_number, charuco_state
+                        )
+                        if timer is not None:
+                            timer.record("charuco_detection", (time.perf_counter() - t0) * 1e3)
+
+                        if not _board_was_seen(charuco_observation):
+                            # Board not in view: skip the next N frames instead of
+                            # paying full-frame detection every frame. A hit leaves
+                            # the gate open for per-frame detection immediately.
+                            charuco_skip_until_frame_number = (
+                                actual_frame_number + _CHARUCO_MISS_SKIP_FRAMES
+                            )
 
                 if timer is not None:
                     timer.record("total_camera_node", (time.perf_counter() - t_frame_start) * 1e3)
@@ -335,6 +323,8 @@ class CameraNode(SourceNode):
                     CameraNodeOutputMessage(
                         camera_id=actual_camera_id,
                         frame_number=actual_frame_number,
+                        capture_timestamp_s=capture_timestamp(frame_recarray),
+                        capture_timestamp_ns=camera_capture_timestamp_ns(frame_recarray),
                         charuco_observation=charuco_observation,
                         skeleton_observation=skeleton_observation,
                     ),
@@ -348,11 +338,16 @@ class CameraNode(SourceNode):
 
         except Exception as e:
             logger.exception(f"Exception in RealtimeCameraNode [{camera_id}]: {e}")
-            ipc.kill_everything()
+            ipc.shutdown_pipeline()
             raise
         finally:
-            if charuco_tracker is not None:
-                charuco_tracker.close()
-            if skeleton_tracker is not None:
-                skeleton_tracker.close()
+            try:
+                if charuco_tracker is not None:
+                    charuco_tracker.close()
+            finally:
+                try:
+                    if skeleton_tracker is not None:
+                        skeleton_tracker.close()
+                finally:
+                    camera_shm.close()
             logger.debug(f"RealtimeCameraNode [{camera_id}] exiting")

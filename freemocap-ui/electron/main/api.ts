@@ -1,10 +1,11 @@
+import os from 'node:os';
 import {initTRPC} from '@trpc/server';
 import {z} from 'zod';
 import superjson from 'superjson';
-import {parse as parseToml} from 'smol-toml';
 
 // Services
 import {PythonServer} from './services/python-server';
+import {isVSCodeAvailable, openFolderInVSCode} from './services/vscode';
 import {app, dialog, shell} from 'electron';
 import pkg from 'electron-updater';
 import path from 'node:path';
@@ -78,19 +79,6 @@ function findCameraCalibrationToml(dirPath: string): string | null {
     }
 }
 
-function getLastSuccessfulCalibrationPath(): string {
-    return path.join(getBaseDataFolder(), 'calibrations', 'last_successful_camera_calibration.toml');
-}
-
-function findLastSuccessfulCalibrationToml(): string | null {
-    try {
-        const calibrationPath = getLastSuccessfulCalibrationPath();
-        return fs.existsSync(calibrationPath) ? calibrationPath : null;
-    } catch {
-        return null;
-    }
-}
-
 // Telemetry config lives inside the base data folder (default ~/freemocap_data/telemetry_config.json)
 function getTelemetryConfigPath(): string {
     return path.join(getBaseDataFolder(), 'telemetry_config.json');
@@ -139,6 +127,12 @@ async function restartServerIfOwned(): Promise<boolean> {
 
 // Create the main API router
 export const api = t.router({
+    vscode: t.router({
+        available: t.procedure.query(() => isVSCodeAvailable()),
+        openFolder: t.procedure.input(z.object({path: z.string().min(1)}))
+            .mutation(({input}) => openFolderInVSCode(input.path)),
+    }),
+    memoryInfo: t.procedure.query(() => ({totalBytes: os.totalmem(), availableBytes: os.freemem()})),
     // Python Server Management
     pythonServer: t.router({
         start: t.procedure
@@ -166,6 +160,25 @@ export const api = t.router({
 
     // File System Operations
     fileSystem: t.router({
+        selectFile: t.procedure
+            .input(z.object({
+                title: z.string().optional(),
+                defaultPath: z.string().optional(),
+                filters: z.array(z.object({
+                    name: z.string().min(1),
+                    extensions: z.array(z.string().min(1)).min(1),
+                })).optional(),
+            }).optional())
+            .mutation(async ({input}) => {
+                const result = await dialog.showOpenDialog({
+                    properties: ['openFile'],
+                    ...(input?.title ? {title: input.title} : {}),
+                    ...(input?.defaultPath ? {defaultPath: input.defaultPath} : {}),
+                    ...(input?.filters ? {filters: input.filters} : {}),
+                });
+                return result.canceled ? null : result.filePaths[0] ?? null;
+            }),
+
         selectDirectory: t.procedure
             .input(z.object({ defaultPath: z.string().optional() }).optional())
             .mutation(async ({ input }) => {
@@ -184,9 +197,17 @@ export const api = t.router({
             }),
 
         openFolder: t.procedure
-            .input(z.object({ path: z.string() }))
+            .input(z.object({ path: z.string().min(1) }))
             .mutation(async ({ input }) => {
-                const errorMessage = await shell.openPath(input.path);
+                if (!path.isAbsolute(input.path)) {
+                    throw new Error(`Folder path must be absolute: ${input.path}`);
+                }
+                const folderPath = path.normalize(input.path);
+                const folder = await fs.promises.stat(folderPath);
+                if (!folder.isDirectory()) {
+                    throw new Error(`Not a folder: ${folderPath}`);
+                }
+                const errorMessage = await shell.openPath(folderPath);
                 if (errorMessage) {
                     throw new Error(errorMessage);
                 }
@@ -248,53 +269,6 @@ export const api = t.router({
                 return result.canceled ? null : result.filePaths[0];
             }),
 
-        readCalibrationToml: t.procedure
-            .input(z.object({ path: z.string() }))
-            .query(({ input }) => {
-                if (!fs.existsSync(input.path)) {
-                    throw new Error(`Calibration TOML not found: ${input.path}`);
-                }
-                const raw = fs.readFileSync(input.path, 'utf-8');
-                const parsed = parseToml(raw) as Record<string, any>;
-                const mtimeMs = fs.statSync(input.path).mtimeMs;
-
-                const cameras: Array<{
-                    id: string;
-                    name: string;
-                    size: [number, number];
-                    matrix: number[][];
-                    distortions: number[];
-                    rotation: [number, number, number];
-                    translation: [number, number, number];
-                    world_orientation: number[][];
-                    world_position: [number, number, number];
-                }> = [];
-
-                for (const [key, val] of Object.entries(parsed)) {
-                    if (key === 'metadata' || typeof val !== 'object' || val === null) continue;
-                    const c = val as any;
-                    if (!Array.isArray(c.world_position) || !Array.isArray(c.world_orientation)) continue;
-                    cameras.push({
-                        id: key,
-                        name: String(c.name ?? key),
-                        size: c.size,
-                        matrix: c.matrix,
-                        distortions: c.distortions,
-                        rotation: c.rotation,
-                        translation: c.translation,
-                        world_orientation: c.world_orientation,
-                        world_position: c.world_position,
-                    });
-                }
-
-                return {
-                    path: input.path,
-                    mtimeMs,
-                    cameras,
-                    metadata: (parsed.metadata ?? null) as Record<string, any> | null,
-                };
-            }),
-
         selectTomlFile: t.procedure
             .mutation(async () => {
                 const result = await dialog.showOpenDialog({
@@ -328,7 +302,6 @@ export const api = t.router({
                     canRecord: false,
                     canCalibrate: false,
                     cameraCalibrationTomlPath: null as string | null,
-                    lastSuccessfulCalibrationTomlPath: null as string | null,
                     hasSynchronizedVideos: false,
                     hasVideos: false,
                     errorMessage: null as string | null,
@@ -340,7 +313,6 @@ export const api = t.router({
                     if (!result.exists) {
                         result.canRecord = true;
                         result.canCalibrate = false;
-                        result.lastSuccessfulCalibrationTomlPath = findLastSuccessfulCalibrationToml();
                         return result;
                     }
 
@@ -369,7 +341,6 @@ export const api = t.router({
                     result.canCalibrate = result.hasVideos;
 
                     result.cameraCalibrationTomlPath = findCameraCalibrationToml(input.directoryPath);
-                    result.lastSuccessfulCalibrationTomlPath = findLastSuccessfulCalibrationToml();
 
                     return result;
 
@@ -387,9 +358,7 @@ export const api = t.router({
                     exists: false,
                     canRecord: false,
                     canCalibrate: false,
-                    canProcess: false,
                     cameraMocapTomlPath: null as string | null,
-                    lastSuccessfulCalibrationTomlPath: null as string | null,
                     hasSynchronizedVideos: false,
                     hasVideos: false,
                     cameraCount: 0,
@@ -401,8 +370,6 @@ export const api = t.router({
 
                     if (!result.exists) {
                         result.canRecord = true;
-                        result.canProcess = false;
-                        result.lastSuccessfulCalibrationTomlPath = findLastSuccessfulCalibrationToml();
                         return result;
                     }
 
@@ -430,14 +397,8 @@ export const api = t.router({
                     const entries = fs.readdirSync(input.directoryPath);
                     result.canRecord = !result.hasVideos;
                     result.cameraMocapTomlPath = findCameraCalibrationToml(input.directoryPath);
-                    result.lastSuccessfulCalibrationTomlPath = findLastSuccessfulCalibrationToml();
 
                     result.canCalibrate = result.hasVideos && result.cameraMocapTomlPath !== null;
-
-                    // Single-camera recordings use a planar-projection fallback and never need
-                    // a calibration TOML; multi-camera recordings still require one for triangulation.
-                    const hasCalibration = result.cameraMocapTomlPath !== null || result.lastSuccessfulCalibrationTomlPath !== null;
-                    result.canProcess = result.hasVideos && (result.cameraCount === 1 || hasCalibration);
 
                     return result;
 

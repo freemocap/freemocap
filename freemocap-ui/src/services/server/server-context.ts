@@ -1,13 +1,14 @@
+import type {DiagnosticsFrame, DiagnosticsCallback} from './transport/TransportService';
 import { createContext, useContext } from 'react';
 import type { FramerateStore } from './server-helpers/framerate-store';
 import type { LogStore } from './server-helpers/log-store';
-import type { TrackedObjectDefinition } from './server-helpers/tracked-object-definition';
-import type { Point3d, BodyKinematics } from '@/components/viewport3d';
-import type { KeypointsCallback, KeypointsFrame } from '@/components/viewport3d/KeypointsSourceContext';
-
-export type CoMCallback = (point: Point3d | null) => void;
+import type { KeypointsCallback, KeypointsFrame, ModelFramesCallback, ModelsCallback } from '@/components/viewport3d/KeypointsSourceContext';
+import type { ResolvedModelFrame } from './transport/frame-types';
+import type { ModelDefinition } from './transport/message-contract';
 
 export interface ServerContextValue {
+    subscribeToDiagnostics: (cb: DiagnosticsCallback) => () => void;
+    getLatestDiagnostics: () => DiagnosticsFrame | null;
     isConnected: boolean;
     isFailed: boolean;
     connect: () => void;
@@ -21,16 +22,15 @@ export interface ServerContextValue {
     connectedCameraIds: string[];
     updateServerConnection: (host: string, port: number) => void;
     subscribeToKeypoints: (cb: KeypointsCallback) => () => void;
-    subscribeToSkeleton: (cb: KeypointsCallback) => () => void;
-    subscribeToCenterOfMass: (cb: CoMCallback) => () => void;
-    subscribeToXcom: (cb: CoMCallback) => () => void;
-    subscribeToBodyKinematics: (cb: (bk: BodyKinematics | null) => void) => () => void;
     getLatestKeypoints: () => KeypointsFrame | null;
-    getLatestSkeleton: () => KeypointsFrame | null;
     setOverlayVisibility: (charuco: boolean, skeleton: boolean) => void;
-    trackerSchemas: Record<string, TrackedObjectDefinition>;
-    activeTrackerId: string | null;
-    getActiveSchema: () => TrackedObjectDefinition | null;
+    /** The static model definitions, emitted only when the model set changes. */
+    subscribeToModels: (cb: ModelsCallback) => () => void;
+    getModels: () => ModelDefinition[] | null;
+    /** Every tracked model's per-frame numbers — origins, landmarks, rotations, fitted
+     *  lengths and derived points, one entry per tracked thing. */
+    subscribeToModelFrames: (cb: ModelFramesCallback) => () => void;
+    getLatestModelFrames: () => ResolvedModelFrame[] | null;
 }
 
 export const ServerContext = createContext<ServerContextValue | null>(null);

@@ -6,11 +6,7 @@ export * from './overlay-renderer-factory';
 
 
 export {
-    SkeletonPointSchema,
-    SkeletonOverlaySchema,
-    SkeletonOverlayDataMessageSchema,
-    type SkeletonPoint,
+    appendOverlay,
     type SkeletonObservation,
-    type SkeletonOverlayDataMessage,
 } from './skeleton-types';
 export { SkeletonOverlayRenderer } from './skeleton-overlay-renderer';

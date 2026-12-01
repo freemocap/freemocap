@@ -24,6 +24,8 @@ import { KeypointsSourceProvider } from "./KeypointsSourceContext";
 import { ViewportStateProvider, useViewportState } from "./scene/ViewportStateContext";
 import { ThreeJsScene } from "./ThreeJsScene";
 import { fitCameraToPoints } from "./scene/SceneCamera";
+import {ViewportFrameReceiver} from './viewport-frame-transfer';
+import {referencedFrameBuffers} from './viewport-frame-codec';
 
 console.log("[viewport3d worker] module loaded");
 
@@ -134,6 +136,7 @@ async function initRoot(
         frameloop: "demand",
         // No event manager — pointer events are dispatched directly to the
         // canvas EventTarget, where CameraControls listens via addEventListener.
+        // (Hover/click picking is done manually by ViewportPicker, not R3F.)
         events: undefined,
     });
 
@@ -147,14 +150,28 @@ async function initRoot(
 async function resizeRoot(width: number, height: number, top: number, left: number) {
     if (!root) return;
     canvasSize = { width, height, top, left };
-    await root.configure({ size: { width, height, top, left } });
+    // configure() defaults omitted frameloop to "always", including on resize.
+    // Preserve demand rendering instead of restarting an idle 60-Hz render loop.
+    // [@reactThreeFiber950Configuration]
+    await root.configure({ size: { width, height, top, left }, frameloop: "demand" });
 }
 
 // ---------------------------------------------------------------------------
 // Message router (single handler — no dual-listener kludge)
 // ---------------------------------------------------------------------------
 
+const frameReceiver = new ViewportFrameReceiver(
+    (message, transfer) => (self as unknown as Worker).postMessage(message, transfer ?? []),
+    (stream, frame) => workerDataStore.dispatch(stream, frame),
+    () => referencedFrameBuffers(workerDataStore.getLatestKeypoints(), workerDataStore.getLatestModelFrames()),
+    () => workerDataStore.dispatch('frameReset', null),
+);
+// Expiry can release a held live frame even when no new messages arrive.
+workerDataStore.subscribeToKeypoints(() => frameReceiver.scheduleRelease());
+workerDataStore.subscribeToModelFrames(() => frameReceiver.scheduleRelease());
+
 self.addEventListener("message", (event: MessageEvent) => {
+    if (frameReceiver.receive(event.data)) return;
     const msg = event.data as { type?: string; data?: unknown; payload?: unknown };
     const type = msg?.type;
     if (!type) return;
@@ -176,6 +193,8 @@ self.addEventListener("message", (event: MessageEvent) => {
             break;
         }
         case "teardown": {
+            frameReceiver.reset();
+            workerDataStore.dispatch("presentationReset", null);
             if (root) {
                 console.log("[viewport3d worker] tearing down root");
                 root.unmount();
@@ -219,6 +238,18 @@ function WorkerStatsForwarder() {
 // Root scene component
 // ---------------------------------------------------------------------------
 
+function WorkerInspectionForwarder() {
+    const { hovered, pinned, setPinned } = useViewportState();
+    useEffect(() => workerDataStore.subscribeToUnpin(() => setPinned(null)), [setPinned]);
+    useEffect(() => {
+        (self as unknown as Worker).postMessage({
+            type: "inspection",
+            data: { hovered, pinned },
+        });
+    }, [hovered, pinned]);
+    return null;
+}
+
 function WorkerScene() {
     const controlsRef = useRef<CameraControlsImpl>(null!);
 
@@ -241,6 +272,7 @@ function WorkerScene() {
             <ViewportStateProvider>
                 <WorkerVisibilitySync />
                 <WorkerStatsForwarder />
+                <WorkerInspectionForwarder />
                 <WorkerDataProvider>
                     <ThreeJsScene cameraControlsRef={controlsRef} />
                 </WorkerDataProvider>

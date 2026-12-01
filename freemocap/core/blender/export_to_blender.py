@@ -1,163 +1,92 @@
-import inspect
-import json
-import logging
-import subprocess
+"""Prepare Blender automatically, export, and open using the same verified profile."""
 from pathlib import Path
-from typing import List
+import subprocess
+from concurrent.futures import CancelledError
+from freemocap.core.blender.blender_export_config import BlenderExportConfig
 
-import freemocap_blender_addon
+from freemocap.core.blender.runtime import executable, environment, run_blender, start_external
+from freemocap.core.blender.preparation import prepare_blender
+from freemocap.system.recording_status.recording_status import raise_if_not_blender_ready
 
-from freemocap.core.blender.helpers import run_blender_export as run_blender_export_module
-from freemocap.core.blender.helpers.run_blender_export import run_blender_export
-from freemocap.core.blender.helpers.get_best_guess_of_blender_path import get_best_guess_of_blender_path
-from freemocap.system.recording_status.recording_status import (
-    raise_if_not_blender_ready,
-    detect_blender_input_detector,
-)
-from freemocap.utilities.open_file import open_file
-
-logger = logging.getLogger(__name__)
-
-RAW_3D_NPY_FILE_NAME = "3dData_numFrames_numTrackedPoints_spatialXYZ.npy"
-REPROJECTION_ERROR_NPY_FILE_NAME = "3dData_numFrames_numTrackedPoints_reprojectionError.npy"
-FULL_REPROJECTION_ERROR_NPY_FILE_NAME = "3dData_numCams_numFrames_numTrackedPoints_reprojectionError.npy"
-REPROJECTION_FILTERED_PREFIX = "reprojection_filtered_"
-
-DATA_3D_NPY_FILE_NAME = "skeleton_3d.npy"
-RIGID_BONES_NPY_FILE_NAME = "rigid_bones_3d.npy"
-BODY_3D_DATAFRAME_CSV_FILE_NAME = "body_3d_xyz.csv"
-RIGHT_HAND_3D_DATAFRAME_CSV_FILE_NAME = "right_hand_right_hand.csv" # TODO -  the names are duplicated in the right/left hand, needs fixed in skellyforge.skellymodels.human (i think?)
-LEFT_HAND_3D_DATAFRAME_CSV_FILE_NAME = "left_hand_left_hand.csv" # TODO -  the names are duplicated in the right/left hand, needs fixed in skellyforge.skellymodels.human (i think?)
-FACE_3D_DATAFRAME_CSV_FILE_NAME = "face_3d_xyz.csv"
-
-OLD_DATA_2D_NPY_FILE_NAME = "mediapipe2dData_numCams_numFrames_numTrackedPoints_pixelXY.npy"
-OLD_RAW_3D_NPY_FILE_NAME = "mediapipe3dData_numFrames_numTrackedPoints_spatialXYZ.npy"
-OLD_REPROJECTION_ERROR_NPY_FILE_NAME = "mediapipe3dData_numFrames_numTrackedPoints_reprojectionError.npy"
-OLD_DATA_3D_NPY_FILE_NAME = "mediaPipeSkel_3d_body_hands_face.npy"
+ROUTES = ('auto', 'legacy_npy', 'parquet_segments', 'parquet_constraints')
 
 
-def run_subprocess(command_list: List[str]):
-    logger.debug(f"Running subprocess with command list: {command_list}")
-    process = subprocess.Popen(command_list, shell=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    return process
+def open_blend_file(blender, output, *, profile=None, python_expression=None):
+    """Open a saved scene without retaining its producer's captured handles."""
+    output = Path(output).resolve()
+    if not output.is_file():
+        raise FileNotFoundError(output)
+    command = [str(blender), str(output)]
+    if python_expression is not None:
+        command.extend(['--python-exit-code', '1', '--python-expr', python_expression])
+    return start_external(command, cwd=output.parent, env=environment(profile), shell=False,
+                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def _addon_config_payload(blender_export_config: dict | None) -> dict:
-    """Map API-level option names into the freemocap_blender_addon's Config namespace.
+def export_to_blender(recording_folder_path, detector=None, blend_file_path=None,
+                      blender_exe_path=None, open_file_on_completion=True, *, route='auto',
+                      package=None, trajectory_channel='LANDMARKS_3D', run_id=None, sensor_group=None, blender_export_config=None, development_build_hash=None, progress=None, cancelled=None, artifact_report=None):
+    def check_cancelled():
+        if cancelled is not None and cancelled():
+            raise CancelledError('Blender export cancelled')
 
-    The addon's Config groups its options into sections (export_3d_model, add_rig,
-    ...), which is an addon-side detail. This is the boundary that translates, so
-    the HTTP/CLI contract can stay flat. Only keys the caller actually supplied are
-    forwarded; anything omitted keeps the addon's own default.
-    """
-    config_in = blender_export_config or {}
-    payload: dict = {}
-
-    if "formats" in config_in:
-        payload["export_3d_model"] = {"formats": config_in["formats"]}
-    if "rest_pose" in config_in:
-        payload["add_rig"] = {"rest_pose": config_in["rest_pose"]}
-
-    # Several options can land in the same addon section, so collect them rather
-    # than assigning the section once per option.
-    motion_cleanup = {
-        key: config_in[key]
-        for key in ("apply_foot_locking", "limit_hand_markers_range_of_motion")
-        if key in config_in
-    }
-    if motion_cleanup:
-        payload["motion_cleanup"] = motion_cleanup
-
-    return payload
-
-
-def export_to_blender(
-        recording_folder_path: str|Path,
-        detector:str,
-        blend_file_path: str|Path|None=None,
-        blender_exe_path: str|Path|None=None,
-        open_file_on_completion:bool=True,
-        blender_export_config: dict|None=None,
-):
-    if detector != "mediapipe":
-        message = (
-            f"Blender export skipped: recording was processed with '{detector}', but the "
-            "freemocap_blender_addon only supports MediaPipe output so far. Re-process with "
-            "MediaPipe to export to Blender."
-        )
-        logger.warning(message)
-        raise ValueError(message)
-
-    raise_if_not_blender_ready(recording_folder_path, 
-                               detector = detector)
-
-    if blender_exe_path is None:
-        blender_exe_path:Path = Path(get_best_guess_of_blender_path())
-        if not blender_exe_path.is_file():
-            raise RuntimeError(f"Blender executable not found at: {blender_exe_path}")
+    check_cancelled()
+    cancellation = {'cancelled': cancelled} if cancelled is not None else {}
+    recording = Path(recording_folder_path).expanduser().resolve()
+    if not recording.is_dir():
+        raise ValueError('Recording directory does not exist: ' + str(recording))
+    if route not in ROUTES:
+        raise ValueError('Unknown Blender import route: ' + route)
+    if trajectory_channel not in ('LANDMARKS_3D', 'MAPPED_KEYPOINTS_3D'):
+        raise ValueError('Unknown trajectory channel')
+    parquets = sorted(recording.glob('*_data.parquet'))
+    if route == 'auto':
+        route = 'parquet_segments' if parquets else 'legacy_npy'
+    if route == 'legacy_npy':
+        if detector not in (None, 'mediapipe'):
+            raise ValueError('Legacy NPY export requires MediaPipe; use a Parquet route for other trackers')
+        raise_if_not_blender_ready(recording, detector='mediapipe')
+    elif len(parquets) != 1:
+        raise ValueError('Parquet export requires exactly one *_data.parquet in the recording folder')
+    options = BlenderExportConfig.model_validate(blender_export_config or {}).addon_payload(route)
+    if route != 'legacy_npy' and run_id is None:
+        from freemocap.core.recording.parquet_storage.parquet_reader import read_metadata
+        run_id = read_metadata(path=parquets[0]).selected_run_id
+    blender = executable(blender_exe_path)
+    from freemocap.core.recording.run_output_path import run_output_path
+    output = Path(blend_file_path).expanduser().resolve() if blend_file_path else run_output_path(recording / (recording.name + '.blend'), run_id or 0)
     if blend_file_path is None:
-        blend_file_path = Path(recording_folder_path)/f"{Path(recording_folder_path).stem}.blend"
-
-    # Resolve the site-packages directory containing freemocap_blender_addon
-    # so we can inject it into Blender's sys.path (no addon installation needed)
-    addon_package_path = Path(inspect.getfile(freemocap_blender_addon))
-    site_packages_path = str(addon_package_path.parent.parent)
-    logger.debug(f"Will inject site-packages path into Blender's sys.path: {site_packages_path}")
-
-    # Use the module's __file__ directly — inspect.getfile() on a @beartype-wrapped
-    # function returns repr() of the wrapper, not the source file path.
-    simple_run_script = run_blender_export_module.__file__
-
-    addon_config_payload = _addon_config_payload(blender_export_config)
-
-    command_list = [
-        str(blender_exe_path),
-        "--background",
-        "--python",
-        simple_run_script,
-        "--",
-        site_packages_path,
-        str(recording_folder_path),
-        str(blend_file_path),
-        json.dumps(addon_config_payload),
-    ]
-
-    logger.info(f"Starting `blender` sub-process with this command: \n {command_list}")
-
-    blender_process = run_subprocess(command_list=command_list)
-
-    stdout, _ = blender_process.communicate()
-    if stdout:
-        for line in stdout.decode().splitlines():
-            logging.debug(line)
-
-    if blender_process.returncode != 0:
-        logging.error(f"Blender subprocess exited with non-zero return code: {blender_process.returncode}")
-    if not Path(blend_file_path).is_file():
-        raise RuntimeError(f"Blender output file not found at: {blend_file_path}")
-    elif Path(blend_file_path).stat().st_size == 0:
-        raise RuntimeError(f"Blender file was created but is empty at: {blend_file_path}")
-
+        output.parent.mkdir(parents=True, exist_ok=True)
+    if output.suffix.lower() != '.blend' or not output.parent.is_dir():
+        raise ValueError('Choose a .blend output in an existing directory')
+    prepared = prepare_blender(blender, package, development_build_hash, progress=progress, **cancellation)
+    source_sha256 = None
+    if route != 'legacy_npy':
+        from freemocap.core.recording.exports.publication import digest
+        source_sha256 = digest(parquets[0])
+    if progress:
+        progress('Exporting the recording to Blender')
+    result = run_blender(blender, dict(action='export', recording=str(recording), output=str(output),
+                                      route=route, package=prepared.package, config=options, trajectory_channel=trajectory_channel,
+                                      run_id=run_id, sensor_group=sensor_group, source_sha256=source_sha256,
+                                      development_build_hash=development_build_hash), profile=prepared.profile, **cancellation)
+    if source_sha256 is not None and digest(parquets[0]) != source_sha256:
+        raise RuntimeError('Parquet changed during Blender export; retry the saved result')
+    if result.get('output') != str(output) or not output.is_file() or output.stat().st_size == 0:
+        raise RuntimeError('Blender did not confirm a nonempty output: ' + str(output))
+    files = result.get('files', [str(output)])
+    if not isinstance(files, list) or not all(isinstance(file, str) for file in files):
+        raise RuntimeError('Blender returned an invalid artifact inventory')
+    paths = tuple(dict.fromkeys(str(Path(file).resolve()) for file in files))
+    if str(output) not in paths or any(not Path(file).is_file() or not Path(file).stat().st_size for file in paths):
+        raise RuntimeError('Blender returned an unconfirmed artifact inventory')
+    if artifact_report is not None:
+        artifact_report(paths)
+    check_cancelled()
     if open_file_on_completion:
-        logger.info(f"Opening {blend_file_path} with {blender_exe_path}")
-        open_file(str(blend_file_path),)
-
-
-    logger.debug("Done with blender add on")
-    blender_process.terminate()  # manually terminate the process
-
-
-
-
-if __name__ == "__main__":
-
-
-    recording_path_in = r"C:\Users\jonma\freemocap_data\recording_sessions\steen_pantsOn_gait"
-    blend_file_path_in = str(Path(recording_path_in) / (str(Path(recording_path_in).stem) + ".blend"))
-    blender_exe_path_in = get_best_guess_of_blender_path()
-
-    export_to_blender(
-        recording_folder_path=recording_path_in,
-        blend_file_path=blend_file_path_in,
-        blender_exe_path=blender_exe_path_in,
-    )
+        if progress:
+            progress('Opening the recording in Blender')
+        # The interactive GUI outlives the export worker. Inheriting its captured
+        # output keeps dataset log readers open after the worker has exited.
+        open_blend_file(blender, output, profile=prepared.profile)
+    return str(output)

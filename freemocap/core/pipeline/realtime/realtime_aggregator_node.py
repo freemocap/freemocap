@@ -12,81 +12,99 @@ Calibration hot-reload: the node polls the calibration file on disk once per
 second. If the file has changed (e.g. after posthoc calibration completes),
 the new calibration is loaded and the skeleton filter + velocity gate are reset.
 
-Rigid-body correction (``RealtimeSkeletonRigidifier``) runs on the triangulated
-3D points: each bone's length is the median of its measured lengths over a
-rolling time window (seeded from anthropometry until the window fills) and
-enforced by a single closed-form forward pass. Only real (non-extrapolated)
-keypoints teach lengths. The reset signal clears the rolling window so the next
-~window seconds re-fit from scratch.
+Reconstruction runs ONCE PER TRACKED SKELETON on the filtered 3D keypoints — a session
+tracking a person and a charuco board runs it twice. Each skeleton's bundle carries the
+mapping that feeds it, the fitter that sizes it and the roll convention it opted into, and
+``reconstruct_skeleton`` does the per-skeleton work; this node owns the shared parts
+(triangulation, smoothing, gating) and the cross-frame state a pure function cannot hold.
+The reset signal clears every skeleton's fit windows so the next ~window frames re-fit.
 """
-from __future__ import annotations
 
+from freemocap.core.tasks.triangulation.helpers.reprojection_diagnostics import NamedReprojectionDiagnostics
 import logging
+import multiprocessing.synchronize
 import queue
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from multiprocessing.sharedctypes import Synchronized
 from pathlib import Path
 
 import numpy as np
-from freemocap.core.tasks.mocap.center_of_mass import (
-    load_body_biomechanics,
-    CenterOfMassResult,
-    calculate_center_of_mass_per_frame,
-    calculate_center_of_mass_from_canonical,
-    calculate_xcom,
+from skellyforge.core.data_tensors.channel_values import ChannelValues, SPATIAL_COMPONENTS
+from skellyforge.core.biomechanics.ground_reference import (
+    GRAVITY_ACCELERATION,
+    extrapolated_center_of_mass,
 )
-from freemocap.core.kinematics.online.streaming_kinematics import StreamingKinematics
-from freemocap.core.kinematics.segment_lengths import (
-    DEFAULT_DIAGNOSTIC_INTERVAL,
-    StreamingSegmentLengthMonitor,
-)
-from freemocap.core.tasks.mocap.rigid_body.skeleton_rigidifier import (
-    RealtimeSkeletonRigidifier,
-    RigidifyResult,
-)
+from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellycam.core.ipc.shared_memory.camera_group_shared_memory import (
     CameraGroupSharedMemory,
     CameraGroupSharedMemoryDTO,
 )
-from skellyforge.data_models.trajectory_3d import Point3d
+from skellycam.core.types.type_overloads import (
+    CameraGroupIdString,
+    CameraIdString,
+    TopicSubscriptionQueue,
+)
+from skellyforge.core.skeleton.skeleton_definition import SkeletonDefinition
+from freemocap.core.pipeline.realtime.hand_observations import HandAssociation
+from freemocap.core.skeletons.reconstruct_skeleton import reconstruct_skeleton
+from freemocap.core.skeletons.skeleton_reconstruction import SkeletonReconstruction
+from skellyforge.core.skeleton.pose.model_scale_fitting import (
+    scale_voting_segment_names,
+)
+
+from freemocap.core.skeletons.reconstruction_state import (
+    SkeletonReconstructionState,
+    streaming_model_scale_source,
+    build_reconstruction_states,
+)
+from freemocap.core.skeletons.tracked_skeleton_set import (
+    TrackedSkeletonSet,
+    build_tracked_skeleton_set,
+)
+from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle
 
 from freemocap.core.pipeline.abcs.aggregator_node_abc import AggregatorNode
+from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC
+from freemocap.core.pipeline.realtime.realtime_pipeline_config import (
+    RealtimePipelineConfig,
+)
 from freemocap.core.pipeline.pipeline_stage_timer import PipelineStageTimer
 from freemocap.core.pipeline.pipeline_timing_reporter import PipelineTimingReporter
-from freemocap.core.tasks.calibration.shared.calibration_state import CalibrationStateTracker
-from freemocap.core.tasks.mocap.realtime_filtering.realtime_point_gate import RealtimePointGate, \
-    GateResult
-from freemocap.core.pipeline.realtime.realtime_keypoint_filter import RealtimeKeypointFilter
+from freemocap.core.tasks.calibration.shared.calibration_camera_binding import (
+    CalibrationMatchKind,
+)
+from freemocap.core.tasks.calibration.shared.calibration_state import (
+    CalibrationStateTracker,
+)
+from freemocap.core.tasks.calibration.camera_matching.live_matching import LiveGeometryMatcher
+from skellytracker.core.data_primitives.observation import Observation
+from freemocap.core.tasks.triangulation.helpers.angulation_result import (
+    AngulationResult,
+)
+from freemocap.core.pipeline.realtime.temporal_pipeline import TemporalPipeline
+from freemocap.core.types.type_overloads import (
+    TopicPublicationQueue,
+    TrackedPointNameString,
+)
+from freemocap.pubsub.pubsub_manager import PubSubTopicManager
 from freemocap.pubsub.pubsub_topics import (
+    CalibrationUpdateResultMessage,
+    CalibrationUpdateResultTopic,
     CameraNodeOutputMessage,
     CameraNodeOutputTopic,
     PipelineConfigUpdateTopic,
     ProcessFrameNumberTopic,
     ProcessFrameNumberMessage,
     AggregationNodeOutputMessage,
+    LiveCameraCalibrationBinding,
     AggregationNodeOutputTopic,
     PipelineConfigUpdateMessage,
     SkeletonInferenceResultMessage,
     SkeletonInferenceResultTopic,
     PipelineTimingTopic,
 )
-# NOTE: this module uses `from __future__ import annotations`, so beartype
-# (which decorates these functions and resolves annotations at runtime)
-# needs every annotated name to actually exist in this module's namespace.
-# TYPE_CHECKING-only imports are invisible to beartype's forward-ref
-# resolution and raise BeartypeCallHintForwardRefException — so these must
-# stay live imports rather than TYPE_CHECKING-only.
-from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig  # noqa: TC001
-from freemocap.pubsub.pubsub_manager import PubSubTopicManager  # noqa: TC001
-from freemocap.core.types.type_overloads import TopicPublicationQueue  # noqa: TC001
-from freemocap.core.tasks.triangulation.helpers.angulation_result import AngulationResult  # noqa: TC001
-from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC  # noqa: TC001
-from skellycam.core.types.type_overloads import CameraGroupIdString, CameraIdString, TopicSubscriptionQueue  # noqa: TC002
-from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry  # noqa: TC002
-from multiprocessing.sharedctypes import Synchronized  # noqa: TC003
-import multiprocessing.synchronize  # noqa: TC003
-from freemocap.core.tasks.mocap.realtime_filtering.realtime_filter_config import RealtimeFilterConfig  # noqa: TC001
 
 # Cap on how many pending skeleton-inference results we hold while waiting for
 # camera-node charuco outputs to arrive. Prevents unbounded memory growth if
@@ -101,55 +119,188 @@ _MAX_PENDING_SKELETON_RESULTS: int = 2
 # requests published after it was created — so waiting unconditionally here
 # would deadlock the whole pipeline (camera feed included) forever.
 _SKELETON_RESULT_WAIT_TIMEOUT_SECONDS: float = 2.0
+_SKELETON_RESULT_POLL_SECONDS: float = 0.005
+"""Bounded wait on the skeleton-result queue while a frame's inference lands.
+
+Small enough to keep frame pickup responsive, big enough that waiting costs
+~nothing instead of burning the loop's core at 100%."""
+
+from skellyforge.core.math.geometry.spatial_vectors import Point
+from freemocap.core.reconstruction.coordinate_conventions import (
+    CALIBRATION_TO_RECONSTRUCTION, RECONSTRUCTION_TO_CALIBRATION,
+)
 
 logger = logging.getLogger(__name__)
 
 # How often (seconds) to poll the calibration file for changes
 CALIBRATION_POLL_INTERVAL_SECONDS: float = 1.0
 
-def _merge_angulation(
-        *,
-        angulation: AngulationResult | None,
-        into_points: dict[str, np.ndarray],
-        into_errors: dict[str, float],
+
+def _reproject_segment_origins(
+    *,
+    calibration,
+    skeleton: SkeletonDefinition,
+    segment_origins: ChannelValues,
+) -> dict[CameraIdString, ChannelValues]:
+    """Project the complete declared segment axis in one numerical operation."""
+    segment_names = tuple(skeleton.segments)
+    origins = RECONSTRUCTION_TO_CALIBRATION.convert_point(
+        point=Point.from_prevalidated_array(array=segment_origins.aligned(segment_names))).array
+    projected = calibration.triangulator.project(origins)
+    binding = calibration.binding
+    live_ids = binding.live_id_for_calibration_id if binding is not None else {}
+    return {live_ids[source]: ChannelValues(segment_names, projected[index],
+                ~np.isnan(projected[index]).any(axis=-1), component_names=('x', 'y'))
+            for index, source in enumerate(calibration.triangulator.camera_ids) if source in live_ids}
+
+
+def _publishable_calibration_bindings(
+    *,
+    calibration,
+    live_camera_indices: dict[CameraIdString, int],
+) -> tuple[LiveCameraCalibrationBinding, ...]:
+    """Flatten the calibration binding into the per-camera form that goes on the wire.
+
+    Emits an entry for EVERY live camera, matched or not. The websocket layer describes
+    the whole live camera set from this; dropping unmatched cameras here is what used to
+    leave the frontend with no way to know a camera had no usable calibration.
+    """
+    binding = calibration.binding
+    return tuple(
+        LiveCameraCalibrationBinding(
+            live_camera_id=live_camera_id,
+            camera_index=camera_index,
+            match_kind=(
+                binding.kind.value
+                if binding is not None
+                and binding.by_live_id.get(live_camera_id) is not None
+                else CalibrationMatchKind.UNMATCHED.value
+            ),
+            calibration_camera_id=(
+                model.id
+                if binding is not None
+                and (model := binding.by_live_id.get(live_camera_id))
+                else None
+            ),
+            camera_model=(
+                binding.by_live_id.get(live_camera_id) if binding is not None else None
+            ),
+        )
+        for live_camera_id, camera_index in live_camera_indices.items()
+    )
+
+
+def _fill_extrapolated_center_of_mass(
+    *,
+    reconstruction: SkeletonReconstruction,
+    state: SkeletonReconstructionState,
+    enabled: bool,
 ) -> None:
-    """Merge one frame's triangulated points and their reprojection errors into
-    the output dicts, skipping NaN entries. Error-less results (single-camera
-    planar projection) merge points only."""
+    """Add this skeleton's XCoM, from the change in its centre of mass since last frame.
+
+    Cross-frame state, which is why it lives on the skeleton's own reconstruction state
+    rather than in the pure per-frame reconstruction. Per-skeleton so two tracked skeletons
+    cannot borrow each other's velocity.
+
+    This is the STREAMING estimate: a causal two-point backward difference, because a live
+    frame cannot see t+1. A batch driver takes velocity from the whole trajectory via
+    `center_of_mass_velocity` and feeds the SAME `extrapolated_center_of_mass` below. That
+    difference is temporal policy, not a second implementation — do not "unify" them.
+
+    Skipped entirely for a skeleton that did not opt into `extrapolated_center_of_mass`:
+    XCoM is a balance quantity about a body standing on the ground, and it means nothing
+    for a calibration board held in the air.
+    """
+    center_of_mass = reconstruction.center_of_mass
+    if not enabled or center_of_mass is None:
+        return
+    now = time.perf_counter()
+    previous = state.previous_center_of_mass
+    if previous is not None and float(center_of_mass[2]) > 0.0:
+        previous_center, previous_time = previous
+        elapsed = now - previous_time
+        if elapsed > 0:
+            reconstruction.extrapolated_center_of_mass = extrapolated_center_of_mass(
+                com=center_of_mass,
+                com_velocity=(center_of_mass - previous_center) / elapsed,
+                gravity=GRAVITY_ACCELERATION,
+            )
+    state.previous_center_of_mass = (center_of_mass.copy(), now)
+
+
+def _log_reconstruction_observability(
+    *,
+    bundles: tuple[TrackedSkeletonBundle, ...],
+    reconstructions: dict[str, SkeletonReconstruction],
+    already_logged: set[str],
+) -> None:
+    """Say once per run when a skeleton is not reconstructing, and how badly.
+
+    Once per run rather than per frame, and keyed by model so one skeleton going quiet
+    cannot mask another's.
+    """
+    for bundle in bundles:
+        reconstruction = reconstructions.get(bundle.model_id)
+        expected = len(bundle.skeleton.segments)
+        if reconstruction is None or not reconstruction.segment_rotations_world:
+            key = f"{bundle.model_id}:no_orientations"
+            if key not in already_logged:
+                already_logged.add(key)
+            continue
+        solved = len(reconstruction.segment_rotations_world)
+        if solved < expected:
+            key = f"{bundle.model_id}:partial_orientations"
+            if key not in already_logged:
+                already_logged.add(key)
+                missing = sorted(
+                    set(bundle.skeleton.segments)
+                    - set(reconstruction.segment_rotations_world)
+                )
+                logger.warning(
+                    f"Skeleton {bundle.model_id!r} produced {solved}/{expected} "
+                    f"orientations — unsolved segments: {missing}"
+                )
+        if reconstruction.fitted_scale_mm is None:
+            key = f"{bundle.model_id}:no_scale"
+            if key not in already_logged:
+                already_logged.add(key)
+                logger.info(
+                    f"Skeleton {bundle.model_id!r} has no measured size yet, so its "
+                    "segment lengths and fitted scale stay off the wire until a segment "
+                    "that may set the scale is seen. Voting segments: "
+                    f"{len(scale_voting_segment_names(skeleton=bundle.skeleton, measured_landmark_names=bundle.landmark_mapping.directly_measured_landmark_names))}"
+                )
+
+
+def _merge_angulation(*, angulation: AngulationResult | None, into_points: list[ChannelValues],
+                      into_diagnostics: list[NamedReprojectionDiagnostics]) -> None:
     if angulation is None:
         return
-    for point_name, coords in angulation.points.items():
-        if not isinstance(coords, np.ndarray):
-            raise TypeError(
-                f"Unexpected type for triangulated point '{point_name}': "
-                f"{type(coords).__name__} (expected np.ndarray)"
-            )
-        if np.any(np.isnan(coords)):
-            continue
-        into_points[point_name] = coords
-        if angulation.errors_px is not None and point_name in angulation.errors_px:
-            into_errors[point_name] = angulation.errors_px[point_name]
+    into_points.append(angulation.points)
+    if angulation.diagnostics is not None:
+        into_diagnostics.append(angulation.diagnostics)
 
 
 @dataclass
 class RealtimeAggregatorNode(AggregatorNode):
-
     @classmethod
     def create(
-            cls,
-            *,
-            config: RealtimePipelineConfig,
-            camera_group_id: CameraGroupIdString,
-            camera_ids: list[CameraIdString],
-            worker_registry: WorkerRegistry,
-            camera_group_shm_dto: CameraGroupSharedMemoryDTO,
-            ipc: PipelineIPC,
-            pubsub: PubSubTopicManager,
-            result_ready_event: multiprocessing.synchronize.Event,
-            result_consumed_event: multiprocessing.synchronize.Event,
-            skeleton_fitter_reset_sub: TopicSubscriptionQueue,
+        cls,
+        *,
+        config: RealtimePipelineConfig,
+        camera_group_id: CameraGroupIdString,
+        camera_ids: list[CameraIdString],
+        worker_registry: WorkerRegistry,
+        camera_group_shm_dto: CameraGroupSharedMemoryDTO,
+        ipc: PipelineIPC,
+        pubsub: PubSubTopicManager,
+        result_ready_event: multiprocessing.synchronize.Event,
+        result_consumed_event: multiprocessing.synchronize.Event,
+        skeleton_fitter_reset_sub: TopicSubscriptionQueue,
     ) -> "RealtimeAggregatorNode":
         shutdown_self_flag, worker = cls._create_worker(
+            owner_shutdown_flag=ipc.pipeline_shutdown_flag,
+            worker_mode=worker_registry.worker_mode,
             target=cls._run,
             name=f"CameraGroup-{camera_group_id}-AggregationNode",
             worker_registry=worker_registry,
@@ -169,6 +320,9 @@ class RealtimeAggregatorNode(AggregatorNode):
                 pipeline_config_sub=pubsub.get_subscription(
                     PipelineConfigUpdateTopic,
                 ),
+                calibration_update_pub=pubsub.get_publication_queue(
+                    CalibrationUpdateResultTopic,
+                ),
                 process_frame_number_pub=pubsub.get_publication_queue(
                     ProcessFrameNumberTopic,
                 ),
@@ -180,7 +334,9 @@ class RealtimeAggregatorNode(AggregatorNode):
                 ),
                 timing_sub=pubsub.get_subscription(
                     PipelineTimingTopic,
-                ) if config.log_pipeline_times else None,
+                )
+                if config.log_pipeline_times
+                else None,
                 result_ready_event=result_ready_event,
                 result_consumed_event=result_consumed_event,
                 skeleton_fitter_reset_sub=skeleton_fitter_reset_sub,
@@ -193,23 +349,24 @@ class RealtimeAggregatorNode(AggregatorNode):
 
     @staticmethod
     def _run(
-            *,
-            pipeline_config: RealtimePipelineConfig,
-            camera_group_id: CameraGroupIdString,
-            camera_ids: list[CameraIdString],
-            ipc: PipelineIPC,
-            shutdown_self_flag: Synchronized,
-            camera_group_shm_dto: CameraGroupSharedMemoryDTO,
-            camera_node_sub: TopicSubscriptionQueue,
-            skeleton_inference_sub: TopicSubscriptionQueue,
-            pipeline_config_sub: TopicSubscriptionQueue,
-            process_frame_number_pub: TopicPublicationQueue,
-            aggregation_output_pub: TopicPublicationQueue,
-            timing_pub: TopicPublicationQueue,
-            timing_sub: TopicSubscriptionQueue | None,
-            result_ready_event: multiprocessing.synchronize.Event,
-            result_consumed_event: multiprocessing.synchronize.Event,
-            skeleton_fitter_reset_sub: TopicSubscriptionQueue,
+        *,
+        pipeline_config: RealtimePipelineConfig,
+        camera_group_id: CameraGroupIdString,
+        camera_ids: list[CameraIdString],
+        ipc: PipelineIPC,
+        shutdown_self_flag: Synchronized,
+        camera_group_shm_dto: CameraGroupSharedMemoryDTO,
+        camera_node_sub: TopicSubscriptionQueue,
+        skeleton_inference_sub: TopicSubscriptionQueue,
+        pipeline_config_sub: TopicSubscriptionQueue,
+        calibration_update_pub: TopicPublicationQueue,
+        process_frame_number_pub: TopicPublicationQueue,
+        aggregation_output_pub: TopicPublicationQueue,
+        timing_pub: TopicPublicationQueue,
+        timing_sub: TopicSubscriptionQueue | None,
+        result_ready_event: multiprocessing.synchronize.Event,
+        result_consumed_event: multiprocessing.synchronize.Event,
+        skeleton_fitter_reset_sub: TopicSubscriptionQueue,
     ) -> None:
         logger.debug(f"RealtimeAggregationNode [{camera_group_id}] initializing")
         aggregator_config = pipeline_config.aggregator_config
@@ -219,13 +376,24 @@ class RealtimeAggregatorNode(AggregatorNode):
         )
         _configured_calib_path = aggregator_config.calibration_toml_path
         calibration = CalibrationStateTracker.create_and_try_load(
-            calibration_toml_path=Path(_configured_calib_path) if _configured_calib_path else None,
+            calibration_toml_path=Path(_configured_calib_path)
+            if _configured_calib_path
+            else None,
         )
+        calibration.set_reference_transform(reference_transform=aggregator_config.reference_transform)
+        # The live camera set this pipeline owns, with the structured index each
+        # camera reports. Fixed for the pipeline's life, so binding is settled here.
+        live_camera_indices = {
+            cam_id: config.camera_index
+            for cam_id, config in camera_group_shm.camera_configs.items()
+            if cam_id in camera_ids
+        }
         if calibration.is_valid:
             logger.info(
                 f"RealtimeAggregationNode [{camera_group_id}] loaded calibration "
                 f"from {calibration.calibration_path}"
             )
+            calibration.bind_live_cameras(live_camera_indices=live_camera_indices)
         else:
             logger.info(
                 f"RealtimeAggregationNode [{camera_group_id}] starting without "
@@ -233,49 +401,26 @@ class RealtimeAggregatorNode(AggregatorNode):
             )
 
         filter_config = aggregator_config.realtime_filter_config
+        geometry_matcher = LiveGeometryMatcher(calibration=calibration, camera_indices=live_camera_indices)
 
-        # Initialize velocity gate for rejecting teleportation spikes
-        point_gate = RealtimePointGate(
-            max_velocity_mm_per_s=filter_config.max_velocity_mm_per_s,
-            max_rejected_streak=filter_config.max_rejected_streak,
-        )
+        hand_association = HandAssociation()
+        hand_states = {}
+        temporal_pipeline = TemporalPipeline(filter_config)
 
-        # Load body biomechanics for per-frame center of mass calculation, using
-        # the tracker->canonical mapping that matches the configured detector
-        # (RTMPose and MediaPipe use different keypoint naming conventions).
-        # Validated once at init via skellyforge's AnatomicalStructure — no
-        # Pydantic in the hot loop.
         detector_type = pipeline_config.camera_node_config.detector_type
-        biomechanics = (
-            load_body_biomechanics(detector_type)
-            if aggregator_config.center_of_mass_enabled
-            else None
+        # Every skeleton this run tracks, each bundled with what reconstructs it. Built
+        # once per run — every recording gets fresh fit windows, no module globals — and
+        # rebuilt when the detector changes, because which landmarks are MEASURED (as
+        # opposed to constructed from authored ratios) is a property of its mapping.
+        skeleton_set: TrackedSkeletonSet = build_tracked_skeleton_set(
+            camera_node_config=pipeline_config.camera_node_config,
+            anchor_segment_name=aggregator_config.anchor_segment_name,
+            scale_source_for=streaming_model_scale_source(
+                window_frames=filter_config.segment_scale_window_frames
+            ),
         )
 
-        # Create the skeleton rigidifier (canonical models + per-bone online
-        # length estimators + forward-pass tree rigidifiers). Loaded once at
-        # init; the per-frame hot path is pure numpy.
-        skeleton_rigidifier: RealtimeSkeletonRigidifier | None = None
-        rigidifier_filter_config: RealtimeFilterConfig | None = None
-        if aggregator_config.skeleton_fitting_enabled:
-            skeleton_rigidifier = RealtimeSkeletonRigidifier.create(
-                detector_type=detector_type,
-                height_mm=filter_config.height_mm,
-                window_s=filter_config.segment_length_window_s,
-            )
-            rigidifier_filter_config = filter_config
-            logger.debug(
-                f"RealtimeAggregationNode [{camera_group_id}] skeleton rigidifier created "
-                f"(body bones: {len(skeleton_rigidifier.body_bone_lengths)}, "
-                f"hand bones: {len(skeleton_rigidifier.right_hand_bone_lengths)})"
-            )
-
-        # One Euro filter: smooths raw keypoints and gap-fills brief occlusions
-        keypoint_filter = RealtimeKeypointFilter(
-            min_cutoff=filter_config.min_cutoff,
-            beta=filter_config.beta,
-            d_cutoff=filter_config.d_cutoff,
-        )
+        skeleton_fitting_enabled: bool = aggregator_config.skeleton_fitting_enabled
 
         camera_node_outputs: dict[CameraIdString, CameraNodeOutputMessage | None] = {
             cam_id: None for cam_id in camera_ids
@@ -291,27 +436,20 @@ class RealtimeAggregatorNode(AggregatorNode):
         latest_requested_frame: int = -1
         last_received_frame: int = -1
         last_calibration_poll: float = time.perf_counter()
-        _empty_3d_logged: bool = False  # Rate-limit the "no 3D keypoints" warning
+
         log_pipeline_times = pipeline_config.log_pipeline_times
-        timer = PipelineStageTimer(name=f"AggregatorNode-{camera_group_id}") if log_pipeline_times else None
+        timer = (
+            PipelineStageTimer(name=f"AggregatorNode-{camera_group_id}")
+            if log_pipeline_times
+            else None
+        )
         t_frame_requested: float = time.perf_counter() if timer is not None else 0.0
         # Skip the first frame_collection_wait / loop_time samples — those
         # measure aggregator-startup → first-frame-arrival, which is dominated
         # by camera warmup (~5-7s) and is not a steady-state metric.
         recorded_first_frame: bool = False
-        # XCoM velocity tracking: previous CoM position + timestamp for dt.
-        prev_com: np.ndarray | None = None
-        prev_com_time: float | None = None
-        # Centroidal kinematics (inertia ellipsoid + ground references) per frame.
-        streaming_kinematics = StreamingKinematics()
-
-        # Live body-proportion diagnostic: rolling-window limb-segment lengths,
-        # checked periodically against human anthropometric proportions.
-        body_proportion_monitor = (
-            StreamingSegmentLengthMonitor()
-            if aggregator_config.body_proportion_diagnostics_enabled
-            else None
-        )
+        # Observability: log each failure class ONCE per run per skeleton, not per frame.
+        skeleton_observability_logged: set[str] = set()
 
         timing_reporter: PipelineTimingReporter | None = None
         timing_reporter_stop: threading.Event | None = None
@@ -327,17 +465,58 @@ class RealtimeAggregatorNode(AggregatorNode):
 
         try:
             previous_loop_tik = time.perf_counter() if timer is not None else 0.0
-            logger.debug(f"RealtimeAggregationNode [{camera_group_id}] entering main loop")
+            logger.debug(
+                f"RealtimeAggregationNode [{camera_group_id}] entering main loop"
+            )
             while ipc.should_continue and not shutdown_self_flag.value:
                 # ---- Handle config updates ----
                 while True:
                     try:
-                        msg: PipelineConfigUpdateMessage = pipeline_config_sub.get_nowait()
+                        msg: PipelineConfigUpdateMessage = (
+                            pipeline_config_sub.get_nowait()
+                        )
                     except queue.Empty:
                         break
+                    if msg.calibration_update is not None:
+                        command = msg.calibration_update
+                        try:
+                            saved = calibration.commit_reference_transform(
+                                request=command.request,
+                            )
+                        except Exception as error:
+                            logger.exception("Could not save calibration transform")
+                            calibration_update_pub.put(CalibrationUpdateResultMessage(
+                                request_id=command.request_id,
+                                error=str(error),
+                            ))
+                            continue
+                        pipeline_config = pipeline_config.model_copy(deep=True)
+                        pipeline_config.aggregator_config.reference_transform = None
+                        aggregator_config = pipeline_config.aggregator_config
+                        calibration.bind_live_cameras(
+                            live_camera_indices=live_camera_indices,
+                        )
+                        calibration_update_pub.put(CalibrationUpdateResultMessage(
+                            request_id=command.request_id,
+                            calibration=saved,
+                        ))
+                        continue
+                    old_camera = pipeline_config.camera_node_config
+                    new_camera = msg.pipeline_config.camera_node_config
+                    if (old_camera.skeleton_settings != new_camera.skeleton_settings
+                            or old_camera.skeleton_tracking_enabled != new_camera.skeleton_tracking_enabled):
+                        hand_association.history.clear()
+                        hand_states.clear()
                     pipeline_config = msg.pipeline_config
                     aggregator_config = pipeline_config.aggregator_config
+                    previous_filter_config = filter_config
                     filter_config = aggregator_config.realtime_filter_config
+                    temporal_pipeline.configure(filter_config)
+                    if calibration.set_reference_transform(reference_transform=aggregator_config.reference_transform):
+                        temporal_pipeline.reset()
+                        skeleton_set.reset()
+                        hand_states.clear()
+                        skeleton_observability_logged.clear()
                     logger.info(
                         f"RealtimeAggregationNode [{camera_group_id}] received config update"
                     )
@@ -346,6 +525,10 @@ class RealtimeAggregatorNode(AggregatorNode):
                     if calibration.set_source_path(
                         Path(_updated_calib_path) if _updated_calib_path else None
                     ):
+                        temporal_pipeline.reset()
+                        skeleton_set.reset()
+                        hand_states.clear()
+                        skeleton_observability_logged.clear()
                         logger.info(
                             f"RealtimeAggregationNode [{camera_group_id}] reloaded "
                             f"calibration from {calibration.calibration_path}"
@@ -353,49 +536,46 @@ class RealtimeAggregatorNode(AggregatorNode):
 
                     # Rebuild biomechanics / skeleton rigidifier if the detector
                     # type changed (RTMPose <-> MediaPipe use different tracker
-                    # keypoint names, so the loaded canonical mapping would
+                    # keypoint names, so the loaded standard-human mapping would
                     # otherwise silently go stale) or if center-of-mass /
                     # skeleton-fitting were toggled on/off.
                     new_detector_type = pipeline_config.camera_node_config.detector_type
                     detector_type_changed = new_detector_type != detector_type
                     detector_type = new_detector_type
 
-                    if aggregator_config.center_of_mass_enabled:
-                        if biomechanics is None or detector_type_changed:
-                            biomechanics = load_body_biomechanics(detector_type)
-                            logger.info(
-                                f"RealtimeAggregationNode [{camera_group_id}] "
-                                f"(re)loaded body biomechanics for detector_type={detector_type}"
-                            )
-                    else:
-                        biomechanics = None
+                    if detector_type_changed or previous_filter_config.segment_scale_window_frames != filter_config.segment_scale_window_frames:
+                        hand_states.clear()
+                        if detector_type_changed:
+                            temporal_pipeline.reset()
+                        # A different detector measures different landmarks, so which
+                        # segments may set a skeleton's scale changes with it. Rebuilding
+                        # also drops the old detector's readings, which is right: they
+                        # were measured through a different naming convention.
+                        # Bundles AND their states together: the old detector's scale
+                        # readings and roll carry must not survive into the new mapping.
+                        skeleton_set = build_tracked_skeleton_set(
+                            camera_node_config=pipeline_config.camera_node_config,
+                            anchor_segment_name=aggregator_config.anchor_segment_name,
+                            scale_source_for=streaming_model_scale_source(
+                                window_frames=filter_config.segment_scale_window_frames
+                            ),
+                        )
+                        logger.info(
+                            f"RealtimeAggregationNode [{camera_group_id}] "
+                            f"(re)loaded body biomechanics for detector_type={detector_type}"
+                        )
 
-                    # Recreate the rigidifier when the detector naming changes or
-                    # any fit parameter changed — silently stale fit params are
-                    # worse than a one-time canonical-model reload.
-                    filter_config_changed = (
-                        rigidifier_filter_config is not None
-                        and filter_config != rigidifier_filter_config
+                    # Anchor changes preserve scale windows and roll history, so the
+                    # user can compare placement without restarting dimension fitting.
+                    skeleton_set = replace(skeleton_set, bundles=tuple(
+                        replace(bundle, anchor_segment_name=aggregator_config.anchor_segment_name)
+                        if bundle.model_id == "standard_human" else bundle
+                        for bundle in skeleton_set.bundles
+                    ))
+                    # Skeleton fitting is stateless — nothing to recreate.
+                    skeleton_fitting_enabled = (
+                        aggregator_config.skeleton_fitting_enabled
                     )
-                    if aggregator_config.skeleton_fitting_enabled:
-                        if (
-                            skeleton_rigidifier is None
-                            or detector_type_changed
-                            or filter_config_changed
-                        ):
-                            skeleton_rigidifier = RealtimeSkeletonRigidifier.create(
-                                detector_type=detector_type,
-                                height_mm=filter_config.height_mm,
-                                window_s=filter_config.segment_length_window_s,
-                            )
-                            rigidifier_filter_config = filter_config
-                            logger.info(
-                                f"RealtimeAggregationNode [{camera_group_id}] "
-                                f"(re)created skeleton rigidifier for detector_type={detector_type}"
-                            )
-                    else:
-                        skeleton_rigidifier = None
-                        rigidifier_filter_config = None
 
                 # ---- Handle skeleton fitter reset signals ----
                 # Drain unconditionally so the queue can't grow while skeleton
@@ -407,12 +587,13 @@ class RealtimeAggregatorNode(AggregatorNode):
                     except queue.Empty:
                         break
                     reset_requested = True
-                if reset_requested and skeleton_rigidifier is not None:
-                    skeleton_rigidifier.reset()
+                if reset_requested:
                     logger.info(
-                        f"RealtimeAggregationNode [{camera_group_id}] skeleton fit "
-                        f"reset — rolling length window cleared"
+                        f"RealtimeAggregationNode [{camera_group_id}] skeleton fit reset"
                     )
+                    skeleton_set.reset()
+                    hand_states.clear()
+                    skeleton_observability_logged.clear()
 
                 # ---- Periodically check if calibration file changed on disk ----
                 now = time.perf_counter()
@@ -423,17 +604,16 @@ class RealtimeAggregatorNode(AggregatorNode):
                             f"RealtimeAggregationNode [{camera_group_id}] "
                             f"hot-reloaded calibration from {calibration.calibration_path}"
                         )
-                        # Coordinate frame may have changed — reset filter + gate + XCoM tracking
-                        keypoint_filter.reset()
-                        point_gate.reset()
-                        prev_com = None
-                        prev_com_time = None
-                        streaming_kinematics.reset()
-                        # New calibration → clear the learned lengths: they were
-                        # measured under the old calibration, so re-fit fresh
-                        # ones under the new one.
-                        if skeleton_rigidifier is not None:
-                            skeleton_rigidifier.reset()
+                        calibration.bind_live_cameras(
+                            live_camera_indices=live_camera_indices
+                        )
+                        # Coordinate frame may have changed — reset filter + gate + XCoM
+                        # tracking, and the body scale with them: every reading in the
+                        # fitter's windows was measured in the old frame's units.
+                        temporal_pipeline.reset()
+                        skeleton_set.reset()
+                        hand_states.clear()
+                        skeleton_observability_logged.clear()
 
                 # ---- Request new frames if ready ----
                 if not camera_group_shm.valid:
@@ -447,30 +627,39 @@ class RealtimeAggregatorNode(AggregatorNode):
                 # requested optimistically after camera collection completes (below).
                 # This block handles startup (latest_requested_frame == -1) and the
                 # rare case where the shm hadn't advanced at the optimistic-request point.
-                if (current_multiframe_number > latest_requested_frame
-                        and last_received_frame >= latest_requested_frame
-                        and result_consumed_event.is_set()):
+                if (
+                    current_multiframe_number > latest_requested_frame
+                    and last_received_frame >= latest_requested_frame
+                    and result_consumed_event.is_set()
+                ):
                     process_frame_number_pub.put(
                         ProcessFrameNumberMessage(
                             frame_number=current_multiframe_number,
                         ),
                     )
                     latest_requested_frame = current_multiframe_number
-                    t_frame_requested = time.perf_counter() if timer is not None else 0.0
+                    t_frame_requested = (
+                        time.perf_counter() if timer is not None else 0.0
+                    )
 
                 # ---- Collect skeleton inference results (GPU mode) ----
                 # Drained on every iteration so they're available whenever the
                 # corresponding camera-node charuco outputs finish arriving.
                 while True:
                     try:
-                        skel_msg: SkeletonInferenceResultMessage = skeleton_inference_sub.get_nowait()
+                        skel_msg: SkeletonInferenceResultMessage = (
+                            skeleton_inference_sub.get_nowait()
+                        )
                     except queue.Empty:
                         break
-                    pending_skeleton_results[skel_msg.frame_number] = skel_msg.per_camera_skeleton
+                    pending_skeleton_results[skel_msg.frame_number] = (
+                        skel_msg.per_camera_skeleton
+                    )
                 # Bound the pending dict so a lagging camera can't grow it forever.
                 if len(pending_skeleton_results) > _MAX_PENDING_SKELETON_RESULTS:
                     oldest = sorted(pending_skeleton_results.keys())[
-                             :len(pending_skeleton_results) - _MAX_PENDING_SKELETON_RESULTS]
+                        : len(pending_skeleton_results) - _MAX_PENDING_SKELETON_RESULTS
+                    ]
                     for k in oldest:
                         pending_skeleton_results.pop(k, None)
 
@@ -487,8 +676,14 @@ class RealtimeAggregatorNode(AggregatorNode):
                     # busy-polling with empty() + 1ms sleep — cuts CPU waste
                     # and removes polling overhead from the critical path.
                     try:
-                        cam_output: CameraNodeOutputMessage = camera_node_sub.get(timeout=0.005)
+                        cam_output: CameraNodeOutputMessage = camera_node_sub.get(
+                            timeout=0.005
+                        )
                     except queue.Empty:
+                        continue
+                    except InterruptedError:
+                        # Windows Ctrl+C interrupts the wait syscall during
+                        # shutdown; re-check the loop condition.
                         continue
                     if cam_output.camera_id not in camera_ids:
                         raise ValueError(
@@ -505,21 +700,28 @@ class RealtimeAggregatorNode(AggregatorNode):
                     camera_node_outputs[cam_output.camera_id] = cam_output
 
                     if not all(
-                            isinstance(v, CameraNodeOutputMessage)
-                            for v in camera_node_outputs.values()
+                        isinstance(v, CameraNodeOutputMessage)
+                        for v in camera_node_outputs.values()
                     ):
                         continue
 
                 # ---- In GPU mode, also wait for the skeleton inference result ----
-                if (pipeline_config.use_centralized_inference
-                        and pipeline_config.camera_node_config.skeleton_tracking_enabled):
-                    expected_frame = next(iter(camera_node_outputs.values())).frame_number
+                if (
+                    pipeline_config.use_centralized_inference
+                    and pipeline_config.camera_node_config.skeleton_tracking_enabled
+                ):
+                    expected_frame = next(
+                        iter(camera_node_outputs.values())
+                    ).frame_number
                     if expected_frame not in pending_skeleton_results:
                         now = time.perf_counter()
                         if skeleton_wait_started_at is None:
                             skeleton_wait_started_at = now
                             continue
-                        elif now - skeleton_wait_started_at > _SKELETON_RESULT_WAIT_TIMEOUT_SECONDS:
+                        elif (
+                            now - skeleton_wait_started_at
+                            > _SKELETON_RESULT_WAIT_TIMEOUT_SECONDS
+                        ):
                             # The result for this frame is never coming — most
                             # likely the SkeletonInferenceNode was restarted
                             # (e.g. detector swap) mid-flight and its pub/sub
@@ -528,26 +730,45 @@ class RealtimeAggregatorNode(AggregatorNode):
                             # (which would also freeze the frontend camera feed,
                             # since it's served from this node's output).
                             logger.warning(
-                                f"RealtimeAggregationNode [{camera_group_id}] gave up waiting "
-                                f"on skeleton result for frame {expected_frame} after "
-                                f"{_SKELETON_RESULT_WAIT_TIMEOUT_SECONDS}s — proceeding without it"
+                                f"Skeleton inference worker missed the {_SKELETON_RESULT_WAIT_TIMEOUT_SECONDS}s "
+                                f"deadline for frame {expected_frame} in group {camera_group_id}; "
+                                "publishing this frame without skeleton data"
                             )
                             skeleton_wait_started_at = None
                         else:
-                            # Camera outputs are ready but skeleton inference hasn't
-                            # caught up yet. Loop again — `camera_node_outputs` stays
-                            # populated, and the skeleton result will land in the
-                            # `skeleton_inference_sub` drain at the top of the next
-                            # iteration.
+                            # Camera outputs are ready but skeleton inference
+                            # hasn't caught up yet — WAIT on the result queue
+                            # (bounded) instead of spinning hot through the
+                            # whole loop body. This branch is steady state
+                            # whenever the batched GPU call finishes after the
+                            # camera nodes, which is the common case in the
+                            # default configuration. The overall wait budget
+                            # is still enforced above against
+                            # `skeleton_wait_started_at`.
+                            try:
+                                skel_msg: SkeletonInferenceResultMessage = (
+                                    skeleton_inference_sub.get(
+                                        timeout=_SKELETON_RESULT_POLL_SECONDS,
+                                    )
+                                )
+                                pending_skeleton_results[skel_msg.frame_number] = (
+                                    skel_msg.per_camera_skeleton
+                                )
+                            except (queue.Empty, InterruptedError):
+                                pass
                             continue
                     else:
                         # Splice the per-camera skeletons into each CameraNodeOutputMessage
                         # so downstream triangulation code (which reads
                         # `output.skeleton_observation`) needs no changes.
-                        skeleton_per_camera = pending_skeleton_results.pop(expected_frame)
+                        skeleton_per_camera = pending_skeleton_results.pop(
+                            expected_frame
+                        )
                         for cam_id, output_msg in camera_node_outputs.items():
                             if output_msg is not None:
-                                output_msg.skeleton_observation = skeleton_per_camera.get(cam_id)
+                                output_msg.skeleton_observation = (
+                                    skeleton_per_camera.get(cam_id)
+                                )
                         skeleton_wait_started_at = None
 
                 frame_numbers = [
@@ -564,7 +785,10 @@ class RealtimeAggregatorNode(AggregatorNode):
                 last_received_frame = latest_requested_frame
                 t_frame_start = time.perf_counter() if timer is not None else 0.0
                 if timer is not None and recorded_first_frame:
-                    timer.record("frame_collection_wait", (t_frame_start - t_frame_requested) * 1e3)
+                    timer.record(
+                        "frame_collection_wait",
+                        (t_frame_start - t_frame_requested) * 1e3,
+                    )
 
                 # ---- Optimistically request next frame before aggregating ----
                 # result_consumed_event is guaranteed set at this point: we checked it
@@ -578,7 +802,9 @@ class RealtimeAggregatorNode(AggregatorNode):
                         ProcessFrameNumberMessage(frame_number=latest_shm_frame)
                     )
                     latest_requested_frame = latest_shm_frame
-                    t_frame_requested = time.perf_counter() if timer is not None else 0.0
+                    t_frame_requested = (
+                        time.perf_counter() if timer is not None else 0.0
+                    )
                 elif latest_shm_frame < latest_requested_frame:
                     raise RuntimeError(
                         f"SHM frame counter went backwards: latest_shm_frame={latest_shm_frame} "
@@ -586,28 +812,78 @@ class RealtimeAggregatorNode(AggregatorNode):
                         f"Ring buffer should be monotonically increasing."
                     )
 
+                capture_times = [output.capture_timestamp_s for output in frame_n_outputs.values()
+                                 if isinstance(output, CameraNodeOutputMessage)]
+                if not capture_times or any(value is None for value in capture_times):
+                    raise ValueError("Realtime filtering requires capture timestamps from every camera")
+                frame_time = float(np.mean(capture_times))
+                # Admit both inference paths here, after the camera results are joined.
+                for source, output in frame_n_outputs.items():
+                    if isinstance(output, CameraNodeOutputMessage):
+                        output.raw_skeleton_observation = output.skeleton_observation
+                        output.skeleton_observation = temporal_pipeline.image_observation(
+                            camera_id=source, observation=output.skeleton_observation,
+                            timestamp_s=output.capture_timestamp_s,
+                            confidence_threshold=pipeline_config.camera_node_config.confidence_threshold)
+
                 # ---- Triangulate and process if calibration is valid ----
-                # All processing stays in dict[str, ndarray] until final
-                # conversion to Point3d for the output message.
-                raw_keypoints: dict[str, np.ndarray] = {}
-                raw_errors_px: dict[str, float] = {}
-                filtered_keypoints: dict[str, np.ndarray] = {}
-                measured_keypoints: dict[str, np.ndarray] = {}
-                skeleton_keypoints: dict[str, np.ndarray] = {}
-                frame_time = time.perf_counter()
-                com_result: CenterOfMassResult | None = None
-                xcom: Point3d | None = None
-                body_kinematics = None
-                rigid_result: RigidifyResult | None = None
-                if (calibration.is_valid or len(camera_ids) == 1) and aggregator_config.triangulation_enabled:
+                matching_observations: dict[str, Observation] = {}
+                for source, output in frame_n_outputs.items():
+                    if not isinstance(output, CameraNodeOutputMessage):
+                        continue
+                    for observation in (output.skeleton_observation, output.charuco_observation):
+                        if observation is None:
+                            continue
+                        if source not in matching_observations:
+                            matching_observations[source] = Observation(
+                                frame_number=observation.frame_number, image_size=observation.image_size,
+                                stages=dict(observation.stages),
+                            )
+                        else:
+                            if (matching_observations[source].frame_number != observation.frame_number
+                                    or matching_observations[source].image_size != observation.image_size):
+                                raise ValueError("Matching detector observations disagree on frame or image dimensions")
+                            if set(matching_observations[source].stages).intersection(observation.stages):
+                                raise ValueError("Duplicate detector stages in matching observations")
+                            matching_observations[source].stages.update(observation.stages)
+                if aggregator_config.triangulation_enabled and geometry_matcher.update(
+                    observations=matching_observations, config=aggregator_config.camera_matching,
+                    elapsed_seconds=time.perf_counter(),
+                ):
+                    temporal_pipeline.reset()
+                    skeleton_set.reset()
+                    hand_states.clear()
+                    skeleton_observability_logged.clear()
+                point_channels: list[ChannelValues] = []
+                raw_keypoints = ChannelValues.empty(component_names=SPATIAL_COMPONENTS)
+                reprojection_diagnostics: list[NamedReprojectionDiagnostics] = []
+                filtered_keypoints = ChannelValues.empty(component_names=SPATIAL_COMPONENTS)
+                keypoint_status = None
+                # One reconstruction per tracked skeleton, filled below. A skeleton that
+                # did not hydrate this frame is simply absent.
+                reconstructions: dict[str, SkeletonReconstruction] = {}
+                hand_observations = ()
+                if detector_type == "mediapipe_hands":
+                    hands_by_camera = {cam: output.skeleton_observation for cam, output in frame_n_outputs.items()
+                                       if isinstance(output, CameraNodeOutputMessage) and output.skeleton_observation is not None}
+                    hand_observations = hand_association.update(hands_by_camera, calibration,
+                        aggregator_config.triangulation_config, filter_config.max_reprojection_error_px,
+                        aggregator_config.triangulation_enabled, single_camera=len(camera_ids) == 1)
+
+                    retained_ids = {track_id for track_id, _ in hand_association.history.values()}
+                    hand_states = {key: value for key, value in hand_states.items() if key[0] in retained_ids}
+
+                if (
+                    calibration.is_applicable() or len(camera_ids) == 1
+                ) and aggregator_config.triangulation_enabled:
                     # Triangulate mediapipe observations
                     skeleton_observations_by_camera = {
                         cam_id: output.skeleton_observation
                         for cam_id, output in frame_n_outputs.items()
                         if isinstance(output, CameraNodeOutputMessage)
-                           and output.skeleton_observation is not None
+                        and output.skeleton_observation is not None
                     }
-                    if skeleton_observations_by_camera:
+                    if skeleton_observations_by_camera and detector_type != "mediapipe_hands":
                         t0 = time.perf_counter() if timer is not None else 0.0
                         _merge_angulation(
                             angulation=calibration.try_angulate(
@@ -616,18 +892,21 @@ class RealtimeAggregatorNode(AggregatorNode):
                                 max_reprojection_error_px=filter_config.max_reprojection_error_px,
                                 triangulation_config=aggregator_config.triangulation_config,
                             ),
-                            into_points=raw_keypoints,
-                            into_errors=raw_errors_px,
+                            into_points=point_channels,
+                            into_diagnostics=reprojection_diagnostics,
                         )
                         if timer is not None:
-                            timer.record("skeleton_triangulation", (time.perf_counter() - t0) * 1e3)
+                            timer.record(
+                                "skeleton_triangulation",
+                                (time.perf_counter() - t0) * 1e3,
+                            )
 
                     # Triangulate charuco observations
                     charuco_observations_by_camera = {
                         cam_id: output.charuco_observation
                         for cam_id, output in frame_n_outputs.items()
                         if isinstance(output, CameraNodeOutputMessage)
-                           and output.charuco_observation is not None
+                        and output.charuco_observation is not None
                     }
                     if charuco_observations_by_camera:
                         t0 = time.perf_counter() if timer is not None else 0.0
@@ -638,133 +917,100 @@ class RealtimeAggregatorNode(AggregatorNode):
                                 max_reprojection_error_px=filter_config.max_reprojection_error_px,
                                 triangulation_config=aggregator_config.triangulation_config,
                             ),
-                            into_points=raw_keypoints,
-                            into_errors=raw_errors_px,
+                            into_points=point_channels,
+                            into_diagnostics=reprojection_diagnostics,
                         )
                         if timer is not None:
-                            timer.record("charuco_triangulation", (time.perf_counter() - t0) * 1e3)
-
-                    if not raw_keypoints and skeleton_observations_by_camera and not _empty_3d_logged:
-                        _empty_3d_logged = True
-                        logger.warning(
-                            f"RealtimeAggregationNode [{camera_group_id}]: "
-                            f"skeleton observations received from {len(skeleton_observations_by_camera)} camera(s) "
-                            f"but triangulation produced zero 3D keypoints. "
-                            f"Check backend logs for 'no keypoints visible in ≥2 cameras' or reprojection error warnings. "
-                            f"Calibration path: {calibration.calibration_path}"
-                        )
-
-                    # One Euro filter: smooth raw keypoints and gap-fill brief occlusions
-                    if raw_keypoints:
-                        t0 = time.perf_counter() if timer is not None else 0.0
-                        filter_result = keypoint_filter.filter(
-                            t=frame_time,
-                            raw_keypoints=raw_keypoints,
-                        )
-                        filtered_keypoints = filter_result.positions
-                        # Real measurements only: gap-filled (extrapolated)
-                        # points still display, but never teach bone lengths.
-                        measured_keypoints = {
-                            name: pos
-                            for name, pos in filter_result.positions.items()
-                            if name not in filter_result.predicted_names
-                        }
-                        if timer is not None:
-                            timer.record("keypoint_filter", (time.perf_counter() - t0) * 1e3)
-
-                    # Velocity gate: reject teleportation spikes
-                    if aggregator_config.filter_enabled:
-                        if raw_keypoints:
-                            t0 = time.perf_counter() if timer is not None else 0.0
-                            gate_result: GateResult = point_gate.gate(
-                                t=frame_time,
-                                points=raw_keypoints,
+                            timer.record(
+                                "charuco_triangulation",
+                                (time.perf_counter() - t0) * 1e3,
                             )
-                            for point_name, coords in gate_result.positions.items():
-                                if not np.any(np.isnan(coords)):
-                                    filtered_keypoints[point_name] = coords
-                            if timer is not None:
-                                timer.record("velocity_gate", (time.perf_counter() - t0) * 1e3)
 
-                    # ---- Rigid-body skeleton correction ----
-                    if (
-                        skeleton_rigidifier is not None
-                        and filtered_keypoints
-                    ):
+                    if point_channels:
+                        names = tuple(name for channel in point_channels for name in channel.names)
+                        values = np.concatenate([channel.data_values for channel in point_channels])
+                        present = np.concatenate([channel.entry_present for channel in point_channels])
+                        converted = CALIBRATION_TO_RECONSTRUCTION.convert_point(
+                            point=Point.from_prevalidated_array(array=values)).array
+                        raw_keypoints = ChannelValues(names, converted, present, component_names=SPATIAL_COMPONENTS)
+
+                    filter_result = temporal_pipeline.process(timestamp_s=frame_time, points=raw_keypoints,
+                        metric_space=calibration.is_applicable() and len(camera_ids) > 1)
+                    filtered_keypoints = filter_result.positions
+                    keypoint_status = filter_result.sample_status
+
+                    # ---- Reconstruct each tracked skeleton ----
+                    # One pass per skeleton: map -> hydrate -> resolve roll -> fit scale ->
+                    # size every segment -> place the centre of mass. A session tracking a
+                    # person and a charuco board runs this twice, and nothing below knows
+                    # which is which.
+                    if skeleton_fitting_enabled:
                         t0 = time.perf_counter() if timer is not None else 0.0
-                        rigid_result = skeleton_rigidifier.rigidify_frame(
-                            filtered_keypoints,
-                            measured=measured_keypoints,
-                            t=frame_time,
-                        )
-                        if timer is not None:
-                            timer.record("skeleton_fitting", (time.perf_counter() - t0) * 1e3)
-
-                    # ---- Center of mass ----
-                    # Prefer the rigidified skeleton (matches posthoc, which
-                    # computes CoM on rigid_xyz); fall back to raw keypoints when
-                    # the rigidifier is disabled.
-                    if (
-                        biomechanics is not None
-                        and aggregator_config.center_of_mass_enabled
-                        and (
-                            (rigid_result is not None and rigid_result.body_positions)
-                            or filtered_keypoints
-                        )
-                    ):
-                        t0 = time.perf_counter() if timer is not None else 0.0
-                        if rigid_result is not None and rigid_result.body_positions:
-                            com_result = calculate_center_of_mass_from_canonical(
-                                rigid_result.body_positions,
-                                biomechanics,
+                        inputs = [(bundle, skeleton_set.state_for(bundle), filter_result, None)
+                                  for bundle in skeleton_set.bundles if bundle.detector_type != "mediapipe_hands"]
+                        for bundle in skeleton_set.bundles:
+                            for hand in hand_observations:
+                                if hand.model_id != bundle.model_id or hand.xyz is None:
+                                    continue
+                                key = (hand.track_id, hand.model_id)
+                                if key not in hand_states:
+                                    states = build_reconstruction_states(
+                                        bundles=(bundle,), scale_source_for=streaming_model_scale_source(
+                                            window_frames=filter_config.segment_scale_window_frames))
+                                    hand_states[key] = (states[bundle.model_id], TemporalPipeline(filter_config))
+                                state, hand_filter = hand_states[key]
+                                if hand_filter.config != filter_config:
+                                    hand_filter.configure(filter_config)
+                                points = ChannelValues(bundle.tracker_keypoint_names, hand.xyz,
+                                    np.isfinite(hand.xyz).all(axis=1), component_names=SPATIAL_COMPONENTS)
+                                result = hand_filter.process(timestamp_s=frame_time, points=points,
+                                    metric_space=calibration.is_applicable() and len(camera_ids) > 1)
+                                inputs.append((bundle, state, result, hand))
+                        for bundle, state, result, hand in inputs:
+                            reconstruction = reconstruct_skeleton(
+                                bundle=bundle,
+                                state=state,
+                                filtered_keypoints=result.positions,
+                                compute_center_of_mass=aggregator_config.center_of_mass_enabled,
+                                observed_keypoints=result.observed_positions,
+                                timestamp_s=frame_time,
+                                segment_retention_s=filter_config.segment_retention_s,
                             )
-                        else:
-                            com_result = calculate_center_of_mass_per_frame(
-                                keypoints=filtered_keypoints,
-                                biomechanics=biomechanics,
+                            if reconstruction is None:
+                                continue
+                            _fill_extrapolated_center_of_mass(
+                                reconstruction=reconstruction,
+                                state=state,
+                                enabled="extrapolated_center_of_mass"
+                                in bundle.skeleton.derived_quantities,
                             )
-                        if timer is not None:
-                            timer.record("center_of_mass", (time.perf_counter() - t0) * 1e3)
-
-                        # ---- XCoM (extrapolated center of mass) ----
-                        # Inverted pendulum model requires CoM above ground plane.
-                        # When the ground plane is a desk and the subject is
-                        # sitting, CoM.z can be negative — the model doesn't
-                        # apply, so we null XCoM until CoM goes positive again.
-                        now_com = time.perf_counter()
-                        com_z = float(com_result.total_body_com[2])
-                        if (
-                            com_z > 0.0
-                            and prev_com is not None
-                            and prev_com_time is not None
-                        ):
-                            dt = now_com - prev_com_time
-                            if dt > 0:
-                                xcom_arr = calculate_xcom(
-                                    com=com_result.total_body_com,
-                                    prev_com=prev_com,
-                                    dt=dt,
+                            if calibration.is_applicable():
+                                reconstruction.reprojected_segment_origins = (
+                                    _reproject_segment_origins(
+                                        calibration=calibration,
+                                        skeleton=bundle.skeleton,
+                                        segment_origins=reconstruction.segment_origins,
+                                    )
                                 )
-                                xcom = Point3d(
-                                    x=float(xcom_arr[0]),
-                                    y=float(xcom_arr[1]),
-                                    z=float(xcom_arr[2]),
-                                )
-                        prev_com = com_result.total_body_com.copy()
-                        prev_com_time = now_com
-                        #
-                        # # ---- Centroidal kinematics (inertia ellipsoid + ground refs) ----
-                        # if not np.any(np.isnan(com_result.total_body_com)):
-                        #     body_kinematics = streaming_kinematics.update(
-                        #         t=now_com,
-                        #         whole_body_com=com_result.total_body_com,
-                        #         segment_coms=com_result.segment_coms,
-                        #         segment_masses=biomechanics.mass_percentages,
-                        #     )
+                            instance_key = bundle.model_id if hand is None else hand.tracker_id
+                            reconstructions[instance_key] = reconstruction
+                        if timer is not None:
+                            timer.record(
+                                "skeleton_fitting", (time.perf_counter() - t0) * 1e3
+                            )
+
+                        _log_reconstruction_observability(
+                            bundles=tuple(b for b in skeleton_set.bundles if b.detector_type != "mediapipe_hands"),
+                            reconstructions=reconstructions,
+                            already_logged=skeleton_observability_logged,
+                        )
 
                 # Convert to Point3d once at the end for the output message
                 if timer is not None:
-                    timer.record("full_frame_processing", (time.perf_counter() - t_frame_start) * 1e3)
+                    timer.record(
+                        "full_frame_processing",
+                        (time.perf_counter() - t_frame_start) * 1e3,
+                    )
                     now = time.perf_counter()
                     if recorded_first_frame:
                         timer.record("loop_time", (now - previous_loop_tik) * 1e3)
@@ -775,57 +1021,33 @@ class RealtimeAggregatorNode(AggregatorNode):
                         node_kind="aggregator",
                     )
 
-                # ---- Live body-proportion diagnostic (rolling window) ----
-                # Measures limb-segment lengths from the raw triangulated keypoints
-                # and flags when the realtime reconstruction drifts from human
-                # anthropometric proportions. Per-frame cost is ~8 distances.
-                if body_proportion_monitor is not None:
-                    body_proportion_monitor.update(filtered_keypoints)
-                    if body_proportion_monitor.n_seen % DEFAULT_DIAGNOSTIC_INTERVAL == 0:
-                        proportion_report = body_proportion_monitor.report()
-                        if (
-                            len(proportion_report.assessable())
-                            >= proportion_report.thresholds.min_assessable_segments
-                        ):
-                            drift = proportion_report.human_shape_violations(check_rigidity=False)
-                            # if drift:
-                            #     logger.warning(
-                            #         f"RealtimeAggregationNode [{camera_group_id}] "
-                            #         f"body-proportion drift: " + "; ".join(drift)
-                            #     )
-                            # else:
-                            #     logger.debug(
-                            #         f"RealtimeAggregationNode [{camera_group_id}] body "
-                            #         f"proportions OK — implied height "
-                            #         f"{proportion_report.implied_height_median_mm:.0f}mm "
-                            #         f"(cv {proportion_report.implied_height_cv:.2f})"
-                            #     )
-
                 # ---- Publish aggregated output ----
+                # Every tracked skeleton's reconstruction, keyed by model. Each carries
+                # its own fitted lengths (covering EVERY segment — the ones nothing saw
+                # are sized by its fitted scale), rotations, joint angles and CoM.
                 aggregation_output_pub.put(
                     AggregationNodeOutputMessage(
                         frame_number=last_received_frame,
+                        capture_timestamp_s=frame_time,
+                        keypoint_status=keypoint_status,
+                        hand_observations=hand_observations,
+                        raw_keypoints_arrays=raw_keypoints,
                         pipeline_id=ipc.pipeline_id,
                         pipeline_config=pipeline_config,
                         camera_group_id=camera_group_id,
                         camera_node_outputs=frame_n_outputs,
                         keypoints_arrays=filtered_keypoints,
-                        center_of_mass_result=com_result,
-                        xcom=xcom,
-                        skeleton=(
-                            {
-                                **rigid_result.body_positions,
-                                **rigid_result.left_hand_positions,
-                                **rigid_result.right_hand_positions,
-                            }
-                            if rigid_result is not None
-                            else None
+                        reconstructions=reconstructions,
+                        reprojection_diagnostics=tuple(reprojection_diagnostics),
+                        calibration_bindings=_publishable_calibration_bindings(
+                            calibration=calibration,
+                            live_camera_indices=live_camera_indices,
                         ),
-                        body_kinematics=body_kinematics,
+                        calibration_applicable=calibration.is_applicable(),
                     ),
                 )
                 # Mark the slot as full and not-yet-consumed; the consumer
-                # (websocket relay via RealtimePipeline.get_latest_frontend_payload)
+                # (websocket relay via RealtimePipeline.get_latest_aggregator_output)
                 # flips these in the opposite order on grab.
                 result_consumed_event.clear()
                 result_ready_event.set()
@@ -835,11 +1057,12 @@ class RealtimeAggregatorNode(AggregatorNode):
                 f"Exception in RealtimeAggregationNode [{camera_group_id}]: {e}",
                 exc_info=True,
             )
-            ipc.kill_everything()
+            ipc.shutdown_pipeline()
             raise
         finally:
             if timing_reporter_stop is not None:
                 timing_reporter_stop.set()
             if timing_reporter is not None:
                 timing_reporter.join(timeout=2.0)
+            geometry_matcher.close()
             logger.debug(f"RealtimeAggregationNode [{camera_group_id}] exiting")

@@ -1,4 +1,5 @@
 import {useCallback} from "react";
+import {store} from '@/store';
 import {useAppDispatch, useAppSelector} from "@/store/hooks";
 import {
     applyRealtimePipeline,
@@ -6,11 +7,10 @@ import {
     pipelineConfigUpdated,
     selectAggregatorConfig,
     selectCameraNodeConfig,
-    selectCanConnectPipeline,
-    selectCanDisconnectPipeline,
     selectIsPipelineConnected,
     selectIsPipelineLoading,
     selectPipelineConfig,
+    selectPipelineError,
 } from "@/store/slices/realtime";
 import {RealtimePipelineConfig} from "@/store/slices/realtime/realtime-types";
 
@@ -24,8 +24,7 @@ export function useRealtimePipelineSync() {
 
     const isConnected = useAppSelector(selectIsPipelineConnected);
     const isLoading = useAppSelector(selectIsPipelineLoading);
-    const canConnect = useAppSelector(selectCanConnectPipeline);
-    const canDisconnect = useAppSelector(selectCanDisconnectPipeline);
+    const error = useAppSelector(selectPipelineError);
     const pipelineConfig = useAppSelector(selectPipelineConfig);
     const cameraNodeConfig = useAppSelector(selectCameraNodeConfig);
     const aggregatorConfig = useAppSelector(selectAggregatorConfig);
@@ -33,7 +32,7 @@ export function useRealtimePipelineSync() {
     /** Applies a new pipeline config live if connected, otherwise updates local config only. */
     const applyOrUpdatePipelineConfig = useCallback(
         (newConfig: RealtimePipelineConfig) => {
-            if (isConnected) {
+            if (isConnected && (newConfig.camera_node_config.detector_type !== 'dlc' || newConfig.camera_node_config.dlc_model_path)) {
                 dispatch(applyRealtimePipeline(newConfig));
             } else {
                 dispatch(pipelineConfigUpdated(newConfig));
@@ -45,25 +44,25 @@ export function useRealtimePipelineSync() {
     /** Re-applies the current pipeline config if connected — call after a mocap detector/filter config change. */
     const triggerRealtimeApply = useCallback(() => {
         if (isConnected) {
-            dispatch(applyRealtimePipeline(pipelineConfig));
+            const config = store.getState().realtime.pipelineConfig;
+            if (config.camera_node_config.detector_type !== 'dlc' || config.camera_node_config.dlc_model_path) dispatch(applyRealtimePipeline(config));
         }
-    }, [dispatch, isConnected, pipelineConfig]);
+    }, [dispatch, isConnected]);
 
     /** Connects or disconnects the realtime pipeline. */
     const toggleConnection = useCallback(async () => {
-        if (isLoading) return;
-        if (isConnected) {
+        const current = store.getState().realtime;
+        if (current.isConnected) {
             await dispatch(closePipeline());
         } else {
-            await dispatch(applyRealtimePipeline(pipelineConfig));
+            await dispatch(applyRealtimePipeline(current.pipelineConfig));
         }
-    }, [dispatch, isConnected, isLoading, pipelineConfig]);
+    }, [dispatch]);
 
     return {
         isConnected,
         isLoading,
-        canConnect,
-        canDisconnect,
+        error,
         pipelineConfig,
         cameraNodeConfig,
         aggregatorConfig,

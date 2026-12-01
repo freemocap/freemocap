@@ -3,6 +3,7 @@ import {createSlice, PayloadAction} from '@reduxjs/toolkit';
 import {
     areConfigsEqual,
     CameraConfig,
+    CameraBackend,
     CamerasState,
     createDefaultCameraConfig,
     extractConfigSettings,
@@ -16,7 +17,7 @@ import {
     PersistedCameraSettingsMap,
     savePersistedCameraSettings,
 } from './camera-settings-storage';
-import {loadFromStorage} from '../../persistence';
+import {loadFromStorage, saveToStorage} from '../../persistence';
 
 // Persist all current camera desired configs + selection to localStorage
 function persistAllCameraSettings(state: CamerasState): void {
@@ -28,6 +29,7 @@ function persistAllCameraSettings(state: CamerasState): void {
 }
 
 const initialState: CamerasState = {
+    backend: loadFromStorage<unknown>('cameras.backend', null) === 'rust' ? 'rust' : 'python',
     cameras: [],
     isPaused: false,
     isLoading: false,
@@ -40,6 +42,15 @@ export const cameraSlice = createSlice({
     name: 'cameras',
     initialState,
     reducers: {
+        cameraErrorCleared: (state) => {
+            state.error = null;
+        },
+        cameraBackendSelected: (state, action: PayloadAction<CameraBackend>) => {
+            if (!state.isLoading && !state.cameras.some(camera => camera.connectionStatus === 'connected')) {
+                state.backend = action.payload;
+                saveToStorage('cameras.backend', action.payload);
+            }
+        },
         // ========== Selection ==========
         cameraSelectionToggled: (state, action: PayloadAction<string>) => {
             const camera = state.cameras.find(cam => cam.id === action.payload);
@@ -200,21 +211,45 @@ export const cameraSlice = createSlice({
             })
 
             // ========== Pause / Unpause Cameras ==========
-            .addCase(pauseUnpauseCameras.fulfilled, (state) => {
-                state.isPaused = !state.isPaused;
+            .addCase(pauseUnpauseCameras.fulfilled, (state, action) => {
+                state.isPaused = action.payload;
             })
 
             // ========== Server state snapshot (authoritative) ==========
             // Reconcile observed connection + pause state from the pushed snapshot.
             .addCase(serverStateReceived, (state, action) => {
+                const group = Object.values(action.payload.state.camera_groups)[0];
+                if (group) state.backend = group.backend ?? 'python';
                 const groups = Object.values(action.payload.state.camera_groups);
                 const connectedIds = new Set<string>();
                 let anyPaused = false;
                 for (const group of groups) {
                     if (group.paused) anyPaused = true;
                     if (group.alive) {
-                        for (const cameraId of Object.keys(group.configs)) {
+                        for (const [cameraId, receivedConfig] of Object.entries(group.configs)) {
                             connectedIds.add(cameraId);
+                            const config = receivedConfig as CameraConfig;
+                            const camera = state.cameras.find(item => item.id === cameraId);
+                            if (!camera) {
+                                state.cameras.push({id: cameraId, index: config.camera_index,
+                                    name: config.camera_name, actualConfig: config, desiredConfig: {...config},
+                                    hasConfigMismatch: false, connectionStatus: 'connected', selected: true,
+                                    realtimeEnabled: true, deviceInfo: {}});
+                                continue;
+                            }
+                            // Preserve explicit edits awaiting Apply, while keeping observed
+                            // settings current. Equal snapshots must not replace object identities.
+                            if (!camera.hasConfigMismatch && !areConfigsEqual(camera.desiredConfig, config)) {
+                                camera.desiredConfig = {...config};
+                            }
+                            if (!areConfigsEqual(camera.actualConfig, config)
+                                || camera.actualConfig.camera_index !== config.camera_index
+                                || camera.actualConfig.camera_name !== config.camera_name) camera.actualConfig = config;
+                            camera.desiredConfig.camera_index = config.camera_index;
+                            camera.desiredConfig.camera_name = config.camera_name;
+                            camera.index = config.camera_index;
+                            camera.name = config.camera_name;
+                            camera.hasConfigMismatch = !areConfigsEqual(camera.desiredConfig, config);
                         }
                     }
                 }
@@ -237,6 +272,8 @@ export const cameraSlice = createSlice({
 });
 
 export const {
+    cameraErrorCleared,
+    cameraBackendSelected,
     cameraSelectionToggled,
     cameraRealtimeToggled,
     cameraDesiredConfigUpdated,

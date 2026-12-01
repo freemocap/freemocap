@@ -2,7 +2,7 @@
 Enum definitions for all posthoc pipeline phase strings.
 
 These values are sent over the WebSocket to the frontend as-is, so the string
-values must stay in sync with the BACKEND_PHASE_MAP in ServerContextProvider.tsx.
+values must stay in sync with phaseForTask in pipelines-slice.ts.
 """
 from enum import Enum
 
@@ -23,6 +23,7 @@ class VideoNodePhase(_StrValueEnum):
 
 class AggregatorPhase(_StrValueEnum):
     """Phases emitted by the posthoc aggregation node itself."""
+    SETTING_UP = "setting_up"
     COLLECTING_CAMERA_OUTPUT = "collecting_camera_output"
     COMPLETE = "complete"
     FAILED = "failed"
@@ -32,7 +33,10 @@ class MocapStage(_StrValueEnum):
     """Stages within the posthoc mocap task function."""
     BUILDING_RECORDERS = "building_recorders"
     TRIANGULATING = "triangulating"
+    FILTERING = "filtering"
+    RECONSTRUCTING = "reconstructing"
     EXPORTING_BLENDER = "exporting_blender"
+    EXPORTING_CSV = "exporting_csv"
 
 
 class CalibrationStage(_StrValueEnum):

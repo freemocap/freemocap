@@ -26,12 +26,14 @@ from skellycam.core.camera.config.image_resolution import ImageResolution
 from skellycam.core.camera.config.image_rotation_types import RotationTypes
 from skellycam.core.camera_group.camera_group import CameraGroup
 from skellycam.core.ipc.shared_memory.camera_group_shared_memory import CameraGroupSharedMemory
+from skellycam.core.ipc.shared_memory.camera_shared_memory_ring_buffer import CameraSharedMemoryRingBuffer
 from skellycam.core.timestamps.timebase_mapping import TimebaseMapping
 from skellycam.core.types.frame_dtype_factories import create_frame_dtype
 from skellycam.core.types.type_overloads import CameraIdString
 from skellycam.utilities.create_camera_group_id import create_camera_group_id
 
 from freemocap.core.pipeline.posthoc.video_group_helper import VideoGroupHelper
+from freemocap.core.reconstruction.recording_timing import RecordingGroupTiming
 
 
 def build_camera_configs_from_videos(video_group: VideoGroupHelper) -> CameraConfigs:
@@ -68,19 +70,42 @@ class MockCameraGroup(CameraGroup):
     """Subclass of CameraGroup that feeds recorded-video frames into real shm."""
 
     @classmethod
-    def create(cls, *, synchronized_videos_dir, global_kill_flag) -> "MockCameraGroup":
+    def create(cls, *, synchronized_videos_dir, global_kill_flag, recording_folder=None) -> "MockCameraGroup":
         paths = sorted(str(p) for p in Path(synchronized_videos_dir).glob("*.mp4"))
         if not paths:
             raise FileNotFoundError(f"No .mp4 videos found in {synchronized_videos_dir}")
-        # close_videos=False: we need the VideoHelpers to stay open for frame reads.
-        video_group = VideoGroupHelper.from_video_paths(paths, close_videos=False)
-        configs = build_camera_configs_from_videos(video_group)
-        timebase_mapping = TimebaseMapping()
-        shm = CameraGroupSharedMemory.create(
-            camera_configs=configs,
-            timebase_mapping=timebase_mapping,
-            read_only=False,
-        )
+        video_group = VideoGroupHelper.from_video_paths(video_paths=paths)
+        buffers = {}
+        try:
+            for helper in video_group.videos.values():
+                helper.cache.max_size_mb = 8  # Sequential replay does not need a recording-sized cache.
+            configs = build_camera_configs_from_videos(video_group)
+            video_folder = Path(synchronized_videos_dir)
+            recording_folder = Path(recording_folder) if recording_folder else (
+                video_folder.parent.parent if video_folder.name == 'synchronized' else video_folder.parent)
+            recording_timing = RecordingGroupTiming.resolve(recording_folder=recording_folder,
+                videos=video_group.video_metadata_by_id, frame_numbers=tuple(range(video_group.frame_count)))
+            # Preserve source intervals and camera offsets while mapping the recording
+            # onto this process's monotonic clock. Replay speed never changes signal time.
+            origin_s = min(item.timestamps_s[0] for item in recording_timing.cameras.values())
+            origin_ns = time.perf_counter_ns()
+            capture_times = {camera: origin_ns + np.rint((np.asarray(item.timestamps_s) - origin_s) * 1e9).astype(np.int64)
+                             for camera, item in recording_timing.cameras.items()}
+            timebase_mapping = TimebaseMapping()
+            # Lockstep replay needs only a few slots, not the capture default of 1 GiB/camera.
+            for camera_id, config in configs.items():
+                buffers[camera_id] = CameraSharedMemoryRingBuffer.create(
+                    example_data=np.recarray(1, dtype=create_frame_dtype(config)),
+                    read_only=False, ring_buffer_length=4,
+                )
+            shm = CameraGroupSharedMemory(camera_shms=buffers, camera_configs=configs,
+                                          read_only=False, original=True)
+        except BaseException:
+            for buffer in buffers.values():
+                buffer.unlink()
+                buffer.close()
+            video_group.close()
+            raise
 
         # Bypass the (beartyped) dataclass __init__ and set only what we need.
         self = object.__new__(cls)
@@ -96,7 +121,10 @@ class MockCameraGroup(CameraGroup):
         # mock-only state
         self._video_group = video_group
         self._timebase_mapping = timebase_mapping
+        self.recording_timing = recording_timing
+        self.capture_times_ns = capture_times
         self._frame_recarrays: dict[CameraIdString, np.recarray] = {}
+        self._next_frame = 0
         return self
 
     # ``id`` and ``camera_ids`` are inherited from CameraGroup (read ipc.group_id
@@ -133,6 +161,8 @@ class MockCameraGroup(CameraGroup):
         equals ``frame_index`` and the metadata frame_number matches what the
         aggregator requests (``latest_multiframe_number``).
         """
+        if frame_index != self._next_frame or frame_index >= self.frame_count:
+            raise ValueError(f"Expected next replay frame {self._next_frame}, got {frame_index}")
         for camera_id, helper in self._video_group.videos.items():
             image = helper.read_frame_number(frame_index)
             config = self.configs[camera_id]
@@ -144,12 +174,13 @@ class MockCameraGroup(CameraGroup):
             rec = self._recarray_for(camera_id)
             rec.image[0] = image
             rec.frame_metadata.frame_number[0] = frame_index
-            now_ns = time.perf_counter_ns()
-            rec.frame_metadata.timestamps.pre_frame_grab_ns[0] = now_ns
-            rec.frame_metadata.timestamps.post_frame_grab_ns[0] = now_ns
-            rec.frame_metadata.timestamps.pre_copy_to_camera_shm_ns[0] = now_ns
-            rec.frame_metadata.timestamps.post_copy_to_camera_shm_ns[0] = now_ns
+            capture_ns = self.capture_times_ns[camera_id][frame_index]
+            rec.frame_metadata.timestamps.pre_frame_grab_ns[0] = capture_ns
+            rec.frame_metadata.timestamps.post_frame_grab_ns[0] = capture_ns
+            rec.frame_metadata.timestamps.pre_copy_to_camera_shm_ns[0] = time.perf_counter_ns()
+            rec.frame_metadata.timestamps.post_copy_to_camera_shm_ns[0] = time.perf_counter_ns()
             self.shm.camera_shms[camera_id].put_frame(frame_rec_array=rec, overwrite=True)
+        self._next_frame += 1
 
     def close(self) -> None:
         try:

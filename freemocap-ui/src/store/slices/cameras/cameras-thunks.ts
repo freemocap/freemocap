@@ -1,6 +1,7 @@
+import {serverClient} from '@/services/server/sdk';
 // cameras-thunks.ts
 import {createAction, createAsyncThunk} from '@reduxjs/toolkit';
-import {RootState} from '../../types';
+import {RootState} from '../../root-state-types';
 import {serverUrls} from '@/services';
 import {
     Camera,
@@ -29,17 +30,8 @@ export const detectCameras = createAsyncThunk<
     { state: RootState }
 >(
     'cameras/detect',
-    async (request = { filterVirtual: true }) => {
-        const params = new URLSearchParams();
-        if (request.filterVirtual !== undefined) {
-            params.set('filter_virtual', String(request.filterVirtual));
-        }
-        const query = params.toString();
-        const url = query ? `${serverUrls.endpoints.detectCameras}?${query}` : serverUrls.endpoints.detectCameras;
-
-        const response = await fetch(url, {
-            method: 'POST',
-        });
+    async (request = { filterVirtual: true }, {getState}) => {
+        const response = await serverClient().responses.cameras_detect_endpoint_skellycam_camera_detect_post({query:{filter_virtual:request.filterVirtual},});
 
         if (!response.ok) {
             throw new Error(`Failed to detect cameras: ${response.statusText}`);
@@ -67,6 +59,12 @@ export const detectCameras = createAsyncThunk<
         }
         savePersistedCameraSettings(prunedPersisted);
 
+        // The initial APP_STATE can arrive before detection finishes. Preserve
+        // its live-camera state instead of waiting for another server change.
+        const liveConfigs = new Map(getState().connection.cameraGroups
+            .filter(group => group.alive)
+            .flatMap(group => Object.entries(group.configs)));
+
         return data.cameras.map((serverCamera): Camera => {
             const cameraId = serverCamera.camera_id;
             const saved = prunedPersisted[cameraId];
@@ -77,11 +75,13 @@ export const detectCameras = createAsyncThunk<
                 serverCamera.name,
             );
 
-            // Priority: persisted localStorage > defaults
+            // An already-running camera is authoritative when reconnecting.
+            // Saved preferences apply when opening a camera, not when inspecting it.
             // (in-memory state for an already-known camera is merged in by the
             // reducer, using the state at fulfillment time rather than this
             // stale dispatch-time snapshot)
-            const desiredConfig: CameraConfig = saved
+            const liveConfig = liveConfigs.get(cameraId) as CameraConfig | undefined;
+            const desiredConfig: CameraConfig = liveConfig ? {...liveConfig} : saved
                 ? { ...defaultConfig, ...saved.desiredConfig }
                 : { ...defaultConfig };
 
@@ -92,15 +92,17 @@ export const detectCameras = createAsyncThunk<
                 id: cameraId,
                 name: serverCamera.name,
                 index: serverCamera.index,
-                actualConfig: defaultConfig,
+                actualConfig: liveConfig ?? defaultConfig,
                 desiredConfig,
                 hasConfigMismatch: false,
-                connectionStatus: 'available',
+                connectionStatus: liveConfigs.has(cameraId) ? 'connected' : 'available',
                 selected,
                 realtimeEnabled,
                 deviceInfo: {
                     vendorId: serverCamera.vendor_id,
                     productId: serverCamera.product_id,
+                    supportedModes: serverCamera.supported_modes ?? [],
+                    usbVersion: serverCamera.usb_version ?? null,
                 },
                 metrics: undefined,
             };
@@ -126,7 +128,7 @@ export const camerasConnectOrUpdate = createAsyncThunk<
             c => c.exposure_mode === 'RECOMMEND'
         );
 
-        const request: CamerasConnectOrUpdateRequest = { camera_configs: cameraConfigs };
+        const request: CamerasConnectOrUpdateRequest = { camera_configs: cameraConfigs, backend: state.cameras.backend };
 
         // Optimistically flip RECOMMEND → MANUAL before the request goes out so
         // the UI clears immediately and the listener won't queue another call.
@@ -143,12 +145,7 @@ export const camerasConnectOrUpdate = createAsyncThunk<
         const timeout = setTimeout(() => controller.abort(), timeoutMs);
         let response: Response;
         try {
-            response = await fetch(serverUrls.endpoints.camerasConnectOrUpdate, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(request),
-                signal: controller.signal,
-            });
+            response = await serverClient().responses.camera_group_apply_post_endpoint_skellycam_camera_group_apply_post({headers: { 'Content-Type': 'application/json' }, body: request, signal: controller.signal});
         } finally {
             clearTimeout(timeout);
         }
@@ -166,9 +163,7 @@ export const camerasConnectOrUpdate = createAsyncThunk<
 export const closeCameras = createAsyncThunk<void, void, { state: RootState }>(
     'cameras/close',
     async () => {
-        const response = await fetch(serverUrls.endpoints.closeAll, {
-            method: 'DELETE',
-        });
+        const response = await serverClient().responses.close_all_camera_groups_skellycam_camera_group_close_all_delete();
 
         if (!response.ok) {
             throw new Error(`Failed to close cameras: ${response.statusText}`);
@@ -176,15 +171,14 @@ export const closeCameras = createAsyncThunk<void, void, { state: RootState }>(
     }
 );
 
-export const pauseUnpauseCameras = createAsyncThunk<void, void, { state: RootState }>(
+export const pauseUnpauseCameras = createAsyncThunk<boolean, void, { state: RootState }>(
     'cameras/pause',
-    async () => {
-        const response = await fetch(serverUrls.endpoints.pauseUnpauseCameras, {
-            method: 'GET',
-        });
+    async (_, {getState}) => {
+        const response = await serverClient().responses.pause_camera_groups_skellycam_camera_group_all_pause_put({headers: {'Content-Type': 'application/json'}, body: {paused: !getState().cameras.isPaused}});
 
         if (!response.ok) {
             throw new Error(`Failed to pause/unpause cameras: ${response.statusText}`);
         }
+        return (await response.json()).paused;
     }
 );

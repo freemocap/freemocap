@@ -5,19 +5,18 @@ import {
   PanelGroup,
   PanelResizeHandle,
 } from "react-resizable-panels";
-import { useLocation } from "react-router-dom";
 import { SidePanelContent } from "@/layout/content/SidePanelContent";
 import BottomPanelContent from "@/layout/content/BottomPanelContent";
 import { useMenuActions } from "@/hooks/useMenuActions";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { RecordingCompleteDialog } from "@/components/control-panels/recording-info-panel/RecordingCompleteDialog";
+import { OperationErrorBanner } from "@/components/common/OperationErrorBanner";
 import { MainNavTabs } from "@/components/ui-components/MainNavTabs";
-import { FloatingOnboarding } from "@/hooks/floatingOnboarding";
-import PromptTooltip from "@/components/ui-components/PromptTooltip";
-import { useServer } from "@/services/server/ServerContextProvider";
-import { useAppSelector } from "@/store";
-import { selectIsLoading } from "@/store/slices/cameras/cameras-selectors";
-import { useTutorial } from "@/components/tutorial";
+
+// The camera views are the primary content: the sidebar and the console may grow
+// to at most these shares of the window, so they can never squeeze the views away.
+const SIDEBAR_MAX_PCT = 40;
+const CONSOLE_MAX_PCT = 50;
 
 export const BasePanelLayout = ({
   children,
@@ -30,13 +29,6 @@ export const BasePanelLayout = ({
   const bottomPanelRef = useRef<ImperativePanelHandle>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isBottomCollapsed, setIsBottomCollapsed] = useState(true);
-
-  const { isConnected, isFailed, connectedCameraIds } = useServer();
-  const location = useLocation();
-  const isCamerasLoading = useAppSelector(selectIsLoading);
-  // While a guided tour runs, hide the ad-hoc onboarding tooltips so the tour's
-  // own bubble is the only thing pointing at a shared target (e.g. camera:connect-camera).
-  const { isTourActive } = useTutorial();
 
   useEffect(() => {
     bottomPanelRef.current?.collapse();
@@ -71,44 +63,9 @@ export const BasePanelLayout = ({
       className="main-app-container flex flex-col"
       style={{ height: "100vh" }}
     >
-      <FloatingOnboarding
-        target='[data-onboarding="connection:server-connection"]'
-        className="z-110i"
-      >
-        <PromptTooltip
-          className={isFailed ? "" : "loading"}
-          show={!isConnected && !isTourActive}
-          title={isFailed ? "Service Unavailable" : "Connecting..."}
-          text={isFailed
-            ? "Make sure you have the service running"
-            : "Websocket connecting, app functions will be available once connection is made"}
-          position="pos-bottom"
-          variant={isFailed ? "warning" : "default"}
-          onClose={() => {}}
-        />
-      </FloatingOnboarding>
-
-<FloatingOnboarding target='[data-onboarding="camera:connect-camera"]'>
-  <PromptTooltip
-    show={
-      isConnected &&                 // <-- wait for successful connection
-      !isFailed &&                   // <-- optional extra safety
-      location.pathname === "/streaming" &&
-      connectedCameraIds.length === 0 &&
-      !isCamerasLoading &&
-      !isTourActive                  // <-- tour owns the stage while it runs
-    }
-    title="Connect Cameras"
-    text="Make sure you have at least one camera plugged in, then hit Connect to start streaming."
-    position="pos-right"
-    variant="boarding"
-    onClose={() => {}}
-  />
-</FloatingOnboarding>
-
       <PanelGroup className="app-container flex-1" direction="vertical">
         {/* Top section (horizontal panels) */}
-        <Panel className="app-container-inner" defaultSize={87} minSize={20}>
+        <Panel className="app-container-inner" defaultSize={87} minSize={100 - CONSOLE_MAX_PCT}>
           <PanelGroup
             className="pos-rel app-container-sub pr-1 pl-1 pt-1 pb-0"
             direction="horizontal"
@@ -120,6 +77,7 @@ export const BasePanelLayout = ({
               collapsible
               defaultSize={24}
               minSize={10}
+              maxSize={SIDEBAR_MAX_PCT}
               collapsedSize={3}
               onCollapse={handlePanelCollapse}
               onExpand={handlePanelExpand}
@@ -138,10 +96,13 @@ export const BasePanelLayout = ({
                 backgroundColor: "var(--color-surface-active)",
               }}
             />
-            <Panel className="right-side-panel" defaultSize={76} minSize={10}>
+            <Panel className="right-side-panel" defaultSize={76} minSize={100 - SIDEBAR_MAX_PCT}>
               <div className="flex flex-col h-full pos-rel bg-darkgray br-2">
                 <MainNavTabs />
-                <div className="flex-1 min-h-0 mt-45">{children}</div>
+                <div className="flex-1 min-h-0 mt-45 flex flex-col">
+                  <OperationErrorBanner />
+                  <div className="flex-1 min-h-0">{children}</div>
+                </div>
               </div>
               <RecordingCompleteDialog />
             </Panel>
@@ -163,11 +124,12 @@ export const BasePanelLayout = ({
           collapsible
           defaultSize={13}
           minSize={10}
+          maxSize={CONSOLE_MAX_PCT}
           collapsedSize={4}
           onCollapse={handleBottomPanelCollapse}
           onExpand={handleBottomPanelExpand}
         >
-          <BottomPanelContent isCollapsed={isBottomCollapsed} />
+          <BottomPanelContent isCollapsed={isBottomCollapsed} onExpand={() => bottomPanelRef.current?.expand()} />
         </Panel>
       </PanelGroup>
     </div>

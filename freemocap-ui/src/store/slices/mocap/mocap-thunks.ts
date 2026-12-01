@@ -1,23 +1,42 @@
+import {serverClient, recordingRequest} from '@/services/server/sdk';
+import {recordingProcessingUrl} from '@/services/recording/posthoc-processing';
+import {dlcPosthocExecutionSettings} from './dlc-execution-settings';
 import {createAsyncThunk} from "@reduxjs/toolkit";
-import {RootState} from "@/store";
+import type {RootState} from "@/store";
 import {selectMocapRecordingPath} from "./mocap-slice";
 import {getDetailedErrorMessage} from "@/store/slices/thunk-helpers";
-import {serverUrls} from "@/services";
-import {pipelineProgressUpdated, PipelinePhase, PipelineType} from "@/store/slices/pipelines";
+import {serverUrls} from "@/constants/server-urls";
+import {fetchTaskSnapshot} from "@/store/slices/pipelines/pipelines-thunks";
 import {selectLoadedCalibration} from "@/store/slices/calibration";
+
+import type {StageSelection} from '@/services/recording/posthoc-processing';
 
 function buildPosthocConfig(state: RootState) {
     const { config } = state.mocap;
     const blender = state.blender;
-    // Explicit override wins; fall back to the calibration loaded in the calibration panel
-    const calibrationTomlPath =
-        state.mocap.calibrationTomlPath ?? selectLoadedCalibration(state)?.path ?? null;
-    // The freemocap_blender_addon only understands MediaPipe output so far - gate the
-    // request payload here rather than clobbering the user's toggle preference in the
-    // UI, so switching the detector away and back doesn't lose their selection.
-    const blenderSupported = config.detectorType === "mediapipe";
+    if ((config.detectorType !== 'dlc' || config.dlcTriangulationEnabled) && state.calibration.loadRequestId) throw new Error('Wait for the selected calibration to finish loading.');
+    const calibrationTomlPath = selectLoadedCalibration(state)?.path ?? null;
     return {
+        bodyAlignment: {
+            mode: config.bodyAlignmentMode,
+            additional_transform: config.referenceTransformEnabled && config.referenceTransform
+                ? {matrix: config.referenceTransform}
+                : null,
+        },
+        cameraMatching: config.cameraMatching,
+        anchorSegmentName: config.anchorSegmentName,
+        exportTallCsv: config.exportTallCsv ?? false,
+        exportOptions: {
+            formats: config.exportAfterProcessing ? (config.exportFormats ?? []) : [],
+            data: config.exportChannels ?? ['LANDMARKS_3D'],
+            ...(config.exportChannelOverrides ? {wide_csv: config.exportChannelOverrides} : {}),
+        },
+        charucoTrackingEnabled: config.charucoTrackingEnabled,
+        boardMode: state.calibration.config.boardMode,
+        charucoBoard: state.calibration.config.charucoBoard,
         detectorType: config.detectorType,
+        dlcModelPath: config.dlcModelPath,
+        dlcConfidenceThreshold: config.dlcConfidenceThreshold,
         rtmPoseModelName: config.rtmPoseModelName,
         rtmPoseConfidenceThreshold: config.rtmPoseConfidenceThreshold,
         executionProvider: config.executionProvider,
@@ -28,12 +47,26 @@ function buildPosthocConfig(state: RootState) {
         mediapipeNumHands: config.mediapipeNumHands,
         mediapipeNumFaces: config.mediapipeNumFaces,
         calibrationTomlPath,
-        triangulationConfig: config.triangulation,
-        filterConfig: config.posthoc_filter,
-        blenderExportConfig: config.blender_export,
-        exportToBlender: blenderSupported && blender.exportToBlenderEnabled,
+        triangulationConfig: {
+            useOutlierRejection: config.triangulation.use_outlier_rejection,
+            minimumCamerasForTriangulation: config.triangulation.minimum_cameras_for_triangulation,
+            maximumCamerasToDrop: config.triangulation.maximum_cameras_to_drop,
+            targetReprojectionError: config.triangulation.target_reprojection_error,
+        },
+        filterConfig: {
+            enabled: config.posthoc_filter.enabled,
+            method: config.posthoc_filter.method,
+            cutoff: config.posthoc_filter.cutoff,
+            order: config.posthoc_filter.order,
+        },
+        exportToBlender: blender.exportToBlenderEnabled,
+        blenderImportRoute: blender.importRoute,
+        blenderPackage: blender.packageName,
+        blenderDevelopmentBuildHash: blender.developmentBuildHash,
+        blenderExportConfig: blender.exportConfig,
         blenderExePath: blender.blenderExePath ?? blender.detectedBlenderExePath,
-        autoOpenBlendFile: blenderSupported && blender.autoOpenBlendFile,
+        autoOpenBlendFile: blender.autoOpenBlendFile,
+        ...dlcPosthocExecutionSettings(config.detectorType, config.dlcExecutionProvider, config.dlcTriangulationEnabled, config.dlcGeometryPath),
     };
 }
 
@@ -59,14 +92,10 @@ export const startMocapRecording = createAsyncThunk<
                 mocapTaskConfig: configWithCalibration,
             });
 
-            const response = await fetch(serverUrls.endpoints.mocapStartRecording, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+            const response = await serverClient().responses.capture_start_mocap_recording({headers: { 'Content-Type': 'application/json' }, body: {
                     mocapRecordingDirectory,
                     mocapTaskConfig: configWithCalibration,
-                }),
-            });
+                }});
 
             if (!response.ok) {
                 const errorMessage = await getDetailedErrorMessage(response);
@@ -97,29 +126,18 @@ export const stopMocapRecording = createAsyncThunk<
 
             console.log(`🎬 Stopping mocap recording and starting mocap with: ${JSON.stringify(configWithCalibration, null, 2)}`);
 
-            const response = await fetch(serverUrls.endpoints.mocapStopRecording, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({mocapTaskConfig: configWithCalibration}),
-            });
+            const response = await serverClient().responses.capture_stop_mocap_recording({headers: { 'Content-Type': 'application/json' }, body: {mocapTaskConfig: configWithCalibration}});
 
             if (!response.ok) {
                 const errorMessage = await getDetailedErrorMessage(response);
                 return rejectWithValue(errorMessage);
             }
 
-            const result = await response.json();
+            const accepted = await response.json();
+            const result = {...accepted, success: true, pipeline_id: accepted.task_id, recording_name: accepted.recording_id};
             console.log('✅ Stopped mocap recording:', result);
             if (result.pipeline_id) {
-                dispatch(pipelineProgressUpdated({
-                    pipelineId: result.pipeline_id,
-                    pipelineType: PipelineType.MOCAP,
-                    phase: PipelinePhase.QUEUED,
-                    progress: 0,
-                    detail: 'Pipeline queued, starting workers...',
-                    recordingName: result.recording_name ?? '',
-                    recordingPath: result.recording_path ?? '',
-                }));
+                void dispatch(fetchTaskSnapshot());
             }
             return result;
         } catch (error) {
@@ -138,11 +156,7 @@ export const importVideos = createAsyncThunk<
     'mocap/importVideos',
     async ({ videoPaths, recordingName, baseDirectory, syncJobId }, { rejectWithValue }) => {
         try {
-            const response = await fetch(serverUrls.endpoints.importVideos, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ videoPaths, recordingName, baseDirectory, syncJobId }),
-            });
+            const response = await serverClient().responses.import_recording({headers: { 'Content-Type': 'application/json' }, body: { videoPaths, recordingName, baseDirectory, syncJobId }});
 
             if (!response.ok) {
                 const errorMessage = await getDetailedErrorMessage(response);
@@ -167,7 +181,6 @@ export const importVideos = createAsyncThunk<
 
 export interface VideoSyncInfo {
     filename: string;
-    cameraId: string;
     frameCount: number;
     fps: number;
     durationSeconds: number;
@@ -181,11 +194,7 @@ export const checkVideoSync = createAsyncThunk<
     'mocap/checkVideoSync',
     async ({ videoPaths }, { rejectWithValue }) => {
         try {
-            const response = await fetch(serverUrls.endpoints.checkVideoSync, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ videoPaths }),
-            });
+            const response = await serverClient().responses.check_import_frame_counts({headers: { 'Content-Type': 'application/json' }, body: { videoPaths }});
 
             if (!response.ok) {
                 const errorMessage = await getDetailedErrorMessage(response);
@@ -197,7 +206,6 @@ export const checkVideoSync = createAsyncThunk<
                 synchronized: result.synchronized,
                 videos: (result.videos ?? []).map((video: any) => ({
                     filename: video.filename,
-                    cameraId: video.camera_id,
                     frameCount: video.frame_count,
                     fps: video.fps,
                     durationSeconds: video.duration_seconds,
@@ -239,11 +247,7 @@ export const startVideoSync = createAsyncThunk<
     'mocap/startVideoSync',
     async ({ videoPaths, method, brightnessRatioThreshold }, { rejectWithValue }) => {
         try {
-            const response = await fetch(serverUrls.endpoints.synchronizeVideos, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ videoPaths, method, brightnessRatioThreshold }),
-            });
+            const response = await serverClient().responses.synchronize_freemocap_recording_import_synchronize_post({headers: { 'Content-Type': 'application/json' }, body: { videoPaths, method, brightnessRatioThreshold }});
 
             if (!response.ok) {
                 const errorMessage = await getDetailedErrorMessage(response);
@@ -260,8 +264,7 @@ export const startVideoSync = createAsyncThunk<
     }
 );
 
-// Discriminated union so callers can poll without treating "still running" (HTTP 425)
-// as an error — only a real failure (job not found, sync error) rejects the thunk.
+// Poll the common task state; completion includes the synchronization result.
 export const getSyncResult = createAsyncThunk<
     { status: 'pending' } | { status: 'done'; result: SyncResult },
     { jobId: string },
@@ -270,17 +273,17 @@ export const getSyncResult = createAsyncThunk<
     'mocap/getSyncResult',
     async ({ jobId }, { rejectWithValue }) => {
         try {
-            const response = await fetch(serverUrls.endpoints.synchronizeVideosResult(jobId));
+            const response = await serverClient().responses.get_task_freemocap_tasks__task_id__get({path:{task_id:`sync:${jobId}`},});
 
-            if (response.status === 425) {
-                return { status: 'pending' as const };
-            }
             if (!response.ok) {
                 const errorMessage = await getDetailedErrorMessage(response);
                 return rejectWithValue(errorMessage);
             }
 
-            const result = await response.json();
+            const task = await response.json();
+            if (task.status === 'queued' || task.status === 'running') return {status: 'pending' as const};
+            if (task.status !== 'complete' || !task.result) return rejectWithValue(task.error ?? task.progress.detail);
+            const result = task.result;
             return {
                 status: 'done' as const,
                 result: {
@@ -302,13 +305,20 @@ export const getSyncResult = createAsyncThunk<
     }
 );
 
+/** The mocap processing configuration sent by Process and by the plan preview: one source for both. */
+export function mocapProcessingConfig(state: RootState, selection: StageSelection | void) {
+    return {...buildPosthocConfig(state), ...selection,
+        ...dlcPosthocExecutionSettings(state.mocap.config.detectorType, state.mocap.config.dlcExecutionProvider,
+            state.mocap.config.dlcTriangulationEnabled, state.mocap.config.dlcGeometryPath)};
+}
+
 export const processMocapRecording = createAsyncThunk<
     { success: boolean; message?: string; results?: unknown; pipeline_id?: string },
-    void,
+    StageSelection | void,
     { state: RootState; rejectValue: string }
 >(
     'mocap/processMocapRecording',
-    async (_, { getState, rejectWithValue, dispatch }) => {
+    async (selection, { getState, rejectWithValue, dispatch }) => {
         try {
             const state = getState();
             const mocapRecordingDirectory = selectMocapRecordingPath(state);
@@ -317,39 +327,25 @@ export const processMocapRecording = createAsyncThunk<
                 return rejectWithValue('No mocap recording path available. Please set a recording directory or record a mocap first.');
             }
 
-            const configWithCalibration = buildPosthocConfig(state);
+            const config = mocapProcessingConfig(state, selection);
 
-            console.log('🔧 Processing recording:', {
-                mocapRecordingDirectory,
-                mocapTaskConfig: configWithCalibration,
-            });
+            console.log('🔧 Processing recording:', {mocapRecordingDirectory, mocapTaskConfig: config});
 
-            const response = await fetch(serverUrls.endpoints.processMocapRecording, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    mocapRecordingDirectory,
-                    mocapTaskConfig: configWithCalibration,
-                }),
-            });
+            const response = await serverClient().responses.process_recording_freemocap_recordings__recording_id__processing_post({...recordingRequest(mocapRecordingDirectory),headers: { 'Content-Type': 'application/json' }, body: {
+                    kind: 'mocap',
+                    config,
+                }});
 
             if (!response.ok) {
                 const errorMessage = await getDetailedErrorMessage(response);
                 return rejectWithValue(errorMessage);
             }
 
-            const result = await response.json();
+            const accepted = await response.json();
+            const result = {...accepted, success: true, pipeline_id: accepted.task_id, recording_name: accepted.recording_id};
             console.log('✅ Mocap completed:', result);
             if (result.pipeline_id) {
-                dispatch(pipelineProgressUpdated({
-                    pipelineId: result.pipeline_id,
-                    pipelineType: PipelineType.MOCAP,
-                    phase: PipelinePhase.QUEUED,
-                    progress: 0,
-                    detail: 'Pipeline queued, starting workers...',
-                    recordingName: mocapRecordingDirectory?.split(/[/\\]/).pop() ?? '',
-                    recordingPath: mocapRecordingDirectory ?? '',
-                }));
+                void dispatch(fetchTaskSnapshot());
             }
             return result;
         } catch (error) {
@@ -359,3 +355,4 @@ export const processMocapRecording = createAsyncThunk<
         }
     }
 );
+

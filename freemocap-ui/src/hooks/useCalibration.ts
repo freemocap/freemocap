@@ -1,5 +1,5 @@
 // hooks/useCalibration.ts
-import {useCallback, useEffect} from 'react';
+import {useCallback} from 'react';
 import {useAppDispatch, useAppSelector} from '@/store/hooks';
 import {store} from '@/store';
 import {useElectronIPC} from '@/services';
@@ -10,12 +10,9 @@ import {
     CalibrationDirectoryInfo,
     calibrationDirectoryInfoUpdated,
     calibrationErrorCleared,
-    checkPyceresAvailability,
     selectCalibration,
     selectCalibrationDirectoryInfo,
     selectCalibrationRecordingPath,
-    selectCanCalibrate,
-    selectCanStartCalibrationRecording,
     selectIsUsingManualCalibrationPath,
     startCalibrationRecording,
     stopCalibrationRecording,
@@ -30,7 +27,6 @@ function calibrationDirectoryInfoEqual(a: CalibrationDirectoryInfo | null, b: Ca
         a.hasSynchronizedVideos === b.hasSynchronizedVideos &&
         a.hasVideos === b.hasVideos &&
         a.cameraCalibrationTomlPath === b.cameraCalibrationTomlPath &&
-        a.lastSuccessfulCalibrationTomlPath === b.lastSuccessfulCalibrationTomlPath &&
         a.errorMessage === b.errorMessage
     );
 }
@@ -45,17 +41,9 @@ export function useCalibration() {
     const dispatch = useAppDispatch();
     const { api, isElectron } = useElectronIPC();
     const calibrationState = useAppSelector(selectCalibration);
-    const canStartRecording = useAppSelector(selectCanStartCalibrationRecording);
-    const canCalibrate = useAppSelector(selectCanCalibrate);
     const calibrationRecordingPath = useAppSelector(selectCalibrationRecordingPath);
     const directoryInfo = useAppSelector(selectCalibrationDirectoryInfo);
     const isUsingManualPath = useAppSelector(selectIsUsingManualCalibrationPath);
-
-    useEffect(() => {
-        if (calibrationState.pyceresAvailable === null && !calibrationState.isCheckingPyceresAvailability) {
-            void dispatch(checkPyceresAvailability());
-        }
-    }, [dispatch, calibrationState.pyceresAvailable, calibrationState.isCheckingPyceresAvailability]);
 
     const updateCalibrationConfig = useCallback(
         (updates: Partial<CalibrationConfig>) => {
@@ -115,8 +103,9 @@ export function useCalibration() {
     }, [dispatch]);
 
     const calibrate = useCallback(() => {
-        dispatch(calibrateRecording());
-    }, [dispatch]);
+        if (!calibrationRecordingPath) throw new Error("Select a recording to calibrate");
+        dispatch(calibrateRecording({recordingPath: calibrationRecordingPath}));
+    }, [dispatch, calibrationRecordingPath]);
 
     const clearError = useCallback(() => {
         dispatch(calibrationErrorCleared());
@@ -132,9 +121,6 @@ export function useCalibration() {
         calibrationRecordingPath,
         directoryInfo,
         isUsingManualPath,
-        canStartRecording,
-        canCalibrate,
-        pyceresAvailable: calibrationState.pyceresAvailable,
         // Actions
         updateCalibrationConfig,
         setManualRecordingPath,

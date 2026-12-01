@@ -2,8 +2,10 @@ import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { AppStateMessage, ConnectionState } from './connection-types';
 
 const initialState: ConnectionState = {
+    streamError: null,
     isConnected: false,
     serverPid: null,
+    mediapipeUnavailableReason: null,
     cameraGroups: [],
     realtimePipelines: [],
 };
@@ -12,6 +14,12 @@ export const connectionSlice = createSlice({
     name: 'connection',
     initialState,
     reducers: {
+        streamErrorReceived: (state, action: PayloadAction<string>) => {
+            state.streamError = action.payload;
+        },
+        streamErrorCleared: (state) => {
+            state.streamError = null;
+        },
         // WebSocket open/closed — the single source of truth for "connected".
         wsConnectionChanged: (state, action: PayloadAction<boolean>) => {
             state.isConnected = action.payload;
@@ -20,6 +28,7 @@ export const connectionSlice = createSlice({
         // The cameras and realtime slices also listen for this to reconcile.
         serverStateReceived: (state, action: PayloadAction<AppStateMessage>) => {
             state.serverPid = action.payload.server_pid;
+            state.mediapipeUnavailableReason = action.payload.mediapipe_unavailable_reason ?? null;
             state.cameraGroups = Object.values(action.payload.state.camera_groups);
             state.realtimePipelines = action.payload.state.realtime_pipelines ?? [];
         },
@@ -27,10 +36,11 @@ export const connectionSlice = createSlice({
         serverDisconnected: (state) => {
             state.isConnected = false;
             state.serverPid = null;
+            state.mediapipeUnavailableReason = null;
             state.cameraGroups = [];
             state.realtimePipelines = [];
         },
     },
 });
 
-export const { wsConnectionChanged, serverStateReceived, serverDisconnected } = connectionSlice.actions;
+export const { wsConnectionChanged, serverStateReceived, serverDisconnected, streamErrorReceived, streamErrorCleared } = connectionSlice.actions;

@@ -1,3 +1,4 @@
+import {serverClient} from '@/services/server/sdk';
 /**
  * RecordingBrowser — lists available recording sessions from the server,
  * with search filtering, multi-field sorting, and rich per-recording metadata.
@@ -24,7 +25,6 @@ import {
 } from "@/store/slices/recording-status/recording-status-thunks";
 import {
   selectRecordingsList,
-  selectRecordingsFetchedAt,
   selectRecordingsIsLoading,
 } from "@/store/slices/recording-status/recording-status-slice";
 import { serverUrls } from "@/constants/server-urls";
@@ -172,7 +172,6 @@ export const RecordingBrowser: React.FC<RecordingBrowserProps> = ({
   const { api, isElectron } = useElectronIPC();
 
   const recordings = useAppSelector(selectRecordingsList);
-  const recordingsFetchedAt = useAppSelector(selectRecordingsFetchedAt);
   const isLoadingList = useAppSelector(selectRecordingsIsLoading);
   const baseDirectory = useAppSelector(selectActiveRecordingBaseDirectory);
 
@@ -189,29 +188,16 @@ export const RecordingBrowser: React.FC<RecordingBrowserProps> = ({
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
   const fetchRecordings = useCallback(
-    async (force = false) => {
-      const MAX_CACHE_AGE_MS = 30_000;
-      if (
-        !force &&
-        recordingsFetchedAt &&
-        Date.now() - recordingsFetchedAt < MAX_CACHE_AGE_MS
-      ) {
-        return;
-      }
+    async () => {
       try {
         await dispatch(fetchAllRecordings()).unwrap();
       } catch (e) {
-        setError(e instanceof Error ? e.message : t("failedToFetch"));
+        setError(String(e));
       }
     },
-    [dispatch, recordingsFetchedAt],
+    [dispatch],
   );
 
-  useEffect(() => {
-    if (recordings.length === 0) {
-      fetchRecordings();
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filteredSorted = useMemo(() => {
     let result = recordings;
@@ -239,12 +225,7 @@ export const RecordingBrowser: React.FC<RecordingBrowserProps> = ({
         const parsed = splitParentAndName(rec?.path ?? recordingPath);
         const parentDir = parsed?.baseDirectory;
 
-        const videosUrl = serverUrls.endpoints.playbackVideos(recName);
-        const url = parentDir
-          ? `${videosUrl}?recording_parent_directory=${encodeURIComponent(parentDir)}`
-          : videosUrl;
-
-        const response = await fetch(url);
+        const response = await serverClient().responses.recordings_list_videos({path:{recording_id:recName},query:{recording_parent_directory:parentDir},});
 
         if (!response.ok) {
           const detail = await response
@@ -424,7 +405,7 @@ export const RecordingBrowser: React.FC<RecordingBrowserProps> = ({
               <ImportVideosModal
                 open={isImportModalOpen}
                 onClose={() => setIsImportModalOpen(false)}
-                onImported={() => fetchRecordings(true)}
+                onImported={() => fetchRecordings()}
               />
             </div>
           </div>
@@ -445,7 +426,7 @@ export const RecordingBrowser: React.FC<RecordingBrowserProps> = ({
                 tooltip={true}
                 tooltipText={t("refresh")}
                 tooltipPosition="pos-bottom-right"
-                onClick={() => fetchRecordings(true)}
+                onClick={() => fetchRecordings()}
                 disabled={isLoadingList}
               />
           </div>
@@ -686,7 +667,7 @@ const RecordingRow: React.FC<RecordingRowProps> = React.memo(
                       className="text-nowrap text md tag camera-config-chip tag text-gray"
                       title={t("recordingCaptureFps")}
                     >
-                      {`${rec.fps} fps`}
+                      {`${rec.fps.toFixed(2)} fps`}
                     </span>
                   )}
                 </div>

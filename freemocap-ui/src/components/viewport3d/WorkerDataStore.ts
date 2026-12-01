@@ -8,10 +8,14 @@
  * (schemas, calibration, visibility) React state is used, driven by this store.
  */
 
-import type { TrackedObjectDefinition } from "@/services/server/server-helpers/tracked-object-definition";
-import type { CalibrationConfig, LoadedCalibration } from "@/store/slices/calibration/calibration-types";
-import { DEFAULT_VISIBILITY, type Point3d, type BodyKinematics, type ViewportVisibility } from "./helpers/viewport3d-types";
-import type { KeypointsFrame, KeypointsSource } from "./KeypointsSourceContext";
+import { CalibrationBoardMode, type CalibrationConfig, type SceneCalibration } from "@/store/slices/calibration/calibration-types";
+import {CalibrationSceneSchema} from '@/store/slices/calibration/calibration-types';
+import type { ResolvedModelFrame } from "@/services/server/transport/frame-types";
+import type { ModelDefinition } from "@/services/server/transport/message-contract";
+import { DEFAULT_VISIBILITY, type ViewportVisibility } from "./helpers/viewport3d-types";
+import type { PackedKeypointsFrame, KeypointsFrame, KeypointsSource, ModelFramesCallback, ModelsCallback } from "./KeypointsSourceContext";
+import {PresentationBuffer} from './presentation-buffer';
+import {snapshotEqual} from '@/services/server/transport/snapshot-equality';
 
 // ---------------------------------------------------------------------------
 // Shared channel primitive
@@ -19,7 +23,8 @@ import type { KeypointsFrame, KeypointsSource } from "./KeypointsSourceContext";
 
 type Listener<T> = (data: T) => void;
 
-function makeChannel<T>(initial: T) {
+function makeChannel<T>(initial: T, options?: { replayOnSubscribe?: boolean }) {
+    const replayOnSubscribe = options?.replayOnSubscribe ?? false;
     const subscribers = new Set<Listener<T>>();
     let latest = initial;
     return {
@@ -28,6 +33,11 @@ function makeChannel<T>(initial: T) {
             subscribers.forEach((cb) => cb(data));
         },
         subscribe(cb: Listener<T>): () => void {
+            // Static channels replay their current value so a subscriber that
+            // joins after a worker/provider recreation (HMR swap) receives the
+            // held state immediately instead of waiting for a change that may
+            // never come on a stable stream. Frame channels stay change-only.
+            if (replayOnSubscribe) cb(latest);
             subscribers.add(cb);
             return () => subscribers.delete(cb);
         },
@@ -39,56 +49,64 @@ function makeChannel<T>(initial: T) {
 // Channels
 // ---------------------------------------------------------------------------
 
-export interface SchemaState {
-    activeTrackerId: string | null;
-    trackerSchemas: Record<string, TrackedObjectDefinition>;
-}
-
 const DEFAULT_CALIBRATION_CONFIG: CalibrationConfig = {
+    boardMode: CalibrationBoardMode.AUTO,
     charucoBoard: { squares_x: 5, squares_y: 3, square_length_mm: 54 },
     minSharedViewsPerCamera: 200,
     autoStopOnMinViewCount: true,
     solverMethod: "anipose",
-    useGroundplane: false,
+    alignmentMethod: null,
 };
 
-const keypointsChan = makeChannel<KeypointsFrame | null>(null);
-const skeletonChan = makeChannel<KeypointsFrame | null>(null);
-const schemaChan = makeChannel<SchemaState>({ activeTrackerId: null, trackerSchemas: {} });
-const calibChan = makeChannel<LoadedCalibration | null>(null);
-const calibConfigChan = makeChannel<CalibrationConfig>(DEFAULT_CALIBRATION_CONFIG);
+const keypointsChan = makeChannel<PackedKeypointsFrame | null>(null);
+// Every tracked thing this frame: its model definition, segment origins, landmarks,
+// rotations, fitted lengths and derived points. These travel as ONE channel because they
+// describe ONE model — split apart, a renderer could pair a person's rotations with a
+// board's origins. It also carries the only millimetres in the worker (the model itself is
+// dimensionless), so without it every bone draws at unit length.
+// Replayed on subscribe: a renderer mounting mid-stream after a worker/HMR swap would
+// otherwise show nothing until the next frame.
+const modelFramesChan = makeChannel<ResolvedModelFrame[] | null>(null, {replayOnSubscribe: true});
+// The STATIC definitions, on their own change-detected channel. Kept apart from the frame
+// channel above precisely because they are big: sending them per frame clones every segment
+// and landmark across the worker boundary thirty times a second.
+const modelsChan = makeChannel<ModelDefinition[] | null>(null, {replayOnSubscribe: true});
+const calibChan = makeChannel<SceneCalibration | null>(null, {replayOnSubscribe: true});
+const calibConfigChan = makeChannel<CalibrationConfig>(DEFAULT_CALIBRATION_CONFIG, {replayOnSubscribe: true});
 const visibilityChan = makeChannel<ViewportVisibility>(DEFAULT_VISIBILITY);
-const comChan = makeChannel<Point3d | null>(null);
-const xcomChan = makeChannel<Point3d | null>(null);
-const bodyKinematicsChan = makeChannel<BodyKinematics | null>(null);
+const referenceTransformChan = makeChannel<number[] | null>(null, {replayOnSubscribe: true});
 
 // One-shot command channels (fit/reset camera)
 const fitCameraChan = makeChannel<KeypointsFrame | null>(null);
 const resetCameraChan = makeChannel<null>(null);
+const unpinChan = makeChannel<null>(null);
+let livePresentation = false;
+const modelPresentation = new PresentationBuffer<ResolvedModelFrame>(values => modelFramesChan.dispatch(values), 1000);
+const pointPresentation = new PresentationBuffer<PackedKeypointsFrame>(values => keypointsChan.dispatch(
+    values[0] ?? {pointNames: [], interleaved: new Float32Array()},
+), 1000);
+const modelKey = (value: ResolvedModelFrame): string => JSON.stringify([value.modelId, value.instanceId]);
 
 // ---------------------------------------------------------------------------
 // Public store — also satisfies KeypointsSource for the KeypointsSourceProvider
 // ---------------------------------------------------------------------------
 
-export const workerDataStore: KeypointsSource & {
-    subscribeToSchemaState: (cb: Listener<SchemaState>) => () => void;
-    getSchemaState: () => SchemaState;
-    subscribeToCalibration: (cb: Listener<LoadedCalibration | null>) => () => void;
-    getCalibration: () => LoadedCalibration | null;
+export const workerDataStore: Omit<KeypointsSource, 'getLatestKeypoints'> & {
+    getLatestKeypoints: () => PackedKeypointsFrame | null;
+    subscribeToCalibration: (cb: Listener<SceneCalibration | null>) => () => void;
+    getCalibration: () => SceneCalibration | null;
+    subscribeToReferenceTransform: (cb: Listener<number[] | null>) => () => void;
+    getReferenceTransform: () => number[] | null;
     subscribeToCalibrationConfig: (cb: Listener<CalibrationConfig>) => () => void;
     getCalibrationConfig: () => CalibrationConfig;
     subscribeToVisibility: (cb: Listener<ViewportVisibility>) => () => void;
     getVisibility: () => ViewportVisibility;
-    subscribeToCenterOfMass: (cb: Listener<Point3d | null>) => () => void;
-    getLatestCenterOfMass: () => Point3d | null;
-    subscribeToXcom: (cb: Listener<Point3d | null>) => () => void;
-    getLatestXcom: () => Point3d | null;
-    subscribeToBodyKinematics: (cb: Listener<BodyKinematics | null>) => () => void;
-    getLatestBodyKinematics: () => BodyKinematics | null;
     subscribeToFitCamera: (cb: Listener<KeypointsFrame | null>) => () => void;
     subscribeToResetCamera: (cb: Listener<null>) => () => void;
+    subscribeToUnpin: (cb: Listener<null>) => () => void;
     dispatch: (type: string, data: unknown) => void;
 } = {
+    get isLive(): boolean { return livePresentation; },
     // KeypointsSource interface — channels hold KeypointsFrame|null but callbacks expect non-null.
     subscribeToKeypoints: (cb) => {
         const unsub = keypointsChan.subscribe((f) => { if (f) cb(f); });
@@ -96,22 +114,25 @@ export const workerDataStore: KeypointsSource & {
         if (latest) cb(latest);
         return unsub;
     },
-    subscribeToSkeleton: (cb) => {
-        const unsub = skeletonChan.subscribe((f) => { if (f) cb(f); });
-        const latest = skeletonChan.getLatest();
-        if (latest) cb(latest);
-        return unsub;
-    },
     getLatestKeypoints: keypointsChan.getLatest,
-    getLatestSkeleton: skeletonChan.getLatest,
 
-    // Schema state
-    subscribeToSchemaState: schemaChan.subscribe,
-    getSchemaState: schemaChan.getLatest,
+    // The static model definitions (change-detected).
+    subscribeToModels: (cb: ModelsCallback) => {
+        return modelsChan.subscribe((m) => { if (m) cb(m); });
+    },
+    getModels: modelsChan.getLatest,
+
+    // Every tracked model's per-frame numbers — the renderers' scene data.
+    subscribeToModelFrames: (cb: ModelFramesCallback) => {
+        return modelFramesChan.subscribe((m) => { if (m) cb(m); });
+    },
+    getLatestModelFrames: modelFramesChan.getLatest,
 
     // Loaded calibration (camera poses)
     subscribeToCalibration: calibChan.subscribe,
     getCalibration: calibChan.getLatest,
+    subscribeToReferenceTransform: referenceTransformChan.subscribe,
+    getReferenceTransform: referenceTransformChan.getLatest,
 
     // Calibration config (charuco board dims, etc.)
     subscribeToCalibrationConfig: calibConfigChan.subscribe,
@@ -121,35 +142,61 @@ export const workerDataStore: KeypointsSource & {
     subscribeToVisibility: visibilityChan.subscribe,
     getVisibility: visibilityChan.getLatest,
 
-    // Center of mass
-    subscribeToCenterOfMass: comChan.subscribe,
-    getLatestCenterOfMass: comChan.getLatest,
-
-    // Extrapolated center of mass (XCoM)
-    subscribeToXcom: xcomChan.subscribe,
-    getLatestXcom: xcomChan.getLatest,
-
-    // Centroidal kinematics bundle (reaction-mass ellipsoid + ground references)
-    subscribeToBodyKinematics: bodyKinematicsChan.subscribe,
-    getLatestBodyKinematics: bodyKinematicsChan.getLatest,
-
     // Camera commands (one-shot)
     subscribeToFitCamera: fitCameraChan.subscribe,
     subscribeToResetCamera: resetCameraChan.subscribe,
+    subscribeToUnpin: unpinChan.subscribe,
 
     dispatch(type: string, data: unknown) {
         switch (type) {
+            case "livePresentation":
+                livePresentation = data === true;
+                modelPresentation.clear();
+                pointPresentation.clear();
+                modelPresentation.setPaused(false);
+                pointPresentation.setPaused(false);
+                break;
+            case "presentationPaused":
+                modelPresentation.setPaused(livePresentation && data === true);
+                pointPresentation.setPaused(livePresentation && data === true);
+                break;
+            case "presentationReset":
+                modelPresentation.clear();
+                pointPresentation.clear();
+                modelPresentation.setPaused(false);
+                pointPresentation.setPaused(false);
+                modelsChan.dispatch([]);
+                break;
+            case "frameReset":
+                modelPresentation.clear();
+                pointPresentation.clear();
+                break;
             case "keypoints":
-                keypointsChan.dispatch(data as KeypointsFrame);
+                if (livePresentation) pointPresentation.replace([data as PackedKeypointsFrame], () => "points");
+                else keypointsChan.dispatch(data as PackedKeypointsFrame);
                 break;
-            case "skeleton":
-                skeletonChan.dispatch(data as KeypointsFrame);
+            case "models":
+                if (!snapshotEqual(modelsChan.getLatest(), data)) {
+                    modelPresentation.clear();
+                    pointPresentation.clear();
+                }
+                modelsChan.dispatch(data as ModelDefinition[]);
                 break;
-            case "schemaState":
-                schemaChan.dispatch(data as SchemaState);
+            case "modelFrames":
+                if (livePresentation) modelPresentation.replace(data as ResolvedModelFrame[], modelKey);
+                else modelFramesChan.dispatch(data as ResolvedModelFrame[]);
                 break;
+            case "calibrationScene": {
+                const scene = CalibrationSceneSchema.parse(data);
+                calibChan.dispatch(scene.calibration);
+                referenceTransformChan.dispatch(scene.referenceTransform);
+                break;
+            }
             case "calibration":
-                calibChan.dispatch(data as LoadedCalibration | null);
+                calibChan.dispatch(data as SceneCalibration | null);
+                break;
+            case "referenceTransform":
+                referenceTransformChan.dispatch(data as number[] | null);
                 break;
             case "calibrationConfig":
                 calibConfigChan.dispatch(data as CalibrationConfig);
@@ -157,20 +204,14 @@ export const workerDataStore: KeypointsSource & {
             case "visibility":
                 visibilityChan.dispatch(data as ViewportVisibility);
                 break;
-            case "centerOfMass":
-                comChan.dispatch(data as Point3d | null);
-                break;
-            case "xcom":
-                xcomChan.dispatch(data as Point3d | null);
-                break;
-            case "bodyKinematics":
-                bodyKinematicsChan.dispatch(data as BodyKinematics | null);
-                break;
             case "fitCamera":
                 fitCameraChan.dispatch(data as KeypointsFrame | null);
                 break;
             case "resetCamera":
                 resetCameraChan.dispatch(null);
+                break;
+            case "unpin":
+                unpinChan.dispatch(null);
                 break;
         }
     },

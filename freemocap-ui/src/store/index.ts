@@ -1,5 +1,5 @@
 export { store } from './store';
-export type { RootState, AppDispatch, AppThunk } from './types';
+export type { RootState, AppDispatch, AppThunk } from './root-state-types';
 export { useAppDispatch, useAppSelector } from './hooks';
 
 
@@ -14,3 +14,6 @@ export * from './slices/pipelines';
 export * from './slices/blender';
 export * from './slices/ffmpeg';
 export * from './slices/active-recording';
+export * from './slices/model';
+export * from './slices/convention';
+export * from './slices/camera-layout';

@@ -1,6 +1,11 @@
+import type {ExecutionProviderName} from '@/types/execution-provider';
+import {migrateExportSettings} from '@/store/export-settings-migration';
+import {CameraMatchingOptions, defaultCameraMatchingOptions} from '@/types/camera-matching';
 import {createSelector, createSlice, PayloadAction} from '@reduxjs/toolkit';
-import {RootState} from '../../types';
+import {RootState} from '../../root-state-types';
+import type {ExportChannel, ExportFormat, ExportChannelKind} from '@/types/recording-exports';
 import {loadFromStorage} from '@/store/persistence';
+import {matchesSavedManualOffset, saveCalibrationTransform} from '@/store/slices/calibration/calibration-save';
 import {
     processMocapRecording,
     startMocapRecording,
@@ -36,15 +41,6 @@ export interface MediapipeDetectorConfig {
     refine_face_landmarks: boolean;
 }
 
-/**
- * Mirrors backend EstimatorConfig (bone length estimation tuning).
- */
-export interface EstimatorConfig {
-    max_samples: number;
-    min_samples_for_full_confidence: number;
-    iqr_confidence_sensitivity: number;
-}
-
 export interface TriangulationConfig {
     use_outlier_rejection: boolean;
     minimum_cameras_for_triangulation: number;
@@ -52,70 +48,21 @@ export interface TriangulationConfig {
     target_reprojection_error: number;
 }
 
-export type BlenderModelFormat = "fbx" | "bvh";
-export type ArmatureRestPose = "tpose" | "apose";
-
-/**
- * Options forwarded to the freemocap_blender_addon's export.
- * Field names use snake_case to match the backend JSON.
- */
-export interface BlenderExportConfig {
-    /** Formats to write. May be empty, which skips 3D model export entirely. */
-    formats: BlenderModelFormat[];
-    /** Rest pose the armature is built in. */
-    rest_pose: ArmatureRestPose;
-    /** Run the addon's foot-locking motion cleanup before the scene is set up. */
-    apply_foot_locking: boolean;
-    /** Run the addon's hand/finger marker range-of-motion limit before the scene is set up. */
-    limit_hand_markers_range_of_motion: boolean;
-}
-
 export interface PosthocFilterConfig {
+    enabled: boolean;
     method: "butter_low_pass";
     cutoff: number;
-    sampling_rate: number;
     order: number;
 }
 
-/**
- * Mirrors backend RealtimeFilterConfig (skeleton smoothing + gating).
- * Field names use snake_case to match the backend JSON.
- */
-export interface RealtimeFilterConfig {
-    // One Euro Filter params
-    min_cutoff: number;
-    beta: number;
-    d_cutoff: number;
-    // FABRIK params
-    fabrik_tolerance: number;
-    fabrik_max_iterations: number;
-    // Bone length estimation params
-    height_meters: number;
-    noise_sigma: number;
-    estimator_config: EstimatorConfig;
-    // Point gate params
-    max_reprojection_error_px: number;
-    max_velocity_m_per_s: number;
-    max_rejected_streak: number;
-    // Prediction params
-    max_prediction_frames: number;
-    prediction_velocity_decay: number;
-}
-
-export type DetectorType = "rtmpose" | "mediapipe";
+export type DetectorType = "rtmpose" | "mediapipe" | "rtmw_mediapipe_hands" | "dlc";
 export type RTMPoseModelName = "rtmw-x-l_256x192" | "rtmw-x-l_384x288" | "rtmw-l-m_256x192";
-/** null = auto-select the best available provider. */
-export type ExecutionProviderName = "trt" | "cuda" | "coreml" | "directml" | "cpu";
 export type MediapipeModelComplexity = "lite" | "full" | "heavy";
+export {EXECUTION_PROVIDERS} from '@/types/execution-provider';
+export type {ExecutionProviderName} from '@/types/execution-provider';
 
-export const EXECUTION_PROVIDERS: { label: string; value: ExecutionProviderName | null }[] = [
-    { label: "Auto", value: null },
-    { label: "TensorRT", value: "trt" },
-    { label: "CUDA", value: "cuda" },
-    { label: "CoreML", value: "coreml" },
-    { label: "DirectML", value: "directml" },
-    { label: "CPU", value: "cpu" },
-];
+/** Exported after processing unless turned off; the recording's Parquet file is always written. */
+const DEFAULT_EXPORT_FORMATS: ExportFormat[] = ['npz', 'wide_csv', 'notebook'];
 
 export const RTMPOSE_MODELS: { label: string; value: RTMPoseModelName }[] = [
     { label: "Default", value: "rtmw-x-l_256x192" },
@@ -127,12 +74,17 @@ export const RTMPOSE_MODELS: { label: string; value: RTMPoseModelName }[] = [
  * Mirrors backend MocapPipelineConfig.
  */
 export interface MocapConfig {
+    cameraMatching: CameraMatchingOptions;
+    charucoTrackingEnabled: boolean;
     detector: MediapipeDetectorConfig;
-    skeleton_filter: RealtimeFilterConfig;
     triangulation: TriangulationConfig;
     posthoc_filter: PosthocFilterConfig;
-    blender_export: BlenderExportConfig;
     detectorType: DetectorType;
+    dlcModelPath: string | null;
+    dlcGeometryPath: string | null;
+    dlcConfidenceThreshold: number;
+    dlcExecutionProvider: "cpu" | "cuda";
+    dlcTriangulationEnabled: boolean;
     rtmPoseModelName: RTMPoseModelName;
     rtmPoseConfidenceThreshold: number;
     executionProvider: ExecutionProviderName | null;
@@ -140,8 +92,19 @@ export interface MocapConfig {
     mediapipeDetectionConfidence: number;
     mediapipePresenceConfidence: number;
     mediapipeTrackingConfidence: number;
-    mediapipeNumHands: number;
+    mediapipeNumHands: 2;
     mediapipeNumFaces: number;
+
+    bodyAlignmentMode: 'auto' | 'calibration' | 'person';
+    anchorSegmentName: string;
+    exportTallCsv: boolean;
+    exportFormats: ExportFormat[];
+    exportChannels: ExportChannelKind[];
+    exportChannelOverrides: ExportChannel[] | null;
+    exportAfterProcessing: boolean;
+    /** Row-major rigid offset applied after posthoc alignment, with translation in mm. */
+    referenceTransform: number[] | null;
+    referenceTransformEnabled: boolean;
 }
 
 /** Realtime preset matching MEDIAPIPE_TRACKER_REALTIME_PRESET on the backend. */
@@ -170,13 +133,6 @@ export const MEDIAPIPE_POSTHOC_PRESET: MediapipeDetectorConfig = {
     refine_face_landmarks: true,
 };
 
-/** Default EstimatorConfig matching backend defaults. */
-export const DEFAULT_ESTIMATOR_CONFIG: EstimatorConfig = {
-    max_samples: 500,
-    min_samples_for_full_confidence: 100,
-    iqr_confidence_sensitivity: 10.0,
-};
-
 export type DetectorPreset = "realtime" | "posthoc" | "custom";
 
 /** Detects which preset (if any) the current detector config matches. */
@@ -196,22 +152,6 @@ export function detectPreset(
     return "custom";
 }
 
-/**
- * Default RealtimeFilterConfig.
- *
- * One Euro Filter tuning (positions are in millimetres):
- *   adaptive cutoff (Hz) = min_cutoff + beta * |velocity_mm_s|
- *
- * min_cutoff (Hz) — settling speed when stationary:
- *   1.0 Hz → ~0.4 s at 30 fps (default, snappy settling)
- *   0.5 Hz → ~0.8 s, 2.0 Hz → ~0.2 s
- *
- * beta (1/mm) — responsiveness during motion:
- *   0.007 → walking (500 mm/s) adds 3.5 Hz; fast swing (2000 mm/s) → ~15 Hz
- *   Range 0.003–0.02 is appropriate for mm-space data.
- *   NOTE: beta = 0.3 (meter-space convention) is ~1000× too high.
- */
-
 export const DEFAULT_TRIANGULATION_CONFIG: TriangulationConfig = {
     use_outlier_rejection: true,
     minimum_cameras_for_triangulation: 2,
@@ -220,46 +160,12 @@ export const DEFAULT_TRIANGULATION_CONFIG: TriangulationConfig = {
 };
 
 
-export const DEFAULT_REALTIME_FILTER_CONFIG: RealtimeFilterConfig = {
-    min_cutoff: 1.0,
-    beta: 0.007,
-    d_cutoff: 1.0,
-    fabrik_tolerance: 1e-4,
-    fabrik_max_iterations: 20,
-    height_meters: 1.75,
-    noise_sigma: 0.015,
-    estimator_config: { ...DEFAULT_ESTIMATOR_CONFIG },
-    max_reprojection_error_px: 60.0,
-    max_velocity_m_per_s: 50.0,
-    max_rejected_streak: 5,
-    max_prediction_frames: 15,
-    prediction_velocity_decay: 0.75,
-};
-
 export const DEFAULT_POSTHOC_FILTER_CONFIG: PosthocFilterConfig ={
+    enabled: true,
     method: "butter_low_pass",
     cutoff: 6.0,
-    sampling_rate: 30.0,
     order: 4,
 };
-
-/** Matches the addon defaults: export formats fbx+bvh, armature built in T-pose. */
-export const DEFAULT_BLENDER_EXPORT_CONFIG: BlenderExportConfig = {
-    formats: ["fbx", "bvh"],
-    rest_pose: "tpose",
-    apply_foot_locking: false,
-    limit_hand_markers_range_of_motion: false,
-};
-
-export const BLENDER_MODEL_FORMATS: { label: string; value: BlenderModelFormat }[] = [
-    { label: "FBX", value: "fbx" },
-    { label: "BVH", value: "bvh" },
-];
-
-export const ARMATURE_REST_POSES: { label: string; value: ArmatureRestPose }[] = [
-    { label: "TPOSE", value: "tpose" },
-    { label: "APOSE", value: "apose" },
-];
 
 
  
@@ -268,7 +174,6 @@ export interface MocapDirectoryInfo {
     canRecord: boolean;
     canCalibrate: boolean;
     cameraMocapTomlPath: string | null;
-    lastSuccessfulCalibrationTomlPath: string | null;
     hasSynchronizedVideos: boolean;
     hasVideos: boolean;
     cameraCount: number;
@@ -277,31 +182,30 @@ export interface MocapDirectoryInfo {
 
 export interface MocapState {
     config: MocapConfig;
+    exportSettingsError: string | null;
     isRecording: boolean;
     recordingProgress: number;
     isLoading: boolean;
     error: string | null;
     directoryInfo: MocapDirectoryInfo | null;
-    /** User-specified calibration TOML path override. null = use most recent (default). */
-    calibrationTomlPath: string | null;
     processingProgress: number;
     processingPhase: string;
 }
 
 
 const DEFAULT_MOCAP_CONFIG: MocapConfig = {
+    cameraMatching: {...defaultCameraMatchingOptions},
     detector: {...MEDIAPIPE_REALTIME_PRESET},
     triangulation: {...DEFAULT_TRIANGULATION_CONFIG},
-    skeleton_filter: {...DEFAULT_REALTIME_FILTER_CONFIG},
     posthoc_filter: {...DEFAULT_POSTHOC_FILTER_CONFIG},
-    blender_export: {
-        formats: [...DEFAULT_BLENDER_EXPORT_CONFIG.formats],
-        rest_pose: DEFAULT_BLENDER_EXPORT_CONFIG.rest_pose,
-        apply_foot_locking: DEFAULT_BLENDER_EXPORT_CONFIG.apply_foot_locking,
-        limit_hand_markers_range_of_motion: DEFAULT_BLENDER_EXPORT_CONFIG.limit_hand_markers_range_of_motion,
-    },
 
+    charucoTrackingEnabled: true,
     detectorType: "rtmpose",
+    dlcModelPath: null,
+    dlcGeometryPath: null,
+    dlcConfidenceThreshold: 0.4,
+    dlcExecutionProvider: "cpu",
+    dlcTriangulationEnabled: false,
     rtmPoseModelName: "rtmw-x-l_256x192",
     rtmPoseConfidenceThreshold: 0.004,
     executionProvider: null,
@@ -311,11 +215,21 @@ const DEFAULT_MOCAP_CONFIG: MocapConfig = {
     mediapipeTrackingConfidence: 0.5,
     mediapipeNumHands: 2,
     mediapipeNumFaces: 1,
+    bodyAlignmentMode: 'auto',
+    anchorSegmentName: "pelvis",
+    exportTallCsv: false,
+    exportFormats: [...DEFAULT_EXPORT_FORMATS],
+    exportChannels: ['LANDMARKS_3D'],
+    exportChannelOverrides: null,
+    exportAfterProcessing: true,
+    referenceTransform: null,
+    referenceTransformEnabled: false,
 };
 
 // ==================== Initial State ====================
 
-const _persistedMocapConfig = loadFromStorage<Partial<MocapConfig> | null>( "mocap.config", null, );
+const exportSettingsMigration = migrateExportSettings(loadFromStorage<Record<string, unknown> | null>('mocap.config', null));
+const _persistedMocapConfig = exportSettingsMigration.config as Partial<MocapConfig>;
 
 const initialMocapConfig: MocapConfig = {
     ...DEFAULT_MOCAP_CONFIG,
@@ -331,30 +245,20 @@ const initialMocapConfig: MocapConfig = {
         ...(_persistedMocapConfig?.triangulation ?? {}),
     },
 
-    skeleton_filter: {
-        ...DEFAULT_MOCAP_CONFIG.skeleton_filter,
-        ...(_persistedMocapConfig?.skeleton_filter ?? {}),
-    },
-
     posthoc_filter: {
         ...DEFAULT_MOCAP_CONFIG.posthoc_filter,
         ...(_persistedMocapConfig?.posthoc_filter ?? {}),
-    },
-
-    blender_export: {
-        ...DEFAULT_MOCAP_CONFIG.blender_export,
-        ...(_persistedMocapConfig?.blender_export ?? {}),
     },
 };
 
 const initialState: MocapState = {
     config: initialMocapConfig,
+    exportSettingsError: exportSettingsMigration.error,
     isRecording: false,
     recordingProgress: 0,
     isLoading: false,
     error: null,
     directoryInfo: null,
-    calibrationTomlPath: null,
     processingProgress: 0,
     processingPhase: "",
 };
@@ -365,6 +269,52 @@ export const mocapSlice = createSlice({
     name: 'mocap',
     initialState,
     reducers: {
+        exportSettingsReset: (state) => {
+            state.config.exportFormats = [...DEFAULT_MOCAP_CONFIG.exportFormats];
+            state.config.exportChannels = ['LANDMARKS_3D'];
+            state.config.exportChannelOverrides = null;
+            state.config.exportAfterProcessing = DEFAULT_MOCAP_CONFIG.exportAfterProcessing;
+            state.exportSettingsError = null;
+        },
+        exportChannelsUpdated: (state, action: PayloadAction<ExportChannelKind[]>) => {
+            state.config.exportChannels = action.payload;
+            state.config.exportChannelOverrides = null;
+        },
+        exportFormatsUpdated: (state, action: PayloadAction<ExportFormat[]>) => {
+            state.config.exportFormats = action.payload;
+        },
+        exportChannelOverridesUpdated: (state, action: PayloadAction<ExportChannel[] | null>) => {
+            state.config.exportChannelOverrides = action.payload;
+        },
+        exportAfterProcessingUpdated: (state, action: PayloadAction<boolean>) => {
+            state.config.exportAfterProcessing = action.payload;
+        },
+        exportTallCsvUpdated: (state, action: PayloadAction<boolean>) => {
+            state.config.exportTallCsv = action.payload;
+        },
+        bodyAlignmentModeUpdated: (state, action: PayloadAction<'auto' | 'calibration' | 'person'>) => {
+            state.config.bodyAlignmentMode = action.payload;
+        },
+        anchorSegmentNameUpdated: (state, action: PayloadAction<string>) => {
+            state.config.anchorSegmentName = action.payload;
+        },
+        /** Row-major 4x4, or null when no additional transformation is defined. */
+        referenceTransformUpdated: (state, action: PayloadAction<number[] | null>) => {
+            state.config.referenceTransform = action.payload;
+            if (action.payload === null) state.config.referenceTransformEnabled = false;
+        },
+        referenceTransformEnabledUpdated: (state, action: PayloadAction<boolean>) => {
+            state.config.referenceTransformEnabled = action.payload;
+        },
+        cameraMatchingUpdated: (state, action: PayloadAction<CameraMatchingOptions>) => {
+            state.config.cameraMatching = action.payload;
+        },
+        mocapCharucoTrackingChanged: (state, action: PayloadAction<boolean>) => {
+            state.config.charucoTrackingEnabled = action.payload;
+        },
+        mocapDlcSettingsChanged: (state, action: PayloadAction<Partial<Pick<MocapConfig, 'dlcModelPath' | 'dlcGeometryPath' | 'dlcConfidenceThreshold' | 'dlcExecutionProvider' | 'dlcTriangulationEnabled'>>>) => {
+            Object.assign(state.config, action.payload);
+        },
         /** Switch between rtmpose and mediapipe detector backends. */
         mocapDetectorTypeChanged: (state, action: PayloadAction<DetectorType>) => {
             state.config.detectorType = action.payload;
@@ -401,9 +351,6 @@ export const mocapSlice = createSlice({
             state.config.mediapipeTrackingConfidence = action.payload;
         },
 
-        mocapMediapipeNumHandsChanged: (state, action: PayloadAction<number>) => {
-            state.config.mediapipeNumHands = action.payload;
-        },
         mocapMediapipeNumFacesChanged: (state, action: PayloadAction<number>) => {
             state.config.mediapipeNumFaces = action.payload;
         },
@@ -418,26 +365,12 @@ export const mocapSlice = createSlice({
             state.config.detector = { ...state.config.detector, ...action.payload };
         },
 
-        /** Replace the entire skeleton filter config. */
-        skeletonFilterConfigReplaced: (state, action: PayloadAction<RealtimeFilterConfig>) => {
-            state.config.skeleton_filter = action.payload;
-        },
-
-        /** Partially update individual skeleton filter fields. */
-        skeletonFilterConfigUpdated: (state, action: PayloadAction<Partial<RealtimeFilterConfig>>) => {
-            state.config.skeleton_filter = { ...state.config.skeleton_filter, ...action.payload };
-        },
-
         triangulationConfigUpdated: (state, action: PayloadAction<Partial<TriangulationConfig>>) => {
             state.config.triangulation = { ...state.config.triangulation, ...action.payload };
         },
 
         posthocFilterConfigUpdated: (state, action: PayloadAction<Partial<PosthocFilterConfig>>) => {
             state.config.posthoc_filter = {...state.config.posthoc_filter, ...action.payload};
-        },
-
-        blenderExportConfigUpdated: (state, action: PayloadAction<Partial<BlenderExportConfig>>) => {
-            state.config.blender_export = { ...state.config.blender_export, ...action.payload };
         },
 
         mocapProgressUpdated: (state, action: PayloadAction<number>) => {
@@ -452,13 +385,6 @@ export const mocapSlice = createSlice({
             state.directoryInfo = action.payload;
         },
 
-        calibrationTomlPathChanged: (state, action: PayloadAction<string>) => {
-            state.calibrationTomlPath = action.payload;
-        },
-
-        calibrationTomlPathCleared: (state) => {
-            state.calibrationTomlPath = null;
-        },
 
         posthocProgressReceived: (state, action: PayloadAction<{phase: string; progress_fraction: number; detail: string}>) => {
             state.processingPhase = action.payload.phase;
@@ -472,6 +398,13 @@ export const mocapSlice = createSlice({
     },
 
     extraReducers: (builder) => {
+        builder.addCase(saveCalibrationTransform.fulfilled, (state, action) => {
+            const request = action.meta.arg;
+            if (request && matchesSavedManualOffset(request, state.config.referenceTransform)) {
+                state.config.referenceTransform = null;
+                state.config.referenceTransformEnabled = false;
+            }
+        });
         builder
             .addCase(startMocapRecording.pending, (state) => {
                 state.isLoading = true;
@@ -527,9 +460,9 @@ export const selectMocap = (state: RootState) => state.mocap;
 export const selectMocapConfig = (state: RootState) => state.mocap.config;
 export const selectMocapDetectorConfig = (state: RootState) => state.mocap.config.detector;
 export const selectMocapTriangulationConfig = (state: RootState) => state.mocap.config.triangulation;
-export const selectSkeletonFilterConfig = (state: RootState) => state.mocap.config.skeleton_filter;
 export const selectPosthocFilterConfig = (state: RootState) => state.mocap.config.posthoc_filter;
-export const selectMocapBlenderExportConfig = (state: RootState) => state.mocap.config.blender_export;
+export const selectReferenceTransform = (state: RootState) => state.mocap.config.referenceTransform;
+export const selectReferenceTransformEnabled = (state: RootState) => state.mocap.config.referenceTransformEnabled;
 export const selectMocapDetectorType = (state: RootState) => state.mocap.config.detectorType;
 export const selectMocapRtmPoseModelName = (state: RootState) => state.mocap.config.rtmPoseModelName;
 export const selectMocapExecutionProvider = (state: RootState) => state.mocap.config.executionProvider;
@@ -545,7 +478,6 @@ export const selectMocapIsRecording = (state: RootState) => state.mocap.isRecord
 export const selectMocapProgress = (state: RootState) => state.mocap.recordingProgress;
 export const selectMocapError = (state: RootState) => state.mocap.error;
 export const selectMocapDirectoryInfo = (state: RootState) => state.mocap.directoryInfo;
-export const selectCalibrationTomlPath = (state: RootState) => state.mocap.calibrationTomlPath;
 export const selectProcessingProgress = (state: RootState) => state.mocap.processingProgress;
 export const selectProcessingPhase = (state: RootState) => state.mocap.processingPhase;
 
@@ -556,43 +488,38 @@ export const selectIsUsingManualMocapPath = createSelector(
     (origin) => origin === 'browsed',
 );
 
+// The only thing the UI checks before sending is whether the request can be formed:
+// there must be a target path to put in the request body. It does NOT gate on server
+// state it is only guessing at — "am I already recording" (assumed from a prior
+// command, never reconciled) or "is a request in flight". The button always sends;
+// the server reconciles the request against live state and reports back.
 export const selectCanStartMocapRecording = createSelector(
-    [
-        selectMocapIsRecording,
-        selectMocapIsLoading,
-        selectEffectiveRecordingPath,
-        selectMocapDirectoryInfo
-    ],
-    (isRecording, isLoading, effectivePath, directoryInfo) => {
-        return !isRecording && !isLoading && !!effectivePath && (directoryInfo?.canRecord ?? true);
-    }
+    [selectEffectiveRecordingPath],
+    (effectivePath) => !!effectivePath
 );
 
 export const selectCanProcessMocapRecording = createSelector(
-    [
-        selectMocapRecordingPath,
-        selectMocapIsLoading,
-        selectMocapIsRecording,
-        selectMocapDirectoryInfo,
-        selectCalibrationTomlPath,
-    ],
-    (mocapPath, isLoading, isRecording, directoryInfo, manualCalibrationTomlPath) => {
-        const hasVideos = directoryInfo?.hasVideos ?? false;
-        // Single-camera recordings use a planar-projection fallback and never need
-        // a calibration TOML; multi-camera recordings still require one for triangulation.
-        const isSingleCamera = directoryInfo?.cameraCount === 1;
-        const hasAnyCalibrationToml =
-            !!manualCalibrationTomlPath ||
-            !!directoryInfo?.cameraMocapTomlPath ||
-            !!directoryInfo?.lastSuccessfulCalibrationTomlPath;
-        return !!mocapPath && !isLoading && !isRecording && hasVideos && (isSingleCamera || hasAnyCalibrationToml);
-    }
+    [selectMocapRecordingPath],
+    (mocapPath) => !!mocapPath
 );
 
 // ==================== Actions Export ====================
 
 export const {
+    bodyAlignmentModeUpdated,
+    anchorSegmentNameUpdated,
+    exportTallCsvUpdated,
+    exportSettingsReset,
+    exportFormatsUpdated,
+    exportChannelsUpdated,
+    exportChannelOverridesUpdated,
+    exportAfterProcessingUpdated,
+    referenceTransformUpdated,
+    referenceTransformEnabledUpdated,
+    cameraMatchingUpdated,
+    mocapCharucoTrackingChanged,
     mocapDetectorTypeChanged,
+    mocapDlcSettingsChanged,
     mocapRtmPoseModelNameChanged,
     mocapRtmPoseConfidenceThresholdChanged,
     mocapExecutionProviderChanged,
@@ -600,20 +527,14 @@ export const {
     mocapMediapipeDetectionConfidenceChanged,
     mocapMediapipePresenceConfidenceChanged,
     mocapMediapipeTrackingConfidenceChanged,
-    mocapMediapipeNumHandsChanged,
     mocapMediapipeNumFacesChanged,
     mocapDetectorConfigReplaced,
     mocapDetectorConfigUpdated,
-    skeletonFilterConfigReplaced,
-    skeletonFilterConfigUpdated,
     triangulationConfigUpdated,
     posthocFilterConfigUpdated,
-    blenderExportConfigUpdated,
     mocapProgressUpdated,
     mocapErrorCleared,
     mocapDirectoryInfoUpdated,
-    calibrationTomlPathChanged,
-    calibrationTomlPathCleared,
     posthocProgressReceived,
     resetMocapState
 } = mocapSlice.actions;

@@ -17,15 +17,16 @@ import multiprocessing
 import multiprocessing.synchronize
 from dataclasses import dataclass, field
 
-from skellycam.core.camera_group.camera_group import CameraGroup
+from freemocap.core.pipeline.realtime.capture_group import CaptureGroup
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellycam.core.types.type_overloads import CameraIdString
 
+from freemocap.core.pipeline.inference_service import InferenceService
 from freemocap.core.pipeline.abcs.pipeline_manager_abc import PipelineManagerABC
 from freemocap.core.pipeline.realtime.realtime_aggregator_node import RealtimePipelineConfig
 from freemocap.core.pipeline.realtime.realtime_pipeline import RealtimePipeline
 from freemocap.core.types.type_overloads import PipelineIdString, FrameNumberInt
-from freemocap.core.viz.frontend_payload import FrontendPayload, FrontendImagePacket
+from freemocap.pubsub.pubsub_topics import AggregationNodeOutputMessage  # noqa: TC001 — beartype resolves in the new accessor signature
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +42,10 @@ class RealtimePipelineManager(PipelineManagerABC):
     """
 
     worker_registry: WorkerRegistry
+    inference_service: InferenceService
     lock: multiprocessing.synchronize.Lock = field(default_factory=multiprocessing.Lock)
     pipelines: dict[PipelineIdString, RealtimePipeline] = field(default_factory=dict)
+    _lifecycle_lock: multiprocessing.synchronize.Lock = field(default_factory=multiprocessing.Lock, repr=False)
 
     # ------------------------------------------------------------------
     # Pipeline CRUD
@@ -51,7 +54,7 @@ class RealtimePipelineManager(PipelineManagerABC):
     def create_pipeline(
         self,
         *,
-        camera_group: CameraGroup,
+        camera_group: CaptureGroup,
         pipeline_config: RealtimePipelineConfig,
         realtime_camera_ids: list[CameraIdString] | None = None,
     ) -> RealtimePipeline:
@@ -63,28 +66,31 @@ class RealtimePipelineManager(PipelineManagerABC):
             if realtime_camera_ids is not None
             else set(camera_group.camera_ids)
         )
-        with self.lock:
-            # Return existing pipeline for this camera set (with updated config)
-            for pipeline in self.pipelines.values():
-                if set(pipeline.camera_ids) == target_camera_ids:
-                    logger.info(
-                        f"Found existing RealtimePipeline [{pipeline.id}] "
-                        f"for camera group [{pipeline.camera_group_id}]"
-                    )
-                    pipeline.update_config(new_config=pipeline_config)
-                    return pipeline
+        # Map readers (including websocket tasks) must not wait for native
+        # startup. Serialize lifecycle mutations separately from map access.
+        with self._lifecycle_lock:
+            with self.lock:
+                existing = next((pipeline for pipeline in self.pipelines.values()
+                                 if set(pipeline.camera_ids) == target_camera_ids), None)
+            if existing is not None:
+                existing.update_config(new_config=pipeline_config)
+                if camera_group is not existing.camera_group:
+                    camera_group.close_transport()
+                return existing
 
             pipeline = RealtimePipeline.create(
+                inference_service=self.inference_service,
                 pipeline_config=pipeline_config,
                 camera_group=camera_group,
                 worker_registry=self.worker_registry,
                 realtime_camera_ids=realtime_camera_ids,
             )
             pipeline.start()
-            self.pipelines[pipeline.id] = pipeline
+            with self.lock:
+                self.pipelines[pipeline.id] = pipeline
             logger.info(
                 f"Created RealtimePipeline [{pipeline.id}] "
-                f"for camera group [{pipeline.camera_group_id}]"
+                f"for camera group [{camera_group.id}]"
             )
             return pipeline
 
@@ -94,8 +100,9 @@ class RealtimePipelineManager(PipelineManagerABC):
         pipeline_id: PipelineIdString,
         new_config: RealtimePipelineConfig,
     ) -> RealtimePipeline:
-        with self.lock:
-            pipeline = self.pipelines.get(pipeline_id)
+        with self._lifecycle_lock:
+            with self.lock:
+                pipeline = self.pipelines.get(pipeline_id)
             if pipeline is None:
                 raise KeyError(f"No realtime pipeline with ID '{pipeline_id}'")
             pipeline.update_config(new_config=new_config)
@@ -134,20 +141,19 @@ class RealtimePipelineManager(PipelineManagerABC):
         for t in pending:
             t.cancel()
 
-    def get_latest_frontend_payloads(
+    def get_latest_aggregator_outputs(
             self,
             if_newer_than: FrameNumberInt,
-            display_image_sizes: dict[str, dict[str, float]] | None = None,
-    ) -> list[FrontendImagePacket]:
-        latest: list[FrontendImagePacket] = []
+    ) -> list[AggregationNodeOutputMessage]:
+        """The newest aggregator output per live pipeline (standard-stream source)."""
+        latest: list[AggregationNodeOutputMessage] = []
         with self.lock:
-            for pipeline_id, pipeline in self.pipelines.items():
-                packet = pipeline.get_latest_frontend_payload(
+            for pipeline in self.pipelines.values():
+                message = pipeline.get_latest_aggregator_output(
                     if_newer_than=if_newer_than,
-                    display_image_sizes=display_image_sizes,
                 )
-                if packet is not None:
-                    latest.append(packet)
+                if message is not None:
+                    latest.append(message)
         return latest
 
     # ------------------------------------------------------------------
@@ -159,9 +165,23 @@ class RealtimePipelineManager(PipelineManagerABC):
             for pipeline in self.pipelines.values():
                 pipeline.camera_group.pause_unpause()
 
+    def stop_pipeline(self, *, pipeline_id: PipelineIdString) -> bool:
+        with self._lifecycle_lock:
+            with self.lock:
+                pipeline = self.pipelines.get(pipeline_id)
+            if pipeline is None:
+                return False
+            pipeline.shutdown()
+            with self.lock:
+                self.pipelines.pop(pipeline_id, None)
+            return True
+
     def shutdown(self) -> None:
-        with self.lock:
-            for pipeline in self.pipelines.values():
+        with self._lifecycle_lock:
+            with self.lock:
+                pipelines = tuple(self.pipelines.values())
+            for pipeline in pipelines:
                 pipeline.shutdown()
-            self.pipelines.clear()
+                with self.lock:
+                    self.pipelines.pop(pipeline.id, None)
         logger.info("RealtimePipelineManager: all pipelines shut down")

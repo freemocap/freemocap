@@ -7,68 +7,109 @@ export interface Point3d {
     z: number;
 }
 
-/** Per-frame centroidal-kinematics bundle (mirrors backend BodyKinematicsState). */
-export interface BodyKinematics {
-    center_of_mass: Point3d;
-    com_velocity: Point3d | null;
-    center_of_pressure: Point3d | null;
-    xcom: Point3d | null;
-    cmp: Point3d | null;
-    ellipsoid_semi_axes: Point3d | null;
-    ellipsoid_axis_x: Point3d | null;
-    ellipsoid_axis_y: Point3d | null;
-    ellipsoid_axis_z: Point3d | null;
-    cop_is_estimated: boolean;
-}
-
 export interface PointStyle {
     color: Color;
     scale: number;
 }
 
-/** Viewport layer visibility toggles. */
+/** Viewport layer visibility toggles. One key per toggle in the viewport panel. */
 export interface ViewportVisibility {
-    environment: boolean;
-    keypoints: boolean;
-    skeleton: boolean;
+    /** Solid rigid-body segments of the tracked model, colored by body side. */
+    bones: boolean;
+    /** Authored Skelly artwork for the compatible standard-human model. */
+    skellyMesh: boolean;
+    /** Thin lines joining parent → child segment origins. */
+    boneLines: boolean;
+    /** Anatomical points on the tracked model. */
+    landmarks: boolean;
+    /** Per-segment x/y/z orientation triads. */
+    segmentAxes: boolean;
+    /** Detected face keypoints. */
     face: boolean;
-    connections: boolean;
-    cameras: boolean;
+    /** Tracker-declared connections between detected face keypoints. */
+    faceConnections: boolean;
+    /** Triangulated 3D detector output, before model fitting. */
+    rawKeypoints: boolean;
+    /** Detector keypoints placed under the model's landmark names. */
+    mappedKeypoints: boolean;
+    /** Master switch for every center-of-mass element below. */
     centerOfMass: boolean;
-    centerOfMassSphere: boolean;
-    centerOfMassProjection: boolean;
-    centerOfMassConnection: boolean;
-    centerOfMassXcom: boolean;
-    centerOfMassXcomConnection: boolean;
-    bodyKinematics: boolean;
-    reactionMassEllipsoid: boolean;
-    centroidalMomentPivot: boolean;
+    comMarker: boolean;
+    comFloorPoint: boolean;
+    comDropLine: boolean;
+    xcom: boolean;
+    xcomLine: boolean;
+    /** Floor grid and origin axes. */
+    floorGrid: boolean;
+    /** Calibrated camera bodies and frustums. */
+    cameras: boolean;
 }
 
+export type LayerKey = keyof ViewportVisibility;
+
 export const DEFAULT_VISIBILITY: ViewportVisibility = {
-    environment: true,
-    keypoints: true,
-    skeleton: true,
+    bones: true,
+    skellyMesh: false,
+    boneLines: true,
+    landmarks: false,
+    segmentAxes: true,
     face: true,
-    connections: true,
-    cameras: true,
+    faceConnections: false,
+    rawKeypoints: false,
+    mappedKeypoints: false,
     centerOfMass: true,
-    centerOfMassSphere: true,
-    centerOfMassProjection: true,
-    centerOfMassConnection: true,
-    centerOfMassXcom: true,
-    centerOfMassXcomConnection: true,
-    bodyKinematics: true,
-    reactionMassEllipsoid: true,
-    centroidalMomentPivot: true,
+    comMarker: true,
+    comFloorPoint: true,
+    comDropLine: true,
+    xcom: true,
+    xcomLine: true,
+    floorGrid: true,
+    cameras: true,
 };
 
-/** Live stats from each renderer. */
+/** Live per-layer item counts, written by the renderers, shown in the viewport panel. */
 export interface ViewportStats {
-    keypoints: number;
-    skeleton: number;
-    facePoints: number;
-    connections: number;
+    rawKeypoints: number;
+    landmarks: number;
+    mappedKeypoints: number;
+    face: number;
+    faceConnections: number;
+    boneLines: number;
     cameras: number;
     centerOfMass: number;
 }
+
+export type CountedLayerKey = keyof ViewportStats;
+
+export const EMPTY_STATS: ViewportStats = {
+    rawKeypoints: 0,
+    landmarks: 0,
+    mappedKeypoints: 0,
+    face: 0,
+    faceConnections: 0,
+    boneLines: 0,
+    cameras: 0,
+    centerOfMass: 0,
+};
+
+// ---------------------------------------------------------------------------
+// Inspection (hover / click-to-pin a named point or bone).
+// ---------------------------------------------------------------------------
+
+/** Inspectable entity kinds in the 3D viewport. */
+export type InspectionKind = "keypoint" | "mapped keypoint" | "landmark" | "segment";
+
+/** A hovered or pinned inspectable entity. */
+export type InspectionTarget =
+    | {kind: "keypoint"; name: string}
+    | {kind: Exclude<InspectionKind, "keypoint">; name: string; modelId: string; instanceId: number};
+
+/** Compare semantic identity, independent of the current renderer slot. */
+export function sameInspectionTarget(left: InspectionTarget | null, right: InspectionTarget | null): boolean {
+    if (left === right) return true;
+    if (!left || !right || left.kind !== right.kind || left.name !== right.name) return false;
+    if (left.kind === "keypoint" || right.kind === "keypoint") return left.kind === right.kind;
+    return left.modelId === right.modelId && left.instanceId === right.instanceId;
+}
+
+

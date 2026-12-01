@@ -31,6 +31,13 @@
   overflow: hidden;
 }
 
+/* The streaming camera grid stacks its own tile controls and resize handles
+   (z 10-100). Keep those inside the grid so toolbar menus and dialogs above
+   it are never covered. */
+.streaming-page-camera-feed-inner {
+  isolation: isolate;
+}
+
 .camera-grid-empty {
   height: 100%;
   width: 100%;
@@ -372,22 +379,29 @@
 }
 
 .record-button-duration {
-  font-family: "JetBrains Mono", monospace;
+  font-family: var(--font-mono);
   font-size: 0.7rem;
-  color: var(--color-white-alpha-60);
+  color: var(--color-text-primary);
   letter-spacing: 0.5px;
 }
 
+/* Idle: a secondary button whose record dot carries the colour */
 .record-button-idle {
-  background-color: var(--color-danger);
+  background-color: var(--color-surface-control);
+  border: 1px solid var(--color-border-control);
 }
 
 .record-button-idle:not(:disabled):hover {
-  background-color: var(--metric-median);
+  background-color: var(--color-surface-hover);
 }
 
+.record-button-idle .record-icon {
+  background-color: var(--color-record-dot);
+}
+
+/* Recording: the only state with a red fill */
 .record-button-active {
-  background-color: var(--metric-median);
+  background-color: var(--color-record-fill);
   animation: recording-button-pulse 2s infinite ease-in-out;
 }
 
@@ -398,11 +412,11 @@
 @keyframes recording-button-pulse {
   0%,
   100% {
-    background-color: var(--log-critical);
+    background-color: var(--color-record-fill);
   }
 
   50% {
-    background-color: var(--color-danger-muted);
+    background-color: var(--color-record-fill-dim);
   }
 }
 
@@ -411,7 +425,7 @@
    ============================================================ */
 
 .recording-path-preview {
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: 0.8rem;
   color: var(--color-text-muted);
   overflow: hidden;
@@ -477,6 +491,29 @@
   cursor: pointer;
 }
 
+.camera-backend-select {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: 4px;
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text-primary);
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+.camera-backend-select:focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 2px;
+}
+
+.camera-backend-select:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
 /* ============================================================
    Playback Controls
    ============================================================ */
@@ -500,7 +537,7 @@
 }
 
 .playback-timecode {
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 600;
   color: var(--color-success);
@@ -515,7 +552,7 @@
 }
 
 .playback-frame-badge {
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 700;
   color: var(--color-success);
@@ -527,7 +564,7 @@
 }
 
 .playback-fps-badge {
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--color-warning-soft);
   background-color: var(--color-warning-alpha-08);
@@ -694,3 +731,11 @@
 --color-warning-soft: #ffcc80;
 
 */
+.recording-path-tail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}

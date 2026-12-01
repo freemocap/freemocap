@@ -1,43 +1,29 @@
 import {useEffect, useState} from "react";
 import {serverUrls} from "@/services";
-import {EXECUTION_PROVIDERS, ExecutionProviderName} from "@/store/slices/mocap";
+import {useAppSelector} from "@/store/hooks";
+import type {ExecutionProviderName} from "@/types/execution-provider";
+import {requestExecutionProviders, executionProviderOptions} from "@/services/server/execution-providers";
 
-// Fetched once per app session; the installed onnxruntime build doesn't change while the server runs.
-let availableProvidersPromise: Promise<ExecutionProviderName[]> | null = null;
-
-function fetchAvailableProviders(): Promise<ExecutionProviderName[]> {
-    if (!availableProvidersPromise) {
-        availableProvidersPromise = fetch(serverUrls.endpoints.onnxExecutionProviders)
-            .then((response) => {
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                return response.json();
-            })
-            .then((data) => data.available as ExecutionProviderName[])
-            .catch((e) => {
-                availableProvidersPromise = null; // retry on next mount
-                throw e;
-            });
-    }
-    return availableProvidersPromise;
-}
-
-/**
- * Execution provider choices for the selector: "Auto" plus whichever providers the
- * server's ONNX Runtime install supports. Falls back to every provider if the
- * server can't be queried, and always keeps the currently selected one visible.
- */
+/** Query the connected server again after reconnects or server changes. */
 export function useExecutionProviderOptions(selected: ExecutionProviderName | null) {
-    const [available, setAvailable] = useState<ExecutionProviderName[] | null>(null);
-
+    const {isConnected, serverPid} = useAppSelector(state => state.connection);
+    const endpoint = serverUrls.getHttpUrl();
+    const [loaded, setLoaded] = useState<{key: string; providers: ExecutionProviderName[]} | null>(null);
+    const key = `${endpoint}:${serverPid}:${isConnected}`;
     useEffect(() => {
-        let cancelled = false;
-        fetchAvailableProviders()
-            .then((providers) => { if (!cancelled) setAvailable(providers); })
-            .catch((e) => console.warn("Could not query available ONNX execution providers:", e));
-        return () => { cancelled = true; };
-    }, []);
-
-    return EXECUTION_PROVIDERS.filter(
-        ({value}) => value === null || value === selected || available === null || available.includes(value)
-    );
+        setLoaded(null);
+        if (!isConnected) return;
+        const controller = new AbortController();
+        requestExecutionProviders(endpoint, controller.signal)
+            .then(providers => {
+                if (!controller.signal.aborted) setLoaded({key, providers});
+            })
+            .catch(error => {
+                if (!controller.signal.aborted) console.warn("Could not query ONNX providers:", error);
+            });
+        return () => controller.abort();
+    }, [endpoint, isConnected, serverPid, key]);
+    const available = loaded?.key === key ? loaded.providers : [];
+    // A failed query must not advertise unsupported providers. Keep saved choices visible.
+    return executionProviderOptions(selected, available);
 }

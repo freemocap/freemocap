@@ -1,23 +1,28 @@
+from skellycam.core.camera_group.camera_errors import CameraStateConflict
+from freemocap.api.http.capture.capture_models import LegacyCaptureStopped
+from freemocap.core.recording.recording_access import RecordingBusyError
+from freemocap.core.pipeline.posthoc.pipeline_phases import PosthocPipelineType
 import logging
 import shutil
 import tempfile
 from copy import deepcopy
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
-from skellycam.core.recorders.videos.parse_video_filename import ParsedVideoFilename
+from skellycam.core.recorders.videos.video_file_metadata import probe_video_files
+from skellycam.core.recorders.videos.video_copy_plan import VideoCopyPlan
 from skellycam.core.recorders.videos.recording_info import RecordingInfo
+from skelly_synchronize.core.config import synced_video_filename
 from skelly_synchronize.core.models import SyncMethod, SyncRequest, SyncResult, VideoBackendKind
 
 from freemocap.app.freemocap_application import get_freemocap_app
-from freemocap.core.pipeline.posthoc.video_group_helper import VideoHelper
 from freemocap.core.tasks.mocap.mocap_task_config import PosthocMocapPipelineConfig
 from freemocap.system.default_paths import FREEMOCAP_TEST_DATA_PATH, default_recording_name, get_default_freemocap_recordings_path
 
 logger = logging.getLogger(__name__)
 
-mocap_router = APIRouter(prefix="/mocap", tags=["Mocap"])
+mocap_router = APIRouter(prefix="/mocap", tags=["Mocap"], include_in_schema=False, deprecated=True)
 
 
 # ==================== Request/Response Models ====================
@@ -38,7 +43,7 @@ class StartMocapRecordingRequest(BaseModel):
 
     def to_recording_info(self) -> RecordingInfo:
         recording_dir = Path(self.mocap_recording_directory).expanduser()
-        recording_name = recording_dir.stem
+        recording_name = recording_dir.name
 
         return RecordingInfo(
             recording_directory=str(recording_dir.parent),
@@ -82,7 +87,7 @@ class ProcessMocapRecordingRequest(BaseModel):
         recording_dir = Path(self.mocap_recording_directory).expanduser()
         return RecordingInfo(
             recording_directory=str(recording_dir.parent),
-            recording_name=recording_dir.stem,
+            recording_name=recording_dir.name,
             mic_device_index=-1,
         )
 
@@ -122,7 +127,6 @@ class CheckVideoSyncRequest(BaseModel):
 
 class VideoSyncInfo(BaseModel):
     filename: str
-    camera_id: str
     frame_count: int
     fps: float
     duration_seconds: float
@@ -149,47 +153,28 @@ class SynchronizeVideosStartResponse(BaseModel):
 
 
 def _check_video_sync(video_paths: list[str]) -> CheckVideoSyncResponse:
-    """Check whether a group of imported videos share a single frame count.
-
-    Imported videos have no capture-time timestamp CSVs (those only exist for live
-    FreeMoCap/skellycam recordings), so frame count is the only signal available to judge
-    synchronization. This mirrors the check `VideoGroupHelper.validate_videos` enforces for
-    live recordings, but built from `VideoHelper` directly (rather than `VideoGroupHelper.
-    from_video_paths`) so per-video details can be returned even when frame counts mismatch.
-    """
+    """Check equal frame counts; synchronization itself must be established upstream."""
     paths = sorted(Path(p).expanduser() for p in video_paths)
     for path in paths:
         if not path.is_file():
             raise HTTPException(status_code=400, detail=f"Video file not found: {path}")
 
-    parsed_list = [ParsedVideoFilename.from_path(p) for p in paths]
-    indices = [pv.camera_index for pv in parsed_list]
-    if -1 in indices or len(set(indices)) < len(indices):
-        for i, pv in enumerate(parsed_list):
-            pv.camera_index = i
-
-    helpers = [VideoHelper.from_video_path(path) for path in paths]
-    try:
-        videos = [
-            VideoSyncInfo(
-                filename=path.name,
-                camera_id=pv.camera_id,
-                frame_count=helper.metadata.frame_count,
-                fps=helper.metadata.fps,
-                duration_seconds=helper.metadata.duration_seconds,
-            )
-            for path, pv, helper in zip(paths, parsed_list, helpers)
-        ]
-    finally:
-        for helper in helpers:
-            helper.close()
+    videos = [
+        VideoSyncInfo(
+            filename=path.name,
+            frame_count=metadata.reported_frame_count,
+            fps=metadata.reported_fps,
+            duration_seconds=metadata.reported_frame_count / metadata.reported_fps,
+        )
+        for path, metadata in probe_video_files(paths=paths).items()
+    ]
 
     frame_counts = {video.frame_count for video in videos}
     synchronized = len(frame_counts) == 1
 
     detail = None
     if not synchronized:
-        lines = [f"    {video.camera_id}: {video.frame_count} frames  ({video.filename})" for video in videos]
+        lines = [f"    {video.filename}: {video.frame_count} frames" for video in videos]
         detail = (
             "Selected videos must have the same frame count to be synchronized, but they differ:\n"
             + "\n".join(lines)
@@ -208,13 +193,15 @@ async def start_mocap_recording(
         await get_freemocap_app().start_recording_all(recording_info=recording_info)
         logger.info(f"Starting mocap recording: {recording_info}")
         return StartMocapRecordingResponse(success=True, message="Mocap recording started")
+    except CameraStateConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except Exception as e:
         logger.exception(f"Error starting mocap recording: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @mocap_router.post("/recording/stop")
-async def stop_mocap_recording(request: StopMocapRecordingRequest) -> dict[str, bool]:
+async def stop_mocap_recording(request: StopMocapRecordingRequest) -> LegacyCaptureStopped:
     """Stop current mocap recording and launch posthoc mocap pipeline."""
     app = get_freemocap_app()
     try:
@@ -226,12 +213,11 @@ async def stop_mocap_recording(request: StopMocapRecordingRequest) -> dict[str, 
             mocap_config=request.mocap_config,
         )
         logger.info("Mocap recording stopped, posthoc mocap pipeline launched")
-        return {
-            "success": True,
-            "pipeline_id": pipeline.id,
-            "recording_name": recording_info.recording_name,
-            "recording_path": str(recording_info.full_recording_path),
-        }
+        return LegacyCaptureStopped.completed(recording_info=recording_info, pipeline_id=pipeline.id)
+    except RecordingBusyError as error:
+        raise HTTPException(status_code=409, detail=error.owner.model_dump(mode='json')) from error
+    except CameraStateConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except Exception as e:
         logger.exception(f"Error stopping mocap recording: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -269,8 +255,18 @@ async def synchronize_videos(request: SynchronizeVideosRequest) -> SynchronizeVi
     job_tmp_dir = Path(tempfile.mkdtemp(prefix="freemocap_sync_"))
     raw_folder = job_tmp_dir / "raw"
     raw_folder.mkdir(parents=True)
-    for path in paths:
-        shutil.copy2(path, raw_folder / path.name)
+    try:
+        VideoCopyPlan.create(
+            source_files=tuple(paths), destination_folder=job_tmp_dir / "synchronized",
+            destination_names=tuple(synced_video_filename(raw_video_filename=path.stem) for path in paths),
+        )
+        staging = VideoCopyPlan.create(
+            source_files=tuple(paths), destination_folder=raw_folder,
+            destination_names=tuple(path.name for path in paths),
+        )
+        staging.copy_files()
+    except (ValueError, FileNotFoundError, FileExistsError) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
     sync_request = SyncRequest(
         raw_video_folder_path=raw_folder,
@@ -281,6 +277,7 @@ async def synchronize_videos(request: SynchronizeVideosRequest) -> SynchronizeVi
         create_debug_artifacts=True,
     )
     job = get_freemocap_app().create_sync_job(sync_request)
+    job.import_sources = dict(zip(staging.sources, staging.destinations, strict=True))
     logger.info(f"Started sync job [{job.id}] for {len(paths)} video(s), method={request.method}")
     return SynchronizeVideosStartResponse(job_id=job.id)
 
@@ -319,6 +316,9 @@ async def import_videos(request: ImportVideosRequest) -> ImportVideosResponse:
             raise HTTPException(status_code=500, detail=job.error)
         if not job.finished:
             raise HTTPException(status_code=425, detail="Synchronization still in progress")
+        selected_paths = {Path(path).expanduser().resolve() for path in request.video_paths}
+        if not job.import_sources or selected_paths != set(job.import_sources):
+            raise HTTPException(status_code=400, detail="Selected videos do not match the synchronization job inputs")
         sync_result = job.result
     else:
         check_result = _check_video_sync(request.video_paths)
@@ -332,40 +332,40 @@ async def import_videos(request: ImportVideosRequest) -> ImportVideosResponse:
     )
     recording_name = request.recording_name or default_recording_name(string_tag="imported")
 
-    # Legacy layout only — a single `synchronized_videos` folder at the recording root.
-    # Not `RecordingStructure.create_on_disk()`: that also creates `videos/annotated`,
-    # `output`, and `logs`, which an imported recording (nothing but videos) doesn't need yet.
+    if PureWindowsPath(recording_name).name != recording_name or recording_name in {".", ".."}:
+        raise HTTPException(status_code=400, detail="Recording name must be a single folder name")
     recording_path = base_directory / recording_name
     synchronized_videos_dir = recording_path / "synchronized_videos"
-    synchronized_videos_dir.mkdir(parents=True, exist_ok=True)
+    if recording_path.exists():
+        raise HTTPException(status_code=409, detail=f"Recording already exists: {recording_path}")
 
     try:
         if sync_result is not None:
-            # skelly_synchronize's TrimStage re-probes its own output files, so
-            # `videos_after[i].video_name` is the OUTPUT filename's stem —
-            # "synced_{original_stem}" (see core/config.py::synced_video_filename)
-            # — not the original stem. Strip that prefix back off (and always coerce
-            # to .mp4, since skelly_synchronize's output is always mp4) so downstream
-            # camera-id filename parsing sees the original basename unchanged.
-            videos_after_by_name = {
-                video.video_name.removeprefix("synced_"): video
-                for video in sync_result.videos_after
-            }
+            outputs = {video.filepath.name: video.filepath for video in sync_result.videos_after}
+            if len(outputs) != len(sync_result.videos_after):
+                raise ValueError("Synchronization returned duplicate output filenames")
+            source_files: list[Path] = []
+            destination_names: list[str] = []
             for video_path in request.video_paths:
                 src = Path(video_path).expanduser()
-                synced_video = videos_after_by_name.get(src.stem)
+                synced_video = outputs.get(synced_video_filename(raw_video_filename=job.import_sources[src.resolve()].stem))
                 if synced_video is None:
                     raise HTTPException(
                         status_code=500,
                         detail=f"No synchronized output found for '{src.name}'",
                     )
-                shutil.copy2(synced_video.filepath, synchronized_videos_dir / f"{src.stem}.mp4")
+                source_files.append(synced_video)
+                destination_names.append(f"{src.stem}.mp4")
         else:
-            for video_path in request.video_paths:
-                src = Path(video_path).expanduser()
-                if not src.is_file():
-                    raise HTTPException(status_code=400, detail=f"Video file not found: {video_path}")
-                shutil.copy2(src, synchronized_videos_dir / src.name)
+            source_files = [Path(path).expanduser() for path in request.video_paths]
+            destination_names = [path.name for path in source_files]
+        copy_plan = VideoCopyPlan.create(
+            source_files=tuple(source_files), destination_folder=synchronized_videos_dir,
+            destination_names=tuple(destination_names),
+        )
+        copy_plan.copy_files()
+    except (ValueError, FileNotFoundError, FileExistsError) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
     except Exception as e:
         logger.exception(f"Error importing videos into {recording_path}: {e}")
         if isinstance(e, HTTPException):
@@ -388,11 +388,24 @@ async def import_videos(request: ImportVideosRequest) -> ImportVideosResponse:
 
 
 @mocap_router.post("/recording/process")
-async def process_mocap_recording(request: ProcessMocapRecordingRequest) -> MocapRecordingResponse:
+async def process_mocap_recording(request: ProcessMocapRecordingRequest, http_request: Request) -> MocapRecordingResponse:
     """Process a previously recorded session with mocap pipeline."""
     app = get_freemocap_app()
     try:
         recording_info = request.to_recording_info()
+        with http_request.app.state.recording_access.read(
+                path=Path(recording_info.recording_directory) / recording_info.recording_name, cancel=lambda: None):
+            if request.mocap_config.start_stage != 'observations':
+                from freemocap.core.pipeline.posthoc.saved_stage_processing import inspect_saved_stages, RESUME_STAGES
+                inventory = inspect_saved_stages(request.mocap_recording_directory)
+                run = next((r for r in inventory['runs'] if r['run_id'] == request.mocap_config.base_run_id), None)
+                groups = [] if run is None else [g for g in run['groups']
+                    if request.mocap_config.sensor_group is None or g['sensor_group'] == request.mocap_config.sensor_group]
+                if len(groups) != 1:
+                    raise HTTPException(status_code=400, detail='Select a saved run and sensor group for reprocessing')
+                prerequisite = RESUME_STAGES[RESUME_STAGES.index(request.mocap_config.start_stage) - 1]
+                if not groups[0]['stages'][prerequisite]:
+                    raise HTTPException(status_code=400, detail=f'Saved {prerequisite} is missing; rerun that stage first')
         logger.info(
             f"Processing mocap recording with detector_type='{request.mocap_config.detector_type}', "
             f"tracker_config stages: {[s.name for s in request.mocap_config.tracker_config.stages]}, "
@@ -409,6 +422,51 @@ async def process_mocap_recording(request: ProcessMocapRecordingRequest) -> Moca
             results={},
             pipeline_id=pipeline.id,
         )
+    except RecordingBusyError as error:
+        raise HTTPException(status_code=409, detail=error.owner.model_dump(mode='json')) from error
+    except HTTPException:
+        raise
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
     except Exception as e:
         logger.exception(f"Error processing mocap recording: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@mocap_router.get('/recording/process/stages')
+def saved_mocap_stages(recording_path: str) -> dict:
+    from freemocap.core.pipeline.posthoc.saved_stage_processing import inspect_saved_stages
+    try:
+        return inspect_saved_stages(recording_path)
+    except (ValueError, OSError) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+@mocap_router.delete("/posthoc/pipelines/{pipeline_id}")
+def cancel_posthoc_pipeline(pipeline_id: str) -> None:
+    if not get_freemocap_app().posthoc_pipeline_manager.stop_pipeline(
+        pipeline_id=pipeline_id, pipeline_type=PosthocPipelineType.MOCAP,
+    ):
+        raise HTTPException(status_code=404, detail="Pipeline not found in mocap/posthoc")
+
+
+@mocap_router.delete("/posthoc/pipelines")
+def cancel_posthoc_pipelines() -> None:
+    get_freemocap_app().posthoc_pipeline_manager.stop_all_pipelines(pipeline_type=PosthocPipelineType.MOCAP)
+
+@mocap_router.delete("/realtime/pipelines/{pipeline_id}")
+def cancel_realtime_pipeline(pipeline_id: str) -> None:
+    if not get_freemocap_app().realtime_pipeline_manager.stop_pipeline(pipeline_id=pipeline_id):
+        raise HTTPException(status_code=404, detail="Pipeline not found in mocap/realtime")
+
+
+@mocap_router.delete("/realtime/pipelines")
+def cancel_realtime_pipelines() -> None:
+    get_freemocap_app().realtime_pipeline_manager.shutdown()
+
+
+@mocap_router.delete("/synchronization/jobs/{job_id}")
+def cancel_synchronization_job(job_id: str) -> None:
+    if not get_freemocap_app().sync_job_manager.stop_job(job_id=job_id):
+        raise HTTPException(status_code=404, detail="Synchronization job not found")
+
+

@@ -1,4 +1,7 @@
 from enum import Enum
+from typing import Literal
+from freemocap.core.tracking.board_selection import CharucoBoardMode
+from freemocap.core.tasks.calibration.shared.groundplane_alignment import CalibrationAlignmentMethod
 
 from pydantic import BaseModel, ConfigDict, Field
 from skellytracker.core import DetectionStageConfig, TrackerConfig
@@ -7,14 +10,12 @@ from skellytracker.core.detectors.keypoint_detectors.charuco import (
     CharucoDetectorConfig,
 )
 
-from freemocap.core.tasks.calibration.pyceres_calibration.helpers.models import PyceresCalibrationSolverConfig
 from freemocap.core.tasks.triangulation.helpers.triangulation_config import TriangulationConfig
 
 
 class CalibrationSolverMethod(str, Enum):
     """Which calibration solver backend to use."""
     ANIPOSE = "anipose"
-    PYCERES = "pyceres"
 
 
 class PosthocCalibrationPipelineConfig(BaseModel):
@@ -23,25 +24,20 @@ class PosthocCalibrationPipelineConfig(BaseModel):
     calibration_recording_folder: str | None = Field(
         default=None, alias="calibrationRecordingFolder",
     )
+    board_mode: CharucoBoardMode = Field(default=CharucoBoardMode.AUTO, alias="boardMode")
     charuco_board: CharucoBoardDefinition = Field(default_factory=CharucoBoardDefinition.create_letter_size_5x3,
                                                   alias="charucoBoard",
                                                   description="Definition of the charuco board used for calibration")
     solver_method: CalibrationSolverMethod = Field(
         default=CalibrationSolverMethod.ANIPOSE,
         alias="solverMethod",
-        description="Which calibration solver to use: 'anipose' (legacy) or 'pyceres' ( untested bundle adjustment based calibration method).",
+        description="Calibration solver method.",
     )
 
-    pyceres_solver_config: PyceresCalibrationSolverConfig = Field(
-        default_factory=PyceresCalibrationSolverConfig,
-        alias="pyceresSolverConfig",
-        description="Configuration for the pyceres bundle adjustment solver. Only used when solver_method='pyceres'.",
-    )
-
-    use_groundplane: bool = Field(
-        default=False,
-        alias="useGroundplane",
-        description="Align world frame to charuco board plane after calibration.",
+    alignment_method: Literal[CalibrationAlignmentMethod.CHARUCO] | None = Field(
+        default=None,
+        alias="alignmentMethod",
+        description="Optionally use the ChArUco board pose to align the generated calibration.",
     )
 
     triangulation_config: TriangulationConfig = Field(
@@ -54,7 +50,13 @@ class PosthocCalibrationPipelineConfig(BaseModel):
     )
 
     @property
+    def use_groundplane(self) -> bool:
+        return self.alignment_method is CalibrationAlignmentMethod.CHARUCO
+
+    @property
     def detector_config(self) -> TrackerConfig:
+        if self.board_mode == CharucoBoardMode.AUTO:
+            raise ValueError("Resolve AUTO board selection before constructing calibration detectors")
         return TrackerConfig(
             stages=[
                 DetectionStageConfig(

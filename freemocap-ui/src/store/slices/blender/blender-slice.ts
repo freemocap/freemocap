@@ -1,9 +1,21 @@
 import {createSlice, PayloadAction} from '@reduxjs/toolkit';
-import {RootState} from '@/store/types';
+import {RootState} from '@/store/root-state-types';
 import {detectBlender, exportRecordingToBlender, openRecordingInBlender} from './blender-thunks';
 import {loadFromStorage} from '@/store/persistence';
 
+export type BlenderImportRoute = 'auto' | 'parquet_segments' | 'parquet_constraints' | 'legacy_npy';
+
+export interface BlenderExportConfig {
+    formats: ('fbx' | 'bvh')[];
+    rest_pose: 'tpose' | 'apose';
+    apply_foot_locking: boolean;
+    limit_hand_markers_range_of_motion: boolean;
+}
 export interface BlenderState {
+    developmentBuildHash: string | null;
+    exportConfig: BlenderExportConfig;
+    importRoute: BlenderImportRoute;
+    packageName: string | null;
     blenderExePath: string | null;
     detectedBlenderExePath: string | null;
     exportToBlenderEnabled: boolean;
@@ -12,12 +24,17 @@ export interface BlenderState {
     autoOpenBlendFileBeforeExportDisabled: boolean | null;
     isExporting: boolean;
     isDetecting: boolean;
+    hasAttemptedDetection: boolean;
     isOpening: boolean;
     lastBlendFilePath: string | null;
     error: string | null;
 }
 
 interface PersistedBlenderSettings {
+    developmentBuildHash?: string | null;
+    exportConfig?: BlenderExportConfig;
+    importRoute?: BlenderImportRoute;
+    packageName?: string | null;
     blenderExePath: string | null;
     exportToBlenderEnabled: boolean;
     autoOpenBlendFile: boolean;
@@ -26,6 +43,10 @@ interface PersistedBlenderSettings {
 const _persistedBlender = loadFromStorage<PersistedBlenderSettings | null>('blender.settings', null);
 
 const initialState: BlenderState = {
+    developmentBuildHash: _persistedBlender?.developmentBuildHash ?? null,
+    exportConfig: _persistedBlender?.exportConfig ?? {formats: [], rest_pose: 'tpose', apply_foot_locking: false, limit_hand_markers_range_of_motion: false},
+    importRoute: _persistedBlender?.importRoute ?? 'auto',
+    packageName: _persistedBlender?.packageName ?? null,
     blenderExePath: _persistedBlender?.blenderExePath ?? null,
     detectedBlenderExePath: null,
     exportToBlenderEnabled: _persistedBlender?.exportToBlenderEnabled ?? true,
@@ -33,6 +54,7 @@ const initialState: BlenderState = {
     autoOpenBlendFileBeforeExportDisabled: null,
     isExporting: false,
     isDetecting: false,
+    hasAttemptedDetection: false,
     isOpening: false,
     lastBlendFilePath: null,
     error: null,
@@ -42,11 +64,27 @@ export const blenderSlice = createSlice({
     name: 'blender',
     initialState,
     reducers: {
+        blenderImportRouteChanged: (state, action: PayloadAction<BlenderImportRoute>) => { state.importRoute = action.payload;
+            if (action.payload === 'auto' || action.payload === 'parquet_segments') {
+                state.exportConfig.rest_pose = 'tpose';
+                state.exportConfig.apply_foot_locking = false;
+                state.exportConfig.limit_hand_markers_range_of_motion = false;
+            } },
+        blenderExportConfigUpdated: (state, action: PayloadAction<Partial<BlenderExportConfig>>) => { Object.assign(state.exportConfig, action.payload); },
+        blenderDevelopmentBuildChanged: (state, action: PayloadAction<string | null>) => { state.developmentBuildHash = action.payload; },
+        blenderPackageChanged: (state, action: PayloadAction<string | null>) => {
+            if (state.packageName !== action.payload) state.developmentBuildHash = null;
+            state.packageName = action.payload;
+        },
         blenderExePathChanged: (state, action: PayloadAction<string | null>) => {
+            state.developmentBuildHash = null;
             state.blenderExePath = action.payload;
+            state.packageName = null;
         },
         blenderExePathCleared: (state) => {
+            state.developmentBuildHash = null;
             state.blenderExePath = null;
+            state.packageName = null;
         },
         exportToBlenderToggled: (state, action: PayloadAction<boolean>) => {
             const enabled = action.payload;
@@ -69,6 +107,7 @@ export const blenderSlice = createSlice({
     extraReducers: (builder) => {
         builder
             .addCase(detectBlender.pending, (state) => {
+                state.hasAttemptedDetection = true;
                 state.isDetecting = true;
                 state.error = null;
             })
@@ -121,6 +160,10 @@ export const selectExportToBlenderEnabled = (state: RootState) => state.blender.
 export const selectAutoOpenBlendFile = (state: RootState) => state.blender.autoOpenBlendFile;
 
 export const {
+    blenderDevelopmentBuildChanged,
+    blenderExportConfigUpdated,
+    blenderImportRouteChanged,
+    blenderPackageChanged,
     blenderExePathChanged,
     blenderExePathCleared,
     exportToBlenderToggled,

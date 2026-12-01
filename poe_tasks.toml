@@ -41,6 +41,14 @@ env = { PYTHONUTF8 = "1" }
 
 [tool.poe.tasks]
 
+dev-backend = { cmd = "python -B -m freemocap --reload", help = "Restart the development backend after Python edits (interrupts active jobs)" }
+
+# Reference recordings: these execute processing and save results on local disk.
+datasets = { cmd = "python -B -m freemocap.tools.datasets", help = "Inspect, acquire, calibrate, process, or validate test_data/sample_data" }
+process-test-data = { cmd = "python -B -m freemocap.tools.datasets process test_data", help = "Fresh calibration and mocap on test_data" }
+process-sample-data = { cmd = "python -B -m freemocap.tools.datasets process sample_data", help = "Fresh calibration and mocap on sample_data" }
+process-all-data = { cmd = "python -B -m freemocap.tools.datasets process-all", help = "Process test_data then sample_data; stop on failure" }
+
 # ── Type-checking ───────────────────────────────────────────────────────
 tc-check = { cmd = "ruff check --select TC freemocap/", help = "Preview type-only imports that can move behind TYPE_CHECKING" }
 tc-fix = { cmd = "ruff check --select TC --fix freemocap/", help = "Move type-only imports behind TYPE_CHECKING" }
@@ -59,8 +67,9 @@ test-ws = { cmd = "pytest freemocap/tests/test_websocket_settings_protocol.py -v
 test-e2e = { cmd = "pytest freemocap/tests/test_e2e_http_settings_sync.py freemocap/tests/test_e2e_websocket_settings_sync.py -v", help = "Run end-to-end integration tests (HTTP + WebSocket round-trip)" }
 test-sync = { cmd = "pytest freemocap/tests/test_schema_contract.py freemocap/tests/test_settings_manager.py freemocap/tests/test_http_config_endpoints.py freemocap/tests/test_websocket_settings_protocol.py freemocap/tests/test_e2e_http_settings_sync.py freemocap/tests/test_e2e_websocket_settings_sync.py -v", help = "Run all frontend/backend sync tests" }
 test-calibration = { cmd = "pytest freemocap/tests/calibration/ -v -s --timeout=600", help = "Run calibration integration tests (requires --test-data-path or FREEMOCAP_TEST_DATA_PATH)" }
-test-pipelines = { cmd = "pytest freemocap/tests/pipelines/ -v --timeout=600 --timeout-method=thread", help = "Run E2E posthoc+realtime pipeline tests against FREEMOCAP_TEST_DATA_PATH (skips if data absent)" }
-test-pipelines-fast = { cmd = "pytest freemocap/tests/pipelines/ -v -m 'not slow' --timeout=600 --timeout-method=thread", help = "E2E pipeline tests minus the slow full-skeleton realtime case" }
+test-reference = { cmd = "pytest freemocap/tests/reference_recordings/ freemocap/tests/test_rust_group_realtime_replay.py -v --timeout=1800 --timeout-method=thread", help = "Fresh posthoc and prepared recording consumers; set isolated reference roots" }
+test-pipelines = { cmd = "pytest freemocap/tests/pipelines/ freemocap/tests/reference_recordings/test_fresh_posthoc.py freemocap/tests/reference_recordings/test_realtime_pipeline.py freemocap/tests/test_rust_group_realtime_replay.py -v --timeout=600 --timeout-method=thread", help = "Run E2E posthoc+realtime pipeline tests against FREEMOCAP_TEST_DATA_PATH (skips if data absent)" }
+test-pipelines-fast = { cmd = "pytest freemocap/tests/pipelines/ freemocap/tests/reference_recordings/test_fresh_posthoc.py freemocap/tests/reference_recordings/test_realtime_pipeline.py freemocap/tests/test_rust_group_realtime_replay.py -v -m 'not slow' --timeout=600 --timeout-method=thread", help = "E2E pipeline tests minus the slow full-skeleton realtime case" }
 test-all = { sequence = ["test"], help = "Run all backend tests (run `npm test` in freemocap-ui/ separately for frontend)" }
 
 # ── Version bumping (bumpver) ───────────────────────────────────────────

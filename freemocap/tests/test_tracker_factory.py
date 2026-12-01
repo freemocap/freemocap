@@ -1,0 +1,122 @@
+"""Resolved detector configuration and resource ownership at construction."""
+
+from unittest.mock import MagicMock, patch
+
+import pytest
+from skellytracker.core import DetectionStageConfig, Tracker, TrackerConfig
+from skellytracker.core.detectors.keypoint_detectors.charuco import (
+    CharucoDetectorConfig,
+)
+
+from freemocap.core.tracking.tracker_factory import build_configured_tracker
+
+pytestmark = pytest.mark.usefixtures('simulated_providers_load')
+
+
+@pytest.mark.parametrize('saved_provider', [None, 'trt'])
+def test_application_requests_replace_auto_and_saved_trt_with_cuda(saved_provider):
+    from freemocap.core.tracking.tracker_factory import tracker_session_requests, skeleton_tracker_config
+    config = skeleton_tracker_config(model_name='rtmw-x-l_256x192', confidence_threshold=.4,
+                                     video_fps=30., keypoint_bbox_expansion=.05)
+    with patch('freemocap.core.tracking.execution_providers.advertised_providers', return_value=['trt', 'cuda', 'cpu']):
+        requests = tracker_session_requests(config=config, batch_size=4, execution_provider=saved_provider)
+    assert [request.config.execution_provider for request in requests if request.config.backend == 'onnx'] == ['cuda']
+
+
+def test_wrist_crops_request_both_cpu_and_mediapipe_backends() -> None:
+    from freemocap.core.tracking.tracker_factory import (
+        build_mediapipe_tracker_config, tracker_session_requests,
+    )
+    config = build_mediapipe_tracker_config()
+    body = config.stages[0]
+    assert [child.name for child in body.children] == ["right_hand", "left_hand", "face"]
+    for child, side in zip(body.children[:2], ("right", "left")):
+        assert child.object_detector.center_keypoint_names == (f"{side}_index", f"{side}_pinky")
+        assert child.keypoint_detectors[0].assumed_handedness == side
+        assert child.keypoint_detectors[0].num_hands == 1
+    requests = tracker_session_requests(config=config, batch_size=3, execution_provider=None)
+    assert {request.config.backend for request in requests} == {"cpu", "mediapipe"}
+
+
+def test_direct_onnx_creation_is_serialized_across_factory_paths() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    import threading
+    import time
+    from freemocap.core.tracking.tracker_factory import (
+        OnnxSession, build_skeleton_onnx_session, skeleton_tracker_config,
+    )
+    active = peak = 0
+    counter_lock = threading.Lock()
+    start = threading.Barrier(2)
+
+    def create_session(config):
+        nonlocal active, peak
+        with counter_lock:
+            active += 1
+            peak = max(peak, active)
+        try:
+            time.sleep(0.05)
+            return OnnxSession(_sessions={spec.name: MagicMock(spec=__import__('onnxruntime').InferenceSession, get_providers=lambda: ['CPUExecutionProvider'])
+                                          for spec in config.models})
+        finally:
+            with counter_lock:
+                active -= 1
+
+    def build(configured):
+        start.wait(timeout=5)
+        if configured:
+            config = skeleton_tracker_config(model_name="rtmw-x-l_256x192", confidence_threshold=0.4,
+                                             video_fps=30.0, keypoint_bbox_expansion=0.05)
+            return build_configured_tracker(config=config, batch_size=1, execution_provider='cpu')
+        return build_skeleton_onnx_session(batch_size=1, execution_provider='cpu')
+
+    with patch("freemocap.core.tracking.tracker_factory.OnnxSession.create", side_effect=create_session), \
+         patch("freemocap.core.tracking.tracker_factory.Tracker.create", return_value=Tracker(stages=[])), \
+         ThreadPoolExecutor(max_workers=2) as workers:
+        results = list(workers.map(build, [False, True]))
+    assert len(results) == 2
+    assert peak == 1
+
+
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_configured_tracker_preserves_nested_config_and_cleans_up(fail: bool) -> None:
+    config = TrackerConfig(
+        stages=[
+            DetectionStageConfig(
+                name="parent",
+                children=[
+                    DetectionStageConfig(
+                        name="board", keypoint_detectors=[CharucoDetectorConfig()]
+                    )
+                ],
+            )
+        ]
+    )
+    session = MagicMock()
+    with (
+        patch(
+            "freemocap.core.tracking.tracker_factory.CpuSession.create",
+            return_value=session,
+        ),
+        patch(
+            "freemocap.core.tracking.tracker_factory.Tracker.create",
+            return_value=Tracker(stages=[]),
+        ) as create,
+    ):
+        if fail:
+            create.side_effect = RuntimeError("detector construction failed")
+            with pytest.raises(RuntimeError, match="detector construction failed"):
+                build_configured_tracker(config=config, batch_size=1)
+            session.close.assert_called_once_with()
+        else:
+            tracker = build_configured_tracker(config=config, batch_size=1)
+            assert tracker is create.return_value
+            session.close.assert_not_called()
+        create.assert_called_once_with(config=config, sessions={"cpu": session})
+
+
+def test_configured_tracker_rejects_invalid_batch_before_allocation() -> None:
+    with pytest.raises(ValueError, match="batch_size must be positive"):
+        build_configured_tracker(config=TrackerConfig(stages=[]), batch_size=0)

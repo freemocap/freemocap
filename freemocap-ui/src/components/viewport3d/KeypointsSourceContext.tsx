@@ -1,8 +1,10 @@
-import React, {createContext, useContext, useMemo} from "react";
+import React, {createContext, useContext, useEffect, useMemo, useRef, useState} from "react";
 import {useServerOptional} from "@/services/server/server-context";
+import type { PointsFrame, ResolvedModelFrame } from '@/services/server/transport/frame-types';
+import type { ModelDefinition } from '@/services/server/transport/message-contract';
 
 /**
- * Abstraction over "where do 3D keypoints come from". The Streaming panel
+ * Abstraction over "where does 3D scene data come from". The Streaming panel
  * feeds the renderers from a live WebSocket (via useServer). The Playback
  * panel feeds them from a cached Float32 buffer driven by the playback slider.
  *
@@ -11,29 +13,70 @@ import {useServerOptional} from "@/services/server/server-context";
  * so existing Streaming code keeps working with zero changes at that layer.
  */
 
-/**
- * A single frame of keypoint data in typed-array form.
- *
- * `interleaved` is a Float32Array laid out as:
- *   [x₀, y₀, z₀, vis₀,  x₁, y₁, z₁, vis₁, … ]
- * where `pointNames[i]` names the point at stride `i * 4`.
- * Missing / untriangulated points have NaN coords and visibility = 0.
- *
- * The array is dense and schema-ordered when the binary websocket path is
- * active; it may be sparse (only present points) when falling back to JSON.
- */
-export interface KeypointsFrame {
+/** Packed XYZ presentation, produced at the viewport transfer boundary. */
+export interface PackedKeypointsFrame {
     pointNames: readonly string[];
-    interleaved: Float32Array;   // length === pointNames.length * 4
+    interleaved: Float32Array;
+    sampleStatus?: Uint8Array;
+    statusGroups?: readonly {startIndex: number; count: number; labels: readonly string[]}[];
 }
 
-export type KeypointsCallback = (frame: KeypointsFrame) => void;
+/** Borrowed channel arrays retain all components until presentation needs XYZ. */
+export interface SourceKeypointsFrame {
+    pointNames: readonly string[];
+    pointSources: readonly PointsFrame[];
+}
 
+export type KeypointsFrame = PackedKeypointsFrame | SourceKeypointsFrame;
+
+export type KeypointsCallback = (frame: KeypointsFrame) => void;
+export type ModelFramesCallback = (models: ResolvedModelFrame[]) => void;
+export type ModelsCallback = (models: ModelDefinition[]) => void;
+
+/**
+ * A source of scene data.
+ *
+ * `keypoints` are triangulated predictions, possibly smoothed or gap-recovered.
+ * `modelFrames` are the RECONSTRUCTIONS: one entry per tracked thing this frame, each
+ * carrying its own model definition alongside its own origins / landmarks / rotations /
+ * lengths / derived points. A tracked person and a tracked charuco board are two entries,
+ * so every renderer iterates rather than reading "the" skeleton — which is the whole
+ * reason these five channels travel together instead of separately.
+ */
 export interface KeypointsSource {
+    isLive: boolean;
     subscribeToKeypoints: (cb: KeypointsCallback) => () => void;
-    subscribeToSkeleton: (cb: KeypointsCallback) => () => void;
     getLatestKeypoints: () => KeypointsFrame | null;
-    getLatestSkeleton: () => KeypointsFrame | null;
+    /** The STATIC model definitions — segments, landmarks, connections, groups. Emitted only
+     *  when the model set actually changes, never per frame: they are large, and cloning
+     *  them to the viewport worker every frame is what turns 30fps into single digits. */
+    subscribeToModels: (cb: ModelsCallback) => () => void;
+    getModels: () => ModelDefinition[] | null;
+    /** The per-frame numbers, one entry per tracked model. Join to a definition by `modelId`. */
+    subscribeToModelFrames: (cb: ModelFramesCallback) => () => void;
+    getLatestModelFrames: () => ResolvedModelFrame[] | null;
+}
+
+/** Index the current model definitions by id, for the per-frame join.
+ *
+ *  Kept in a ref and rebuilt only on a model change, so the hot path is a Map lookup rather
+ *  than anything that allocates. */
+export function useModelDefinitionsById(): React.RefObject<Map<string, ModelDefinition>> {
+    const source = useKeypointsSource();
+    const byId = useRef<Map<string, ModelDefinition>>(new Map());
+    const [, setRevision] = useState(0);
+
+    useEffect(() => {
+        const apply = (models: ModelDefinition[]): void => {
+            byId.current = new Map(models.map((m) => [m.model_id, m]));
+            setRevision((r) => r + 1);
+        };
+        const existing = source.getModels();
+        if (existing) apply(existing);
+        return source.subscribeToModels(apply);
+    }, [source]);
+
+    return byId;
 }
 
 const KeypointsSourceContext = createContext<KeypointsSource | null>(null);
@@ -61,25 +104,27 @@ export function useHasKeypointsSourceProvider(): boolean {
  */
 export function useKeypointsSource(): KeypointsSource {
     const ctx = useContext(KeypointsSourceContext);
-    // useServerOptional returns null when called outside ServerContextProvider
-    // (e.g. inside a Web Worker where only WorkerDataStore provides keypoints).
     const server = useServerOptional();
 
-    // Build the live adapter lazily so it doesn't allocate when a provider is present.
     const liveAdapter = useMemo<KeypointsSource | null>(() => {
         if (!server) return null;
         return {
+            isLive: true,
             subscribeToKeypoints: server.subscribeToKeypoints,
-            subscribeToSkeleton: server.subscribeToSkeleton,
             getLatestKeypoints: server.getLatestKeypoints,
-            getLatestSkeleton: server.getLatestSkeleton,
+            subscribeToModels: server.subscribeToModels,
+            getModels: server.getModels,
+            subscribeToModelFrames: server.subscribeToModelFrames,
+            getLatestModelFrames: server.getLatestModelFrames,
         };
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         server?.subscribeToKeypoints,
-        server?.subscribeToSkeleton,
         server?.getLatestKeypoints,
-        server?.getLatestSkeleton,
+        server?.subscribeToModels,
+        server?.getModels,
+        server?.subscribeToModelFrames,
+        server?.getLatestModelFrames,
     ]);
 
     const source = ctx ?? liveAdapter;

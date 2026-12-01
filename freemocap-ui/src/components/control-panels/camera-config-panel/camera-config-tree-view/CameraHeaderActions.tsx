@@ -62,26 +62,29 @@ export const CameraHeaderActions: React.FC = () => {
                 disabled={isRecording}
             />
 
+            <IconButton
+                icon="recommendexposure-icon"
+                ariaLabel={t('recommendExposureAll')}
+                onClick={handleRecommendExposure}
+                tooltip
+                tooltipText={isRecording ? t('stopRecordingFirst') : t('recommendExposureAll')}
+                tooltipPosition="pos-bottom"
+                disabled={connectedCameras.length === 0 || isLoading || isRecording || isStoppingCameras}
+            />
+
             {connectedCameras.length === 0 ? (
                 <ButtonSm
                     text={isLoading ? t('connecting') : t('connectCameras')}
                     iconClass={isLoading ? '' : ''}
                     onClick={handleUpdate}
                     textColor="text-black"
-                    className={isLoading ? 'disabled secondary' : 'secondary'}
+                    className={`secondary connection-idle-outline${isLoading ? ' disabled' : ''}`}
                     tooltip
                     tooltipText={t('connectCameras')}
                     tooltipPosition="pos-bottom-right"
                 />
             ) : (
                 <>
-                    <IconButton
-                        icon="recommendexposure-icon"
-                        onClick={handleRecommendExposure}
-                        tooltip
-                        tooltipText={t('recommendExposureAll')}
-                        tooltipPosition="pos-bottom"
-                    />
                     <IconButton
                         icon={isPaused ? 'play-icon' : 'pause-icon'}
                         onClick={handlePauseUnpause}

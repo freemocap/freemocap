@@ -1,243 +1,82 @@
-import React, { useCallback, useEffect, useRef } from "react";
-import SubactionHeader from "@/components/ui-components/SubactionHeader";
-import ToggleComponent from "@/components/ui-components/ToggleComponent";
-import ValueSelector from "@/components/ui-components/ValueSelector";
-import { useMocap } from "@/hooks/useMocap";
-import { useRealtimePipelineSync } from "@/hooks/useRealtimePipelineSync";
-import {
-  DEFAULT_REALTIME_FILTER_CONFIG,
-  RealtimeFilterConfig,
-} from "@/store/slices/mocap";
-import IconButton from "@/components/ui-components/IconButton";
-interface RTPthreeDReconstructionSettingsProps {
-  open: boolean;
-  onClose: () => void;
-}
+import React, {useEffect, useRef} from 'react';
+import {TemporalFilterControls} from '@/components/control-panels/realtime-panel/TemporalFilterControls';
+import {useRealtimePipelineSync} from '@/hooks/useRealtimePipelineSync';
+import SkeletonAnchorSetting from '@/components/mocap-setup/skeleton-anchor-setting';
+import SettingRow from '@/components/common/settings-layout/setting-row';
+import SettingsGroupHeading from '@/components/common/settings-layout/settings-group-heading';
+import SettingToggleSwitch from '@/components/common/settings-layout/setting-toggle-switch';
+import AnchoredInfo from '@/components/ui-components/AnchoredInfo';
+import IconButton from '@/components/ui-components/IconButton';
+import './realtime-settings.css';
 
-const RTPthreeDReconstructionSettings: React.FC<
-  RTPthreeDReconstructionSettingsProps
-> = ({ open, onClose }) => {
-  const modalRef = useRef<HTMLDivElement>(null);
+export const REALTIME_3D_SETTINGS_TITLE = '3D tracking settings';
 
-  const {
-    skeletonFilterConfig,
-    updateSkeletonFilterConfigLocalOnly,
-    replaceSkeletonFilterConfigLocalOnly,
-    isLoading,
-  } = useMocap();
-  const {
-    triggerRealtimeApply,
-    applyOrUpdatePipelineConfig,
-    pipelineConfig,
-    aggregatorConfig,
-  } = useRealtimePipelineSync();
-
-  const handleUpdateSkeletonFilterConfig = useCallback(
-    (updates: Partial<RealtimeFilterConfig>) => {
-      updateSkeletonFilterConfigLocalOnly(updates);
-      triggerRealtimeApply();
-    },
-    [updateSkeletonFilterConfigLocalOnly, triggerRealtimeApply],
-  );
-
-  const handleResetDefaults = useCallback(() => {
-    replaceSkeletonFilterConfigLocalOnly({ ...DEFAULT_REALTIME_FILTER_CONFIG });
-    triggerRealtimeApply();
-  }, [replaceSkeletonFilterConfigLocalOnly, triggerRealtimeApply]);
-
-  const handleSkeletonToggle = useCallback(
-    (value: boolean) =>
-      applyOrUpdatePipelineConfig({
-        ...pipelineConfig,
-        aggregator_config: { ...aggregatorConfig, skeleton_enabled: value },
-      }),
-    [applyOrUpdatePipelineConfig, pipelineConfig, aggregatorConfig],
-  );
-
-  useEffect(() => {
-    if (!open) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (modalRef.current && !modalRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    document.addEventListener("mousedown", handleClickOutside);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [open, onClose]);
-
-  if (!open) return null;
-
-  return (
-    <div
-      ref={modalRef}
-      className="RTP-settings-flyout pos-abs top-5 right-0 draggable border-1 border-black elevated-sharp flex flex-col p-1 bg-dark br-2 reveal fadeIn gap-1"
-    >
-      <div className="gap-1 flex flex-col right-0 p-2 bg-middark br-1 z-1">
-        {/* Header */}
-        <div className="flex justify-content-space-between items-center">
-          <SubactionHeader text="Point Gate settings" />
-          <div className="flex flex-row gap-1 items-center">
-            <IconButton
-              icon="clear-icon"
-              className="button sm"
-              onClick={handleResetDefaults}
-              disabled={isLoading}
-              tooltip
-              tooltipText="Reset to defaults"
-              tooltipPosition="pos-left"
-            />
-
-            <IconButton
-              icon="close-icon"
-              className="button sm"
-              onClick={onClose}
-            />
-          </div>
-        </div>
-
-        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-          <span className="text-sm">Max Reproj Error</span>
-
-          <ValueSelector
-            value={skeletonFilterConfig.max_reprojection_error_px}
-            min={5}
-            max={200}
-            step={1}
-            unit="px"
-            onChange={(v) =>
-              handleUpdateSkeletonFilterConfig({ max_reprojection_error_px: v })
-            }
-          />
-        </div>
-        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-          <span className="text-sm">Max Velocity</span>
-
-          <ValueSelector
-            value={skeletonFilterConfig.max_velocity_m_per_s}
-            min={5}
-            max={200}
-            step={1}
-            unit="m/s"
-            onChange={(v) =>
-              handleUpdateSkeletonFilterConfig({ max_velocity_m_per_s: v })
-            }
-          />
-        </div>
-        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-          <span className="text-sm">Max Rejected streaks</span>
-
-          <ValueSelector
-            value={skeletonFilterConfig.max_rejected_streak}
-            min={1}
-            max={30}
-            step={1}
-            unit=""
-            onChange={(v) =>
-              handleUpdateSkeletonFilterConfig({ max_rejected_streak: v })
-            }
-          />
-        </div>
-
-        <SubactionHeader text="One Euro Filter" />
-        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-          <span className="text-sm">Min Cutoff</span>
-          <ValueSelector
-            value={skeletonFilterConfig.min_cutoff}
-            min={0.0001}
-            max={0.1}
-            step={0.0005}
-            unit=""
-            onChange={(v) =>
-              handleUpdateSkeletonFilterConfig({ min_cutoff: v })
-            }
-          />
-        </div>
-        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-          <span className="text-sm">Beta</span>
-          <ValueSelector
-            value={skeletonFilterConfig.beta}
-            min={0}
-            max={5}
-            step={0.05}
-            unit=""
-            onChange={(v) => handleUpdateSkeletonFilterConfig({ beta: v })}
-          />
-        </div>
-        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-          <span className="text-sm">D Cutoff</span>
-          <ValueSelector
-            value={skeletonFilterConfig.d_cutoff}
-            min={0.1}
-            max={5}
-            step={0.1}
-            unit=""
-            onChange={(v) => handleUpdateSkeletonFilterConfig({ d_cutoff: v })}
-          />
-        </div>
-
-        <SubactionHeader text="Fabrik" />
-        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-          <span className="text-sm">Max iterations</span>
-          <ValueSelector
-            value={skeletonFilterConfig.fabrik_max_iterations}
-            min={1}
-            max={100}
-            step={1}
-            unit=""
-            onChange={(v) =>
-              handleUpdateSkeletonFilterConfig({ fabrik_max_iterations: v })
-            }
-          />
-        </div>
-
-        <SubactionHeader text="Body Model" />
-        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-          <span className="text-sm">Height</span>
-          <ValueSelector
-            value={skeletonFilterConfig.height_meters}
-            min={0.5}
-            max={3.0}
-            step={0.01}
-            unit="m"
-            onChange={(v) =>
-              handleUpdateSkeletonFilterConfig({ height_meters: v })
-            }
-          />
-        </div>
-        <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-          <span className="text-sm">Noise sigma</span>
-          <ValueSelector
-            value={skeletonFilterConfig.noise_sigma}
-            min={0.001}
-            max={0.05}
-            step={0.001}
-            unit="m"
-            onChange={(v) =>
-              handleUpdateSkeletonFilterConfig({ noise_sigma: v })
-            }
-          />
-        </div>
-
-        <ToggleComponent
-          text="Skeleton"
-          isToggled={aggregatorConfig.skeleton_enabled}
-          onToggle={handleSkeletonToggle}
-          disabled={isLoading}
-        />
-      </div>
-    </div>
-  );
+const OVERVIEW_INFO = {
+    title: 'Realtime 3D processing',
+    text: <>
+        <p>Each processed frame runs: 2D confidence checks → optional image smoothing → triangulation → velocity
+            rejection → optional spatial smoothing → timed gap recovery → skeleton fitting and continuity.</p>
+        <p>Skeleton settings apply immediately. Filter settings apply together when you submit them, and the
+            processing worker confirms them on the next processed frame.</p>
+    </>,
 };
 
-export default RTPthreeDReconstructionSettings;
+const SKELETON_GROUP_INFO = {
+    title: 'Skeleton',
+    text: <p>How the connected skeleton is placed on the triangulated keypoints. These settings apply immediately.</p>,
+};
+
+const FIT_SKELETON_INFO = {
+    title: 'Skeleton fitting',
+    text: <>
+        <p>Fits the connected skeleton to the triangulated keypoints every frame: segment lengths are scaled to
+            the person and the skeleton is placed from the anchor segment.</p>
+        <p><em>When off, the 3D view shows the triangulated keypoints without a fitted skeleton.</em></p>
+    </>,
+};
+
+/** Non-modal settings for realtime 3D processing, opened from the streaming toolbar. */
+export default function RTPthreeDReconstructionSettings({open, onClose, anchorRef}: {
+    open: boolean;
+    onClose: () => void;
+    /** The trigger's container: clicks there belong to the trigger's own toggle, not "outside". */
+    anchorRef?: React.RefObject<HTMLElement | null>;
+}) {
+    const modalRef = useRef<HTMLDivElement>(null);
+    const {pipelineConfig, aggregatorConfig, applyOrUpdatePipelineConfig} = useRealtimePipelineSync();
+    useEffect(() => {
+        if (!open) return;
+        const keyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+        const outsideClick = (event: MouseEvent) => {
+            const inside = anchorRef?.current ?? modalRef.current;
+            if (!inside?.contains(event.target as Node)) onClose();
+        };
+        window.addEventListener('keydown', keyDown);
+        document.addEventListener('mousedown', outsideClick);
+        return () => {window.removeEventListener('keydown', keyDown); document.removeEventListener('mousedown', outsideClick);};
+    }, [open, onClose, anchorRef]);
+    if (!open) return null;
+    return <div ref={modalRef} role="dialog" aria-label={REALTIME_3D_SETTINGS_TITLE}
+        className="realtime-settings-flyout border-1 border-black elevated-sharp bg-dark br-2 p-1">
+        <div className="realtime-settings-panel bg-middark br-1">
+            <header className="realtime-settings-header">
+                <h2 className="realtime-settings-title">{REALTIME_3D_SETTINGS_TITLE}</h2>
+                <AnchoredInfo title={OVERVIEW_INFO.title} text={OVERVIEW_INFO.text}/>
+                <IconButton icon="close-icon" ariaLabel={`Close ${REALTIME_3D_SETTINGS_TITLE}`} className="icon-size-25"
+                    onClick={onClose}/>
+            </header>
+            <div className="realtime-settings-body">
+                <SettingsGroupHeading text="Skeleton" info={SKELETON_GROUP_INFO}/>
+                <SkeletonAnchorSetting value={aggregatorConfig.anchor_segment_name} onChange={value => applyOrUpdatePipelineConfig({
+                    ...pipelineConfig, aggregator_config: {...aggregatorConfig, anchor_segment_name: value},
+                })}/>
+                <SettingRow label="Fit skeleton" info={FIT_SKELETON_INFO}
+                    control={<SettingToggleSwitch label="Fit skeleton" isToggled={aggregatorConfig.skeleton_fitting_enabled}
+                        onToggle={enabled => applyOrUpdatePipelineConfig({
+                            ...pipelineConfig, aggregator_config: {...aggregatorConfig, skeleton_fitting_enabled: enabled},
+                        })}/>}/>
+                <TemporalFilterControls/>
+            </div>
+        </div>
+    </div>;
+}

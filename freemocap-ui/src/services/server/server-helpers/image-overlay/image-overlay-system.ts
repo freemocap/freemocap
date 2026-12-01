@@ -41,11 +41,10 @@ export interface DrawStyle {
     labelStroke: string;
     labelFontSize: number;
     showLabels: boolean;
-}
-
-export interface ObservationMetadata {
-    frame_number: number;
-    [key: string]: any;  // Allow additional metadata
+    /** False = stroke-only (open circle); default true = filled (closed) circle. */
+    fillPoint?: boolean;
+    /** False = draw the filled circle only (no stroke outline); default true. */
+    drawStroke?: boolean;
 }
 
 export abstract class BaseOverlayRenderer {
@@ -133,19 +132,23 @@ export abstract class BaseOverlayRenderer {
             // Skip invalid points
             if (!this.isValidPoint(point)) continue;
 
-            // Optional visibility threshold
-            if (point.visibility !== undefined && point.visibility < 0.5) continue;
+            // Draw filled circle (unless the style declares an open circle)
+            if (style.fillPoint !== false) {
+                this.ctx.fillStyle = style.pointColor;
+                this.ctx.beginPath();
+                this.ctx.arc(point.x, point.y, style.pointRadius, 0, Math.PI * 2);
+                this.ctx.fill();
+            }
 
-            // Draw filled circle
-            this.ctx.fillStyle = style.pointColor;
-            this.ctx.beginPath();
-            this.ctx.arc(point.x, point.y, style.pointRadius, 0, Math.PI * 2);
-            this.ctx.fill();
-
-            // Draw stroke
-            this.ctx.strokeStyle = style.pointStroke;
-            this.ctx.lineWidth = 2;
-            this.ctx.stroke();
+            // Draw stroke (the outline for a filled dot, or the circle itself
+            // for an open marker). Skipped when the style says no stroke.
+            if (style.drawStroke !== false) {
+                this.ctx.strokeStyle = style.pointStroke;
+                this.ctx.lineWidth = 2;
+                this.ctx.beginPath();
+                this.ctx.arc(point.x, point.y, style.pointRadius, 0, Math.PI * 2);
+                this.ctx.stroke();
+            }
 
             // Draw label if enabled
             if (style.showLabels && point.id !== undefined) {
@@ -261,35 +264,6 @@ export abstract class BaseOverlayRenderer {
         // Draw fill
         this.ctx.fillStyle = fillColor;
         this.ctx.fillText(text, x, y);
-    }
-
-    /**
-     * Draw info overlay with metadata
-     */
-    protected drawInfoOverlay(
-        metadata: ObservationMetadata,
-        additionalInfo?: string[]
-    ): void {
-        const lines: string[] = [
-            `Frame: ${metadata.frame_number}`,
-            ...(additionalInfo || [])
-        ];
-
-        // Calculate background size
-        const lineHeight = 25;
-        const bgHeight = lines.length * lineHeight + 10;
-        const bgWidth = 500;
-
-        // Draw background
-        this.ctx.fillStyle = this.INFO_BG;
-        this.ctx.fillRect(5, 5, bgWidth, bgHeight);
-
-        // Draw lines
-        let y = 25;
-        for (const line of lines) {
-            this.drawText(line, 10, y, 14, this.TEXT_COLOR, this.TEXT_STROKE, 2);
-            y += lineHeight;
-        }
     }
 
     /**

@@ -5,8 +5,14 @@ import { CameraViewsGrid } from "@/components/camera-views/CameraViewsGrid";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { ThreeJsCanvas } from "@/components/viewport3d/ThreeJsCanvas";
 import { SettingsOverlay } from "@/components/ui-components/SettingsOverlay";
+import {useAppSelector} from '@/store';
+import {selectLoadedCalibration} from '@/store/slices/calibration';
 
 export type LayoutDirection = "vertical" | "horizontal";
+
+// The 3D viewport may be dragged over the camera grid only down to this share;
+// hide it with the 3D view setting to give the cameras the whole area.
+const CAMERA_GRID_MIN_PCT = 40;
 
 export interface CameraSettings {
   columns: number | null;
@@ -15,6 +21,7 @@ export interface CameraSettings {
 }
 
 export const StreamingViewPage = () => {
+  const calibration = useAppSelector(selectLoadedCalibration);
   const [resetKey, setResetKey] = useState<number>(0);
   const [settings, setSettings] = useState<CameraSettings>({
     columns: null,
@@ -50,7 +57,7 @@ export const StreamingViewPage = () => {
               key={`main-panels-${resetKey}-${settings.layoutDirection}`}
               direction={settings.layoutDirection}
             >
-              <Panel defaultSize={60} minSize={20}>
+              <Panel defaultSize={60} minSize={CAMERA_GRID_MIN_PCT}>
                 <div className="streaming-page-camera-feed-container br-2 h-full overflow-y">
                   <ErrorBoundary>
                     <CameraViewsGrid
@@ -72,7 +79,7 @@ export const StreamingViewPage = () => {
 
               <Panel defaultSize={40} minSize={10}>
                 <div className="h-full 3d-viewport-master">
-                  <ThreeJsCanvas />
+                  <ThreeJsCanvas calibration={calibration}/>
                 </div>
               </Panel>
             </PanelGroup>

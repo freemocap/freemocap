@@ -64,18 +64,6 @@ export const AutoUpdateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setErrorMessage(null);
 
         try {
-            // // TEMP ERROR MOCK:
-            // throw new Error('Simulated update check failure');
-
-            // TEMP TEST MOCK:
-            // const result = {
-
-            //     available: false,
-            //     version: '100.0.0-test',
-            //     currentVersion: '2.0.0-alpha.25',
-            // };
-
-            // REAL VERSION:
             const result = await api.app.checkForUpdate.mutate();
 
             if (result.available) {

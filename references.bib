@@ -1,3 +1,908 @@
+% Repository bibliography. See CITATIONS.md for format and review semantics.
+% Stable keys; UTF-8, braced fields; provenance fields retained on export.
+
+@inproceedings{dennisMisunas1974,
+  author = {Dennis, Jack B. and Misunas, David P.},
+  title = {A preliminary architecture for a basic data-flow processor},
+  url = {https://doi.org/10.1145/642089.642111},
+  urldate = {2026-10-10},
+  review = {metadata},
+  claim = {Historical reference for operand-driven dataflow computer architecture.},
+  year = {1974},
+  doi = {10.1145/642089.642111},
+  booktitle = {Proceedings of the 2nd Annual Symposium on Computer Architecture},
+  note = {Title and bibliographic listing inspected; full paper not reviewed.}
+}
+
+@inproceedings{kahn1974,
+  author = {Kahn, Gilles},
+  title = {The semantics of a simple language for parallel programming},
+  url = {https://www.cs.columbia.edu/~sedwards/papers/kahn1974semantics.pdf},
+  urldate = {2026-10-10},
+  review = {metadata},
+  claim = {Foundational reference for the semantics of communicating process networks.},
+  year = {1974},
+  booktitle = {Information Processing 74},
+  note = {PDF located; no extractable full text reviewed in this audit. Detailed theorem claims require primary-text review.}
+}
+
+@article{leeMesserschmitt1987,
+  author = {Lee, Edward A. and Messerschmitt, David G.},
+  title = {Synchronous Data Flow},
+  url = {https://ptolemy.berkeley.edu/publications/papers/87/synchdataflow/},
+  urldate = {2026-10-10},
+  review = {abstract},
+  claim = {Known consumption and production rates enable static scheduling of signal-processing dataflow graphs.},
+  year = {1987},
+  journal = {Proceedings of the IEEE},
+  volume = {75},
+  number = {9},
+  pages = {1235--1245},
+  note = {Authors' publication page and abstract inspected; full article not read.}
+}
+
+@incollection{leeNeuendorfferZhou2014,
+  author = {Lee, Edward A. and Neuendorffer, Stephen and Zhou, Gang},
+  title = {Dataflow},
+  url = {https://ptolemy.eecs.berkeley.edu/books/Systems/chapters/Dataflow.pdf},
+  urldate = {2026-10-10},
+  review = {excerpt},
+  claim = {Models of computation define execution semantics; synchronous dataflow uses declared token rates, and related models include dynamic dataflow and Petri nets.},
+  year = {2014},
+  booktitle = {System Design, Modeling, and Simulation using Ptolemy II},
+  editor = {Ptolemaeus, Claudius},
+  publisher = {Ptolemy.org},
+  note = {Selected chapter sections on models, rates, scheduling and related formalisms inspected; not a complete book review.}
+}
+
+@misc{niLabviewDataflow,
+  author = {{National Instruments}},
+  title = {Block Diagram Data Flow},
+  url = {https://www.ni.com/docs/en-GB/bundle/labview/page/block-diagram-data-flow.html},
+  urldate = {2026-10-10},
+  review = {excerpt},
+  claim = {LabVIEW nodes execute when required inputs are available; diagram position does not establish execution order.},
+  note = {Selected documentation text inspected; scope is the stated claim, not a full product or implementation audit.}
+}
+
+@misc{gstreamerPads,
+  author = {{GStreamer Project}},
+  title = {Pads and capabilities},
+  url = {https://gstreamer.freedesktop.org/documentation/application-development/basics/pads.html},
+  urldate = {2026-10-10},
+  review = {excerpt},
+  claim = {Source and sink pads connect streams with explicit media capabilities.},
+  note = {Selected documentation text inspected; scope is the stated claim, not a full product or implementation audit.}
+}
+
+@misc{gstreamerScheduling,
+  author = {{GStreamer Project}},
+  title = {Scheduling},
+  url = {https://gstreamer.freedesktop.org/documentation/additional/design/scheduling.html},
+  urldate = {2026-10-10},
+  review = {excerpt},
+  claim = {GStreamer distinguishes push and pull scheduling of media data.},
+  note = {Selected documentation text inspected; scope is the stated claim, not a full product or implementation audit.}
+}
+
+@misc{microsoftDirectshowDataflow,
+  author = {{Microsoft}},
+  title = {Data Flow in the Filter Graph},
+  url = {https://learn.microsoft.com/en-us/windows/win32/directshow/data-flow-in-the-filter-graph},
+  urldate = {2026-10-10},
+  review = {excerpt},
+  claim = {DirectShow documents filter graph data flow, transports, samples, allocators and filter states; it is a legacy API.},
+  note = {Selected documentation text inspected; scope is the stated claim, not a full product or implementation audit.}
+}
+
+@misc{onnxIR,
+  author = {{ONNX Project}},
+  title = {Open Neural Network Exchange Intermediate Representation specification},
+  url = {https://github.com/onnx/onnx/blob/main/docs/IR.md},
+  urldate = {2026-10-10},
+  review = {excerpt},
+  claim = {ONNX defines typed computational graph inputs and outputs, operator nodes and acyclic graph structure.},
+  note = {Selected documentation text inspected; scope is the stated claim, not a full product or implementation audit.}
+}
+
+@misc{opencvGAPI,
+  author = {{OpenCV Project}},
+  title = {Graph API},
+  url = {https://docs.opencv.org/4.13.0/d0/d1e/gapi.html},
+  urldate = {2026-10-10},
+  review = {excerpt},
+  claim = {G-API separates declarative image-processing graphs from backend implementations.},
+  note = {Selected documentation text inspected; scope is the stated claim, not a full product or implementation audit.}
+}
+
+@misc{daskSpecification,
+  author = {{Dask Developers}},
+  title = {Specification},
+  url = {https://docs.dask.org/en/stable/spec.html},
+  urldate = {2026-10-10},
+  review = {excerpt},
+  claim = {Dask represents tasks and data dependencies as a directed acyclic graph in Python.},
+  note = {Selected documentation text inspected; scope is the stated claim, not a full product or implementation audit.}
+}
+
+@misc{daskVisualization,
+  author = {{Dask Developers}},
+  title = {Visualize task graphs},
+  url = {https://docs.dask.org/en/stable/graphviz.html},
+  urldate = {2026-10-10},
+  review = {excerpt},
+  claim = {Dask can visualize the task graph used for computation.},
+  note = {Selected documentation text inspected; scope is the stated claim, not a full product or implementation audit.}
+}
+
+@misc{beamModel,
+  author = {{Apache Software Foundation}},
+  title = {Basics of the Beam model},
+  url = {https://beam.apache.org/documentation/basics/},
+  urldate = {2026-10-10},
+  review = {excerpt},
+  claim = {Beam distinguishes bounded and unbounded collections within a common pipeline model.},
+  note = {Selected documentation text inspected; scope is the stated claim, not a full product or implementation audit.}
+}
+
+@misc{obsSources,
+  author = {{OBS Project}},
+  title = {Source API Reference},
+  url = {https://docs.obsproject.com/reference-sources},
+  urldate = {2026-10-10},
+  review = {excerpt},
+  claim = {OBS exposes sources, filters and scene-related source types.},
+  note = {Selected documentation text inspected; scope is the stated claim, not a full product or implementation audit.}
+}
+
+@misc{betterBibtexExport,
+  author = {{Better BibTeX Contributors}},
+  title = {Exporting items},
+  url = {https://retorque.re/zotero-better-bibtex/exporting/},
+  urldate = {2026-10-10},
+  review = {excerpt},
+  claim = {Better BibTeX supports bibliography export, citation keys and custom fields.},
+  note = {Selected documentation text inspected; scope is the stated claim, not a full product or implementation audit.}
+}
+
+@misc{skellyspeakGraph2026,
+  author = {{FreeMoCap Project}},
+  title = {SkellySpeak graph implementation and repository citation conventions},
+  url = {https://github.com/freemocap/skellyspeak},
+  urldate = {2026-10-10},
+  review = {source-code},
+  claim = {Native executable graph definitions feed generated inspection contracts; repository citations use stable keys with review and claim metadata.},
+  note = {Local checkout inspected 2026-10-10. Graph audit based on HEAD e84b44e2c4d3682d8ba4eb9a925ed713f092e61a plus uncommitted work; AGENTS.md and references.bib inspected separately for bibliography conventions. Not a claim that the public commit contains all inspected changes.}
+}
+
+@misc{skellytrackerBatchSessions2026,
+  title = {{SkellyTracker} camera batching and shared session implementation},
+  author = {{FreeMoCap}},
+  url = {https://github.com/freemocap/skellytracker/tree/2b7c047c272506eefbac5a2f0805bced2d20525f},
+  urldate = {2026-10-11},
+  review = {source-code},
+  claim = {Tracker.process_batch owns camera batching and per-camera state updates; SharedSessionPool owns reusable sessions and tracker leases. MediaPipe video detectors consume explicit context timestamps, otherwise processing wall time, and their BaseOptions do not request a GPU delegate.},
+  note = {Inspected installed Python source for Tracker.process_batch, SharedSessionPool.create_tracker, detection-stage per-camera instances, MediaPipe sessions and body, hand and face detectors, and ONNX sessions. Installed direct_url provenance matches core uv.lock at this revision; not a remote-branch freshness check. Runtime comparisons are documented separately and provider registration is not per-kernel profiling.}
+}
+
+@misc{microsoftReplaceFileW,
+  author = {{Microsoft}},
+  title = {{ReplaceFileW} function},
+  url = {https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew},
+  urldate = {2026-10-11},
+  review = {full-text},
+  claim = {Error 1175 preserves both file names, whereas errors 1176 and 1177 can change the file state; retry logic must distinguish these outcomes.}
+}
+
+@misc{skellycamVideoWriter2026,
+  title = {{SkellyCam} {PyAV} video writer},
+  author = {{FreeMoCap}},
+  url = {https://github.com/freemocap/skellycam/blob/6b9ebe171e91dadacca04f99d9b6e7391c948f3e/skellycam/core/recorders/videos/pyav_video_writer.py},
+  urldate = {2026-10-11},
+  review = {source-code},
+  claim = {The installed writer creates a libx264 stream with CRF 18 and the fast preset without explicitly setting codec thread count.},
+  note = {Inspected the installed Python source and distribution direct_url.json at the pinned commit. No changes to SkellyCam; thread-budget changes were isolated diagnostic experiments in FreeMoCap.}
+}
+
+@misc{skellycamManagedWorkers2026,
+  title = {{SkellyCam} managed worker lifecycle and registry},
+  author = {{FreeMoCap}},
+  url = {https://github.com/freemocap/skellycam/tree/6b9ebe171e91dadacca04f99d9b6e7391c948f3e/skellycam/core/ipc/process_management},
+  urldate = {2026-10-11},
+  review = {source-code},
+  claim = {Managed workers support process and thread execution, owner-scoped shutdown flags, and escalating cleanup; registry failure domains follow shared shutdown-flag identity.},
+  note = {Reviewed the installed managed_worker.py and worker_registry.py at the commit reported by distribution metadata. Annotation integration retains independent owner flags and closes only its own workers.}
+}
+
+
+@misc{arrowParquetWriter,
+  title = {{PyArrow} Parquet write_table API},
+  author = {{Apache Software Foundation}},
+  url = {https://arrow.apache.org/docs/python/generated/pyarrow.parquet.write_table.html},
+  urldate = {2026-10-11},
+  review = {excerpt},
+  claim = {Row group size, per-column dictionary encoding and compression are explicit writer controls; the documented table row-group default is at most 1048576 rows.},
+  note = {Reviewed parameter documentation in version 25.0.1; local experiments use installed PyArrow 26.0.0. This source does not promise universal write throughput.}
+}
+
+@misc{parquetRowGroupGuidance,
+  title = {{Apache Parquet} configurations},
+  author = {{Apache Software Foundation}},
+  url = {https://parquet.apache.org/docs/file-format/configurations/},
+  urldate = {2026-10-11},
+  review = {excerpt},
+  claim = {Larger row groups improve sequential IO opportunities while requiring more write buffering.},
+  note = {The 512 MB to 1 GB recommendation is explicitly discussed alongside HDFS block sizing, not a universal prescription for a local scientific recording.}
+}
+
+@misc{arrowBenchmarkWorkflow,
+  title = {{Apache Arrow} benchmarks},
+  author = {{Apache Software Foundation}},
+  url = {https://arrow.apache.org/docs/developers/benchmarks.html},
+  urldate = {2026-10-11},
+  review = {excerpt},
+  claim = {Arrow provides a benchmark suite with persisted results and comparison tooling.},
+  note = {Reviewed benchmark execution documentation; no hardware-matched absolute performance result was obtained. The external Conbench file-write results page was inaccessible during this review.}
+}
+
+@misc{skellyforgeQuaternionMath2026,
+  title = {{SkellyForge} quaternion rotation and temporal roll resolution},
+  author = {{FreeMoCap}},
+  url = {https://github.com/freemocap/skellyforge/tree/0ede33e0a6e323dcd4f4b9de2e1b4fc9eff5e41d/skellyforge/core},
+  urldate = {2026-10-11},
+  review = {source-code},
+  claim = {Scalar vector rotation uses two NumPy cross products; the existing batch helper rotates every supplied vector by every supplied quaternion. Continuous roll resolution carries previous-pose and parent-segment dependencies.},
+  note = {Inspected installed rotation_quaternion.py, roll_resolution.py and coordinate_frame_ops.py. Revision verified from distribution direct_url.json. Also inspected skeleton synthesis, hydration, scale fitting, joint poses, rigid-body diagnostics and center-of-mass modules on 2026-10-12 for the math-loop audit. Local diagnostic replacements do not modify this dependency.}
+}
+
+@misc{skellycamFrameStorage2026,
+  title = {{SkellyCam} structured frame storage and shared-memory ring buffer},
+  author = {{FreeMoCap}},
+  url = {https://github.com/freemocap/skellycam/tree/6b9ebe171e91dadacca04f99d9b6e7391c948f3e/skellycam/core},
+  urldate = {2026-10-12},
+  review = {source-code},
+  claim = {Frames contain aligned metadata and uint8 image fields; multi-camera records contain one field per camera; ring-buffer read methods copy records into consumer arrays.},
+  note = {Read installed frame_dtype_factories.py and ring_buffer_shared_memory.py; revision verified from installed distribution metadata. No dependency changes.}
+}
+
+@misc{onnxruntimeIoBinding,
+  title = {{ONNX Runtime} I/O Binding},
+  author = {{Microsoft}},
+  url = {https://onnxruntime.ai/docs/performance/tune-performance/iobinding.html},
+  urldate = {2026-10-12},
+  review = {full-text},
+  claim = {CPU inputs and requested CPU outputs incur device transfers during Run; I/O binding permits explicit device input and output allocation.}
+}
+
+@misc{tensorrtBatchSizing,
+  title = {{NVIDIA TensorRT} Developer Guide, version 10.0 early access},
+  author = {{NVIDIA}},
+  url = {https://docs.nvidia.com/deeplearning/tensorrt/archives/tensorrt-1000-ea/pdf/TensorRT-Developer-Guide.pdf},
+  urldate = {2026-10-12},
+  review = {excerpt},
+  claim = {Batching can improve inference throughput, but smaller batches can outperform larger ones because of cache effects; benchmark multiple sizes.},
+  note = {Reviewed the indexed batching excerpt only. TensorRT guidance motivates measurement and does not establish a speedup for this project's ONNX Runtime CUDA provider.}
+}
+
+@inproceedings{zhuDeepFeatureFlow2017,
+  title = {Deep Feature Flow for Video Recognition},
+  author = {Zhu, Xizhou and Xiong, Yuwen and Dai, Jifeng and Yuan, Lu and Wei, Yichen},
+  booktitle = {Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition},
+  year = {2017},
+  pages = {2349--2358},
+  url = {https://openaccess.thecvf.com/content_cvpr_2017/html/Zhu_Deep_Feature_Flow_CVPR_2017_paper.html},
+  urldate = {2026-10-12},
+  review = {abstract},
+  claim = {Sparse keyframe convolutional computation with flow-based feature propagation is an established video-recognition acceleration approach.},
+  note = {Reviewed the publisher abstract and metadata; this does not validate the proposed bounding-box interpolation algorithm or establish a coverage guarantee.}
+}
+
+
+@misc{scipyRotationQuaternion,
+  title = {{SciPy} Rotation.as_quat documentation},
+  author = {{SciPy community}},
+  url = {https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.transform.Rotation.as_quat.html},
+  urldate = {2026-10-12},
+  review = {full-text},
+  claim = {Unit quaternions q and -q represent the same rotation; scalar-first ordering must be explicit.}
+}
+
+@misc{scipyRotationEuler,
+  title = {{SciPy} Rotation.as_euler documentation},
+  author = {{SciPy community}},
+  url = {https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.transform.Rotation.as_euler.html},
+  urldate = {2026-10-12},
+  review = {full-text},
+  claim = {Euler angles have sequence-dependent ranges and nonunique components at gimbal lock; uppercase axes designate intrinsic sequences.}
+}
+
+@misc{scipyRotationMagnitude,
+  title = {{SciPy} Rotation.magnitude documentation},
+  author = {{SciPy community}},
+  url = {https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.transform.Rotation.magnitude.html},
+  urldate = {2026-10-12},
+  review = {full-text},
+  claim = {Rotation magnitude returns the rotation angle in radians in the interval zero to pi.}
+}
+
+@misc{freemocapNotebookV182,
+  title = {{FreeMoCap} v1.8.2 generated notebook template},
+  author = {{FreeMoCap contributors}},
+  url = {https://github.com/freemocap/freemocap/blob/a1cd374ac7c186d78d0552b8f69bf59be2f4bdcc/freemocap/core_processes/export_data/generate_jupyter_notebook/freemocap_template.ipynb},
+  urldate = {2026-10-14},
+  review = {source-code},
+  claim = {The generated V1 notebook walks through library imports, editable joint selection, Plotly coordinate trajectories, and animated 3D points.},
+  note = {Reviewed the complete template and generator from local tag v1.8.2. Adapted to V2 Parquet channels, saved timing, and metadata; the old center-of-mass file and fixed MediaPipe index list are not assumed. Remote latest-tag verification was unavailable.}
+}
+
+@misc{vscodeCommandLine,
+ title = {Visual Studio Code Command Line Interface},
+ author = {{Microsoft}},
+ url = {https://code.visualstudio.com/docs/configure/command-line},
+ urldate = {2026-10-14},
+ review = {excerpt},
+ claim = {VS Code supports opening project folders through vscode URLs.},
+ note = {Reviewed Opening VS Code with URLs for playback folder launching.}
+}
+@misc{electronAppProtocol,
+ title = {Electron app API},
+ author = {{Electron contributors}},
+ url = {https://www.electronjs.org/docs/latest/api/app},
+ urldate = {2026-10-14},
+ review = {excerpt},
+ claim = {getApplicationNameForProtocol returns a handler name or an empty string.},
+ note = {Reviewed protocol handler lookup and platform differences in returned names.}
+}
+@misc{electronShellExternal,
+ title = {Electron shell API},
+ author = {{Electron contributors}},
+ url = {https://www.electronjs.org/docs/latest/api/shell},
+ urldate = {2026-10-14},
+ review = {excerpt},
+ claim = {openExternal delegates URLs to the desktop handler with a 2081 character Windows limit.},
+ note = {Reviewed openExternal; OS handoff does not establish that the destination opened the folder.}
+}
+
+@misc{polarsParquetScan,
+  title = {Parquet - Polars user guide},
+  author = {{Polars contributors}},
+  url = {https://docs.pola.rs/user-guide/io/parquet/},
+  urldate = {2026-10-30},
+  review = {excerpt},
+  claim = {Lazy Parquet scans support predicate and projection pushdown before collecting selected data.},
+  note = {Reviewed read and scan guidance for the portable export notebook; performance remains workload dependent.}
+}
+
+@misc{polarsCsvScan,
+  title = {polars.scan_csv API reference},
+  author = {{Polars contributors}},
+  url = {https://docs.pola.rs/api/python/stable/reference/api/polars.scan_csv.html},
+  urldate = {2026-10-30},
+  review = {excerpt},
+  claim = {Lazy CSV scans support projected columns, schema overrides and explicit null tokens.},
+  note = {Reviewed parameter and lazy scan documentation for timestamp reduction and generated CSV examples.}
+}
+
+@misc{mdnPopoverAPI,
+  title = {Popover API},
+  author = {{MDN contributors}},
+  url = {https://developer.mozilla.org/en-US/docs/Web/API/Popover_API},
+  urldate = {2026-10-14},
+  review = {excerpt},
+  claim = {Manual popovers render in the browser top layer without making the page modal.},
+  note = {Reviewed concepts and showPopover/hidePopover behavior for shared tooltip surfaces.}
+}
+
+@misc{skellycamRustCapture2026,
+  title = {SkellyCam selectable camera capture and native frame snapshots},
+  author = {{FreeMoCap contributors}},
+  url = {https://github.com/freemocap/skellycam/tree/6cb170f2d8013617051623c844c567d3dfeae1f2},
+  urldate = {2026-10-30},
+  review = {source-code},
+  claim = {Python groups expose shared memory while Rust groups expose owned frame snapshots; core adapts these to its worker transport.},
+  note = {Inspected the local committed camera managers, frame metadata, and shared-memory implementation.}
+}
+
+@misc{uvDependencyOverrides,
+  title = {uv dependency resolution and overrides},
+  author = {{Astral contributors}},
+  url = {https://docs.astral.sh/uv/concepts/resolution/},
+  urldate = {2026-10-30},
+  review = {full-text},
+  claim = {Global overrides replace transitive requirements, allowing core to consistently select its already-declared shared utility sources.}
+}
+
+@misc{microsoftCameraExposureUnits,
+  title = {CameraControlProperty enumeration},
+  author = {{Microsoft}},
+  url = {https://learn.microsoft.com/en-us/windows/win32/api/strmif/ne-strmif-cameracontrolproperty},
+  urldate = {2026-10-30},
+  review = {excerpt},
+  claim = {The Windows camera exposure property uses log-base-two seconds. This defines the setting's units, not the cause of a measured application throughput regression.},
+  note = {Reviewed the CameraControl Exposure definition during the live capture diagnosis; driver behavior and application throughput require separate measurements.}
+}
+@misc{reactThreeFiber950Configuration,
+  title = {{React Three Fiber} 9.5.0 root configuration implementation},
+  author = {Henschel, Paul and {React Three Fiber contributors}},
+  url = {https://github.com/pmndrs/react-three-fiber/blob/v9.5.0/packages/fiber/src/core/renderer.tsx},
+  urldate = {2026-10-30},
+  review = {source-code},
+  claim = {Root configure defaults an omitted frameloop option to always and updates the existing render-loop state. Resize callers must retain demand explicitly.},
+  note = {Inspected the installed 9.5.0 distribution's configure implementation; verified behavior with the actual production UI before and after resize.}
+}
+
+@misc{casiezOneEuroTuning,
+  title = {1 Euro Filter: algorithm, implementations and tuning},
+  author = {Casiez, Gery and Roussel, Nicolas and Vogel, Daniel},
+  url = {https://gery.casiez.net/1euro/},
+  urldate = {2026-10-31},
+  review = {full-text},
+  claim = {The authors recommend tuning minimum cutoff for slow-motion jitter with beta initially zero, then tuning beta for fast-motion lag; beta depends on the input data units.},
+  note = {Reviewed the authors' project page, not the full CHI paper; this guidance does not establish optimal FreeMoCap parameters or a missing-data policy.}
+}
+
+@misc{mediapipePoseTemporalFiltering,
+  title = {{MediaPipe} pose landmark temporal filtering graph},
+  author = {{Google AI Edge contributors}},
+  url = {https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/pose_landmark/pose_landmark_filtering.pbtxt},
+  urldate = {2026-10-31},
+  review = {source-code},
+  claim = {The graph separately smooths landmark visibility, normalized landmark coordinates and world landmark coordinates, with One Euro parameters and value scaling specific to the coordinate representation.},
+  note = {Reviewed the current master graph through its raw source. These are parallel output representations, not evidence that serial 2D and 3D filtering improves multi-camera triangulation; this review does not establish which graph is active in the installed detector.}
+}
+
+@article{karashchukAnipose2021,
+  title = {{Anipose}: A toolkit for robust markerless 3D pose estimation},
+  author = {Karashchuk, Pierre and Rupp, Katie L. and Dickinson, Evyn S. and Walling-Bell, Sarah and Sanders, Elischa and Azim, Eiman and Brunton, Bingni W. and Tuthill, John C.},
+  year = {2021},
+  journal = {Cell Reports},
+  volume = {36},
+  pages = {109730},
+  doi = {10.1016/j.celrep.2021.109730},
+  url = {https://faculty.washington.edu/tuthill/docs/anipose.pdf},
+  urldate = {2026-10-31},
+  review = {excerpt},
+  claim = {The Anipose video processing pipeline refines 2D detections and integrates temporal and spatial regularization during 3D reconstruction.},
+  note = {Reviewed the summary and pipeline description on article pages 1 and 2; this supports comparing filtering stages, not adopting offline regularization as a causal realtime algorithm or selecting a FreeMoCap gap duration.}
+}
+@misc{vmcProtocolSpecification,
+  title = {{VMC} Protocol specification},
+  author = {{VirtualMotionCaptureProtocol contributors}},
+  url = {https://protocol.vmc.info/english},
+  urldate = {2026-10-31},
+  review = {excerpt},
+  claim = {VMC uses OSC over UDP with root and named humanoid bone transforms; the specification links engine receiver implementations.},
+  note = {Reviewed communication format, receiver listings and root/bone transform sections for initial FreeMoCap interoperability planning. No receiver compatibility was tested.}
+}
+
+@misc{lslInternalsOverview,
+  title = {How liblsl works: overview},
+  author = {{Lab Streaming Layer contributors}},
+  url = {https://labstreaminglayer.readthedocs.io/projects/liblsl/internals/overview.html},
+  urldate = {2026-10-31},
+  review = {full-text},
+  claim = {LSL outlets publish streams described by channel count, format, nominal rate, source identity and XML metadata; inlets discover and receive streams.}
+}
+
+@misc{vrmAvatarFeatures,
+  title = {Features and contents of {VRM}},
+  author = {{VRM documentation contributors}},
+  url = {https://vrm.dev/en/vrm/vrm_features/},
+  urldate = {2026-11-01},
+  review = {excerpt},
+  claim = {VRM is a portable humanoid avatar asset format with standardized model information, rig and pose conventions; avatar assets are distinct from live motion transport.},
+  note = {Reviewed format overview, portability, coordinate-system and motion-standardization sections for separating Skelly asset work from VMC output. No Skelly asset or exporter was tested.}
+}
+
+@misc{evmc4uOriginalRigReceiver,
+  title = {{EVMC4U} ExternalReceiver},
+  author = {gpsnmeajp},
+  url = {https://raw.githubusercontent.com/gpsnmeajp/EasyVirtualMotionCaptureForUnity/master/EVMC4U/ExternalReceiver.cs},
+  urldate = {2026-11-01},
+  review = {source-code},
+  claim = {The receiver applies named bone local positions and rotations, with bone-position synchronization enabled by default and non-normalized VRM1 rig configuration.},
+  note = {Inspected declarations and BoneSynchronize in v5.0a source; no Unity execution is implied.}
+}
+
+@misc{vseeFacePreviewNormalizer,
+  title = {{VSeeFacePreview} bundled {UniGLTF} BoneNormalizer},
+  author = {{VSeeFacePreview and UniGLTF contributors}},
+  url = {https://github.com/emilianavt/VSeeFacePreview/blob/master/Assets/UniGLTF/MeshUtility/Runtime/BoneNormalizer.cs},
+  urldate = {2026-11-01},
+  review = {source-code},
+  claim = {NormalizeHierarchy and CopyAndBuild create a hierarchy with identity rotations and preserve world positions, removing authored rest-axis rotations for normalized avatars.},
+  note = {Inspected normalization functions and the bundled Vita prefab identity bone rotations; this is public preview source, not a claim to have inspected the installed proprietary receiver.}
+}
+
+@misc{vseeFacePreviewReceiver,
+  title = {{VSeeFacePreview} bundled {EVMC4U} ExternalReceiver},
+  author = {{VSeeFacePreview and EVMC4U contributors}},
+  url = {https://github.com/emilianavt/VSeeFacePreview/blob/master/Assets/EVMC4U/ExternalReceiver.cs},
+  urldate = {2026-11-01},
+  review = {source-code},
+  claim = {BoneSynchronizeSingle applies incoming local rotations directly and optionally applies local positions; incoming rotations therefore must match the receiver rest-axis convention.},
+  note = {Public preview implementation; actual installed VSeeFace position synchronization settings and rendered avatar behavior require separate acceptance.}
+}
+
+@misc{pylslOutletSource,
+  title = {pylsl StreamOutlet implementation},
+  author = {{Lab Streaming Layer contributors}},
+  url = {https://raw.githubusercontent.com/labstreaminglayer/pylsl/master/src/pylsl/outlet.py},
+  urldate = {2026-11-01},
+  review = {source-code},
+  claim = {Outlet push_sample accepts explicit timestamps and uses zero as the current-time sentinel; outlet disposal is managed through object lifetime.}
+}
+
+@misc{pylslInfoSource,
+  title = {pylsl StreamInfo implementation},
+  author = {{Lab Streaming Layer contributors}},
+  url = {https://raw.githubusercontent.com/labstreaminglayer/pylsl/master/src/pylsl/info.py},
+  urldate = {2026-11-01},
+  review = {source-code},
+  claim = {StreamInfo declares fixed channel count, metadata and source identity for an LSL stream.}
+}
+
+@misc{lslIntroduction,
+  title = {Introduction},
+  author = {{Lab Streaming Layer contributors}},
+  url = {https://labstreaminglayer.readthedocs.io/info/intro.html},
+  urldate = {2026-11-01},
+  review = {excerpt},
+  claim = {LSL supplies a transport library and sample, metadata, outlet and inlet abstractions for measurement time series; publishing uses its library rather than an application-specific TCP protocol.},
+  note = {Reviewed introduction and Streaming Layer API sections for bridge architecture; no FreeMoCap outlet or receiver was exercised.}
+}
+
+@misc{lslTimeSynchronizationGuide,
+  title = {Time Synchronization},
+  author = {{Lab Streaming Layer contributors}},
+  url = {https://labstreaminglayer.readthedocs.io/info/time_synchronization.html},
+  urldate = {2026-10-31},
+  review = {excerpt},
+  claim = {LSL sample timestamps use its local clock domain; other clock domains require explicit mapping for synchronization.},
+  note = {Reviewed documentation excerpts about local timestamps, clock offsets and mapping another clock to LSL time. FreeMoCap capture clock semantics have not been validated by this research.}
+}
+
+@misc{mediapipePythonDelegateSelection,
+  title = {{MediaPipe} Python BaseOptions delegate selection},
+  author = {{MediaPipe Authors}},
+  url = {https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/tasks/python/core/base_options.py},
+  urldate = {2026-10-31},
+  review = {source-code},
+  claim = {The Python task options default to the CPU delegate when none is provided; the documented GPU support is limited to Ubuntu.},
+  note = {Compared the upstream source with the locally installed MediaPipe 0.10.33 options implementation. This is not a GPU execution benchmark. Upstream master is mutable.}
+}
+
+@misc{mediapipeHandLandmarkerPython,
+  title = {Hand landmarks detection guide for Python},
+  author = {{Google AI Edge}},
+  url = {https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker/python},
+  urldate = {2026-10-31},
+  review = {excerpt},
+  claim = {VIDEO mode uses temporal tracking to avoid palm detection on every frame; detection and tracking failures can trigger palm detection again. VIDEO calls block until processing completes.},
+  note = {Reviewed running modes, thresholds, timestamps, execution behavior and output coordinate descriptions for mixed RTMW and MediaPipe detector planning. No mixed-detector runtime was benchmarked.}
+}
+
+@misc{opencvZooMediapipeHandOnnx,
+  title = {Hand pose estimation from MediaPipe Handpose},
+  author = {{OpenCV Zoo contributors}},
+  url = {https://github.com/opencv/opencv_zoo/tree/main/models/handpose_estimation_mediapipe},
+  urldate = {2026-10-31},
+  review = {full-text},
+  claim = {The model README describes a MediaPipe hand estimator converted from TFLite to ONNX and warns that the int8 model can lose substantial accuracy.},
+  note = {Full review of the model README only. No model download, equivalence test, CUDA execution or latency measurement was performed. Repository main is mutable.}
+}
+
+@misc{yakhyoMediapipeHandsOnnx,
+  title = {Hand Landmark: palm detection and 21-point hand landmarks},
+  author = {{yakhyo}},
+  url = {https://github.com/yakhyo/mediapipe-hand-landmark-onnx},
+  urldate = {2026-10-31},
+  review = {excerpt},
+  claim = {The repository describes batch-capable ONNX palm and hand networks with separate decoding, suppression and rotated crop mapping, illustrating that porting the network is not the complete task pipeline.},
+  note = {Reviewed model provenance, tensor interfaces and preprocessing sections of the README. Its models and parity claims were not independently validated.}
+}
+
+@misc{skellytrackerSidecarReview2026,
+  title = {{SkellyTracker} model sidecar implementation and specification},
+  author = {{SkellyTracker contributors}},
+  url = {https://github.com/freemocap/skellytracker/tree/6560685cfe9411a27f5a7ca6192f91cc4ac506c3},
+  urldate = {2026-10-31},
+  review = {source-code},
+  claim = {Sidecars describe ONNX artifacts, preprocessing and output metadata and connect to existing sessions; the reviewed runtime retains detector classes and lacks generic discovery and several pose decoders, so the metadata contract alone does not implement arbitrary model integration or tracking composition.},
+  note = {Inspected core/sidecar, processing/simcc_decode.py and sidecar implementation/specification documents at the verified PR 81 head. PR 84 head 069ef01ffcf754ea05596c002071cd7858f2f8e7 appears in PR 81 commit history. No merge or runtime benchmark was performed in this assessment.}
+}
+
+@misc{skellytrackerFactoryPr90,
+  title = {{SkellyTracker} tracker factory pull request 90},
+  author = {{philipqueen}},
+  url = {https://github.com/freemocap/skellytracker/pull/90},
+  urldate = {2026-10-31},
+  review = {source-code},
+  claim = {The proposed factory recursively discovers session requirements through detector registries and constructs trackers from their configuration.},
+  note = {Reviewed patch at head 46d3454fd17d504f7d406d04f87497a2af1bbd2a against current Core session construction and sharing. No integration tests or merge performed.}
+}
+
+@misc{freemocapBatchedPosthocPr910,
+  title = {{FreeMoCap} run batched in posthoc pull request 910},
+  author = {{philipqueen}},
+  url = {https://github.com/freemocap/freemocap/pull/910},
+  urldate = {2026-10-31},
+  review = {source-code},
+  claim = {The proposed posthoc skeleton tracking node centralizes per-camera inference into one tracker and processes camera images together through process_batch.},
+  note = {Reviewed patch at head 857c334a4b7af0cf6765fc46b020d631bae7b381. Current sfn26 independently uses InferenceService and shared session pooling; the proposal was not benchmarked or merged in this review.}
+}
+
+@misc{freemocapExecutionProviderPr931,
+  title = {{FreeMoCap} expose execution providers in the GUI pull request 931},
+  author = {{philipqueen}},
+  url = {https://github.com/freemocap/freemocap/pull/931},
+  urldate = {2026-10-31},
+  review = {source-code},
+  claim = {The proposal adds provider selection and an endpoint based on ONNX Runtime available providers; it does not implement model precision conversion or TensorRT RTX acceleration.},
+  note = {Reviewed patch at head 3f833d9fa7f7469a1258d3f3a9ebe42a3878ac14. Its posthoc wiring targets VideoNode, whereas current sfn26 mocap inference uses InferenceService. No runtime validation performed.}
+}
+
+@misc{skellytrackerRtPosePr72,
+  title = {{SkellyTracker} RT pose implementation pull request 72},
+  author = {{philipqueen}},
+  url = {https://github.com/freemocap/skellytracker/pull/72},
+  urldate = {2026-10-31},
+  review = {metadata},
+  claim = {The author describes the experimental YOLO and ViT pose implementation as slower, more GPU intensive and less stable than the existing RTMPose tracker.},
+  note = {Reviewed PR description, changed-file inventory and draft status at head 02883da823435fc5b1eca545779c20b9704dea98. Author performance claims were not independently measured.}
+}
+
+@misc{skellytrackerMetricsPr79,
+  title = {{SkellyTracker} realtime pipeline metrics pull request 79},
+  author = {{Dom Scott}},
+  url = {https://github.com/freemocap/skellytracker/pull/79},
+  urldate = {2026-10-31},
+  review = {metadata},
+  claim = {The PR describes collecting metrics and publishing them over a WebSocket for a companion FreeMoCap performance interface.},
+  note = {Reviewed PR description and state only; this is instrumentation, not evidence of inference acceleration. Companion FreeMoCap PR 867 was closed without merging at review time.}
+}
+
+@misc{lslOutletConsumerReadiness,
+  title = {liblsl stream outlet consumer readiness},
+  author = {{LabStreamingLayer contributors}},
+  url = {https://labstreaminglayer.readthedocs.io/projects/liblsl/ref/outlet.html},
+  urldate = {2026-11-02},
+  review = {excerpt},
+  claim = {Outlets advertise streams and expose have_consumers and wait_for_consumers independently of receiver disk recording.},
+  note = {Read outlet creation and consumer methods; implementation uses nonblocking per-outlet have_consumers instead of blocking acquisition while waiting.}
+}
+
+@misc{lslNumericGroupingFaq,
+  title = {LSL frequently asked questions},
+  author = {{LabStreamingLayer contributors}},
+  url = {https://labstreaminglayer.readthedocs.io/info/faqs.html},
+  urldate = {2026-11-02},
+  review = {excerpt},
+  claim = {Compatible numeric quantities can share a common vector; splitting shared-timestamp samples across streams increases receiver complexity.},
+  note = {Reviewed Multiple data types in a single stream, local clock and timestamp accuracy sections.}
+}
+
+@misc{lslUserGuideDiscovery,
+  title = {LSL user guide basic operation},
+  author = {{LabStreamingLayer contributors}},
+  url = {https://labstreaminglayer.readthedocs.io/info/user_guide.html},
+  urldate = {2026-11-02},
+  review = {full-text},
+  claim = {Outlet discovery uses UDP queries and data uses inlet TCP connections; discovery and subscription are separate phases.},
+  note = {Reviewed the short Basic Operation page.}
+}
+
+@misc{labRecorderWorkflow,
+  title = {LabRecorder README},
+  author = {{LabStreamingLayer contributors}},
+  url = {https://raw.githubusercontent.com/labstreaminglayer/App-LabRecorder/master/README.md},
+  urldate = {2026-11-02},
+  review = {excerpt},
+  claim = {Update refreshes advertised streams; selected streams are recorded to XDF after Start.},
+  note = {Reviewed Usage and File Format; no GUI automation or XDF file validation was performed.}
+}
+
+@misc{pylsl1186InstalledWheel,
+  title = {pylsl 1.18.6 installed Python binding},
+  author = {{LabStreamingLayer contributors}},
+  url = {https://pypi.org/project/pylsl/1.18.6/},
+  urldate = {2026-11-02},
+  review = {source-code},
+  claim = {push_sample creates a ctypes sample array; push_chunk uses a contiguous NumPy buffer; stream metadata and irregular buffer units are explicit.},
+  note = {Audited installed canonical .venv/Lib/site-packages/pylsl/outlet.py and info.py for version1.18.6. Release URL identifies version; version-tag raw GitHub fetch was unavailable. No claim of end-to-end zero-copy.}
+}
+
+@misc{mdnCryptoRandomUUID,
+  author = {{MDN contributors}},
+  title = {Crypto: randomUUID() method},
+  url = {https://developer.mozilla.org/en-US/docs/Web/API/Crypto/randomUUID},
+  urldate = {2026-11-02},
+  review = {excerpt},
+  claim = {crypto.randomUUID() is available only in secure contexts and returns a version 4 UUID string.},
+  note = {Opening section and return value read in the page source, mdn/content files/en-us/web/api/crypto/randomuuid/index.md (main branch); the SecureContext_header macro marks the secure-context requirement. Matches the observed absence of crypto.randomUUID on a page served over plain HTTP from a LAN address in Chromium 156.}
+}
+
+@misc{mdnCryptoGetRandomValues,
+  author = {{MDN contributors}},
+  title = {Crypto: getRandomValues() method},
+  url = {https://developer.mozilla.org/en-US/docs/Web/API/Crypto/getRandomValues},
+  urldate = {2026-11-02},
+  review = {excerpt},
+  claim = {getRandomValues() is the only member of the Crypto interface usable from an insecure context.},
+  note = {Statement read in the page source, mdn/content files/en-us/web/api/crypto/getrandomvalues/index.md (main branch).}
+}
+
+@misc{rfc9562,
+  author = {Davis, K. and Peabody, B. and Leach, P.},
+  title = {Universally Unique IDentifiers (UUIDs)},
+  url = {https://www.rfc-editor.org/rfc/rfc9562},
+  urldate = {2026-11-02},
+  review = {excerpt},
+  claim = {A version 4 UUID fills random bits, then places the version number in the most significant four bits of octet 6 and variant bits 10 in the most significant bits of octet 8.},
+  year = {2024},
+  note = {Sections 4.1, 4.2 and 5.4 read in the plain-text edition. IETF Request for Comments 9562, Standards Track, May 2024; obsoletes RFC 4122.}
+}
+
+@misc{dlcIterativeRefinement,
+  author = {{DeepLabCut developers}},
+  title = {{DeepLabCut} User Guide: Training and Iterative Refinement},
+  url = {https://deeplabcut.github.io/DeepLabCut/docs/standardDeepLabCut_UserGuide},
+  urldate = {2026-11-03},
+  review = {excerpt},
+  claim = {Iterative refinement extracts poorly tracked frames, corrects labels, merges examples and retrains; outlier detection and diversity selection can automate candidate extraction. PyTorch guidance recommends training until loss plateaus, often around 100 to 250 epochs, with a 200-epoch example.},
+  note = {Reviewed training, network-refinement and outlier-extraction excerpts. Epochs are full dataset passes, distinct from older TensorFlow iteration counts. The documented correction stage uses human review; replacing it with calibrated automatic geometry checks is a local experimental adaptation, not a documented guarantee.}
+}
+
+@misc{ortCoreMLProvider,
+  title = {{ONNX Runtime} {CoreML} Execution Provider},
+  author = {{ONNX Runtime contributors}},
+  url = {https://onnxruntime.ai/docs/execution-providers/CoreML-ExecutionProvider.html},
+  urldate = {2026-11-03},
+  review = {excerpt},
+  claim = {CoreML compute-unit options can enable CPU and GPU or all compatible Apple devices; provider graph support and compute-plan profiling are distinct from merely registering the provider},
+  note = {Reviewed configuration-option excerpts, including MLComputeUnits, RequireStaticInputShapes and ProfileComputePlan; not a measurement of FreeMoCap model performance}
+}
+
+@misc{npmInstallFolderV10,
+  title = {npm-install | npm Docs},
+  author = {{npm CLI contributors}},
+  url = {https://docs.npmjs.com/cli/v10/commands/npm-install},
+  urldate = {2026-11-08},
+  review = {excerpt},
+  claim = {npm links a folder dependency outside the project root without installing dependencies in that folder; it runs prepare, after installing devDependencies, only for git dependencies.},
+  note = {npm CLI v10 documentation. Reviewed only the folder and git dependency descriptions.}
+}
+
+@misc{npmScriptsV10,
+  title = {scripts | npm Docs},
+  author = {{npm CLI contributors}},
+  url = {https://docs.npmjs.com/cli/v10/using-npm/scripts},
+  urldate = {2026-11-08},
+  review = {excerpt},
+  claim = {npm run executes pre and post scripts with matching names, and npm install and npm ci run postinstall after installing modules.},
+  note = {npm CLI v10 documentation. Reviewed only the pre and post script description and the life cycle operation order.}
+}
+
+@misc{npmIncludeConfigV10,
+  title = {config | npm Docs},
+  author = {{npm CLI contributors}},
+  url = {https://docs.npmjs.com/cli/v10/using-npm/config},
+  urldate = {2026-11-08},
+  review = {excerpt},
+  claim = {A dependency type listed in both include and omit is included.},
+  note = {npm CLI v10 documentation. Reviewed only the include and omit descriptions.}
+}
+
+@misc{rfc8610,
+  author = {Birkholz, H. and Vigano, C. and Bormann, C.},
+  title = {Concise Data Definition Language (CDDL): A Notational Convention to Express Concise Binary Object Representation (CBOR) and JSON Data Structures},
+  url = {https://www.rfc-editor.org/rfc/rfc8610},
+  urldate = {2026-11-02},
+  review = {abstract},
+  claim = {CDDL is a standards-track notation for expressing the structure of protocol messages encoded in CBOR or JSON.},
+  year = {2019},
+  note = {Header and abstract read in the plain-text edition: IETF Request for Comments 8610, Standards Track, June 2019. Proposed as a candidate machine-readable stream specification; no CDDL tooling was evaluated.}
+}
+
+@misc{pythonZlibModule,
+  author = {{Python Software Foundation}},
+  title = {zlib --- Compression compatible with gzip},
+  url = {https://docs.python.org/3/library/zlib.html},
+  urldate = {2026-11-02},
+  review = {excerpt},
+  claim = {zlib.compress uses wbits = MAX_WBITS by default, and wbits from +9 to +15 produce output with a zlib-specific header and trailer.},
+  note = {The compress() entry and the wbits parameter description read in the Python 3 documentation. Used to establish that UltraSkelly's depth bytes are in the zlib format.}
+}
+
+@misc{mdnDecompressionStream,
+  author = {{MDN contributors}},
+  title = {DecompressionStream: DecompressionStream() constructor},
+  url = {https://developer.mozilla.org/en-US/docs/Web/API/DecompressionStream/DecompressionStream},
+  urldate = {2026-11-02},
+  review = {excerpt},
+  claim = {new DecompressionStream("deflate") decompresses DEFLATE data in the ZLIB Compressed Data Format, header and trailing checksum included.},
+  note = {Constructor parameters read in the page source, mdn/content files/en-us/web/api/decompressionstream/decompressionstream/index.md (main branch). The browser compatibility data was not reviewed.}
+}
+
+@misc{whatwgCompressionStreams,
+  author = {{WHATWG}},
+  title = {Compression Standard},
+  url = {https://compression.spec.whatwg.org/},
+  urldate = {2026-11-02},
+  review = {excerpt},
+  claim = {CompressionStream and DecompressionStream support "deflate", "deflate-raw" and "gzip"; "deflate" is the ZLIB Compressed Data Format of RFC 1950.},
+  note = {Living Standard, last updated 19 October 2026; the introduction and the table of supported formats read. Source repository whatwg/compression at 94b42518d2c2f97e64bd5a483d6deb8c8f14c365.}
+}
+
+@misc{mediapipe01021Intel,
+  title = {MediaPipe 0.10.21 release files},
+  author = {{Google AI Edge}},
+  url = {https://pypi.org/project/mediapipe/0.10.21/},
+  urldate = {2026-10-18},
+  review = {excerpt},
+  claim = {MediaPipe 0.10.21 distributes Intel macOS wheels.},
+  note = {Reviewed wheel platform tags; this does not establish compatibility with the current application.}
+}
+
+@misc{mediapipe01021Requirements,
+  title = {MediaPipe v0.10.21 Python requirements},
+  author = {{Google AI Edge}},
+  url = {https://raw.githubusercontent.com/google-ai-edge/mediapipe/v0.10.21/requirements.txt},
+  urldate = {2026-10-18},
+  review = {source-code},
+  claim = {This MediaPipe release requires NumPy below 2 and protobuf from 4.25.3 up to, but excluding, 5.}
+}
+
+@misc{mediapipe01021Pose,
+  title = {MediaPipe v0.10.21 Pose Landmarker Python API},
+  author = {{Google AI Edge}},
+  url = {https://raw.githubusercontent.com/google-ai-edge/mediapipe/v0.10.21/mediapipe/tasks/python/vision/pose_landmarker.py},
+  urldate = {2026-10-18},
+  review = {excerpt},
+  claim = {The older release provides the pose Tasks API used by the tracker.},
+  note = {Reviewed API declarations; no native inference compatibility test was performed with this older release.}
+}
+
+@misc{numpyTypingCompat,
+  title = {numpy-typing-compat},
+  author = {{numpy-typing-compat contributors}},
+  url = {https://pypi.org/project/numpy-typing-compat/},
+  urldate = {2026-10-18},
+  review = {excerpt},
+  claim = {The 20251206.2.2 typing distribution supports NumPy versions from 2.2 up to, but excluding, 2.3.},
+  note = {Reviewed the NumPy compatibility table and package-manager guidance.}
+}
+
+@misc{numba062IntelMac,
+  title = {Version 0.62.0 release notes},
+  author = {{Numba developers}},
+  url = {https://numba.readthedocs.io/en/stable/release/0.62.0-notes.html},
+  urldate = {2026-10-18},
+  review = {excerpt},
+  claim = {Numba 0.62 adds NumPy 2.3 support and is the last release series providing official Intel macOS binary artifacts.},
+  note = {Reviewed the release introduction and NumPy support section. The NumPy upper bound is also checked by the package resolver during the Intel installation experiment.}
+}
+
+@misc{astralUvDependencySources,
+  title = {Managing dependencies},
+  author = {{Astral}},
+  url = {https://docs.astral.sh/uv/concepts/projects/dependencies/},
+  urldate = {2026-10-18},
+  review = {excerpt},
+  claim = {uv project sources can select a local directory and install it editable so source edits are available without reinstalling.},
+  note = {Reviewed dependency sources, path sources, and editable dependencies for the local worktree integration experiment.}
+}
+
+@misc{githubHostedIntelRunner,
+  title = {GitHub-hosted runners reference},
+  author = {{GitHub}},
+  url = {https://docs.github.com/en/actions/reference/runners/github-hosted-runners},
+  urldate = {2026-10-18},
+  review = {excerpt},
+  claim = {The macos-15-intel label selects a standard Intel macOS runner.},
+  note = {Reviewed the public repository standard runner table to select a native x86_64 build job. The hosted installer job has not yet been executed for this change.}
+}
+
 @misc{appleAppSpecificPasswords,
   author = {{Apple}},
   title = {Sign in to apps with your Apple Account using app-specific passwords},

@@ -1,7 +1,8 @@
 import {createSlice, PayloadAction} from '@reduxjs/toolkit';
-import {RootState} from '@/store/types';
+import {RootState} from '@/store/root-state-types';
 import {ComputedRecordingPath, PendingOperation, RecordingConfig, RecordingInfo} from './recording-types';
 import {startRecording, stopRecording} from './recording-thunks';
+import {serverStateReceived, serverDisconnected} from '../connection/connection-slice';
 import {loadFromStorage} from '@/store/persistence';
 import {getTimestampString} from './getTimestampString';
 import {recordingsDirFromBaseFolder} from '@/utils/dataFolder';
@@ -101,6 +102,7 @@ const initialState: RecordingInfo = {
     },
     pendingOperation: null,
     countdown: null,
+    error: null,
 };
 
 // Initialize computed values
@@ -195,15 +197,29 @@ export const recordingSlice = createSlice({
         countdownSet: (state, action: PayloadAction<number | null>) => {
             state.countdown = action.payload;
         },
+        recordingErrorCleared: (state) => {
+            state.error = null;
+        },
     },
     extraReducers: (builder) => {
         builder
+            .addCase(startRecording.pending, (state) => {
+                state.error = null;
+            })
             .addCase(startRecording.fulfilled, (state, action) => {
                 state.isRecording = true;
                 state.recordingName = action.meta.arg.recordingName;
                 state.startedAt = new Date().toISOString();
                 state.duration = 0;
                 state.pendingOperation = null;
+                state.error = null;
+            })
+            .addCase(startRecording.rejected, (state, action) => {
+                state.pendingOperation = null;
+                state.error = action.error.message ?? 'Failed to start recording';
+            })
+            .addCase(stopRecording.pending, (state) => {
+                state.error = null;
             })
             .addCase(stopRecording.fulfilled, (state, action) => {
                 state.isRecording = false;
@@ -211,6 +227,25 @@ export const recordingSlice = createSlice({
                 state.startedAt = null;
                 state.duration = 0;
                 state.completionData = action.payload;
+                state.pendingOperation = null;
+                state.error = null;
+            })
+            .addCase(stopRecording.rejected, (state, action) => {
+                state.pendingOperation = null;
+                state.error = action.error.message ?? 'Failed to stop recording';
+            })
+
+            // Authoritative: the server pushes `recording_in_progress` per camera group
+            // on every state change. That is what "are we recording" means — not the
+            // UI's memory of a start/stop command it sent. The thunk `.fulfilled`
+            // handlers above only set an optimistic value for the round-trip; this
+            // corrects it to reality as soon as the next snapshot lands.
+            .addCase(serverStateReceived, (state, action) => {
+                const groups = Object.values(action.payload.state.camera_groups);
+                state.isRecording = groups.some(g => g.recording_in_progress);
+            })
+            .addCase(serverDisconnected, (state) => {
+                state.isRecording = false;
                 state.pendingOperation = null;
             });
     },
@@ -237,7 +272,10 @@ export const {
     autoProcessToggled,
     pendingOperationSet,
     countdownSet,
+    recordingErrorCleared,
 } = recordingSlice.actions;
+
+export const selectRecordingError = (state: RootState): string | null => state.recording.error;
 
 /**
  * Shared selector: returns true when ANY recording mode is active

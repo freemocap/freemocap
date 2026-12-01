@@ -1,0 +1,54 @@
+.streaming-outputs-flyout.RTP-settings-flyout {
+    box-sizing: border-box;
+    top: calc(100% + 8px);
+    width: 360px;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 100px);
+    overflow-y: auto;
+    z-index: 999;
+}
+
+.streaming-outputs-flyout input:not([type="checkbox"]),
+.streaming-outputs-flyout select {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    background: var(--color-bg-primary);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border-primary);
+    padding: 6px 8px;
+}
+
+.streaming-outputs-flyout summary {
+    cursor: pointer;
+    padding: 8px 0;
+}
+
+.streaming-output-section {
+    border-top: 1px solid var(--color-border-primary);
+    padding-top: 10px;
+    margin-top: 6px;
+}
+
+.streaming-output-settings > label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 6px;
+}
+
+/* A yes/no setting reads as one row: its name, then its checkbox. */
+.streaming-output-settings > .streaming-output-toggle {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 30px;
+}
+
+.streaming-output-toggle > input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--color-info-strong);
+}

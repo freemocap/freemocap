@@ -60,8 +60,8 @@ into a self-describing stream of tracked skeletons.
 > carries several of them. Read "the human" throughout as the worked example, never as the contract
 > ([ontology.md](01-data-model/ontology.md), [07-generic-skeletons/design.md](07-generic-skeletons/design.md)).
 
-> **How this folder is organized.** Split **by architectural layer** (below). Older spec sets live
-> verbatim under [`archive/`](archive/) — they are history, not guidance. These docs and the code
+> **How this folder is organized.** Split **by architectural layer** (below). Superseded historical
+> specs remain in Git history rather than in-tree archives. These docs and the code
 > are two faces of one design conversation — neither is authoritative on its own; where they
 > disagree, reconcile (see House rules below).
 
@@ -179,4 +179,4 @@ never in string patterns** (vocabulary single-sourced in the
 - **Reconcile, don't defer** — no single artifact (code, docs, conversation) is authoritative. Where they
   disagree, resolve what is *right* and fix whichever one is stale; never treat one as gospel.
 - **Scope lives here, not in history** — current scope is this README;
-  `archive/` is history.
+  historical plans live in Git history.

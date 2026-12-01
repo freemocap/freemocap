@@ -18,7 +18,7 @@ retention, compatibility, and reproducible validation.
 4. Create virtual environment: 
    - `uv venv` 
 5. Activate virtual environment
-   - Windows: `.venv/bin/activate`
+   - Windows: `.venv\Scripts\activate`
    - Mac/Linux: `source .venv/bin/activate`
 6. Install dependencies
   - `uv sync` — installs skellytracker with TensorRT and CUDA on Windows/Linux, or CPU-only on macOS, automatically

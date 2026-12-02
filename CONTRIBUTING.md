@@ -57,7 +57,7 @@ stems from how well you can help them understand you. :)
 
 ## Pull Request (PR) Guidelines
 
-> **DISCLAIMER:** These are the guidelines we expect all pull requests from contibuters to follow. If your PR does not
+> **DISCLAIMER:** These are the guidelines we expect all pull requests from contributors to follow. If your PR does not
 > follow these guidelines, we may ask you to make some changes before we can review it.
 
 - Any code that comes through a PR should be covered with tests

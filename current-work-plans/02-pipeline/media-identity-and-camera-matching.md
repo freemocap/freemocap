@@ -7,8 +7,7 @@ Current scope clarification: mocap accepts synchronized video groups with identi
 One shared ordinal selects every video; unequal counts fail. Per-file FPS estimates are not compared
 and cannot reject a group. Synchronization is assumed upstream. Broad mixed-rate
 ingestion and unresolved temporal alignment discussed below are future design considerations,
-not permission to loosen current mocap preflight or playback. See the current contract in
-[client playback design](client-playback-design.md).
+not permission to loosen current mocap preflight or playback.
 
 ## Objective
 
@@ -148,9 +147,9 @@ as user-assigned rather than geometrically validated.
 
 ## Ownership and implementation order
 
-First complete the [client playback design](client-playback-design.md) review and prototype:
-client decoding/caching, deterministic frame selection, and consolidated sidebar requests take
-precedence. The following identity and processing work resumes after that playback boundary is sound.
+Client playback review (client decoding/caching, deterministic frame selection, and
+consolidated sidebar requests) takes precedence; identity and processing work resumes after
+that playback boundary is sound.
 
 1. **Contain current loading failures.** Reproduce the reported multi-video playback in the app; prevent duplicate
    keys from losing media; decouple media inspection from synchronized processing validation. Capture

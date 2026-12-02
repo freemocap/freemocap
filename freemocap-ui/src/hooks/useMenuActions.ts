@@ -9,7 +9,6 @@ import {selectVideoLoadFolder} from '@/store/slices/videos';
 import {activeRecordingCleared, activeRecordingSet} from '@/store/slices/active-recording';
 import {calibrationConfigUpdated} from '@/store/slices/calibration/calibration-slice';
 import {pipelineSnackbarShown} from '@/store/slices/pipelines';
-// import { localeChanged, selectLocale, localeToggled } from '@/store/slices/settings';
 import {isElectron, useElectronIPC} from '@/services/electron-ipc/electron-ipc';
 import {recordingsDirFromBaseFolder} from '@/utils/dataFolder';
 import {SUPPORTED_LOCALES} from '@/i18n';
@@ -70,7 +69,6 @@ export function useMenuActions({ onToggleSidebar }: UseMenuActionsParams): void 
     const { startTour } = useTutorial();
 
     const isRecording = useAppSelector((state) => state.recording.isRecording);
-    // const currentLocale = useAppSelector(selectLocale);
 
     // Send translated menu labels + locale list to the main process whenever the language changes
     useEffect(() => {

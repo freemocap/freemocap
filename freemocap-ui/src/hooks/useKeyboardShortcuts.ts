@@ -1,7 +1,6 @@
 // src/hooks/useKeyboardShortcuts.ts
 import {useEffect} from "react";
 import {useAppDispatch} from "@/store";
-// import { localeToggled } from "@/store/slices/settings";
 import {pauseUnpauseCameras} from "@/store/slices/cameras";
 
 /**

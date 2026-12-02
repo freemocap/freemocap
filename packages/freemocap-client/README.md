@@ -157,9 +157,6 @@ Detection and box overlays carry `trackerId`. Reconstructed overlays carry
 `instanceId` and `modelId`. These identify what the producer declared; they do not
 create temporal person tracking when the detector provides none.
 
-See the [UltraSkelly branch handoff](../../current-work-plans/03-transport/ultraskelly-consumer-handoff.md)
-for source-image pairing, build commands, acceptance checks and remaining work.
-
 ## Recorded data
 
 ```js

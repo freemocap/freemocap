@@ -6,7 +6,6 @@ import {PythonServer} from './services/python-server';
 import {UpdateHandler} from './services/update-handler';
 import {LifecycleLogger} from './services/logger';
 import {buildApplicationMenu} from './services/menu-builder';
-// import os from 'node:os'; // Uncomment if needed for platform-specific checks
 
 // Export environment configuration
 export const APP_ENVIRONMENT = {

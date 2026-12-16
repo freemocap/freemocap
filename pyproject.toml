@@ -59,7 +59,7 @@ skellylogs = { git = "https://github.com/freemocap/skellylogs" }
 skellypings = { git = "https://github.com/freemocap/skellypings" }
 
 [project.scripts]
-freemocap = "freemocap.__main__:run_main"
+freemocap = "freemocap.__main__:console_main"
 [tool.setuptools]
 packages = { find = { include = ["freemocap", "freemocap.*"], exclude = ["freemocap.__pycache__", "freemocap.*.__pycache__"] } }
 

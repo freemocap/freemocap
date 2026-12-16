@@ -187,12 +187,20 @@ def run_main() -> None:
         run_reload()
         return
     asyncio.run(main(server_port=args.port, route_inventory_path=args.route_inventory))
-if __name__ == "__main__":
-    multiprocessing.freeze_support()  # Required for PyInstaller + multiprocessing on Windows
+
+
+def console_main() -> None:
+    """The `freemocap` command and `python -m freemocap`. It ends with `os._exit`: at a normal exit, Python waits for
+    each multiprocessing queue to send its last messages, and a queue whose reader process ended never does."""
     try:
         run_main()
     except Exception as e:
         logger.exception(f"Unhandled exception: {e}")
         os._exit(1)
-    print("Done!")
+    print("Done!", flush=True)
     os._exit(0)
+
+
+if __name__ == "__main__":
+    multiprocessing.freeze_support()  # Required for PyInstaller + multiprocessing on Windows
+    console_main()

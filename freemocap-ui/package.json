@@ -87,6 +87,13 @@
     "vite-plugin-electron": "^0.28.8",
     "vite-plugin-electron-renderer": "^0.14.5"
   },
+  "overrides": {
+    "electron": {
+      "extract-zip": {
+        "yauzl": "^3.3.1"
+      }
+    }
+  },
   "allowScripts": {
     "electron@35.7.5": true,
     "esbuild@0.27.4": true

@@ -70,7 +70,7 @@ export const CameraConfigPanel: React.FC<CameraConfigPanelProps> = ({
             style={{
                 marginLeft: 20,
                 border: '1px solid var(--color-border-secondary)',
-                backgroundColor: 'var(--color-bg-paper)',
+                backgroundColor: 'var(--color-bg-secondary)',
             }}
         >
             <div className="flex flex-row items-center gap-2 flex-wrap">

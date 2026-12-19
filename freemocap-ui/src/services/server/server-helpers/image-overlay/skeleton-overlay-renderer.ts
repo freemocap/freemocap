@@ -54,6 +54,7 @@ function classifyFace(name: string): boolean {
 }
 
 export class SkeletonOverlayRenderer extends BaseOverlayRenderer {
+    private readonly TEXT_WHITE = '#FFFFFF';
     // --- Styles keyed by classification ---
 
     private readonly bodyStyleCenter: DrawStyle = {
@@ -219,7 +220,7 @@ export class SkeletonOverlayRenderer extends BaseOverlayRenderer {
             const style = prepared.styles[row];
             if (values.handedness && values.trackerId && values.names[row] === 'wrist') {
                 this.drawText(`${values.trackerId} · ${values.handedness}`, x + 5, y - 5, 12,
-                    '#FFFFFF', this.TEXT_STROKE, 2);
+                    this.TEXT_WHITE, this.TEXT_STROKE, 2);
             }
             this.ctx.beginPath(); this.ctx.arc(x, y, style.pointRadius, 0, Math.PI * 2);
             if (landmarks) {this.ctx.strokeStyle = style.pointColor; this.ctx.lineWidth = 2; this.ctx.stroke();}
@@ -283,12 +284,12 @@ export class SkeletonOverlayRenderer extends BaseOverlayRenderer {
             const rowY = 6 + pad + i * lineHeight + lineHeight / 2;
 
             if (row.glyph === 'dot') {
-                this.ctx.fillStyle = '#FFFFFF';
+                this.ctx.fillStyle = this.TEXT_WHITE;
                 this.ctx.beginPath();
                 this.ctx.arc(glyphX, rowY, glyphRadius, 0, Math.PI * 2);
                 this.ctx.fill();
             } else if (row.glyph === 'ring') {
-                this.ctx.strokeStyle = '#FFFFFF';
+                this.ctx.strokeStyle = this.TEXT_WHITE;
                 this.ctx.lineWidth = 2;
                 this.ctx.beginPath();
                 this.ctx.arc(glyphX, rowY, glyphRadius, 0, Math.PI * 2);

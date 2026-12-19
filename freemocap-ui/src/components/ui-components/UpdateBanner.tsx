@@ -14,17 +14,17 @@ const bannerStyle: React.CSSProperties = {
 
 const availableBannerStyle: React.CSSProperties = {
     ...bannerStyle,
-    backgroundColor: '#cf563d',
-    color: '#ffffff',
+    backgroundColor: 'var(--color-danger)',
+    color: 'var(--color-text-primary)',
     justifyContent: 'center',
     padding: '8px 44px',
-    borderTop: '1px solid rgba(241, 0, 0, 0.2)',
+    borderTop: '1px solid var(--red-500-alpha-20)',
 };
 
 const upToDateBannerStyle: React.CSSProperties = {
     ...bannerStyle,
-    backgroundColor: '#3f7d5a',
-    color: '#ffffff',
+    backgroundColor: 'var(--color-success-muted)',
+    color: 'var(--color-text-primary)',
     justifyContent: 'center',
     padding: '8px 44px',
 };

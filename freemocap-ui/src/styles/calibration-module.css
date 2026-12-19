@@ -11,7 +11,7 @@
 
 .calibration-progress-columns {
   height: 32px;
-  background-color: var(--color-bg-darker);
+  background-color: var(--color-surface-ground);
   gap: auto;
   display: flex;
   justify-content: space-between;

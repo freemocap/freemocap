@@ -437,14 +437,11 @@ const CalibrationModule = ({
                 className="recording-path-preview tooltip-wrapper pos-rel flex flex-row items-center flex-1 p-1"
                 style={{ minWidth: 0, overflow: "visible" }}
               >
-                <div className="recording-path-part" style={{minWidth: 0, maxWidth: "20%"}}>
-                  <p className="text-gray text md">{calibrationPathDir}</p>
-                </div>
                 <p
                   className="text-gray text md text-nowrap text-align-left"
-                  style={{ minWidth: 0, display: "flex", flex: 1 }}
+                  style={{ minWidth: 0, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
                 >
-                  <span style={{overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0}}>{calibrationPathFilename.slice(0, Math.ceil(calibrationPathFilename.length / 2))}</span><span style={{flexShrink: 0}}>{calibrationPathFilename.slice(Math.ceil(calibrationPathFilename.length / 2))}</span>
+                  {calibrationPathFilename || calibrationPathDir}
                 </p>
                 {loadedCalibration?.path && (
                   <TooltipSurface

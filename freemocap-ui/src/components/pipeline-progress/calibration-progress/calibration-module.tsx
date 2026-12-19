@@ -28,6 +28,7 @@ import {
 import { selectIsLoading } from "@/store/slices/cameras/cameras-selectors";
 import { selectPipelineError } from "@/store/slices/realtime";
 import { getTimestampString } from "@/store/slices/recording/getTimestampString";
+import { EXTERNAL_URLS } from "@/constants/external-urls";
 import "@/styles/calibration.css";
 
 
@@ -305,7 +306,7 @@ const CalibrationModule = ({
   );
 
   const calibrationHelp = <AnchoredInfo title="How to calibrate" text="Print a ChArUco board and enter its measured square size. Show it to every camera while recording; move and rotate it through the capture volume."
-    imageSrc={charucoBoardImage} link={{label: 'Download ChArUco board', url: 'https://docs.freemocap.org/documentation/multi-camera-calibration.html'}}/>;
+    imageSrc={charucoBoardImage} link={{label: 'Download ChArUco board', url: EXTERNAL_URLS.CALIBRATION_GUIDE}}/>;
   const importVideosModal = (
     <ImportVideosModal
       open={showImportVideosModal}
@@ -321,7 +322,7 @@ const CalibrationModule = ({
       <>
       {importVideosModal}
     
-      <div className="calibration-module-recording flex flex-col p-1 bg-middark br-2 pos-rel gap-1 min-w-0 w-full">
+      <div data-onboarding="calibration:what-is-calibration" className="calibration-module-recording flex flex-col p-1 bg-middark br-2 pos-rel gap-1 min-w-0 w-full">
         <SubactionHeader text={panelTitle}/>
         {errorBanner}
         <div className="flex flex-row items-center min-w-0 w-full">
@@ -415,6 +416,7 @@ const CalibrationModule = ({
       {importVideosModal}
     
       <div
+        data-onboarding="calibration:what-is-calibration"
         className="calibration-module-calibarted z-4 flex flex-col p-1 bg-middark br-1 pos-rel"
         style={{ minWidth: 0 }}
       >
@@ -509,12 +511,12 @@ const CalibrationModule = ({
     <>
     {importVideosModal}
     
-    <div className="calibration-module-idle  flex flex-col p-1 bg-middark br-2 pos-rel order-2 ">
+    <div data-onboarding="calibration:what-is-calibration" className="calibration-module-idle  flex flex-col p-1 bg-middark br-2 pos-rel order-2 ">
       {errorBanner}
       <div className="flex flex-row items-center">
         <div className="flex flex-row flex-1 justify-content-space-between items-center w-100">
           <SubactionHeader text={panelTitle} />
-          <div data-onboarding="calibration:what-is-calibration" className="flex flex-row pos-rel gap-1 items-center">
+          <div className="flex flex-row pos-rel gap-1 items-center">
             {calibrationHelp}
 
           </div>

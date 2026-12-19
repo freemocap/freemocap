@@ -4,6 +4,7 @@ import {mkdtemp, readFile, readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {spawn} from 'node:child_process';
+import {ensureDecoderFixture} from './fixtures/decoder-fixture';
 
 test('PyAV fragments play and restart in Electron without converted files', async () => {
     test.setTimeout(120_000);
@@ -12,7 +13,7 @@ test('PyAV fragments play and restart in Electron without converted files', asyn
     const directory = process.env.PLAYBACK_VIDEO_DIRECTORY;
     const videos = directory
         ? (await readdir(directory)).filter(name => name.endsWith('.mp4')).map(name => join(directory, name))
-        : [resolve('../.test-artifacts/decoder-fixtures/numbered-bframes.mp4')];
+        : [ensureDecoderFixture()];
     expect(videos.length).toBeGreaterThan(0);
     const skellycam = resolve('..');
     const backend = spawn(process.env.FREEMOCAP_TEST_PYTHON ?? join(skellycam, process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python'),

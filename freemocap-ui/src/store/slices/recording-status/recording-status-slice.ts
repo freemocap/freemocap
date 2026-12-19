@@ -14,6 +14,7 @@ export interface PerRecordingStatusState {
 export interface RecordingStatusState {
     byRecordingId: Record<string, PerRecordingStatusState>;
     recordingsList: RecordingListEntry[];
+    recordingsParentDirectory: string | null;
     recordingsFetchedAt: number | null;
     recordingsIsLoading: boolean;
 }
@@ -21,6 +22,7 @@ export interface RecordingStatusState {
 const initialState: RecordingStatusState = {
     byRecordingId: {},
     recordingsList: [],
+    recordingsParentDirectory: null,
     recordingsFetchedAt: null,
     recordingsIsLoading: false,
 };
@@ -66,14 +68,15 @@ export const recordingStatusSlice = createSlice({
                 state.recordingsIsLoading = true;
             })
             .addCase(fetchAllRecordings.fulfilled, (state, action) => {
-                const {recordings, fetchedAt} = action.payload;
+                const {recordings, fetchedAt, recordingParentDirectory} = action.payload;
                 state.recordingsList = recordings;
+                state.recordingsParentDirectory = recordingParentDirectory;
                 state.recordingsFetchedAt = fetchedAt;
                 state.recordingsIsLoading = false;
                 // Populate per-recording status entries from the batch response
                 for (const rec of recordings) {
                     if (rec.status) {
-                        state.byRecordingId[recordingLocationKey(rec.name, action.meta.arg?.recordingParentDirectory)] = {
+                        state.byRecordingId[recordingLocationKey(rec.name, recordingParentDirectory)] = {
                             status: rec.status,
                             isLoading: false,
                             error: null,
@@ -96,6 +99,9 @@ export const selectRecordingStatusEntry = (recordingId: string | null | undefine
 
 export const selectRecordingsList = (state: RootState) =>
     state.recordingStatus.recordingsList;
+
+export const selectRecordingsParentDirectory = (state: RootState) =>
+    state.recordingStatus.recordingsParentDirectory;
 
 export const selectRecordingsFetchedAt = (state: RootState) =>
     state.recordingStatus.recordingsFetchedAt;

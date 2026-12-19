@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
 import {
   autoProcessToggled,
+  computeRecordingPath,
   countdownSet,
+  currentIncrementIncremented,
   delaySecondsChanged,
   micDeviceIndexChanged,
   pendingOperationSet,
@@ -12,7 +14,6 @@ import { startRecording, stopRecording } from "@/store";
 import { processMocapRecording } from "@/store/slices/mocap/mocap-thunks";
 import { DelayRecordingStartControl } from "./recording-subcomponents/DelayRecordingStartControl";
 import { MicrophoneSelector } from "@/components/control-panels/recording-info-panel/recording-subcomponents/MicrophoneSelector";
-import { getTimestampString } from "@/store/slices/recording/getTimestampString";
 import { StartStopRecordingButton } from "./recording-subcomponents/StartStopRecordingButton";
 import ToggleComponent from "@/components/ui-components/ToggleComponent";
 import MocapSetupModal from "@/components/mocap-setup/mocap-setup-modal";
@@ -63,20 +64,12 @@ export const RecordingControlPanel: React.FC = () => {
   }, [countdown]);
 
   const handleStartRecording = async (): Promise<void> => {
-    const ts = getTimestampString();
-    const nameParts = config.useTimestamp ? [ts] : [config.baseName];
-    if (config.recordingTag) nameParts.push(config.recordingTag);
-    const recordingName = nameParts.join("_");
-    const subfolderName = config.createSubfolder
-      ? config.customSubfolderName || getTimestampString()
-      : "";
-    const recordingPath = config.createSubfolder
-      ? recordingInfo.recordingDirectory + "/" + subfolderName
-      : recordingInfo.recordingDirectory;
+    const { recordingName, fullRecordingPath } = computeRecordingPath(
+      recordingInfo.recordingDirectory,
+      config,
+    );
 
     if (config.useIncrement) {
-      // Import dynamically to avoid cycle
-      const { currentIncrementIncremented } = await import("@/store/slices/recording/recording-slice");
       dispatch(currentIncrementIncremented());
     }
     dispatch(pendingOperationSet({ type: "start", timestamp: Date.now() }));
@@ -85,7 +78,7 @@ export const RecordingControlPanel: React.FC = () => {
       await dispatch(
         startRecording({
           recordingName,
-          recordingDirectory: recordingPath,
+          recordingDirectory: fullRecordingPath,
           micDeviceIndex,
         }),
       ).unwrap();

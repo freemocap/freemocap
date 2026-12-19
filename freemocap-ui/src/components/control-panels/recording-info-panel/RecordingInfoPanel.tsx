@@ -8,6 +8,7 @@ import {
 import {
   autoProcessToggled,
   baseNameChanged,
+  computeRecordingPath,
   countdownSet,
   createSubfolderToggled,
   currentIncrementChanged,
@@ -103,16 +104,10 @@ export const RecordingInfoPanel: React.FC = () => {
   }, [countdown]);
 
   const handleStartRecording = async (): Promise<void> => {
-    const ts = getTimestampString();
-    const nameParts = useTimestamp ? [ts] : [baseName];
-    if (recordingTag) nameParts.push(recordingTag);
-    const recordingName = nameParts.join("_");
-    const subfolderName = createSubfolder
-      ? customSubfolderName || getTimestampString()
-      : "";
-    const recordingPath = createSubfolder
-      ? recordingInfo.recordingDirectory + "/" + subfolderName
-      : recordingInfo.recordingDirectory;
+    const { recordingName, fullRecordingPath } = computeRecordingPath(
+      recordingInfo.recordingDirectory,
+      config,
+    );
 
     if (useIncrement) dispatch(currentIncrementIncremented());
     dispatch(pendingOperationSet({ type: "start", timestamp: Date.now() }));
@@ -121,7 +116,7 @@ export const RecordingInfoPanel: React.FC = () => {
       await dispatch(
         startRecording({
           recordingName,
-          recordingDirectory: recordingPath,
+          recordingDirectory: fullRecordingPath,
           micDeviceIndex,
         }),
       ).unwrap();
@@ -157,14 +152,12 @@ export const RecordingInfoPanel: React.FC = () => {
   };
 
   // Build display path for the read-only preview
-  const previewNameParts = useTimestamp ? [previewTimestamp] : [baseName];
-  if (recordingTag) previewNameParts.push(recordingTag);
-  if (useIncrement) previewNameParts.push(String(currentIncrement));
-  const previewName = previewNameParts.join("_");
-  const displayPath =
-    createSubfolder && customSubfolderName
-      ? `${recordingInfo.recordingDirectory}/${customSubfolderName}/${previewName}`
-      : `${recordingInfo.recordingDirectory}/${previewName}`;
+  const computedPreview = computeRecordingPath(
+    recordingInfo.recordingDirectory,
+    config,
+    previewTimestamp,
+  );
+  const displayPath = `${computedPreview.fullRecordingPath}/${computedPreview.recordingName}`;
 
   const recordingStartTime = recordingInfo.startedAt
     ? new Date(recordingInfo.startedAt).getTime()

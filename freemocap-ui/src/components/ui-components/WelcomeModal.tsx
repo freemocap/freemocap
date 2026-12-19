@@ -110,6 +110,9 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({ open, onClose }) => 
             onClick={onClose}
         >
             <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={t('welcomeTitle')}
                 className="pos-rel splash-modal fade reveal main-container br-2 flex flex-col p-1 bg-dark border-1 border-black"
                 onClick={(e) => e.stopPropagation()}
             >
@@ -118,6 +121,8 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({ open, onClose }) => 
                         <IconButton
                             icon="icon close-icon icon-size-20"
                             onClick={onClose}
+                            ariaLabel="Close"
+                            title="Close"
                             className="pos-abs top-2 right-2 tertiary"
                         />
                     </div>

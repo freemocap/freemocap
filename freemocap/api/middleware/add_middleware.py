@@ -84,7 +84,17 @@ def add_middleware(app: FastAPI) -> None:
             return response
 
         except Exception as e:
-            process_time = time.time() - start_time
+            process_time = time.perf_counter() - start_time
+            if (
+                isinstance(e, RuntimeError)
+                and str(e) == "No response returned."
+                and await request.is_disconnected()
+            ):
+                logger.debug(
+                    f"Client disconnected before response: {request.method} {request.url} "
+                    f"after {process_time:.6f}s"
+                )
+                return Response(status_code=499)
             logger.error(
                 f"Request EXCEPTION: {request.method} {request.url} "
                 f"failed in {process_time:.6f}s with exception: {type(e).__name__}: {str(e)}"

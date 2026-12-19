@@ -22,11 +22,16 @@ export function applyTaskSnapshot(
                 recordingParentDirectory: owner.recording.base_directory}));
         }
     }
+    const sameServer = before.serverInstanceId === snapshot.server_instance_id;
     for (const task of snapshot.tasks) {
         if (!task.recording || (task.task_type !== PipelineType.MOCAP && task.task_type !== PipelineType.CALIBRATION)) continue;
         const recording = task.recording;
-        const previous = before.serverInstanceId === snapshot.server_instance_id ? before.activePipelines[task.task_id] : undefined;
-        const previouslyTerminal = previous?.phase === PipelinePhase.COMPLETE || previous?.phase === PipelinePhase.FAILED;
+        const previous = sameServer ? before.activePipelines[task.task_id] : undefined;
+        const previouslyTerminal = previous !== undefined && (
+            previous.taskStatus !== undefined
+                ? !['queued', 'running'].includes(previous.taskStatus)
+                : previous.phase === PipelinePhase.COMPLETE || previous.phase === PipelinePhase.FAILED
+        );
         const blocked = snapshot.recording_owners.some(owner => owner.recording.full_path === recording.full_path);
         const wasBlocked = before.recordingOwners.some(owner => owner.recording.full_path === recording.full_path);
         if (task.status === 'complete' && !blocked && (!previouslyTerminal || wasBlocked)) {
@@ -37,6 +42,14 @@ export function applyTaskSnapshot(
                     recordingParentDirectory: recording.base_directory}));
             }
         }
+        const isTerminal = !['queued', 'running'].includes(task.status);
+        const alreadyDismissed = sameServer && Boolean(before.dismissedBasePipelineIds?.includes(task.task_id));
+        const supersededOnHydrate = isTerminal && !previous && snapshot.tasks.some(
+            other => other.task_type === task.task_type && ['queued', 'running'].includes(other.status),
+        );
+        // Terminal tasks remain in later server snapshots; skip replaying them so
+        // dismissed errors and finished states do not reappear over new runs.
+        if (isTerminal && (previouslyTerminal || alreadyDismissed || supersededOnHydrate)) continue;
         if (task.task_type === PipelineType.MOCAP) {
             dispatch({type: 'mocap/posthocProgressReceived', payload: task.progress});
         } else {

@@ -170,7 +170,7 @@ export default function PipelineGroupCard({
           </div>
         )}
         <p className="text md flex-1 flex items-center gap-1 min-w-0 m-0">
-          <span className="flex-shrink-0">Pipeline:</span>
+          <span className="flex-shrink-0">Pipeline: </span>
           <span className="pipeline-group-card__bold truncate">{pipelineId}</span>
         </p>
 

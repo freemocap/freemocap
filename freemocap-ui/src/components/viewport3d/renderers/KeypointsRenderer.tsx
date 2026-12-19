@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Color, InstancedMesh, MeshBasicMaterial, SphereGeometry } from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useViewportState } from "../scene/ViewportStateContext";
@@ -66,7 +66,7 @@ function KeypointLayer({pointSource, color, radius, statsKey, inspectionKind}: K
         if (pointSource === "keypoints") return source.subscribeToKeypoints(frame => {rawRef.current = frame; changed();});
         return source.subscribeToModelFrames(models => {modelsRef.current = models; changed();});
     }, [source, pointSource, invalidate]);
-    useEffect(() => {
+    useLayoutEffect(() => {
         const mesh = meshRef.current;
         if (!mesh) return;
         ensureInstanceBuffers(mesh, MAX_POINTS);

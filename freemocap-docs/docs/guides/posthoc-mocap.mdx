@@ -9,7 +9,7 @@ import { AiGeneratedBanner } from '@freemocap/skellydocs';
 
 # FreeMoCap Alpha: Running Post-Hoc Motion Capture
 
-Post-hoc motion capture processes previously recorded, synchronized camera videos and reconstructs a 3D skeleton. Use this workflow when you have already recorded a session and want to process—or reprocess—it with RTMPose or MediaPipe.
+Post-hoc motion capture processes previously recorded, synchronized camera videos and reconstructs a 3D skeleton. Use this workflow when you have already recorded a session and want to process (or reprocess) it with RTMPose or MediaPipe.
 
 > **Alpha note:** This is an early build. Expect bugs, crashes, and for this documentation and workflow to change significantly before the final release.
 
@@ -81,7 +81,7 @@ recording_folder/
 
 Open the **Playback** tab and select the recording you want to process.
 
-Click **Continue to Mocap Setup** to open the post-hoc processing settings.
+Click `Open Mocap Processing` to open the post-hoc processing settings.
 
 ### 2. Confirm the processing directory
 
@@ -103,9 +103,9 @@ Under **Calibration**, confirm that the correct camera calibration is loaded. Yo
 
 ### 4. Choose a detector
 
-Under **Detector**, select either MediaPipe or RTMPose. Then select the detector model and confidence threshold.
+Under **2D tracking**, select a skeleton detector (such as RTMW or MediaPipe), execution provider, model, and confidence threshold.
 
-*NOTE:* RTMPose does not currently have a working blender export, so while you will get 3d data for it, the Blender export currently only works with MediaPipe. We will fix this in a future update.
+Blender export works from the saved parquet recording (`parquet_segments` or `parquet_constraints`) regardless of which tracker produced the mapped standard human model. See [Blender Export](./blender-export) for route details.
 
 ### 5. Configure Blender export (optional)
 
@@ -131,45 +131,28 @@ Processing can take a substantial amount of time depending on:
 
 ## Find and review the results
 
-The results are saved inside the selected recording folder:
+Results are saved inside the selected recording folder:
 
 ```text
 recording_folder/
-├── synchronized_videos/
-├── annotated_videos/
-├── output_data/
-│   ├── *.npy
-│   ├── *.csv
-│   ├── *.parquet
-│   └── per_camera_weights.npy
-├── tracker_schema.json
-└── camera_calibration.toml
+├── <recording-id>_data.parquet
+├── <recording-id>_recording_info.json
+├── <recording-id>_camera_calibration.toml
+├── synchronized_videos/    (or videos/synchronized/)
+├── annotated_videos/       (or videos/annotated/)
+└── exports/                (optional CSV, NPY, NPZ, or .blend outputs)
 ```
 
-- **`annotated_videos/`** contains copies of the camera videos with detected 2D keypoints drawn over the images.
-- **`output_data/`** contains the reconstructed and post-processed 3D motion-capture data.
-- **`tracker_schema.json`** describes the keypoint structure used by the tracker.
-- **The calibration TOML** is copied into the recording folder so the calibration used for processing is preserved with the results.
+- **`<recording-id>_data.parquet`** stores retained runs, 2D observations, 3D trajectories, skeleton segment poses, and stage provenance.
+- **`annotated_videos/`** contains camera videos with detected 2D keypoints drawn over the images.
+- **`exports/`** contains optional exported data files when enabled.
+- **The calibration TOML** is copied into the recording folder so the calibration used for processing stays with the results.
 
 After processing, reload the recording in Playback to inspect the synchronized videos and reconstructed 3D skeleton.
 
 ## Reprocessing a recording
 
-You can run post-hoc processing again to test a different detector or detector configuration. Before reprocessing an important recording, make a copy of any existing results you want to preserve.
-
-Annotated videos from an earlier run may be renamed with a `.prev` suffix when new annotated videos are generated. Other output files may be replaced by the new processing run.
-
-## Current Alpha limitation
-
-The settings displayed under **3D Reconstruction**, including Point Gate, One Euro Filter, and FABRIK settings, are not currently passed into the post-hoc pipeline. Changing these controls will not change post-hoc output in this Alpha build.
-
-The following settings are passed into post-hoc processing:
-
-- Selected recording directory.
-- Selected camera calibration.
-- RTMPose or MediaPipe detector selection.
-- Detector model and confidence settings.
-- Blender export settings.
+You can run post-hoc processing again to test a different detector, alignment, filtering, or scale-fitting configuration, or choose which saved stage to restart from. Before overwriting an important run, either select a new run slot or make a backup copy of the recording folder.
 
 ## Troubleshooting
 

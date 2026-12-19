@@ -43,7 +43,7 @@ More cameras improve triangulation accuracy and reduce occlusion issues, but inc
 - **Elevation**: Cameras should be slightly above the capture volume, angled down (~15-30°)
 - **Spacing**: Distribute cameras evenly around the capture volume. Avoid clustering cameras on one side.
 - **Distance**: Cameras should be far enough to see the full body throughout the movement range
-- **Background**: Avoid busy backgrounds — they increase false positive detections
+- **Background**: Avoid busy backgrounds, because they increase false positive detections.
 
 ### USB Bandwidth
 
@@ -84,9 +84,13 @@ Cameras are configured through the FreeMoCap UI (sidebar → Camera Config Tree)
 
 <Tip shortInfo="Fixed exposure and focus are critical for calibration stability. If auto-exposure changes mid-session, the calibration can drift because the detected feature positions shift with brightness changes." />
 
-## Multiple Camera Synchronization
+## Camera backends
 
-FreeMoCap uses software synchronization — cameras are not hardware-genlocked. Frame timestamps are aligned in post-processing using the recording's inter-camera timing data. For best results:
+FreeMoCap lets you choose between the **Python / OpenCV** and **Rust / OpenPNP** camera backends in the Streaming sidebar (when cameras are disconnected). On macOS, use **Python / OpenCV** (`AVFoundation`) if your USB webcams expose uncompressed formats such as `yuvs` or `420v` without `MJPG`.
+
+## Multiple camera synchronization
+
+FreeMoCap uses software synchronization (cameras are not hardware-genlocked). Frame timestamps are aligned in post-processing using the recording's inter-camera timing data. For best results:
 
 - Use cameras that support consistent framerates (not variable frame rate)
 - Keep recording sessions under 30 minutes to minimize sync drift

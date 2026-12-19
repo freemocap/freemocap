@@ -134,7 +134,7 @@ See [TESTING.md](TESTING.md) for the full test matrix.
 ```bash
 # Backend (from repos/freemocap)
 uv run --no-sync poe test                # Full backend pytest suite
-uv run --no-sync poe test-sync           # Schema, settings, HTTP, and websocket sync contracts
+uv run --no-sync poe test-contracts      # HTTP, API contract, and websocket transport tests
 uv run --no-sync poe test-pipelines-fast # Posthoc and realtime E2E against test_data (minus slow RTMPose)
 uv run --no-sync poe lint                # Ruff lint checks
 

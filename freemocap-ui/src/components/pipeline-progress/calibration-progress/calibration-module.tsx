@@ -79,7 +79,7 @@ const CalibrationModule = ({
   const [showCalibrationSettings, setShowCalibrationSettings] = useState(false);
   const [calibrationSource, setCalibrationSource] =
     useState<CalibrationSource>("record");
-  const [isStopping, setIsStopping] = useState(false);
+  const isStopping = isRecording && isLoading;
   const [recordingStartTime, setRecordingStartTime] = useState<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [showImportVideosModal, setShowImportVideosModal] = useState(false);
@@ -122,7 +122,6 @@ const CalibrationModule = ({
   useEffect(() => {
     if (!isRecording) {
       setMessageIndex(0);
-      setIsStopping(false); // Reset stopping state when recording stops
       setRecordingStartTime(null);
       return;
     }
@@ -380,7 +379,6 @@ const CalibrationModule = ({
             }
             className="accent button min-w-full full-width-text-center"
             onClick={() => {
-              setIsStopping(true);
               dispatchStopCalibrationRecording();
             }}
             tooltip={true}

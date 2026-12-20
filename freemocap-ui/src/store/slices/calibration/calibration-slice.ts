@@ -131,6 +131,9 @@ export const calibrationSlice = createSlice({
         builder.addCase(serverDisconnected, (state) => {
             state.loadRequestId = null;
             state.isSaving = false;
+            state.isLoading = false;
+            state.isRecording = false;
+            state.recordingProgress = 0;
             state.error = null;
         });
         builder

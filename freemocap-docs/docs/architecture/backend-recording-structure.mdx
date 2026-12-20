@@ -3,13 +3,11 @@ sidebar_position: 12
 title: Recording Structure
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
-
-<AiGeneratedBanner />
+import { Tip } from '@freemocap/skellydocs';
 
 # Recording Structure
 
-Every recording session — whether calibration, mocap, or both — produces a structured folder on disk. The `RecordingStructure` Pydantic model defines the canonical layout, and `RecordingStatus` tracks which processing stages are complete.
+Every recording session (whether calibration, mocap, or both) produces a structured folder on disk. The `RecordingStructure` Pydantic model defines the canonical layout, and `RecordingStatus` tracks which processing stages are complete.
 
 ## Canonical Layout
 
@@ -36,7 +34,7 @@ Every recording session — whether calibration, mocap, or both — produces a s
 ```
 
 :::note Current runtime layout
-The synchronized camera videos are recorded by [SkellyCam](https://freemocap.github.io/skellycam/). The recording and post-hoc pipelines currently still write the **legacy** layout — `synchronized_videos/`, `annotated_videos/`, `output_data/`, and `{recording_name}_camera_calibration.toml` (see `system/default_paths.py` and the [Post-Hoc Motion Capture guide](/docs/guides/posthoc-mocap)). `RecordingStructure.validate_layout()` accepts **both** layouts and reports which markers are present; the `videos/…` + `output/` layout above is the migration target.
+The synchronized camera videos are recorded by [SkellyCam](https://freemocap.github.io/skellycam/). The recording and post-hoc pipelines currently still write the **legacy** layout (`synchronized_videos/`, `annotated_videos/`, `output_data/`, and `{recording_name}_camera_calibration.toml`; see `system/default_paths.py` and the [Post-Hoc Motion Capture guide](/docs/guides/posthoc-mocap)). `RecordingStructure.validate_layout()` accepts **both** layouts and reports which markers are present; the `videos/…` + `output/` layout above is the migration target.
 :::
 
 ## RecordingStructure Model

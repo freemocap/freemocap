@@ -3,13 +3,11 @@ sidebar_position: 3
 title: Frontend State Management
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
-
-<AiGeneratedBanner />
+import { Tip } from '@freemocap/skellydocs';
 
 # Frontend State Management
 
-State management uses **Redux Toolkit** with 12 active slice reducers (plus a 13th `theme` slice that exists on disk but is not registered in the store — it manages its own localStorage directly). Two custom listener middlewares provide selective localStorage persistence. Rapidly-changing data (camera frames, keypoints) bypasses Redux entirely and lives in refs inside `ServerContextProvider`.
+State management uses **Redux Toolkit** with 18 active slice reducers (plus an unregistered `theme` slice on disk that manages its own localStorage directly). Three custom listener middlewares handle camera config auto-apply, calibration selection syncing, and selective localStorage persistence. Rapidly-changing data (camera frames, keypoints) bypasses Redux entirely and lives in refs inside `ServerContextProvider`.
 
 ## Redux Store Architecture
 
@@ -20,20 +18,27 @@ export const store = configureStore({
     middleware: (getDefaultMiddleware) =>
         getDefaultMiddleware()
             .concat(cameraConfigListenerMiddleware.middleware)
+            .concat(calibrationSelectionListenerMiddleware.middleware)
             .concat(persistenceListenerMiddleware.middleware),
     reducer: {
         cameras: cameraSlice.reducer,
         recording: recordingSlice.reducer,
         videos: videosSlice.reducer,
         realtime: realtimeSlice.reducer,
+        connection: connectionSlice.reducer,
         calibration: calibrationSlice.reducer,
         mocap: mocapSlice.reducer,
         locale: localeSlice.reducer,
         pipelines: pipelinesSlice.reducer,
         blender: blenderSlice.reducer,
+        ffmpeg: ffmpegSlice.reducer,
         recordingStatus: recordingStatusSlice.reducer,
         activeRecording: activeRecordingSlice.reducer,
         playbackData: playbackDataReducer,
+        model: modelSlice.reducer,
+        convention: conventionSlice.reducer,
+        cameraLayout: cameraLayoutSlice.reducer,
+        processingStages: processingStagesSlice.reducer,
     },
 });
 ```
@@ -45,7 +50,7 @@ export const useAppDispatch = () => useDispatch<AppDispatch>();
 export const useAppSelector: TypedUseSelectorHook<RootState> = useSelector;
 ```
 
-Always use these typed versions — never the raw `useDispatch` / `useSelector` from `react-redux`. The types catch mistakes at compile time.
+Always use these typed versions, and never the raw `useDispatch` / `useSelector` from `react-redux`. The types catch mistakes at compile time.
 
 ## Slice Reference
 
@@ -86,7 +91,7 @@ Each slice owns one domain of state. Here's what each one holds and why it exist
 ### locale
 **State**: Current language code, previous language code, `showTranslationIndicator`.
 
-**Why it exists**: Manages i18n language state. The actual translation strings live in `i18next`, not Redux — this slice just tracks which language is active for UI indicators and persistence.
+**Why it exists**: Manages i18n language state. The actual translation strings live in `i18next`, not Redux; this slice just tracks which language is active for UI indicators and persistence.
 
 ### pipelines
 **State**: `activePipelines` (Record of `PipelineProgress` keyed by pipeline ID), `dismissedBasePipelineIds`, `showCompleted`, `filterText`, `snackbarVisible`.
@@ -106,7 +111,7 @@ Each slice owns one domain of state. Here's what each one holds and why it exist
 ### activeRecording
 **State**: `baseDirectory`, `recordingName`, `origin` (`'pending-capture'` | `'just-captured'` | `'browsed'` | `'auto-latest'`), `layoutPreset`.
 
-**Why it exists**: The concept of a "currently active recording" is shared across many components — the recording info panel, the processing panel, the playback browser. This slice provides that shared identity.
+**Why it exists**: The concept of a "currently active recording" is shared across many components, including the recording info panel, the processing panel, and the playback browser. This slice provides that shared identity.
 
 ### playbackData
 **State**: `byRecordingId` cache of `PlaybackBundle` (fps, totalFrames, duration, video sources, timestamps, calibration data, tracker schema, status summary).
@@ -126,7 +131,7 @@ slices/<domain>/
 └── index.ts               Barrel re-exports
 ```
 
-In practice, slices vary in how closely they follow this convention. Slices like `cameras`, `videos`, and `realtime` follow it fully, while others inline types, selectors, or thunks into `-slice.ts` when the slice is simple enough. The convention is aspirational — use the full structure when a slice has enough complexity to warrant it.
+In practice, slices vary in how closely they follow this convention. Slices like `cameras`, `videos`, and `realtime` follow it fully, while others inline types, selectors, or thunks into `-slice.ts` when the slice is simple enough. The convention is aspirational: use the full structure when a slice has enough complexity to warrant it.
 
 Selectors often cross-reference multiple slices. For example, `selectCanStartCalibrationRecording` composes state from `calibration` and `activeRecording`. The convention is to place a selector in the slice that "owns" the question being asked.
 

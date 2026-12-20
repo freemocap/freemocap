@@ -3,13 +3,11 @@ sidebar_position: 14
 title: Tracking Integration (SkellyTracker)
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
-
-<AiGeneratedBanner />
+import { Tip } from '@freemocap/skellydocs';
 
 # Tracking Integration (SkellyTracker)
 
-FreeMoCap does not implement pose estimation itself — it delegates that to
+FreeMoCap does not implement pose estimation itself; it delegates that to
 [**SkellyTracker**](https://freemocap.github.io/skellytracker/), which exposes a
 unified `Tracker → Session → Detector` API and owns **batched multi-camera
 inference**. This page documents the seam: how the FreeMoCap backend builds and
@@ -19,8 +17,8 @@ drives SkellyTracker `Tracker`s.
 
 ## The bridge: `tracker_factory.py`
 
-Every `Tracker.create()` call lives in one module —
-`core/tracking/tracker_factory.py` — so that detector-registry import side effects,
+Every `Tracker.create()` call lives in one module
+(`core/tracking/tracker_factory.py`) so that detector-registry import side effects,
 config construction, and session creation happen in exactly one place. Other
 modules import these builders rather than constructing trackers directly.
 
@@ -44,25 +42,25 @@ Skeleton inference runs in one of two modes, selected by
 
 ```mermaid
 flowchart TB
-    subgraph Central["Centralized (default) — use_centralized_inference=True"]
+    subgraph Central["Centralized (default): use_centralized_inference=True"]
       direction TB
       RB["per-camera ring buffers"] --> SIN["RealtimeSkeletonInferenceNode<br/>one OnnxSession"]
       SIN -->|"tracker.process_batch({cam: image})"| BATCH["one batched GPU call<br/>for all cameras"]
       CNc["CameraNodes<br/>(ChArUco only, CPU)"]
     end
-    subgraph PerCam["Per-camera fallback — use_centralized_inference=False"]
+    subgraph PerCam["Per-camera fallback: use_centralized_inference=False"]
       direction TB
       CNp["each CameraNode builds its own skeleton Tracker<br/>tracker.process_image(...)"]
     end
 ```
 
 - **Centralized (default).** The dedicated `RealtimeSkeletonInferenceNode` owns a
-  single `OnnxSession` and calls `tracker.process_batch(images_dict)` — **one
+  single `OnnxSession` and calls `tracker.process_batch(images_dict)`: **one
   batched GPU call per frame for all cameras**. In this mode `CameraNode`s run
   **ChArUco detection only** (CPU) and skip skeleton inference.
 - **Per-camera (fallback).** With `use_centralized_inference=False`, each
   `CameraNode` builds its own skeleton `Tracker` and calls `process_image()`
-  itself. This uses more GPU memory and has no batching benefit — it's mainly
+  itself. This uses more GPU memory and has no batching benefit, so it's mainly
   useful for CPU-bound setups or when a single dedicated GPU worker isn't
   desired.
 
@@ -76,7 +74,7 @@ for how `process_batch` works internally.
 So the frontend can render keypoints and skeleton connections without hardcoding
 any tracker's layout, the backend sends a **tracker-schema handshake** on connect.
 Each active tracker is described by a `TrackerDefinition`
-(`core/tracking/tracker_definitions.py` — e.g. `RTMPOSE_WHOLEBODY_DEFINITION`,
+(`core/tracking/tracker_definitions.py`, e.g. `RTMPOSE_WHOLEBODY_DEFINITION`,
 `MEDIAPIPE_WHOLEBODY_DEFINITION`), carrying its `tracked_points` and `connections`.
 These are sent as a `TrackerSchemasMessage` over the WebSocket. See the
 [API Boundary](./api-boundary.mdx) page for the message shape.
@@ -96,6 +94,6 @@ These are sent as a `TrackerSchemasMessage` over the WebSocket. See the
 ## Cross-references
 
 - **SkellyTracker docs**: [freemocap.github.io/skellytracker](https://freemocap.github.io/skellytracker/)
-  — the `Tracker → Session → Detector` API, detectors, sessions, and batched inference.
-- [Pipeline Architecture](./backend-pipeline-architecture.mdx) — realtime/posthoc node topology.
-- [Mocap & Skeleton Processing](./backend-mocap.mdx) — what happens to the `Observation`s downstream.
+  (the `Tracker -> Session -> Detector` API, detectors, sessions, and batched inference).
+- [Pipeline Architecture](./backend-pipeline-architecture.mdx): realtime/posthoc node topology.
+- [Mocap & Skeleton Processing](./backend-mocap.mdx): what happens to the `Observation`s downstream.

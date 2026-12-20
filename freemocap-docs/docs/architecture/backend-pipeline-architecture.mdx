@@ -3,9 +3,7 @@ sidebar_position: 8
 title: Pipeline Architecture
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
-
-<AiGeneratedBanner />
+import { Tip } from '@freemocap/skellydocs';
 
 # Pipeline Architecture
 
@@ -56,7 +54,7 @@ Every node in a pipeline (source or aggregator) extends `BaseNode`. It provides:
 
 - **Lifecycle**: `start()` spawns a child process via `ManagedWorker`; `shutdown()` signals it to stop; `is_alive` checks if the process is still running
 - **Shutdown signal**: Each node holds a `shutdown_self_flag` (`multiprocessing.Value('b', False)`, a synchronized bool) checked in its main loop
-- **Global kill**: Nodes also check `global_kill_flag` — the nuclear option that stops everything
+- **Global kill**: Nodes also check `global_kill_flag`, the nuclear option that stops everything
 - **Windows spawn staggering**: 0.25s delay between child process starts to avoid `spawn` mode race conditions
 
 ### SourceNode and AggregatorNode
@@ -65,7 +63,7 @@ Marker ABCs that distinguish the two node roles. `SourceNode` produces observati
 
 ### PipelineABC and PipelineManagerABC
 
-Marker ABCs for pipelines and their managers. These exist for type clarity rather than shared behavior — the realtime and posthoc implementations diverge significantly.
+Marker ABCs for pipelines and their managers. These exist for type clarity rather than shared behavior, because the realtime and posthoc implementations diverge significantly.
 
 ### PipelineIPC
 
@@ -82,12 +80,12 @@ Shared IPC primitives owned by each pipeline:
 The `should_continue` property checks all three stop conditions: `not global_kill_flag.value and not pipeline_shutdown_flag.value and check_main_process_heartbeat(...)`. This ensures nodes stop if either the global kill switch is triggered, their pipeline is shut down, or the main process has died.
 
 Two shutdown authorities:
-- `shutdown_pipeline()` — stops this pipeline, leaves everything else running
-- `kill_everything()` — sets both pipeline shutdown AND global kill flags (nuclear option, used when a CameraNode crashes)
+- `shutdown_pipeline()`: stops this pipeline, leaves everything else running
+- `kill_everything()`: sets both pipeline shutdown AND global kill flags (nuclear option, used when a CameraNode crashes)
 
 ## Realtime Pipeline
 
-The realtime pipeline streams live camera data, processes it frame-by-frame, and sends results to the frontend over WebSocket. It's designed for **low latency** — the latest frame is always processed, and stale frames are dropped.
+The realtime pipeline streams live camera data, processes it frame-by-frame, and sends results to the frontend over WebSocket. It's designed for **low latency**: the latest frame is always processed, and stale frames are dropped.
 
 ### Topology
 
@@ -101,7 +99,7 @@ CameraNodes (one child process per camera)
     │ Publishes CameraNodeOutputMessage per frame
     │
     ▼  (default: use_centralized_inference=True)
-RealtimeSkeletonInferenceNode (centralized GPU — the default skeleton path)
+RealtimeSkeletonInferenceNode (centralized GPU, the default skeleton path)
     │ One OnnxSession; tracker.process_batch() batches all cameras in one call
     │ Drains to latest frame (drops stale frames)
     │ Publishes SkeletonInferenceResultMessage
@@ -125,26 +123,26 @@ WebSocket → Frontend
 Each camera gets its own child process running a `CameraNode`:
 
 1. **Reads frames** from the camera's `CameraSharedMemoryRingBuffer` (shared memory, no copy)
-2. **Blocks on `ProcessFrameNumberTopic`** — the aggregator tells it which frame to process (up to 5ms timeout)
-3. **Runs trackers inline** via `tracker_factory` (`core/tracking/`): a ChArUco `Tracker` (CPU) for calibration markers, and — only in per-camera mode — a skeleton `Tracker` (RTMPose or MediaPipe). Each is a SkellyTracker `Tracker`; the node calls `tracker.process_image(image, frame_number, state)`.
+2. **Blocks on `ProcessFrameNumberTopic`**: the aggregator tells it which frame to process (up to 5ms timeout)
+3. **Runs trackers inline** via `tracker_factory` (`core/tracking/`): a ChArUco `Tracker` (CPU) for calibration markers, and (only in per-camera mode) a skeleton `Tracker` (RTMPose or MediaPipe). Each is a SkellyTracker `Tracker`; the node calls `tracker.process_image(image, frame_number, state)`.
 4. **Applies image rotation** from camera metadata (if the camera is physically rotated)
-5. **Verifies frame_number** matches the requested frame — detects ring buffer overwrites (camera writing faster than pipeline reads)
+5. **Verifies frame_number** matches the requested frame, detecting ring buffer overwrites (camera writing faster than pipeline reads)
 6. **Publishes `CameraNodeOutputMessage`** per frame (observations + metadata)
-7. **On exception**: calls `ipc.kill_everything()` — the nuclear option. A camera node crash means the pipeline can't produce valid output, so everything stops.
+7. **On exception**: calls `ipc.kill_everything()` (the nuclear option). A camera node crash means the pipeline can't produce valid output, so everything stops.
 
-**By default** (`use_centralized_inference=True`) CameraNodes run **ChArUco only** and skip skeleton detection — the centralized `RealtimeSkeletonInferenceNode` does batched skeleton inference for all cameras. Inline per-camera skeleton detection is the `use_centralized_inference=False` fallback (more GPU memory, no batching; useful for CPU-bound setups). See [Tracking Integration](/docs/architecture/tracking-integration).
+**By default** (`use_centralized_inference=True`) CameraNodes run **ChArUco only** and skip skeleton detection, while the centralized `RealtimeSkeletonInferenceNode` does batched skeleton inference for all cameras. Inline per-camera skeleton detection is the `use_centralized_inference=False` fallback (more GPU memory, no batching; useful for CPU-bound setups). See [Tracking Integration](/docs/architecture/tracking-integration).
 
 ### RealtimeSkeletonInferenceNode (`realtime_skeleton_inference_node.py`, ~435 lines)
 
 The **default** skeleton path (`use_centralized_inference=True`): a dedicated GPU worker doing batched inference for all cameras. See [Tracking Integration](/docs/architecture/tracking-integration) for how the tracker is built.
 
-1. **One CUDA context, one `OnnxSession` + `Tracker`** (built via `tracker_factory`) — avoids per-node GPU context switching overhead
+1. **One CUDA context, one `OnnxSession` + `Tracker`** (built via `tracker_factory`), avoiding per-node GPU context switching overhead
 2. **Subscribes to `ProcessFrameNumberTopic`**, drains to the latest frame (drops stale frames when GPU falls behind)
 3. **Reads images directly** from per-camera ring buffers (read-only, no copy)
-4. **Calls `tracker.process_batch(images_dict)`** — one batched SkellyTracker call (one ONNX `session.run` per model) for all cameras at once
-5. **Publishes `SkeletonInferenceResultMessage`** — per-camera skeleton observations keyed by frame_number
+4. **Calls `tracker.process_batch(images_dict)`**: one batched SkellyTracker call (one ONNX `session.run` per model) for all cameras at once
+5. **Publishes `SkeletonInferenceResultMessage`**: per-camera skeleton observations keyed by frame_number
 6. **GPU OOM recovery**: catches `MemoryError`, rebuilds session (up to 3 retries), skips the affected frame
-7. **TensorRT engine compilation** available when configured with execution provider `"trt"` (1–3 minutes on first run, cached on subsequent runs). The default execution provider is `"cuda"`.
+7. **TensorRT engine compilation** available when configured with execution provider `"trt"` (1-3 minutes on first run, cached on subsequent runs). The default execution provider is `None` (auto-selects best available: TensorRT, CUDA, CoreML, or CPU).
 
 ### RealtimeAggregatorNode (`realtime_aggregator_node.py`, ~621 lines)
 
@@ -155,9 +153,9 @@ The aggregator is where the real work happens. It runs as a child process:
 3. **In GPU mode**: waits for `SkeletonInferenceResultMessage`, splices per-camera skeletons into camera outputs
 4. **Optimistically requests next frame** before processing the current one (parallelism: cameras work on frame N+1 while aggregator processes frame N)
 5. **Triangulation**: DLT via `calibration.try_angulate()` (which uses the `Triangulator` class internally), reprojection error gating
-6. **Filtering pipeline**: `RealtimeKeypointFilter` (OneEuro on raw) → `RealtimePointGate` (velocity check) → `RealtimeSkeletonFilter` (OneEuro + FABRIK bone constraint)
+6. **Filtering and reconstruction pipeline**: `TemporalPipeline` (One Euro smoothing + velocity point gate) -> `reconstruct_skeleton` (per-skeleton rigid-body reconstruction via SkellyForge)
 7. **All processing in `dict[str, ndarray]`** until final `Point3d` conversion (avoids per-point object overhead)
-8. **Backpressure**: `result_ready_event` / `result_consumed_event` pair — the aggregator waits for the main process to consume the previous result before producing the next one
+8. **Backpressure**: `result_ready_event` / `result_consumed_event` pair so the aggregator waits for the main process to consume the previous result before producing the next one
 
 ### RealtimePipelineManager (`realtime_pipeline_manager.py`, ~156 lines)
 
@@ -169,7 +167,7 @@ The aggregator is where the real work happens. It runs as a child process:
 
 ## Posthoc Pipeline
 
-The posthoc pipeline processes recorded videos offline. It's designed for **accuracy** — every frame is processed sequentially, the full dataset is available, and the output is written to disk.
+The posthoc pipeline processes recorded videos offline. It's designed for **accuracy**: every frame is processed sequentially, the full dataset is available, and the output is written to disk.
 
 ### Topology
 
@@ -206,7 +204,7 @@ Each video gets a child process:
    - Tries H.264 ("avc1") encoder first, falls back to mp4v
    - If existing annotated video exists, layers on top of it (preserves previous annotations)
 5. **Progress per frame**: `VideoNodeProgressMessage` at each phase transition
-6. **On error**: logs exception, sends FAILED progress, calls `ipc.shutdown_pipeline()` (pipeline-local — does NOT trigger global kill)
+6. **On error**: logs exception, sends FAILED progress, calls `ipc.shutdown_pipeline()` (pipeline-local; does NOT trigger global kill)
 
 ### VideoGroupHelper (`video_group_helper.py`, ~581 lines)
 

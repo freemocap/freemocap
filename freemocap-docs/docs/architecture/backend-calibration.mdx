@@ -3,13 +3,11 @@ sidebar_position: 10
 title: Calibration
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
-
-<AiGeneratedBanner />
+import { Tip } from '@freemocap/skellydocs';
 
 # Calibration
 
-Calibration estimates each camera's position, orientation, and lens parameters by observing a known physical target — a ChArUco board — from multiple viewpoints. The output is a `CalibrationResult`: a set of camera models that enable 3D triangulation. ChArUco detection and the `CharucoBoardDefinition` geometry come from [SkellyTracker](https://freemocap.github.io/skellytracker/); calibration consumes the resulting `Observation`s.
+Calibration estimates each camera's position, orientation, and lens parameters by observing a known physical target (a ChArUco board) from multiple viewpoints. The output is a `CalibrationResult`: a set of camera models that enable 3D triangulation. ChArUco detection and the `CharucoBoardDefinition` geometry come from [SkellyTracker](https://freemocap.github.io/skellytracker/); calibration consumes the resulting `Observation`s.
 
 ## When Calibration Runs
 
@@ -23,15 +21,15 @@ Calibration estimates each camera's position, orientation, and lens parameters b
 
 The Anipose solver is the workhorse of FreeMoCap calibration. It's based on the [aniposelib](https://github.com/lambdaloop/aniposelib) library but has been **rewritten into our codebase**.
 
-**Why we rewrote it**: The original aniposelib is designed for interactive Jupyter notebook use. FreeMoCap needed it integrated into a multi-process pipeline architecture — loading from TOML files, hot-reloading, working with our camera model types, and handling the specific failure modes of markerless motion capture (partial detections, varying camera counts, reprojection error gating).
+**Why we rewrote it**: The original aniposelib is designed for interactive Jupyter notebook use. FreeMoCap needed it integrated into a multi-process pipeline architecture: loading from TOML files, hot-reloading, working with our camera model types, and handling the specific failure modes of markerless motion capture (partial detections, varying camera counts, reprojection error gating).
 
-**Willing to contribute back**: If the aniposelib maintainers are interested in integrating our modifications upstream, we're happy to collaborate on that. The core algorithm is the same — bundle adjustment via SciPy's `least_squares` — but the integration layer is substantially different.
+**Willing to contribute back**: If the aniposelib maintainers are interested in integrating our modifications upstream, we're happy to collaborate on that. The core algorithm is the same (bundle adjustment via SciPy's `least_squares`), but the integration layer is substantially different.
 
 **Files in `core/tasks/calibration/anipose_calibration/`:**
-- `run_anipose_calibration.py` — Orchestrates the full calibration pipeline (top-level)
-- `helpers/freemocap_anipose.py` — FreeMoCap interface to aniposelib
-- `helpers/bundle_adjust.py` — Bundle adjustment logic
-- `helpers/camera_model_solver_ops.py` — Camera model construction from solver output
+- `run_anipose_calibration.py`: Orchestrates the full calibration pipeline (top-level)
+- `helpers/freemocap_anipose.py`: FreeMoCap interface to aniposelib
+- `helpers/bundle_adjust.py`: Bundle adjustment logic
+- `helpers/camera_model_solver_ops.py`: Camera model construction from solver output
 
 ## CalibrationResult Model
 

@@ -3,9 +3,7 @@ sidebar_position: 13
 title: Pub/Sub System
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
-
-<AiGeneratedBanner />
+import { Tip } from '@freemocap/skellydocs';
 
 # Pub/Sub System
 
@@ -13,7 +11,7 @@ The pub/sub system is a process-safe topic-based message bus that decouples comm
 
 ## Why Pub/Sub?
 
-Pipeline nodes run in separate `multiprocessing` child processes. They need to communicate — camera nodes send observations to the aggregator, the aggregator sends frame requests back to camera nodes, config changes need to broadcast to everyone. Direct process-to-process communication would couple node lifetimes and create complex dependency graphs. Pub/sub decouples them: publishers and subscribers never know about each other.
+Pipeline nodes run in separate `multiprocessing` child processes. They need to communicate: camera nodes send observations to the aggregator, the aggregator sends frame requests back to camera nodes, and config changes need to broadcast to everyone. Direct process-to-process communication would couple node lifetimes and create complex dependency graphs. Pub/sub decouples them: publishers and subscribers never know about each other.
 
 ## Architecture
 
@@ -54,8 +52,8 @@ Base dataclass for all messages. Subtypes include:
 
 | Message | Carries |
 |---|---|
-| `ProcessFrameNumberMessage` | `frame_number: int` — which frame to process |
-| `PipelineConfigUpdateMessage` | `pipeline_config` — new configuration |
+| `ProcessFrameNumberMessage` | `frame_number: int` (which frame to process) |
+| `PipelineConfigUpdateMessage` | `pipeline_config` (new configuration) |
 | `CameraNodeOutputMessage` | `camera_id`, `frame_number`, charuco observation, skeleton observation (in inline mode: both; in centralized GPU mode: charuco only, skeletons come via `SkeletonInferenceResultMessage`) |
 | `SkeletonInferenceResultMessage` | `frame_number`, per-camera skeleton observations |
 | `VideoNodeOutputMessage` | `camera_id`, `frame_number`, observation |
@@ -68,7 +66,7 @@ Generic topic class parameterized by message type:
 
 - `publication`: `multiprocessing.Queue` (one per topic, default `maxsize=100`)
 - `subscriptions`: list of `multiprocessing.Queue` (subscribers each get their own queue)
-- Auto-registration via `__init_subclass__` — topic classes are tracked globally
+- Auto-registration via `__init_subclass__`: topic classes are tracked globally
 - `relay_to_subscribers()`: drains the publication queue, fans out to all subscription queues. On `Full`: evicts the oldest message.
 
 Topics are created dynamically:
@@ -84,13 +82,13 @@ A background thread in the main process (created with `daemon=False`):
 - Polls all topic publication queues every **1ms** when idle
 - Distributes each message to all subscribers for that topic
 - Holds a subscriptions lock for thread safety (main thread adds subscribers; relay thread iterates them)
-- **On fatal error**: sets `global_kill_flag.value = True` — crashes the relay, everything stops
+- **On fatal error**: sets `global_kill_flag.value = True` (crashes the relay, everything stops)
 - `drain()`: flushes remaining messages during shutdown (up to 2s timeout)
 - `stop()`: signals stop event, joins thread (up to 5s timeout), drains residual messages
 
 ### PubSubTopicManager
 
-Created per-pipeline (main process only — enforced by `parent_process()` check):
+Created per-pipeline (main process only, enforced by `parent_process()` check):
 
 - Auto-instantiates all registered topic classes
 - Starts the relay thread
@@ -118,10 +116,10 @@ Created per-pipeline (main process only — enforced by `parent_process()` check
 Bare `multiprocessing.Queue` handles are passed as explicit keyword arguments to child processes. The `PubSubTopicManager` stays in the main process. This avoids pickling complex objects and the associated import-side-effect issues on Windows.
 
 ### Pipeline-owned, not global
-Each pipeline creates its own `PubSubTopicManager` with its own relay thread and topic set. Pipelines are fully isolated — messages from one pipeline never leak into another.
+Each pipeline creates its own `PubSubTopicManager` with its own relay thread and topic set. Pipelines are fully isolated, so messages from one pipeline never leak into another.
 
 ### Message ordering preserved
-`put_nowait()` is used everywhere (non-blocking). Publication queue order is preserved through the relay to subscribers. On `queue.Full`, the oldest message is evicted — meaning a slow subscriber sees the latest data, not stale data.
+`put_nowait()` is used everywhere (non-blocking). Publication queue order is preserved through the relay to subscribers. On `queue.Full`, the oldest message is evicted, meaning a slow subscriber sees the latest data, not stale data.
 
 ### Decoupled lifetimes
 Publishers can start and stop independently of subscribers. If a CameraNode starts publishing before the AggregatorNode subscribes, messages queue up. If a CameraNode dies, the relay continues distributing messages from other publishers. This is essential for robustness in multi-process pipelines where nodes can crash individually.
@@ -134,7 +132,7 @@ On Windows, child processes use the `spawn` start method (not `fork`). To avoid 
 1. **Normal shutdown**: `pipeline.shutdown()` sets `pipeline_shutdown_flag`, each node's main loop checks `should_continue` and exits cleanly
 2. **Relay drain**: `drain()` flushes any remaining messages in publication queues (up to 2s)
 3. **Relay stop**: signals stop event, joins the relay thread (up to 5s timeout)
-4. **Nuclear option**: if the relay itself crashes, `global_kill_flag.value = True` — every node in every pipeline sees this and shuts down
+4. **Nuclear option**: if the relay itself crashes, `global_kill_flag.value = True`, and every node in every pipeline sees this and shuts down
 
 ## Data Flow: A Frame's Journey
 

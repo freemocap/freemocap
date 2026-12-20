@@ -3,13 +3,11 @@ sidebar_position: 4
 title: Frontend Styling System
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
-
-<AiGeneratedBanner />
+import { Tip } from '@freemocap/skellydocs';
 
 # Frontend Styling System
 
-The new UI uses a **hand-rolled CSS utility-class framework** — not Tailwind, not CSS modules, not CSS-in-JS. Everything is global CSS with a flat namespace. This is a deliberate choice for simplicity, discoverability, and zero build-step magic.
+The new UI uses a **hand-rolled CSS utility-class framework** (not Tailwind, not CSS modules, not CSS-in-JS). Everything is global CSS with a flat namespace. This is a deliberate choice for simplicity, discoverability, and zero build-step magic.
 
 If you're coming from the old MUI-based UI: there is no `ThemeProvider`, no `sx` prop, no `createTheme`. All theming is CSS custom properties. All layout is utility classes.
 
@@ -213,17 +211,17 @@ To add a new icon:
 
 `App.css` is the master import file. If you add a new `.css` file and forget to `@import` it there, the styles won't load.
 
-### Don't use inline styles — check if a utility class exists first
+### Don't use inline styles: check if a utility class exists first
 
 The utility class system covers most layout needs. Adding inline `style={{}}` props fragments the styling across JSX and CSS. Always check if a utility class exists before reaching for inline styles.
 
 ### Don't duplicate a utility class with a slightly different name
 
-If you need `gap-5`, check if the existing `gap-0` through `gap-4` pattern can be extended. Don't create `gap-lg` or `gap-large` — follow the numbering convention.
+If you need `gap-5`, check if the existing `gap-0` through `gap-4` pattern can be extended. Don't create `gap-lg` or `gap-large`; follow the numbering convention.
 
 ### Utility classes are added manually, not generated
 
-Unlike Tailwind's build-time class generation, these classes are written by hand. `gap-5` doesn't exist until someone adds it. This means the class list is finite and auditable — but it also means you occasionally need to add a class.
+Unlike Tailwind's build-time class generation, these classes are written by hand. `gap-5` doesn't exist until someone adds it. This means the class list is finite and auditable, though it also means you occasionally need to add a class.
 
 ### CSS custom properties are the only theming mechanism
 

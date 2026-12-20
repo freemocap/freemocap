@@ -3,15 +3,13 @@ sidebar_position: 11
 title: Mocap & Skeleton Processing
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
-
-<AiGeneratedBanner />
+import { Tip } from '@freemocap/skellydocs';
 
 # Mocap & Skeleton Processing
 
 Mocap processing takes 2D pose detections from multiple camera views, triangulates them into 3D, filters the resulting skeleton, and exports the data. It runs in two contexts: realtime (live, camera-bound) and posthoc (offline, video-bound).
 
-<Tip shortInfo="The realtime pipeline implementation is newer and more optimized. The posthoc pipeline was largely ported from the V1 main pipeline and is being updated to match the realtime pipeline's approach. Both are functional but have known differences in their filtering and output pipelines — this is expected for a V2 Alpha." />
+<Tip shortInfo="The realtime pipeline implementation is newer and more optimized. The posthoc pipeline was largely ported from the V1 main pipeline and is being updated to match the realtime pipeline's approach. Both are functional but have known differences in their filtering and output pipelines, which is expected for a V2 Alpha." />
 
 ## Pose Detection
 
@@ -20,7 +18,7 @@ Mocap processing takes 2D pose detections from multiple camera views, triangulat
 RTMPose is a top-down pose estimation model from MMPose, running via ONNX Runtime. It's the default skeleton detector for both realtime and posthoc pipelines.
 
 **Configuration** (`RTMPoseDetectorConfig`):
-- `model_name`: RTMPose model variant (e.g. `"rtmw-x-l_256x192"`) — trades off inference time vs detection quality
+- `model_name`: RTMPose model variant (e.g. `"rtmw-x-l_256x192"`), trading off inference time vs detection quality
 - `confidence_threshold`: minimum confidence for a keypoint to be kept (a float, e.g. `0.004`)
 
 **Two deployment modes:**
@@ -33,8 +31,8 @@ RTMPose is a top-down pose estimation model from MMPose, running via ONNX Runtim
 In centralized GPU mode (the realtime default):
 - CameraNodes skip skeleton detection entirely (they still run ChArUco on CPU)
 - `RealtimeSkeletonInferenceNode` reads raw frames from all camera ring buffers
-- Calls `tracker.process_batch(images_dict)` — one batched SkellyTracker call (one ONNX `session.run` per model) for all cameras simultaneously
-- TensorRT engine compilation on first run (1–3 minutes, cached)
+- Calls `tracker.process_batch(images_dict)`: one batched SkellyTracker call (one ONNX `session.run` per model) for all cameras simultaneously
+- TensorRT engine compilation on first run (1-3 minutes, cached)
 - GPU OOM recovery: catches `MemoryError`, rebuilds session (up to 3 retries)
 
 ### CharUco Detection
@@ -43,7 +41,7 @@ Runs alongside skeleton detection to find ChArUco board markers. Used for calibr
 
 ### Detector Config Flexibility
 
-Posthoc pipelines build a SkellyTracker `Tracker` from a `TrackerConfig` / `DetectionStageConfig`, so they can work with ChArUco (for calibration), MediaPipe, or RTMPose — MediaPipe and RTMPose are both first-class skeleton detectors. The realtime pipeline defaults to RTMPose but can also run MediaPipe (in per-camera mode).
+Posthoc pipelines build a SkellyTracker `Tracker` from a `TrackerConfig` / `DetectionStageConfig`, so they can work with ChArUco (for calibration), MediaPipe, or RTMPose. MediaPipe and RTMPose are both first-class skeleton detectors. The realtime pipeline defaults to RTMPose but can also run MediaPipe (in per-camera mode).
 
 ## Skeleton Filtering Pipeline (Realtime)
 
@@ -84,18 +82,18 @@ A low-pass filter with adaptive cutoff frequency. It smooths jitter in slow move
 
 ### RealtimePointGate
 
-Detects "teleportation" artifacts — points that jump impossibly far in a single frame. If a point's velocity exceeds the max, it's rejected, preventing single-frame detection errors from corrupting downstream fitting.
+Detects "teleportation" artifacts (points that jump impossibly far in a single frame). If a point's velocity exceeds the max, it's rejected, preventing single-frame detection errors from corrupting downstream fitting.
 
 ### RealtimeSkeletonRigidifier (rigid-body correction)
 
-The rigidifier is the single realtime skeleton constraint — a streaming version of the posthoc rigid-bones step (skellyforge `enforce_rigid_bones`). Per frame it:
+The rigidifier is the single realtime skeleton constraint, acting as a streaming version of the posthoc rigid-bones step (skellyforge `enforce_rigid_bones`). Per frame it:
 - Maps RTMPose keypoints onto the **canonical** anatomical model (`canonical_body.yaml` / `canonical_hand.yaml` in skellyforge) via the skellytracker tracker→canonical mapping.
 - Updates each bone's **online length estimate**: a per-bone buffer keeps the best-K measurements ranked by reprojection error (with an age decay, so it never sticks on stale data) and reports their **median**. Each buffer is seeded from an anthropometric prior (bone-length ratio × subject height) until real observations accumulate.
-- Runs a single **closed-form forward pass** from the root (`hips_center` for the body, `wrist` for each hand): for each bone it keeps the observed direction but sets the length to the current estimate, placing the child off the already-corrected parent. No iteration, no convergence loop — O(bones) per frame, so it can't get stuck.
+- Runs a single **closed-form forward pass** from the root (`hips_center` for the body, `wrist` for each hand): for each bone it keeps the observed direction but sets the length to the current estimate, placing the child off the already-corrected parent. No iteration and no convergence loop: O(bones) per frame, so it can't get stuck.
 
 Because the enforced length is the estimate (not the noisy per-frame observation), segment lengths are **rigid over time** and converge to the same medians the posthoc pipeline produces. The center of mass is computed on this rigidified skeleton, matching the posthoc `rigid_xyz → CoM` flow.
 
-The canonical model is the single source of truth for body topology, bone-length seeds, and — with its segment/COM tables — the center-of-mass calculation.
+The canonical model is the single source of truth for body topology, bone-length seeds, and (with its segment/COM tables) the center-of-mass calculation.
 
 ## Triangulation
 
@@ -104,7 +102,7 @@ The `Triangulator` (`core/tasks/triangulation/triangulator.py`, ~578 lines) is a
 1. **Precomputation**: On initialization, precomputes extrinsics matrices, rodrigues vectors, camera matrices, and distortion coefficients from the `CalibrationResult`
 2. **Undistort**: Corrects 2D observations using camera intrinsics + distortion coefficients
 3. **DLT**: Direct Linear Transform triangulation from 2+ camera views
-4. **Outlier rejection**: Subset-ensemble method — tries combinations of camera subsets, rejects points with high reprojection error across all subsets
+4. **Outlier rejection**: Subset-ensemble method that tries combinations of camera subsets and rejects points with high reprojection error across all subsets
 5. **Reprojection error gating**: Projects 3D points back to each camera, rejects if error exceeds threshold
 
 **Performance**: All operations are vectorized over P points simultaneously. `_batch_outlier_rejection()` runs O(combinations) SVD calls, not O(P × combinations).
@@ -157,4 +155,4 @@ Since the posthoc pipeline was ported from V1 while the realtime pipeline was bu
 | Detector | RTMPose (default); MediaPipe in per-camera mode | RTMPose or MediaPipe (configurable) |
 | Output format | WebSocket streaming | .npy + .parquet files |
 
-These gaps are known and will be closed as the posthoc pipeline is updated to match the realtime pipeline's filtering and triangulation approach. See the [Post-Hoc Motion Capture guide](/docs/guides/posthoc-mocap) for the current user-facing limitations (e.g. the **3D Reconstruction** filter settings — Point Gate, One Euro, FABRIK — are not yet passed into posthoc processing).
+These gaps are known and will be closed as the posthoc pipeline is updated to match the realtime pipeline's filtering and triangulation approach. See the [Post-Hoc Motion Capture guide](/docs/guides/posthoc-mocap) for the current user-facing workflow and reprocessing options.

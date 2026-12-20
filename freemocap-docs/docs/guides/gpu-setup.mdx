@@ -3,13 +3,11 @@ sidebar_position: 4
 title: GPU & ONNX Setup
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
-
-<AiGeneratedBanner />
+import { Tip } from '@freemocap/skellydocs';
 
 # GPU & ONNX Runtime Setup
 
-FreeMoCap uses ONNX Runtime for GPU-accelerated pose detection via RTMPose. GPU acceleration significantly improves realtime pipeline throughput — especially with multiple cameras. The models and execution-provider selection are implemented in [SkellyTracker](https://freemocap.github.io/skellytracker/guides/gpu-setup); FreeMoCap configures them through the pipeline.
+FreeMoCap uses ONNX Runtime for GPU-accelerated pose detection via RTMPose. GPU acceleration significantly improves realtime pipeline throughput, especially with multiple cameras. The models and execution-provider selection are implemented in [SkellyTracker](https://freemocap.github.io/skellytracker/guides/gpu-setup); FreeMoCap configures them through the pipeline.
 
 ## How GPU Detection Works
 
@@ -36,22 +34,26 @@ The detected capabilities are logged at startup and influence which execution pr
 
 ### Realtime Pipeline
 
-GPU inference mode is configured in the `RealtimeSkeletonInferenceNodeConfig`:
+GPU inference mode is configured through `RealtimePipelineConfig` and `RealtimeSkeletonInferenceNodeConfig`:
 
 ```python
-# Centralized GPU mode (one CUDA context, batched inference)
-RealtimeSkeletonInferenceNodeConfig(
+# Centralized GPU mode (one ONNX session, batched inference across cameras)
+RealtimePipelineConfig(
     use_centralized_inference=True,
-    execution_provider="cuda",       # or "trt", "coreml", "directml"
-    on_provider_missing="fallback",  # fall back to CPU if GPU unavailable
+    skeleton_inference_node_config=RealtimeSkeletonInferenceNodeConfig(
+        max_batch_size=8,
+        execution_provider=None,  # auto-select best available (trt -> cuda -> coreml -> cpu)
+    ),
 )
 ```
 
-When `use_centralized_inference=True`, a single `RealtimeSkeletonInferenceNode` handles skeleton detection for all cameras in one batched ONNX session — avoiding per-camera GPU context overhead.
+When `execution_provider=None` (the default), SkellyTracker automatically picks the best available provider and falls back to CPU if no GPU provider is available. Passing an explicit provider name (such as `"cuda"`, `"trt"`, or `"cpu"`) raises an error immediately if that provider is unavailable.
+
+When `use_centralized_inference=True`, a single `RealtimeSkeletonInferenceNode` handles skeleton detection for all cameras in one batched ONNX session, avoiding per-camera GPU context overhead.
 
 ### Inline Mode (Per-Camera)
 
-When `use_centralized_inference=False`, each `CameraNode` builds its own skeleton `Tracker` (via `tracker_factory`) and runs it inline. This per-camera fallback uses more GPU memory and gives up batching, but has no inter-camera dependency — useful for CPU-bound or single-camera setups.
+When `use_centralized_inference=False`, each `CameraNode` builds its own skeleton `Tracker` (via `tracker_factory`) and runs it inline. This per-camera fallback uses more GPU memory and gives up batching, but has no inter-camera dependency, making it useful for CPU-bound or single-camera setups.
 
 ## GPU OOM Recovery
 
@@ -84,4 +86,4 @@ This prevents a single OOM event from killing the entire pipeline.
 **"GPU OOM with many cameras"**
 → Reduce camera resolution, switch to centralized GPU mode, or use a GPU with more VRAM.
 
-<Tip shortInfo="GPU setup is automated in the bundled release — the PyInstaller spec includes CUDA DLLs. Manual GPU setup is only needed for development installs from source." />
+<Tip shortInfo="GPU setup is automated in the bundled release, because the PyInstaller spec includes CUDA DLLs. Manual GPU setup is only needed for development installs from source." />

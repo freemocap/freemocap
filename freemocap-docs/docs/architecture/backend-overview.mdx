@@ -3,9 +3,7 @@ sidebar_position: 7
 title: Backend Architecture Overview
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
-
-<AiGeneratedBanner />
+import { Tip } from '@freemocap/skellydocs';
 
 # Backend Architecture Overview
 
@@ -61,7 +59,7 @@ graph TD
 
 <Tip shortInfo="SkellyCam has its own documentation at freemocap.github.io/skellycam. SkellyCam owns camera detection, configuration, shared memory ring buffers, and recording to disk. Freemocap imports SkellyCam as a library and builds pipelines on top of it." />
 
-<Tip shortInfo="SkellyTracker has its own documentation at freemocap.github.io/skellytracker. It owns pose estimation — the unified Tracker → Session → Detector API, the detectors (MediaPipe, RTMPose, YOLOX, ArUco, ChArUco), and batched multi-camera inference. Freemocap imports it as a library; see the Tracking Integration page." />
+<Tip shortInfo="SkellyTracker has its own documentation at freemocap.github.io/skellytracker. It owns pose estimation: the unified Tracker -> Session -> Detector API, the detectors (MediaPipe, RTMPose, YOLOX, ArUco, ChArUco), and batched multi-camera inference. FreeMoCap imports it as a library; see the Tracking Integration page." />
 
 ## FastAPI Application
 
@@ -82,7 +80,7 @@ FastAPI(lifespan=app_lifespan)
 
 ### Lifespan Events
 
-**Startup**: Detects system capabilities — OS, CPU cores, RAM, Python version, GPU detection (NVIDIA via `nvidia-smi`, AMD, Apple Silicon), ONNX Runtime version and available execution providers (CUDA, TensorRT, CoreML, DirectML). Creates `~/freemocap_data/` if it doesn't exist.
+**Startup**: Detects system capabilities, including OS, CPU cores, RAM, Python version, GPU detection (NVIDIA via `nvidia-smi`, AMD, Apple Silicon), ONNX Runtime version, and available execution providers (CUDA, TensorRT, CoreML, DirectML). Creates `~/freemocap_data/` if it doesn't exist.
 
 **Shutdown**: Sets `global_kill_flag.value = True`, which cascades to all child processes via their `PipelineIPC.should_continue` checks.
 
@@ -119,7 +117,7 @@ The `FreemocapApplication` (`app/freemocap_application.py`, 214 lines) is the ce
 
 ### Core identity: CRUD on pipelines
 
-In the same way that SkellyCam's identity is CRUD operations on camera groups, Freemocap's identity is **CRUD operations on pipelines**. Pipelines are the central abstraction — realtime pipelines connect to camera groups for live streaming, and posthoc pipelines point at recording folders for offline processing.
+In the same way that SkellyCam's identity is CRUD operations on camera groups, FreeMoCap's identity is **CRUD operations on pipelines**. Pipelines are the central abstraction: realtime pipelines connect to camera groups for live streaming, and posthoc pipelines point at recording folders for offline processing.
 
 ### Key methods
 
@@ -146,16 +144,16 @@ This split is deliberate: commands are request/response and fit REST naturally. 
 
 The following pages dive into each subsystem in detail:
 
-- [Pipeline Architecture](/docs/architecture/backend-pipeline-architecture) — Realtime and posthoc pipelines, node topology, phases
-- [Tracking Integration](/docs/architecture/tracking-integration) — How FreeMoCap builds and drives SkellyTracker (batched inference, tracker schemas)
-- [WebSocket Server](/docs/architecture/backend-websocket-server) — The three concurrent asyncio tasks, backpressure, serialization
-- [Calibration](/docs/architecture/backend-calibration) — Anipose solver, calibration state tracker, camera models
-- [Mocap & Skeleton Processing](/docs/architecture/backend-mocap) — Pose detection, skeleton filtering, triangulation, Blender export
-- [Recording Structure](/docs/architecture/backend-recording-structure) — Folder layout, recording status, data artifacts
-- [Pub/Sub System](/docs/architecture/backend-pubsub) — Topic-based message bus across multiprocess workers
+- [Pipeline Architecture](/docs/architecture/backend-pipeline-architecture): Realtime and posthoc pipelines, node topology, phases
+- [Tracking Integration](/docs/architecture/tracking-integration): How FreeMoCap builds and drives SkellyTracker (batched inference, tracker schemas)
+- [WebSocket Server](/docs/architecture/backend-websocket-server): The three concurrent asyncio tasks, backpressure, serialization
+- [Calibration](/docs/architecture/backend-calibration): Anipose solver, calibration state tracker, camera models
+- [Mocap & Skeleton Processing](/docs/architecture/backend-mocap): Pose detection, skeleton filtering, triangulation, Blender export
+- [Recording Structure](/docs/architecture/backend-recording-structure): Folder layout, recording status, data artifacts
+- [Pub/Sub System](/docs/architecture/backend-pubsub): Topic-based message bus across multiprocess workers
 
 ## Cross-References
 
-- **SkellyCam architecture**: [freemocap.github.io/skellycam/docs/technical/architecture](https://freemocap.github.io/skellycam/docs/technical/architecture) — Camera detection, shared memory ring buffers, recording, frame synchronization
+- **SkellyCam architecture**: [freemocap.github.io/skellycam/docs/technical/architecture](https://freemocap.github.io/skellycam/docs/technical/architecture) (camera detection, shared memory ring buffers, recording, frame synchronization)
 - **SkellyCam WebSocket protocol**: [freemocap.github.io/skellycam/docs/technical/websocket-protocol](https://freemocap.github.io/skellycam/docs/technical/websocket-protocol)
-- **SkellyTracker**: [freemocap.github.io/skellytracker](https://freemocap.github.io/skellytracker/) — the unified Tracker → Session → Detector API, detectors, sessions, and batched multi-camera inference. Integrated as a library dependency; see [Tracking Integration](/docs/architecture/tracking-integration).
+- **SkellyTracker**: [freemocap.github.io/skellytracker](https://freemocap.github.io/skellytracker/) (the unified Tracker -> Session -> Detector API, detectors, sessions, and batched multi-camera inference). Integrated as a library dependency; see [Tracking Integration](/docs/architecture/tracking-integration).

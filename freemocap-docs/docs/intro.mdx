@@ -3,50 +3,40 @@ sidebar_position: 1
 title: Introduction
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
-
-<AiGeneratedBanner />
-
-:::warning AI GENERATED DOCS
-A robot wrote these docs based on the code in the `freemocap/` repo. Expect jank.
-
-We'll get to human curating and cleaning them up "soon"
-
-For now, they are significantly better than nothing, which is the alternative option :)
-:::
+import { Tip } from '@freemocap/skellydocs';
 
 # FreeMoCap
 
-FreeMoCap is a free-and-open-source **markerless motion capture system** — no reflective markers, no special suits, no expensive hardware. Point USB cameras at a person, record synchronized video, and the software produces 3D skeleton data you can use in Blender, biomechanics analysis, game development, or research.
+FreeMoCap is a free, open source **markerless motion capture system** with no reflective markers, special suits, or proprietary hardware. Point USB cameras at a person, record synchronized video, and FreeMoCap produces 3D skeleton data for Blender, biomechanics analysis, game development, or research.
 
-## Architecture at a Glance
+## Architecture at a glance
 
-FreeMoCap is a **stand-alone desktop application** with a React/TypeScript frontend (Electron) that talks to a Python backend (FastAPI) over REST and WebSocket. Multiple USB cameras feed synchronized frames into processing pipelines that run state-of-the-art pose detection, multi-view triangulation, and skeleton filtering — all on consumer hardware.
+FreeMoCap is a **standalone desktop app** with a React and TypeScript frontend (Electron) that talks to a Python backend (FastAPI) over REST and websocket. Multiple USB cameras feed synchronized frames into processing pipelines that run 2D pose detection, multi-view triangulation, and skeleton filtering on consumer hardware.
 
-FreeMoCap does not require an internet connection or a login to work (and never will!). We access the internet to download MediaPipe and RTMPose models that SkellyTracker uses, but once they are downloaded FreeMoCap will happily run offline and air-gapped for as long as you care to run it.
+FreeMoCap does not require an account or internet connection to work. It downloads tracking models on first use (MediaPipe and RTMPose via SkellyTracker), and once cached it runs offline.
 
 | Capability | Description |
 |---|---|
-| **Multi-camera recording** | Synchronized video from 2+ USB cameras |
-| **Realtime 3D skeleton** | Live 3D pose estimation streamed to the viewport |
-| **Camera calibration** | Automatic ChArUco-based intrinsic/extrinsic calibration |
-| **Post-processing** | Offline mocap pipeline with highest-accuracy settings |
-| **Blender export** | One-click export to .blend with skeleton mesh, camera frustums, lighting |
-| **Extensible** | Modular pipeline architecture — swap detectors, filters, exporters |
+| **Multi-camera recording** | Synchronized video from 2 or more USB cameras |
+| **Live 3D skeleton** | Live realtime 3D pose estimation streamed to the viewport, with VMC and LSL outputs |
+| **Camera calibration** | ChArUco-based intrinsic and extrinsic calibration |
+| **Offline processing** | Offline posthoc mocap pipeline with higher-accuracy settings |
+| **Blender export** | Export to `.blend` with skeleton, camera frustums, video planes, and FBX/BVH options |
+| **Extensible** | Modular pipeline architecture for swapping detectors, filters, and exporters |
 
-## Quick Start
+## Quick start
 
-1. **Install**: Clone the repo and install dependencies (see [Contributing](https://github.com/freemocap/freemocap/blob/main/CONTRIBUTING.md))
-2. **Connect cameras**: Plug in 2+ USB cameras
-3. **Calibrate**: Wave a printed ChArUco board in front of the cameras
-4. **Record**: Press record and perform your movement
-5. **Process**: Run the mocap pipeline to get 3D skeleton data
-6. **Export**: Open in Blender or analyze the `.npy`/`.parquet` data
+1. **Install**: download the desktop installer from the [FreeMoCap download page](https://freemocap.org/download), or set up a developer workspace with [CONTRIBUTING.md](https://github.com/freemocap/freemocap/blob/development/CONTRIBUTING.md).
+2. **Connect cameras**: plug in 2 or more USB cameras.
+3. **Calibrate**: record a printed ChArUco board visible to the cameras.
+4. **Record**: start a recording and perform your movement.
+5. **Process**: run the mocap pipeline to produce 3D skeleton trajectories.
+6. **Export**: open the `.blend` scene in Blender or analyze the parquet, CSV, and NumPy outputs.
 
-## Documentation Structure
+## Documentation structure
 
-- **Architecture** — How the system works under the hood. Start with the [Architecture Overview](./architecture/overview) for the big picture, then drill into the frontend, API boundary, or backend sections.
-- **API Notes** — Working notes on the evolving API design.
-- **Roadmap** — What we're building next, pulled live from GitHub issues.
+- **Architecture**: how the system works under the hood. Start with the [Architecture Overview](./architecture/overview), then drill into the frontend, API boundary, or backend sections.
+- **Guides**: practical references for camera setup, posthoc processing, and Blender export.
+- **Development**: building, packaging, and running the test suites.
 
-<Tip shortInfo="This documentation site is built with Docusaurus v3 and the @freemocap/skellydocs shared theme package. It focuses on architecture and developer documentation. User-facing guides (installation walkthroughs, camera setup, Blender tutorials) are coming soon." />
+<Tip shortInfo="This site covers architecture and developer documentation for the freemocap repository. End-user tutorials and setup guides live at docs.freemocap.org." />

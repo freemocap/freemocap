@@ -21,6 +21,10 @@
 
 FreeMoCap records synchronized video from consumer USB cameras and produces 3D skeleton trajectories locally on your machine. No markers, suits, or accounts are required. After tracking models download on first use, the app runs offline.
 
+<p align="center">
+  <img src="shared/screenshots/freemocap-v2-playback.png" alt="FreeMoCap v2 playback showing three synchronized annotated camera views alongside a 3D skeleton and ChArUco board" width="100%">
+</p>
+
 ---
 
 ## Get FreeMoCap

@@ -51,16 +51,20 @@ def test_video_setup_failure_reports_and_cleans_up(monkeypatch, failure):
         reader.release.assert_not_called()
 
 
-@pytest.mark.parametrize('outcome', ['complete', 'truncated', 'cancelled'])
+@pytest.mark.parametrize('outcome', ['complete', 'truncated', 'cancelled', 'empty', 'unreadable_codec'])
 def test_video_publication_requires_complete_processing(monkeypatch, outcome):
     tracker, reader, annotation = Mock(), Mock(), Mock()
     reader.isOpened.return_value = True
-    frame_count = 2 if outcome == 'truncated' else 1
+    frame_count = {'truncated': 2, 'empty': 0, 'unreadable_codec': 900}.get(outcome, 1)
     metadata = {module.cv2.CAP_PROP_FRAME_COUNT: frame_count,
-                module.cv2.CAP_PROP_FPS: 30, module.cv2.CAP_PROP_FRAME_WIDTH: 640,
+                module.cv2.CAP_PROP_FPS: 0 if outcome == 'empty' else 30,
+                module.cv2.CAP_PROP_FRAME_WIDTH: 640,
                 module.cv2.CAP_PROP_FRAME_HEIGHT: 480}
     reader.get.side_effect = metadata.__getitem__
-    reader.read.side_effect = [(True, object()), (False, None)]
+    if outcome in ('empty', 'unreadable_codec'):
+        reader.read.side_effect = [(False, None)]
+    else:
+        reader.read.side_effect = [(True, object()), (False, None)]
     monkeypatch.setattr(module, 'build_configured_tracker', Mock(return_value=tracker))
     monkeypatch.setattr(module, '_build_recording_frame_cache', Mock(return_value=None))
     monkeypatch.setattr(module.cv2, 'VideoCapture', Mock(return_value=reader))
@@ -80,7 +84,8 @@ def test_video_publication_requires_complete_processing(monkeypatch, outcome):
         recording_path=Path('/tmp/recording'), save_annotated_video=True,
         annotation_input=module.AnnotationInput.RAW, pipeline_id='processing-test',
         pipeline_type=module.PosthocPipelineType.CALIBRATION)
-    phases = [call.args[0].phase for call in progress.put.call_args_list]
+    messages = [call.args[0] for call in progress.put.call_args_list]
+    phases = [message.phase for message in messages]
     if outcome == 'complete':
         annotation.publish.assert_called_once_with()
         assert phases[-1] == module.VideoNodePhase.COMPLETE
@@ -88,9 +93,14 @@ def test_video_publication_requires_complete_processing(monkeypatch, outcome):
     else:
         annotation.publish.assert_not_called()
         assert module.VideoNodePhase.COMPLETE not in phases
-        if outcome == 'truncated':
+        if outcome in ('truncated', 'empty', 'unreadable_codec'):
             assert phases[-1] == module.VideoNodePhase.FAILED
             ipc.shutdown_pipeline.assert_called_once_with()
-    annotation.close.assert_called_once_with()
+        if outcome == 'empty':
+            assert 'no readable frames' in messages[-1].detail
+        if outcome == 'unreadable_codec':
+            assert 'Could not decode any frames' in messages[-1].detail
+    if outcome != 'empty':
+        annotation.close.assert_called_once_with()
     tracker.close.assert_called_once_with()
     reader.release.assert_called_once_with()

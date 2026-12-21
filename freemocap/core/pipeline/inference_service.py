@@ -8,6 +8,7 @@ from collections import deque
 from concurrent.futures import CancelledError, Future
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
+from collections.abc import Callable
 from multiprocessing.sharedctypes import Synchronized
 from threading import Condition
 
@@ -40,6 +41,8 @@ class InferenceRegistration:
     """With a selection, a SkellyTracker pipeline tracks the person. Only the board stage of `tracker_config` runs."""
     camera_ids: tuple[str, ...] = ()
     """The cameras of the pipeline run. The legacy tracker does not need them."""
+    timing_sink: Callable[[dict], None] | None = None
+    """Gets the timing records of the pipeline run, on the inference thread. The legacy tracker gives none."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +74,7 @@ class InferenceClient:
     _closed: bool = False
     failure: Exception | None = None
     provider_status: tuple = ()
+    models: tuple[dict, ...] = ()
     _startup_ready: bool = False
     _requested_provider: str | None = None
     _active_provider: str | None = None
@@ -119,7 +123,7 @@ class InferenceService:
                 sessions=tuple(SessionRequest(session_type=item.session_type, config=item.config.model_copy(deep=True))
                                for item in registration.sessions),
                 shutdown_flag=registration.shutdown_flag,
-                pipeline=registration.pipeline, camera_ids=registration.camera_ids,
+                pipeline=registration.pipeline, camera_ids=registration.camera_ids, timing_sink=registration.timing_sink,
             )
             client = InferenceClient(registration=snapshot, _service=self)
             self._clients.append(client)
@@ -194,7 +198,8 @@ class InferenceService:
             config=board, batch_size=len(registration.camera_ids), execution_provider=None))
         try:
             return PipelineTracker(selection=registration.pipeline, camera_ids=registration.camera_ids,
-                                   live=registration.mode == InferenceMode.REALTIME, board=lease)
+                                   live=registration.mode == InferenceMode.REALTIME, board=lease,
+                                   timing_sink=registration.timing_sink)
         except Exception:
             if lease is not None:
                 lease.close()
@@ -297,6 +302,8 @@ class InferenceService:
                                 statuses = self._inspect_client_providers(client)
                             with self._condition:
                                 client.provider_status = statuses
+                                client.models = client._lease.models if isinstance(client._lease, PipelineTracker) else tuple(
+                                    {"node": "legacy_tracker", "key": item.model_name, "execution_provider": ", ".join(item.applied_providers)} for item in statuses)
                             self._record_startup(client, "waiting_for_first_result", "Processing the first camera frame")
                     with performance.measure(f"inference.process_batch.images={len(pending.request.images)}") if performance is not None else nullcontext():
                         observations, client._states = client._lease.tracker.process_batch(
@@ -347,6 +354,12 @@ class InferenceService:
                      "mode": client.registration.mode.value,
                      "models": [asdict(status) for status in client.provider_status]}
                     for client in self._clients if not client._closed]
+
+    def run_models(self) -> list[dict]:
+        """The models of each run, for the metrics window. No models: the run did not start to track yet."""
+        with self._condition:
+            return [{"pipeline_id": client.registration.pipeline_id, "mode": client.registration.mode.value,
+                     "models": list(client.models)} for client in self._clients if not client._closed]
 
     def close(self) -> None:
         with self._condition:

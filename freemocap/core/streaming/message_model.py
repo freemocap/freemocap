@@ -26,6 +26,7 @@ from freemocap.core.skeletons.rigid_object_geometry import RigidObjectGeometry
 from freemocap.core.pipeline.posthoc.task_snapshot import TaskRegistrySnapshot
 from freemocap.core.diagnostics.pipeline_diagnostics import PipelineDiagnostics
 from freemocap.core.types.channel_kind import ChannelKind
+from freemocap.pubsub.pubsub_topics import PipelineTimingEvent
 from skellyforge.core.data_tensors.layout_definitions import AxisDefinition, SourceIdentity, TensorLayout
 from skellycam.core.types.type_overloads import (
     CameraGroupIdString,
@@ -61,6 +62,7 @@ class MessageKind(StrEnum):
     FRAMERATE = "framerate"
     APP_STATE = "app_state"
     PROGRESS = "progress"
+    PIPELINE_TIMING = "pipeline_timing"
 
 
 class Units(StrEnum):
@@ -725,6 +727,69 @@ class ProgressMessage:
     kind: ClassVar[MessageKind] = MessageKind.PROGRESS
     snapshot: TaskRegistrySnapshot
     envelope: MessageEnvelope = field(default_factory=MessageEnvelope)
+
+
+@dataclass(frozen=True, slots=True)
+class LiveGpuLoad:
+    """One NVIDIA GPU of a live-load sample. `device_key` is skellytracker's device key (None for a GPU
+    with no PCI ids); `utilization` is a 0-1 ratio. `process_vram_used_bytes` is the backend's VRAM on
+    this GPU, None under Windows WDDM."""
+    device_key: str | None = None
+    name: str | None = None
+    utilization: float | None = None
+    vram_used_bytes: int | None = None
+    vram_free_bytes: int | None = None
+    process_vram_used_bytes: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LiveLoad:
+    """skellytracker's newest `LiveSample` of the host and the backend process, where the inference service
+    runs as a thread. Utilizations are 0-1 shares of all logical CPUs; the CPU values are None on the first
+    sample. `sample_perf_counter_ns` is on the clock of `relay_perf_counter_ns`."""
+    sample_perf_counter_ns: int
+    interval_s: float
+    memory_used_bytes: int
+    memory_available_bytes: int
+    cpu_utilization: float | None = None
+    process_cpu_utilization: float | None = None
+    process_rss_bytes: int | None = None
+    process_vram_used_bytes: int | None = None
+    """Windows PDH, summed over all GPUs; None off Windows."""
+    gpus: tuple[LiveGpuLoad, ...] = ()
+    sample_errors: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class PipelineTimingStreamMessage:
+    """One pipeline's timing, usable on its own: its identity and mode, the clock of its
+    nanosecond fields, the task events of its newest complete frames, the stage samples and
+    dropped-event count its nodes reported since the previous message was built, and the node lag.
+
+    Sent only to connections that asked for timing; the client replaces what it shows with it.
+    """
+    kind: ClassVar[MessageKind] = MessageKind.PIPELINE_TIMING
+    envelope: MessageEnvelope = field(default_factory=MessageEnvelope)
+    mode: str = "realtime"
+    pipeline_id: str = ""
+    camera_group_id: CameraGroupIdString | None = ""
+    """None for a posthoc run, which has no camera group."""
+    recording_name: str | None = None
+    """The recording a posthoc run processes."""
+    realtime_pipeline_active: bool = False
+    log_pipeline_times_enabled: bool = False
+    configured_camera_fps_hz: float | None = None
+    per_node: dict[str, dict[str, list[float]]] = field(default_factory=dict)
+    per_camera: dict[str, dict[str, list[float]]] = field(default_factory=dict)
+    events: tuple[PipelineTimingEvent, ...] = ()
+    clock_domain: str = "perf_counter"
+    relay_perf_counter_ns: int = 0
+    dropped_timing_events: int = 0
+    node_lag: dict[str, int] = field(default_factory=dict)
+    incomplete_frames: tuple[int, ...] = ()
+    stale_nodes: tuple[str, ...] = ()
+    live_load: LiveLoad | None = None
+    """The newest host and backend-process load, the same in every pipeline's message; None before the first sample."""
 
 
 # - Serialization -

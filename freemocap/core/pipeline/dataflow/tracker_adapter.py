@@ -24,8 +24,13 @@ from freemocap.core.pipeline.inference_service import (
     InferenceMode, InferenceRegistration, InferenceRequest, InferenceService,
 )
 from freemocap.core.pipeline.performance_report import PerformanceReport
+from freemocap.core.pipeline.pipeline_timing_events import PREDICT_BATCH, SKELETON_INFERENCE, batch_event, perf_counter_ns
+from freemocap.core.pipeline.tracking_run_report import TrackingRunReport
 from freemocap.core.tracking.pipeline_tracker import PipelineSelection
 from freemocap.core.tracking.tracker_factory import tracker_session_requests
+
+
+CAMERA_BATCH_WAIT = "graph.camera_batch_wait"
 
 
 @dataclass(frozen=True)
@@ -54,13 +59,20 @@ class SkellyTrackerAdapter:
     def __init__(self, *, inference_service: InferenceService,
                  tracker_config: TrackerConfig, performance_report: PerformanceReport,
                  execution_provider: ExecutionProviderName | None = None,
-                 mediapipe_disable_gpu: bool | None = None, pipeline: PipelineSelection | None = None) -> None:
+                 mediapipe_disable_gpu: bool | None = None, pipeline: PipelineSelection | None = None,
+                 timing: TrackingRunReport | None = None) -> None:
+        self.timing = timing
         self.inference_service = inference_service
         self.tracker_config = tracker_config.model_copy(deep=True)
         self.performance_report = performance_report
         self.execution_provider = execution_provider
         self.mediapipe_disable_gpu = mediapipe_disable_gpu
         self.pipeline = pipeline
+
+    def _record_timing(self, stage: str, node_kind: str, frame_number: int, start_ns: int, images: int) -> None:
+        if self.timing is not None and images:
+            self.timing.timing_records.append(batch_event(
+                stage, frame_number, start_ns, perf_counter_ns(), images, node_kind=node_kind, pipeline_id=self.timing.pipeline_id))
 
     def track_recording(self, *, sources: RecordingVideoSources, execution_id: str,
                         shutdown_flag: Synchronized, queued_frames_per_camera: int = 2,
@@ -84,6 +96,7 @@ class SkellyTrackerAdapter:
                                               execution_provider=self.execution_provider,
                                               mediapipe_disable_gpu=self.mediapipe_disable_gpu),
             shutdown_flag=client_shutdown,
+            timing_sink=self.timing.timing_records.append if self.timing is not None else None,
         ))
         active_cameras = [source.camera_id for source in sources.camera_sources]
         frame_count = sources.camera_sources[0].video_metadata.frame_count
@@ -98,7 +111,8 @@ class SkellyTrackerAdapter:
                 for frame_number in range(frame_count + 1):
                     batch_frames: dict[str, LoadedVideoFrame] = {}
                     source_outcomes: list[VideoSourceFinished] = []
-                    with self.performance_report.measure("graph.camera_batch_wait"):
+                    wait_started_ns = perf_counter_ns()
+                    with self.performance_report.measure(CAMERA_BATCH_WAIT):
                         for camera in tuple(active_cameras):
                             event = readers.read_camera_event(camera)
                             if isinstance(event, VideoSourceFinished):
@@ -111,11 +125,13 @@ class SkellyTrackerAdapter:
                             if event.frame_key != expected:
                                 raise ValueError("Video result does not match the expected camera/frame identity")
                             batch_frames[camera] = event
+                    self._record_timing(CAMERA_BATCH_WAIT, "video_read", frame_number, wait_started_ns, len(batch_frames))
                     yield from source_outcomes
                     if not batch_frames:
                         break
                     if shutdown_flag.value:
                         raise CancelledError("Graph execution cancelled before inference")
+                    tracking_started_ns = perf_counter_ns()
                     future = client.submit(InferenceRequest(
                         frame_number=frame_number,
                         images={camera: frame.image_bgr for camera, frame in batch_frames.items()},
@@ -134,6 +150,7 @@ class SkellyTrackerAdapter:
                                 raise CancelledError("Graph execution cancelled during inference")
                     if shutdown_flag.value:
                         raise CancelledError("Graph execution cancelled after inference")
+                    self._record_timing(PREDICT_BATCH, SKELETON_INFERENCE, frame_number, tracking_started_ns, len(observations))
                     # Drop adapter image references before yielding observations.
                     frame_metadata = {camera: (frame.frame_key, frame.timestamp_s)
                                       for camera, frame in batch_frames.items()}

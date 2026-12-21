@@ -46,6 +46,8 @@ class PosthocMocapPipelineConfig(BaseModel):
     graph_execution_provider: Literal["auto", "cpu", "cuda"] = Field(
         default="auto", alias="graphExecutionProvider")
     graph_annotate: bool = Field(default=True, alias="graphAnnotate")
+    log_pipeline_times: bool = Field(default=False, alias="logPipelineTimes",
+        description="Record the timing of the tracking run for the pipeline metrics window. Read when the run starts.")
 
     start_stage: Literal['observations', 'triangulation', 'filtering', 'scale_fit', 'reconstruction'] = Field(
         default='observations', alias='startStage')

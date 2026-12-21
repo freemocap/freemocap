@@ -4,6 +4,7 @@ The observations have the layout and the point names of the legacy preset, so ma
 recordings are the same for both engines.
 """
 import logging
+from collections.abc import Callable
 from typing import Any, Literal
 
 import numpy as np
@@ -48,7 +49,8 @@ class PipelineSelection(BaseModel):
 class PipelineTracker:
     """A pipeline run in the place of a `TrackerLease`. The board detector stays a legacy tracker stage on the CPU."""
 
-    def __init__(self, *, selection: PipelineSelection, camera_ids: tuple[str, ...], live: bool, board: Any = None) -> None:
+    def __init__(self, *, selection: PipelineSelection, camera_ids: tuple[str, ...], live: bool, board: Any = None,
+                 timing_sink: Callable[[dict], None] | None = None) -> None:
         from skellytracker.core.errors import EpUnavailableError, SessionCreationError, VRAMExhaustionError
         from skellytracker.core.pipelines import check_pipeline, load_pipeline, plan_pipeline_download, start_pipeline
 
@@ -57,12 +59,14 @@ class PipelineTracker:
         self._board = board
         self._sizes: dict[str, tuple[int, ...]] = {}
         config = load_pipeline(PIPELINES[selection.pipeline][0])
+        if timing_sink is not None:
+            config = _with_timing_spans(config)
         provider, options, device, note = (_execution(selection) if check_pipeline(config).needs_execution_provider
                                            else (None, None, None, None))
 
         def start(provider, options, device):
             return start_pipeline(config, camera_ids=list(camera_ids), running_mode="live" if live else "video",
-                                  execution_provider=provider, ep_options=options, device=device)
+                                  execution_provider=provider, ep_options=options, device=device, timing_sink=timing_sink)
 
         try:
             self._run = start(provider, options, device)
@@ -80,6 +84,10 @@ class PipelineTracker:
         self.provider_status = tuple(
             ModelProviderStatus(node, selection.execution_provider, (str(model["execution_provider"]),), note)
             for node, model in self._run.models.items() if model.get("execution_provider"))
+
+    @property
+    def models(self) -> tuple[dict, ...]:
+        return tuple({"node": node, **model} for node, model in self._run.models.items())
 
     def process_batch(self, *, images: dict[str, NDArray[np.uint8]], frame_number: int, states: dict,
                       timestamp_ms: int | None = None) -> tuple[dict[str, Observation], dict]:
@@ -122,6 +130,14 @@ def _execution(selection: PipelineSelection) -> tuple[str, dict[str, str] | None
     if chosen.ep_key == "cpu" and any(offer.kind == "add-pack" for offer in recommendation.offers):
         note = "Tracking uses the CPU. To use your graphics card, install its support in the 2D tracking settings."
     return chosen.ep_key, dict(recommendation.options) or None, chosen.device_key, note
+
+
+def _with_timing_spans(config):
+    """The pipeline config with the timing of each node and of the full call on."""
+    from skellytracker.core.pipelines import list_node_types
+    spans = {info.type: info.timing_spans for info in list_node_types()}
+    names = [f"{node.id}.{span}" for node in config.nodes for span in spans[node.type]] + ["pipeline.run"]
+    return config.model_copy(update={"instrumentation": config.instrumentation.model_copy(update={"timing_spans": names})})
 
 
 def board_only(config: TrackerConfig) -> TrackerConfig | None:

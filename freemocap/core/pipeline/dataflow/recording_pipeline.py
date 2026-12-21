@@ -24,6 +24,7 @@ from freemocap.core.pipeline.dataflow.camera_join import ProducerOutcome
 from freemocap.core.pipeline.dataflow.video_sources import RecordingVideoSources
 from freemocap.core.pipeline.inference_service import InferenceService
 from freemocap.core.pipeline.performance_report import PerformanceReport
+from freemocap.core.pipeline.tracking_run_report import TrackingRunReport
 from freemocap.core.reconstruction.posthoc_filtering import prepare_recording_points
 from freemocap.core.reconstruction.mocap_alignment import MocapAlignmentRequest, align_mocap_recording
 from freemocap.core.reconstruction.posthoc_reconstruction import fit_skeletons_for_recording, reconstruct_skeletons_with_fits
@@ -62,7 +63,7 @@ def build_recording_pipeline(*, sources: RecordingVideoSources, recording: Recor
     annotation_service: RecordingAnnotationWorkers | None = None,
     progress: Callable[[str, str, float], None] | None = None,
     tracking_progress: Callable[[Mapping[str, int]], None] | None = None,
-    artifacts: Callable | None = None,
+    artifacts: Callable | None = None, tracking_report: TrackingRunReport | None = None,
 ) -> tuple[CompiledGraph, dict[str, Callable[[dict[str, object]], dict[str, object]]]]:
     """Build the same definition that execution consumes; callers may serialize it.
 
@@ -164,10 +165,13 @@ def build_recording_pipeline(*, sources: RecordingVideoSources, recording: Recor
         registry = WorkerRegistry(global_kill_flag=shutdown_flag, worker_mode=WorkerMode.THREAD)
         service = InferenceService(worker_registry=registry)
         service.start()
+        if tracking_report is not None:
+            tracking_report.inference_service = service
         try:
             adapter = SkellyTrackerAdapter(inference_service=service, tracker_config=tracker_config,
                 performance_report=performance, execution_provider=None if config.tracking_pipeline is not None else execution_provider,
-                mediapipe_disable_gpu=True if config.detector_type == "mediapipe" else None, pipeline=config.tracking_pipeline)
+                mediapipe_disable_gpu=True if config.detector_type == "mediapipe" else None, pipeline=config.tracking_pipeline,
+                timing=tracking_report if tracking_report is not None and tracking_report.timing_enabled else None)
             with closing(adapter.track_recording(sources=sources, execution_id="recording-graph", shutdown_flag=shutdown_flag)) as events:
                 camera_frame_count = 0
                 tracked_frames_per_camera = {source.camera_id: 0 for source in sources.camera_sources}

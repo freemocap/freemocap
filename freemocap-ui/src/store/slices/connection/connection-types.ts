@@ -34,6 +34,7 @@ export interface AppStateMessage {
 /** Connectedness + server identity, all derived from the websocket. */
 export interface ConnectionState {
     streamError: string | null;
+    serverStartError: string | null;
     isConnected: boolean;
     mediapipeUnavailableReason: string | null;
     serverPid: number | null;

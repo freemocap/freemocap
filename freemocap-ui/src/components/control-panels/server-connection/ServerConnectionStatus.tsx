@@ -35,11 +35,13 @@ export const ServerConnectionStatus: React.FC<{ compact?: boolean }> = ({ compac
 
     const wsState = isConnected ? STATES.CONNECTED : isFailed ? STATES.DISCONNECTED : autoConnectWs ? STATES.CONNECTING : STATES.DISCONNECTED;
 
-    // Connectedness is the websocket, full stop — the server is reachable iff the
-    // websocket is open. The launched-process state never feeds this.
+    // Connectedness is the websocket, full stop. The server is reachable iff the
+    // websocket is open. A startup launch failure is still surfaced visibly so
+    // users do not see an indefinite Connecting spinner after a backend crash.
     const getOverallStatus = () => {
-        if (isFailed) return { text: 'Not connected', iconClass: 'warning-icon' };
         if (wsState === STATES.CONNECTED) return { text: t('connected'), iconClass: 'connected-icon' };
+        if (error && !serverLoading) return { text: 'Server failed', iconClass: 'warning-icon' };
+        if (isFailed) return { text: 'Not connected', iconClass: 'warning-icon' };
         if (wsState === STATES.CONNECTING) return { text: t('connecting'), iconClass: 'loader-icon' };
         return { text: 'Not Connected', iconClass: 'warning-icon' };
     };

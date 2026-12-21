@@ -64,7 +64,7 @@ def test_conflicting_saved_graph_provider_is_rejected():
         PosthocMocapPipelineConfig(executionProvider='not-a-provider')
 
 
-def test_provider_route_lists_advertised_build_support_without_loading_models():
+def test_provider_route_lists_advertised_build_support_without_loading_models(no_cuda_pack):
     from freemocap.api.http.onnx.onnx_router import onnx_router
     app = FastAPI()
     app.include_router(onnx_router, prefix='/freemocap')
@@ -76,7 +76,7 @@ def test_provider_route_lists_advertised_build_support_without_loading_models():
     construct.assert_not_called()
 
 
-def test_coreml_is_not_advertised_on_windows():
+def test_coreml_is_not_advertised_on_windows(no_cuda_pack):
     with patch('onnxruntime.get_available_providers', return_value=['CoreMLExecutionProvider', 'CPUExecutionProvider']), \
          patch('freemocap.core.tracking.execution_providers.sys.platform', 'win32'):
         assert advertised_providers() == ['cpu']
@@ -167,7 +167,7 @@ def test_graph_receives_each_explicit_provider(provider):
     assert resolve_tracking_provider(PosthocMocapPipelineConfig(executionProvider=provider)) == provider
 
 
-def test_graph_auto_policy_and_mediapipe_ignore_hidden_onnx_selection():
+def test_graph_auto_policy_and_mediapipe_ignore_hidden_onnx_selection(no_cuda_pack):
     from freemocap.core.pipeline.dataflow.application_pipeline import resolve_tracking_provider
     with patch('onnxruntime.get_available_providers', return_value=['CPUExecutionProvider']):
         assert resolve_tracking_provider(PosthocMocapPipelineConfig()) == 'cpu'
@@ -213,7 +213,7 @@ def test_session_status_endpoint_reports_actual_values():
     assert model['applied_providers'] == ['CUDAExecutionProvider', 'CPUExecutionProvider']
 
 
-def test_graph_auto_uses_available_coreml_instead_of_forcing_cpu():
+def test_graph_auto_uses_available_coreml_instead_of_forcing_cpu(no_cuda_pack):
     from freemocap.core.pipeline.dataflow.application_pipeline import resolve_tracking_provider
     with patch('onnxruntime.get_available_providers', return_value=['CoreMLExecutionProvider', 'CPUExecutionProvider']), \
          patch('skellytracker.core.sessions.ort_session_utils.sys.platform', 'darwin'):

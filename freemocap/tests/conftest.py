@@ -50,6 +50,13 @@ def simulated_providers_load(monkeypatch):
     monkeypatch.setattr(ort_session_utils, 'provider_loads', loads)
 
 
+@pytest.fixture
+def no_cuda_pack(monkeypatch):
+    """Take the simulated provider list as it is, also on a computer that has the CUDA EP pack."""
+    from skellytracker.core.sessions import ort_session_utils
+    monkeypatch.setattr(ort_session_utils, 'cuda_is_a_pack', lambda: False)
+
+
 def pytest_sessionfinish(session, exitstatus):
     """Prevent leftover multiprocessing.Queue feeder threads from hanging exit.
 

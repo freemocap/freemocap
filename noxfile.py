@@ -1,8 +1,7 @@
 import nox
 from nox.sessions import Session
 
-# Project requires Python >=3.11
-PYTHON_VERSIONS = ["3.11", "3.12"]
+PYTHON_VERSION = "3.13.18"  # the requires-python pin
 DEV_TEST_DEPS = [
     "pytest>=8.4.0",
     "pytest-asyncio>=1.0.0",
@@ -11,14 +10,14 @@ DEV_TEST_DEPS = [
 ]
 
 
-@nox.session(python=PYTHON_VERSIONS)
+@nox.session(python=PYTHON_VERSION)
 def test(session: Session) -> None:
     """Run the full backend test suite."""
     session.install("-e", ".", *DEV_TEST_DEPS)
     session.run("pytest", "freemocap/tests", "-v")
 
 
-@nox.session(python="3.12")
+@nox.session(python=PYTHON_VERSION)
 def test_contracts(session: Session) -> None:
     """Run HTTP, API contract, and WebSocket transport tests."""
     session.install("-e", ".", *DEV_TEST_DEPS)
@@ -44,7 +43,7 @@ def test_ui(session: Session) -> None:
         session.run("npm", "run", "test", external=True)
 
 
-@nox.session(python="3.12")
+@nox.session(python=PYTHON_VERSION)
 def test_all(session: Session) -> None:
     """Run backend tests, then frontend tests."""
     session.install("-e", ".", *DEV_TEST_DEPS)
@@ -53,14 +52,14 @@ def test_all(session: Session) -> None:
         session.run("npm", "run", "test", external=True)
 
 
-@nox.session(python="3.12")
+@nox.session(python=PYTHON_VERSION)
 def coverage(session: Session) -> None:
     """Run a coverage report on the backend tests."""
     session.install("-e", ".", *DEV_TEST_DEPS, "pytest-cov")
     session.run("pytest", "--cov=freemocap", "freemocap/tests", "-v")
 
 
-@nox.session(python="3.12")
+@nox.session(python=PYTHON_VERSION)
 def lint(session: Session) -> None:
     """Lint with ruff."""
     session.install("ruff")

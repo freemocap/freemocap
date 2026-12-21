@@ -268,7 +268,7 @@ def _format_onnx_section(version: str | None, providers: list[str], gpus: list[d
         if not version:
             lines.append("      GPU acceleration:       Not available — ONNX Runtime not installed")
         else:
-            lines.append("      GPU acceleration:       Not available — onnxruntime-gpu may not be installed")
+            lines.append("      GPU acceleration:       Through the provider packs installed from Processing settings")
     else:
         lines.append("      GPU acceleration:       Not available — no GPU detected")
 

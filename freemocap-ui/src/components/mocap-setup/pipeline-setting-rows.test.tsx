@@ -1,0 +1,76 @@
+// Run: node src/components/realtime-processing/run-realtime-processing-tests.mjs
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {store} from '@/store';
+import {mocapDetectorTypeChanged, mocapTrackingPipelineChanged} from '@/store/slices/mocap';
+import type {PipelineDownload, PipelineExecutionProvider, PipelineSetup} from '@/services/server/pipeline-setup';
+import {DEFAULT_PIPELINE_SELECTION, type PipelineSelection} from '@/types/pipeline-selection';
+import {downloadText, PipelineRows} from './pipeline-setting-rows';
+
+const provider = (key: string, label: string, more: Partial<PipelineExecutionProvider> = {}): PipelineExecutionProvider => ({
+    key, label, description: `About ${label}.`, usable: true, experimental: false, installed: null, blocked: false, reason: null,
+    download_bytes: 0, licences: [], devices: [], ...more,
+});
+const CUDA = provider('cuda', 'NVIDIA CUDA', {installed: true, devices: [{key: 'gpu:0', name: 'RTX 3070'}]});
+const CPU = provider('cpu', 'CPU');
+const setupWith = (more: Partial<PipelineSetup> = {}): PipelineSetup => ({
+    uses_execution_provider: true, execution_providers: [CUDA, CPU], auto: 'cuda', auto_install: null, auto_note: null,
+    missing_files: [], missing_bytes: 0, missing_hosts: [], download: null, ...more,
+});
+const JOB: PipelineDownload = {
+    kind: 'execution_provider', name: 'cuda', state: 'running', phase: 'download', bytes_done: 5e8, bytes_total: 1.009e9, error: null,
+};
+const rows = (setup: PipelineSetup | null, more: {selection?: Partial<PipelineSelection>; context?: 'realtime' | 'posthoc'; download?: PipelineDownload} = {}) =>
+    renderToStaticMarkup(<PipelineRows selection={{...DEFAULT_PIPELINE_SELECTION, ...more.selection}} onChange={() => {}}
+        context={more.context ?? 'realtime'} setup={setup} download={more.download ?? null} error={null} run={() => {}}/>);
+
+test('Auto names the provider that it selects, and a ready setup offers no download', () => {
+    const html = rows(setupWith());
+    assert.match(html, /Auto \(NVIDIA CUDA\)/);
+    assert.doesNotMatch(html, />Install<|>Download</);
+});
+
+test('without GPU support, Auto says that it uses the CPU and offers the install with its size', () => {
+    const html = rows(setupWith({auto: 'cpu', auto_install: 'cuda',
+        execution_providers: [{...CUDA, usable: false, installed: false, download_bytes: 1.009e9, devices: []}, CPU]}));
+    assert.match(html, /Tracking uses CPU/);
+    assert.match(html, /install NVIDIA CUDA \(1\.0 GB\)/);
+    assert.match(html, />Install</);
+});
+
+test('missing model files show their number, size, source and licence before a download', () => {
+    const html = rows(setupWith({missing_bytes: 3e8, missing_hosts: ['huggingface.co'], missing_files: [
+        {filename: 'a.onnx', model: 'a', bytes: 1e8, licence: 'Apache-2.0'}, {filename: 'b.onnx', model: 'b', bytes: 2e8, licence: 'Apache-2.0'}]}));
+    assert.match(html, /2 model files\s*\(300 MB\) from huggingface\.co/);
+    assert.match(html, /Licence: Apache-2\.0\./);
+    assert.match(html, />Download</);
+});
+
+test('a running download replaces the install button with its progress and a cancel button', () => {
+    const html = rows(setupWith({auto: 'cpu', auto_install: 'cuda'}), {download: JOB});
+    assert.match(html, /Downloading NVIDIA CUDA: 500 MB of 1\.0 GB/);
+    assert.match(html, />Cancel</);
+    assert.doesNotMatch(html, />Install</);
+    assert.match(downloadText({...JOB, state: 'failed', error: 'offline'}, setupWith()), /NVIDIA CUDA failed: offline/);
+});
+
+test('a provider that failed here stays selected and can be used again', () => {
+    const html = rows(setupWith({execution_providers: [{...CUDA, usable: false, blocked: true}, CPU]}), {selection: {execution_provider: 'cuda'}});
+    assert.match(html, /<option value="cuda" selected="">NVIDIA CUDA \(stopped after a failure\)/);
+    assert.match(html, />Use it</);
+});
+
+test('a CPU pipeline has no provider rows, and recordings have no hands-only pipeline', () => {
+    assert.doesNotMatch(rows(setupWith({uses_execution_provider: false}), {selection: {pipeline: 'mediapipe'}}), /Execution provider|Confidence/);
+    assert.match(rows(null), /Hands only/);
+    assert.doesNotMatch(rows(null, {context: 'posthoc'}), /Hands only/);
+});
+
+test('a pipeline replaces a selected DLC model, and the legacy tracker keeps it', () => {
+    store.dispatch(mocapDetectorTypeChanged('dlc'));
+    store.dispatch(mocapTrackingPipelineChanged(null));
+    assert.equal(store.getState().mocap.config.detectorType, 'dlc');
+    store.dispatch(mocapTrackingPipelineChanged(DEFAULT_PIPELINE_SELECTION));
+    assert.equal(store.getState().mocap.config.detectorType, 'rtmpose');
+});

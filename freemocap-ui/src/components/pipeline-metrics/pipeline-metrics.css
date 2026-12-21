@@ -217,7 +217,7 @@ td.pipeline-metrics-row-label {
 /* Hatching marks a frame the server lists as incomplete. */
 .pipeline-timeline-row.is-incomplete {
   background-image: repeating-linear-gradient(-45deg, transparent, transparent 4px,
-    var(--color-warning-alpha-08) 4px, var(--color-warning-alpha-08) 8px);
+    color-mix(in srgb, var(--color-warning-text) 8%, transparent) 4px, color-mix(in srgb, var(--color-warning-text) 8%, transparent) 8px);
 }
 
 .pipeline-timeline-label-col {

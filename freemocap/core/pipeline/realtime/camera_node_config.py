@@ -10,6 +10,8 @@ from skellytracker.core.detectors.keypoint_detectors.mediapipe.mediapipe_model_m
     MediapipePoseModelComplexity,
 )
 
+from freemocap.core.tracking.pipeline_tracker import PipelineSelection
+
 
 
 # The one definition point for the default skeleton detector. Everything that
@@ -29,6 +31,8 @@ class CameraNodeConfig(BaseModel):
     charuco_tracking_enabled: bool = True
     skeleton_tracking_enabled: bool = True
     detector_type: Literal["rtmpose", "mediapipe", "rtmw_mediapipe_hands", "rtmw_onnx_hands", "mediapipe_hands", "dlc"] = DEFAULT_DETECTOR_TYPE
+    # A SkellyTracker pipeline tracks the person and sets detector_type. None uses the legacy tracker.
+    tracking_pipeline: PipelineSelection | None = None
     dlc_model_path: str | None = None
     dlc_geometry_path: str | None = None
     dlc_confidence_threshold: float = Field(default=0.4, ge=0, le=1)
@@ -67,7 +71,7 @@ class CameraNodeConfig(BaseModel):
     @property
     def skeleton_settings(self) -> tuple:
         """Settings consumed when constructing either live skeleton tracker."""
-        return (self.detector_type, self.rtmpose_model_name, self.rtmpose_confidence_threshold,
+        return (self.tracking_pipeline, self.detector_type, self.rtmpose_model_name, self.rtmpose_confidence_threshold,
                 self.mediapipe_model_complexity, self.mediapipe_detection_confidence,
                 self.mediapipe_presence_confidence, self.mediapipe_tracking_confidence,
                 self.hand_count, self.mediapipe_num_hands, self.mediapipe_num_faces, self.skeleton_tracker_config,
@@ -86,6 +90,8 @@ class CameraNodeConfig(BaseModel):
         RealtimePipeline, posthoc video_node reprocessing) reads the board out
         of via stages[0].keypoint_detectors[0].board.
         """
+        if self.tracking_pipeline is not None:
+            self.detector_type = self.tracking_pipeline.detector_type
         expected_board = _charuco_tracker_config_for_board(self.charuco_board)
         if self.charuco_tracker_config is not None and self.charuco_tracker_config != expected_board:
             raise ValueError("charuco_tracker_config must match charuco_board")

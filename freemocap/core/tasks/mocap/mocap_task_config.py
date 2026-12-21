@@ -14,6 +14,7 @@ from skellytracker.core.sessions.execution_provider_name import ExecutionProvide
 from freemocap.core.tasks.triangulation.helpers.triangulation_config import TriangulationConfig
 from freemocap.core.tasks.calibration.camera_matching.matching_models import CameraMatchingConfig
 from freemocap.core.tracking.board_selection import CharucoBoardMode
+from freemocap.core.tracking.pipeline_tracker import PipelineSelection
 from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
 
 
@@ -71,6 +72,9 @@ class PosthocMocapPipelineConfig(BaseModel):
         alias="detectorType",
         description="Tracking preset: RTMW, MediaPipe, or RTMW with MediaPipe hands.",
     )
+    tracking_pipeline: PipelineSelection | None = Field(
+        default=None, alias="trackingPipeline",
+        description="A SkellyTracker pipeline tracks the person and sets detectorType. None uses the legacy tracker.")
     dlc_model_path: str | None = Field(default=None, alias="dlcModelPath")
     dlc_geometry_path: str | None = Field(default=None, alias="dlcGeometryPath")
     dlc_confidence_threshold: float = Field(default=0.4, ge=0, le=1, alias="dlcConfidenceThreshold")
@@ -96,6 +100,14 @@ class PosthocMocapPipelineConfig(BaseModel):
         alias="executionProvider",
         description="ONNX Runtime execution provider for RTMPose. None retains the selected pipeline automatic policy; an explicit choice raises if it cannot load.",
     )
+    @model_validator(mode="after")
+    def apply_tracking_pipeline(self):
+        if self.tracking_pipeline is not None:
+            if self.tracking_pipeline.pipeline == "hands":
+                raise ValueError("The hands pipeline is for realtime tracking only")
+            self.detector_type = self.tracking_pipeline.detector_type
+        return self
+
     @model_validator(mode="after")
     def validate_provider_selection(self):
         if (self.execution_provider is not None and self.graph_execution_provider != "auto"

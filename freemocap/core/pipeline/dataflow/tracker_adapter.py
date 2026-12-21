@@ -24,6 +24,7 @@ from freemocap.core.pipeline.inference_service import (
     InferenceMode, InferenceRegistration, InferenceRequest, InferenceService,
 )
 from freemocap.core.pipeline.performance_report import PerformanceReport
+from freemocap.core.tracking.pipeline_tracker import PipelineSelection
 from freemocap.core.tracking.tracker_factory import tracker_session_requests
 
 
@@ -53,12 +54,13 @@ class SkellyTrackerAdapter:
     def __init__(self, *, inference_service: InferenceService,
                  tracker_config: TrackerConfig, performance_report: PerformanceReport,
                  execution_provider: ExecutionProviderName | None = None,
-                 mediapipe_disable_gpu: bool | None = None) -> None:
+                 mediapipe_disable_gpu: bool | None = None, pipeline: PipelineSelection | None = None) -> None:
         self.inference_service = inference_service
         self.tracker_config = tracker_config.model_copy(deep=True)
         self.performance_report = performance_report
         self.execution_provider = execution_provider
         self.mediapipe_disable_gpu = mediapipe_disable_gpu
+        self.pipeline = pipeline
 
     def track_recording(self, *, sources: RecordingVideoSources, execution_id: str,
                         shutdown_flag: Synchronized, queued_frames_per_camera: int = 2,
@@ -76,8 +78,9 @@ class SkellyTrackerAdapter:
         camera_count = len(sources.camera_sources)
         client = self.inference_service.register(InferenceRegistration(
             pipeline_id=execution_id, mode=InferenceMode.POSTHOC,
-            tracker_config=self.tracker_config,
-            sessions=tracker_session_requests(config=self.tracker_config, batch_size=camera_count,
+            tracker_config=self.tracker_config, pipeline=self.pipeline,
+            camera_ids=tuple(source.camera_id for source in sources.camera_sources),
+            sessions=() if self.pipeline is not None else tracker_session_requests(config=self.tracker_config, batch_size=camera_count,
                                               execution_provider=self.execution_provider,
                                               mediapipe_disable_gpu=self.mediapipe_disable_gpu),
             shutdown_flag=client_shutdown,

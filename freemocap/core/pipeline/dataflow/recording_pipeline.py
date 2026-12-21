@@ -29,6 +29,7 @@ from freemocap.core.reconstruction.mocap_alignment import MocapAlignmentRequest,
 from freemocap.core.reconstruction.posthoc_reconstruction import fit_skeletons_for_recording, reconstruct_skeletons_with_fits
 from freemocap.core.tracking.observation_arrays import recording_point_names, recording_stage_names
 from freemocap.core.tracking.observation_series import ObservationFrames
+from freemocap.core.tracking.pipeline_tracker import PIPELINES
 from freemocap.core.reconstruction.posthoc_timing import PosthocTimingReport
 from freemocap.core.reconstruction.recording_reconstruction import RecordingReconstructionInput
 from freemocap.core.reconstruction.recording_timing import RecordingGroupTiming
@@ -72,7 +73,7 @@ def build_recording_pipeline(*, sources: RecordingVideoSources, recording: Recor
     config = config.model_copy(deep=True)
     structure = RecordingStructure(base_directory=sources.recording_path.parent, recording_name=sources.recording_path.name)
     run_session = run_session or RunSaveSession.resolve(structure=structure, source_run_id=config.base_run_id, mode=config.run_save_mode)
-    if observation_loader is None and (execution_provider not in ("cpu", "cuda", "trt", "coreml", "directml") or (config.detector_type == "mediapipe" and execution_provider != "cpu")):
+    if observation_loader is None and config.tracking_pipeline is None and (execution_provider not in ("cpu", "cuda", "trt", "coreml", "directml") or (config.detector_type == "mediapipe" and execution_provider != "cpu")):
         raise ValueError("Choose a supported ONNX provider for RTMPose; the installed MediaPipe adapter supports CPU only")
     if config.start_stage not in ('observations', 'triangulation') or config.export_to_blender:
         raise ValueError("Recording graph requires observations or triangulation start and Blender export disabled")
@@ -108,6 +109,8 @@ def build_recording_pipeline(*, sources: RecordingVideoSources, recording: Recor
     model_name = config.rtmpose_model_name if config.detector_type == "rtmpose" else MEDIAPIPE_WHOLEBODY_DEFINITION.name
     if config.detector_type == "rtmw_mediapipe_hands":
         model_name = f"{config.rtmpose_model_name}+mediapipe_hands"
+    if config.tracking_pipeline is not None:
+        model_name = PIPELINES[config.tracking_pipeline.pipeline][0]
     dlc_metadata = None
     if config.detector_type == "dlc":
         from skellytracker.core.tracker.tracker_presets import dlc_tracker_metadata
@@ -163,8 +166,8 @@ def build_recording_pipeline(*, sources: RecordingVideoSources, recording: Recor
         service.start()
         try:
             adapter = SkellyTrackerAdapter(inference_service=service, tracker_config=tracker_config,
-                performance_report=performance, execution_provider=execution_provider,
-                mediapipe_disable_gpu=True if config.detector_type == "mediapipe" else None)
+                performance_report=performance, execution_provider=None if config.tracking_pipeline is not None else execution_provider,
+                mediapipe_disable_gpu=True if config.detector_type == "mediapipe" else None, pipeline=config.tracking_pipeline)
             with closing(adapter.track_recording(sources=sources, execution_id="recording-graph", shutdown_flag=shutdown_flag)) as events:
                 camera_frame_count = 0
                 tracked_frames_per_camera = {source.camera_id: 0 for source in sources.camera_sources}

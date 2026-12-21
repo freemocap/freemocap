@@ -149,8 +149,8 @@ class RealtimeSkeletonInferenceNode(SourceNode):
             tracker_config = tracker_config_for_settings(settings)
             client = inference_service.register(InferenceRegistration(
                 pipeline_id=ipc.pipeline_id, mode=InferenceMode.REALTIME,
-                tracker_config=tracker_config,
-                sessions=tracker_session_requests(config=tracker_config, batch_size=len(camera_ids),
+                tracker_config=tracker_config, pipeline=settings.tracking_pipeline, camera_ids=tuple(camera_ids),
+                sessions=() if settings.tracking_pipeline is not None else tracker_session_requests(config=tracker_config, batch_size=len(camera_ids),
                     execution_provider=pipeline_config.skeleton_inference_node_config.execution_provider),
                 shutdown_flag=ipc.pipeline_shutdown_flag,
             ))

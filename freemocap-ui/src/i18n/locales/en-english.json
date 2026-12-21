@@ -311,14 +311,14 @@
     },
     "serverDeep": {
       "status": {
-        "title": "Connection status",
-        "text": "The colored dot shows whether the local server is reachable, and the row below it shows the websocket."
+        "title": "Server connection details",
+        "text": "Status and Websocket: The colored dot shows whether the local server is reachable, and Websocket shows the live data stream.\nStop / Reconnect: Manually restart or reconnect the server if a session gets stuck.\nAuto-connect: Reconnects automatically when the app opens or the server restarts.\nHost and Port: Defaults to localhost:53117; change this to connect to another port or machine.\nServer API: Opens the interactive HTTP endpoint docs in your browser."
       }
     },
     "cameraDeep": {
       "settings": {
-        "title": "Per-camera settings",
-        "text": "Expand a camera row to set its resolution, exposure, and rotation, and toggle whether it is included in the capture group and the real-time pipeline."
+        "title": "Camera panel details",
+        "text": "Camera backend: Switch between Python / OpenCV and Rust / OpenPNP while cameras are disconnected.\nCapture group checkbox: Selects which cameras stream and save video when you record.\nReal-time toggle: Selects whether a camera feeds live 3D tracking (independent of recording).\nCamera settings: Click a camera row to change resolution, manual exposure, and rotation."
       }
     },
     "controls": {

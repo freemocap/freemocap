@@ -76,7 +76,7 @@ export const gettingStartedTour: Tour = {
             parentStepId: 'camera-connection',
             kind: 'pointer',
             route: '/streaming',
-            target: '[data-onboarding="camera:camera-list"]',
+            target: '[data-onboarding="camera:camera-panel"]',
             position: 'pos-right',
             titleKey: 'tour.cameraDeep.settings.title',
             textKey: 'tour.cameraDeep.settings.text',

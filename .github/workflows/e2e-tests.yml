@@ -25,9 +25,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install PortAudio (Linux)
+      - name: Install PortAudio and the graphics libraries of MediaPipe (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libportaudio2
+        run: sudo apt-get update && sudo apt-get install -y libportaudio2 libgl1 libegl1 libgles2
 
       - name: Install ffmpeg (Linux)
         if: runner.os == 'Linux'

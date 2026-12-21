@@ -3,132 +3,73 @@ sidebar_position: 12
 title: Recording Structure
 ---
 
-import { Tip } from '@freemocap/skellydocs';
-
 # Recording Structure
 
-Every recording session (whether calibration, mocap, or both) produces a structured folder on disk. The `RecordingStructure` Pydantic model defines the canonical layout, and `RecordingStatus` tracks which processing stages are complete.
+`RecordingStructure` (`freemocap/system/recording_structure/recording_structure.py`) defines the canonical folder layout for a FreeMoCap recording, mirrored on the frontend in `freemocap-ui/src/store/slices/active-recording/recording-structure.ts` and contract-tested against `shared/recording-contract/paths.json` and `RECORDING_CONTRACT.md`.
 
-## Canonical Layout
+Calibration and mocap are `recording_type` tags stored in `{name}_recording_info.json`, not separate sibling folders.
+
+## Target Layout vs Current Legacy Layout
+
+### Target Layout (`RecordingStructure`)
 
 ```
 ~/freemocap_data/recordings/
 └── {recording_name}/
     ├── videos/
-    │   ├── synchronized/          # Frame-synchronized camera videos
-    │   │   ├── camera_0.mp4
-    │   │   ├── camera_1.mp4
-    │   │   └── ...
-    │   └── annotated/             # Videos with detection overlays
-    │       ├── camera_0_annotated.mp4
-    │       └── ...
-    ├── output/                     # Per-stage processed artifacts
-    │   ├── *.npy                   # 3D keypoints, center-of-mass, etc.
-    │   ├── *.csv
-    │   └── *.parquet
-    ├── logs/                      # Per-recording log files
-    ├── {name}_calibration.toml    # Authoritative calibration data
-    ├── {name}_recording_info.json # Camera configs + recording type tags
-    ├── {name}_data.parquet        # Primary mocap data store
-    └── {name}.blend               # Blender export (optional)
+    │   ├── synchronized/                     # Synchronized camera videos
+    │   └── annotated/                        # Optional 2D detection overlay videos
+    ├── exports/                              # Derived exports (CSV, NPY, NPZ, .blend)
+    ├── logs/                                 # Per-recording logs
+    ├── {recording_name}_calibration.toml     # Authoritative calibration for this recording
+    ├── {recording_name}_recording_info.json  # Camera configs and recording_type tags
+    ├── {recording_name}_data.parquet         # Primary mocap data store (runs, 2D, 3D, segments)
+    └── {recording_name}.blend                # Optional Blender scene
 ```
 
-:::note Current runtime layout
-The synchronized camera videos are recorded by [SkellyCam](https://freemocap.github.io/skellycam/). The recording and post-hoc pipelines currently still write the **legacy** layout (`synchronized_videos/`, `annotated_videos/`, `output_data/`, and `{recording_name}_camera_calibration.toml`; see `system/default_paths.py` and the [Post-Hoc Motion Capture guide](/docs/guides/posthoc-mocap)). `RecordingStructure.validate_layout()` accepts **both** layouts and reports which markers are present; the `videos/…` + `output/` layout above is the migration target.
-:::
+### Legacy Markers (Still Written by Current Capture/Posthoc Paths)
 
-## RecordingStructure Model
+SkellyCam and some legacy recording paths still write:
+- `synchronized_videos/` (instead of `videos/synchronized/`)
+- `annotated_videos/` (instead of `videos/annotated/`)
+- `output_data/` (containing per-detector `.npy` arrays or older parquet files)
+- `{recording_name}_camera_calibration.toml` (instead of `{recording_name}_calibration.toml`)
 
-The `RecordingStructure` Pydantic model (`system/recording_structure/recording_structure.py`, ~178 lines) provides computed properties for all canonical paths:
+`RecordingStructure.validate_layout()` inspects both canonical and legacy paths, returning a `RecordingLayoutValidation` report with `is_legacy_layout` and per-marker `FilePresence` entries without raising.
 
-```python
-class RecordingStructure(BaseModel):
-    base_directory: Path
-    recording_name: str
+## Default Paths (`freemocap/system/default_paths.py`)
 
-    # Computed properties (all @computed_field)
-    @property
-    def full_path(self) -> Path: ...
-    @property
-    def videos_synchronized_dir(self) -> Path: ...   # {full}/videos/synchronized
-    @property
-    def videos_annotated_dir(self) -> Path: ...      # {full}/videos/annotated
-    @property
-    def output_dir(self) -> Path: ...                # {full}/output
-    @property
-    def logs_dir(self) -> Path: ...
-    @property
-    def calibration_toml_path(self) -> Path: ...
-    @property
-    def recording_info_path(self) -> Path: ...
-    @property
-    def data_parquet_path(self) -> Path: ...
-    @property
-    def blend_path(self) -> Path: ...
-```
+| Purpose | Default Path |
+| --- | --- |
+| Base data directory | `~/freemocap_data/` |
+| Recordings directory | `~/freemocap_data/recordings/` |
+| Bundled test recording | `~/freemocap_data/recordings/freemocap_test_data/` |
+| Application logs | `~/freemocap_data/logs_info_and_settings/logs/` |
+| Latest successful calibration | `~/freemocap_data/calibrations/last_successful_camera_calibration.toml` |
 
-`validate_layout()` checks both canonical (`output/`) and legacy (`output_data/`) layouts, providing backward compatibility with recordings from older versions.
+Recordings can live outside `~/freemocap_data/recordings/`. API requests identify a recording by its folder name plus an optional `recording_parent_directory`, which must be preserved across playback, status, and export requests.
 
-## Default Paths
+## `RecordingStructure` API
 
-Defined in `system/default_paths.py` (~83 lines):
+Constructed from a base directory and recording name (or via `RecordingStructure.from_recording_info(recording=...)`) without touching disk:
 
-| Path | Default |
-|---|---|
-| Base data folder | `~/freemocap_data/` |
-| Recordings folder | `~/freemocap_data/recordings/` |
-| Test data | `~/freemocap_data/recordings/freemocap_test_data/` |
-| Logs | `~/freemocap_data/logs_info_and_settings/logs/` |
-| Latest calibration | `~/freemocap_data/calibrations/last_successful_camera_calibration.toml` |
+- Computed `@computed_field` properties: `full_path`, `videos_synchronized_dir`, `videos_annotated_dir`, `output_dir`, `exports_dir`, `logs_dir`, `calibration_toml_path`, `recording_info_path`, `data_parquet_path`, `blend_path`.
+- `create_on_disk()` idempotently creates the expected directory skeleton (`videos/synchronized`, `videos/annotated`, `logs`).
 
-## Recording Info
+## `RecordingStatus` (`freemocap/system/recording_status/recording_status.py`)
 
-Each recording saves a `recording_info.json` alongside its data:
+`compute_recording_status()` reports per-recording stage completion for the Playback browser, recording status endpoint (`GET /freemocap/recordings/{recording_id}/status`), and Blender pre-flight checks:
 
-```json
-{
-    "recording_name": "my_session",
-    "recording_type": "calibration",  // or "mocap"
-    "camera_configs": { ... },        // Per-camera settings at record time
-    "created_at": "2026-06-17T14:00:00"
-}
-```
+| Stage | Indicator |
+| --- | --- |
+| Synchronized videos | Video files (`.mp4`, `.avi`, `.mov`, `.mkv`, `.webm`) present |
+| Calibration | Valid calibration TOML found via `find_recording_calibration()` |
+| Blender input data (`.npy`) | Legacy 6-file array set present in `output_data/` for detected prefix (`rtmpose` or `mediapipe`) |
+| Annotated videos | Overlay video files present |
+| Blender scene | Non-empty `.blend` file present |
 
-This provides a self-contained record of how the recording was captured, making it possible to reprocess later with different parameters.
+Note that modern posthoc processing writes `<recording>_data.parquet` and supports Parquet-based Blender export (`parquet_segments` / `parquet_constraints`) regardless of which detector ran; the `.npy` check in `RecordingStatus` supports legacy `output_data/` workflows for both `rtmpose` and `mediapipe`.
 
-## Recording Status
+## Concurrency Ownership (`RecordingAccess`)
 
-The `RecordingStatus` model (`system/recording_status/recording_status.py`, ~255 lines) tracks which processing stages are complete for a given recording.
-
-### Five Stages
-
-| Stage | What it checks | Key indicator |
-|---|---|---|
-| Synchronized videos | Original camera footage exists | `synchronized_videos/` has video files |
-| Calibration | Camera parameters estimated | `{name}_calibration.toml` exists and is valid |
-| Blender input data (.npy) | Required .npy files generated | All 6 body/face/hand/COM .npy files present |
-| Annotated videos | Detection overlay videos rendered | `annotated_videos/` has annotated video files |
-| Blender scene | .blend file exported | `{name}.blend` exists and is non-empty |
-
-### Blender Export Readiness
-
-`blender_export_ready` is `True` when all required .npy files exist:
-```
-mediapipe_body_3d_xyz.npy
-mediapipe_right_hand_3d_xyz.npy
-mediapipe_left_hand_3d_xyz.npy
-mediapipe_face_3d_xyz.npy
-mediapipe_body_total_body_center_of_mass.npy
-mediapipe_body_segment_center_of_mass.npy
-```
-
-### Usage
-
-`compute_recording_status()` is called by:
-- **Playback router**: to report which stages are complete for each recording in the browser
-- **Blender router**: to check if a recording is ready for Blender export
-- **Frontend**: displays stage-by-stage status in the `ActiveRecordingPage` and `RecordingBrowser`
-
-### RecordingStatusSummary (Frontend Type)
-
-The frontend mirrors this with a `RecordingStatusSummary` type used in Redux (`recordingStatus` slice) and the `PipelineProgressPanel` component. The backend and frontend models must agree on stage names and status values.
+`PosthocPipelineManager` reserves each recording folder in `RecordingAccess` before starting a posthoc calibration or mocap job and releases the reservation only after draining final messages and shutting down workers. This prevents concurrent jobs from writing conflicting artifacts into the same recording directory.

@@ -3,156 +3,80 @@ sidebar_position: 11
 title: Mocap & Skeleton Processing
 ---
 
-import { Tip } from '@freemocap/skellydocs';
-
 # Mocap & Skeleton Processing
 
-Mocap processing takes 2D pose detections from multiple camera views, triangulates them into 3D, filters the resulting skeleton, and exports the data. It runs in two contexts: realtime (live, camera-bound) and posthoc (offline, video-bound).
+Motion capture processing detects 2D keypoints across camera views, triangulates them into 3D, filters and fits kinematic skeletons, and publishes either live WebSocket frames (realtime) or `<recording>_data.parquet` plus exports (posthoc).
 
-<Tip shortInfo="The realtime pipeline implementation is newer and more optimized. The posthoc pipeline was largely ported from the V1 main pipeline and is being updated to match the realtime pipeline's approach. Both are functional but have known differences in their filtering and output pipelines, which is expected for a V2 Alpha." />
+## 2D Pose and Board Detection
 
-## Pose Detection
+Detectors are implemented in [SkellyTracker](https://freemocap.github.io/skellytracker/) and configured through `freemocap/core/tracking/tracker_factory.py`:
 
-### RTMPose (Primary Detector)
+- **RTMW (RTMPose wholebody, default):** top-down YOLOX person crop + RTMW keypoint detector running on ONNX Runtime (e.g. `rtmw-x-l_256x192`, `rtmw-x-l_384x288`).
+- **MediaPipe:** body, hands, and face detector via `MediaPipeSession`.
+- **ChArUco:** board corner detector running on `CpuSession` alongside pose tracking or during calibration.
+- **DeepLabCut (DLC):** custom sidecar models (requires explicit `cpu` or `cuda` FP32 execution provider and an explicit object geometry file if skeleton fitting is enabled).
 
-RTMPose is a top-down pose estimation model from MMPose, running via ONNX Runtime. It's the default skeleton detector for both realtime and posthoc pipelines.
+In realtime mode (`use_centralized_inference=True`, default), `CameraNode`s run ChArUco only on CPU while `RealtimeSkeletonInferenceNode` batches all camera images into a single `tracker.process_batch(images_dict)` call through the shared `InferenceService`.
 
-**Configuration** (`RTMPoseDetectorConfig`):
-- `model_name`: RTMPose model variant (e.g. `"rtmw-x-l_256x192"`), trading off inference time vs detection quality
-- `confidence_threshold`: minimum confidence for a keypoint to be kept (a float, e.g. `0.004`)
+## Triangulation (`core/tasks/triangulation/triangulator.py`)
 
-**Two deployment modes:**
+`Triangulator` is a vectorized Direct Linear Transform (DLT) implementation with no runtime Anipose dependency:
 
-| Mode | Where it runs | Tradeoff |
-|---|---|---|
-| **Centralized GPU** (realtime default) | `RealtimeSkeletonInferenceNode` batches all cameras | One CUDA context, one `OnnxSession`, batched `process_batch`, lower latency |
-| **Inline** (per-camera fallback / posthoc) | Each CameraNode/VideoNode runs its own `Tracker` | Simpler, no inter-camera dependency, higher total GPU memory |
+1. **Precomputation:** extracts camera matrices, distortion coefficients, and projection matrices once from `CalibrationResult`.
+2. **Undistortion:** corrects 2D image coordinates using each camera's intrinsics and distortion coefficients.
+3. **DLT:** triangulates 3D coordinates from 2+ camera views.
+4. **Subset-ensemble outlier rejection:** evaluates camera subsets in batched SVD calls (`O(combinations)`, not `O(points * combinations)`), rejecting points whose reprojection error exceeds the configured threshold across subsets.
 
-In centralized GPU mode (the realtime default):
-- CameraNodes skip skeleton detection entirely (they still run ChArUco on CPU)
-- `RealtimeSkeletonInferenceNode` reads raw frames from all camera ring buffers
-- Calls `tracker.process_batch(images_dict)`: one batched SkellyTracker call (one ONNX `session.run` per model) for all cameras simultaneously
-- TensorRT engine compilation on first run (1-3 minutes, cached)
-- GPU OOM recovery: catches `MemoryError`, rebuilds session (up to 3 retries)
+Accepts single-frame `dict[camera_id, ndarray]`, single-frame `(n_cameras, n_points, 2)` arrays, or multi-frame `(n_cameras, n_frames, n_points, 2)` arrays.
 
-### CharUco Detection
+## Realtime Filtering and Skeleton Reconstruction
 
-Runs alongside skeleton detection to find ChArUco board markers. Used for calibration (validating camera models) and can optionally provide additional 3D reference points during mocap.
-
-### Detector Config Flexibility
-
-Posthoc pipelines build a SkellyTracker `Tracker` from a `TrackerConfig` / `DetectionStageConfig`, so they can work with ChArUco (for calibration), MediaPipe, or RTMPose. MediaPipe and RTMPose are both first-class skeleton detectors. The realtime pipeline defaults to RTMPose but can also run MediaPipe (in per-camera mode).
-
-## Skeleton Filtering Pipeline (Realtime)
-
-The realtime filtering + fitting pipeline runs in `RealtimeAggregatorNode` after triangulation. Processing order:
+Inside `RealtimeAggregatorNode` (`realtime_aggregator_node.py`), triangulated 3D points pass through two stages before CBOR publication:
 
 ```
-Raw 3D keypoints (from triangulation; RTMPose names, mm)
+Triangulated 3D keypoints (mm)
     │
     ▼
-RealtimeKeypointFilter (One Euro smoothing + velocity-decay gap fill)
-    │ Smooths jitter while preserving fast motion; briefly extrapolates
-    │ keypoints that drop out for a few frames
+TemporalPipeline (temporal_pipeline.py)
+    │ One Euro adaptive low-pass smoothing (min_cutoff, beta, d_cutoff)
+    │ + velocity-decay brief gap fill + velocity point gate (rejects single-frame teleports)
     │
     ▼
-RealtimePointGate (velocity check)
-    │ Rejects points that "teleport" (velocity exceeds max), so a single
-    │ bad triangulation can't corrupt the skeleton
-    │
-    ▼
-RealtimeSkeletonRigidifier (rigid-body correction)
-    │ Maps tracker keypoints → canonical landmarks, estimates each bone's
-    │ length online (best-K-by-reprojection-error median, seeded from
-    │ anthropometry), then enforces it with one closed-form forward pass
-    │ for body + both hands. Output: a rigid, bone-length-consistent skeleton.
-    │
-    ▼
-Center of mass + XCoM (per-frame, on the rigidified skeleton; Winter 2009 / Hof 2008)
+reconstruct_skeleton() (core/skeletons/reconstruct_skeleton.py)
+    │ Runs once per tracked skeleton bundle (e.g. person, independent hands, ChArUco board)
+    │ Maps tracker keypoints -> SkellyForge canonical landmarks
+    │ Fits streaming model scale (streaming_model_scale_source / SkeletonReconstructionState)
+    │ Produces rigid, bone-length-consistent segment poses + CoM / XCoM (Winter 2009 / Hof 2008)
 ```
 
-### OneEuroFilter
+- Each tracked model has its own `TrackedSkeletonBundle` carrying its tracker-to-canonical mapping, scale fitter, and roll convention.
+- `POST /freemocap/realtime/reset-skeleton-fitter` publishes `SkeletonFitterResetTopic` to clear rolling scale windows and temporal filter state on demand.
+- `GET` / `PUT /freemocap/realtime/filter-config` inspects and updates `TemporalPipeline` parameters live.
 
-A low-pass filter with adaptive cutoff frequency. It smooths jitter in slow movements while preserving fast motion. Parameters:
-- `min_cutoff`: minimum cutoff frequency (Hz)
-- `beta`: speed coefficient (higher = more responsive to fast motion)
-- `d_cutoff`: cutoff for velocity estimation
+## Posthoc Mocap Pipeline (`core/pipeline/dataflow/` + `posthoc/mocap_pipeline.py`)
 
-`RealtimeKeypointFilter` also gap-fills: a keypoint missing for a few frames is extrapolated from its last velocity (decaying to a stop) so the stream doesn't blink during brief dropouts.
+Posthoc mocap runs the typed dataflow graph (`application_pipeline.py`) managed by `MocapPipeline`:
 
-### RealtimePointGate
+1. **2D tracking:** runs the selected SkellyTracker preset across synchronized videos (or loads saved 2D observations on stage restart).
+2. **Triangulation and coordinate alignment:** triangulates 2D observations with the selected calibration and applies alignment (**Automatic**, **Use calibration**, or **Align to person**, plus optional custom transform).
+3. **Gap filling and filtering:** fills bounded interior gaps (up to 100 ms within visible intervals via `skellyforge.core.trajectories.fill_trajectory_gaps`) and smooths trajectories without interpolating across blank frames.
+4. **Person scale fitting:** fits anthropometric segment lengths from measured (non-interpolated) support frames.
+5. **Skeleton reconstruction and biomechanics:** reconstructs rigid segment poses, joint kinematics, and center-of-mass / XCoM outputs through SkellyForge.
+6. **Optional connected skeleton fit and exports:** runs connected fitting when enabled and dispatches requested exports (`channels`, `tall_csv`, or `blender`).
 
-Detects "teleportation" artifacts (points that jump impossibly far in a single frame). If a point's velocity exceeds the max, it's rejected, preventing single-frame detection errors from corrupting downstream fitting.
+Completed tracking and aligned 3D trajectories are saved to `<recording>_data.parquet` before reconstruction, allowing restarts from any downstream stage via `POST /freemocap/recordings/{recording_id}/processing` without re-running 2D tracking.
 
-### RealtimeSkeletonRigidifier (rigid-body correction)
+## Outputs and Blender Export
 
-The rigidifier is the single realtime skeleton constraint, acting as a streaming version of the posthoc rigid-bones step (skellyforge `enforce_rigid_bones`). Per frame it:
-- Maps RTMPose keypoints onto the **canonical** anatomical model (`canonical_body.yaml` / `canonical_hand.yaml` in skellyforge) via the skellytracker tracker→canonical mapping.
-- Updates each bone's **online length estimate**: a per-bone buffer keeps the best-K measurements ranked by reprojection error (with an age decay, so it never sticks on stale data) and reports their **median**. Each buffer is seeded from an anthropometric prior (bone-length ratio × subject height) until real observations accumulate.
-- Runs a single **closed-form forward pass** from the root (`hips_center` for the body, `wrist` for each hand): for each bone it keeps the observed direction but sets the length to the current estimate, placing the child off the already-corrected parent. No iteration and no convergence loop: O(bones) per frame, so it can't get stuck.
+- **Primary store:** `<recording>_data.parquet` in the recording root (stores retained runs, 2D observations, 3D trajectories, segment poses, and stage provenance).
+- **Exports (`exports/`):** requested via `POST /freemocap/recordings/{recording_id}/exports` (returns HTTP 202 with a task reference) for `channels`, `tall_csv`, or `blender`.
+- **Blender export:** runs Blender in `--background` mode using the self-contained `freemocap_blender_addon` package installed in the selected Blender runtime (core does not inject its own Python `sys.path`). Modern export reads `<recording>_data.parquet` (`parquet_segments` or `parquet_constraints`) regardless of detector; legacy `.npy` pre-flight checks in `RecordingStatus` support both `rtmpose` and `mediapipe` prefixes. See [Blender Export](/docs/guides/blender-export).
 
-Because the enforced length is the estimate (not the noisy per-frame observation), segment lengths are **rigid over time** and converge to the same medians the posthoc pipeline produces. The center of mass is computed on this rigidified skeleton, matching the posthoc `rigid_xyz → CoM` flow.
-
-The canonical model is the single source of truth for body topology, bone-length seeds, and (with its segment/COM tables) the center-of-mass calculation.
-
-## Triangulation
-
-The `Triangulator` (`core/tasks/triangulation/triangulator.py`, ~578 lines) is a pure DLT implementation with no anipose dependency:
-
-1. **Precomputation**: On initialization, precomputes extrinsics matrices, rodrigues vectors, camera matrices, and distortion coefficients from the `CalibrationResult`
-2. **Undistort**: Corrects 2D observations using camera intrinsics + distortion coefficients
-3. **DLT**: Direct Linear Transform triangulation from 2+ camera views
-4. **Outlier rejection**: Subset-ensemble method that tries combinations of camera subsets and rejects points with high reprojection error across all subsets
-5. **Reprojection error gating**: Projects 3D points back to each camera, rejects if error exceeds threshold
-
-**Performance**: All operations are vectorized over P points simultaneously. `_batch_outlier_rejection()` runs O(combinations) SVD calls, not O(P × combinations).
-
-**Input formats**: Accepts `dict[camera_id, ndarray]` (single frame), 3D numpy arrays `(n_cameras, n_points, 2)` for single-frame batches, or 4D numpy arrays `(n_cameras, n_frames, n_points, 2)` for multi-frame batches.
-
-## Posthoc Mocap Task
-
-`core/pipeline/dataflow/application_pipeline.py` runs Typed data flow graph V1.
-`posthoc/mocap_pipeline.py` owns its managed worker, cancellation and progress.
-The same graph definitions handle fresh video input and supported saved-stage
-restarts. Tracker owns keypoint detection and assembly; Core connects camera
-observations, Forge reconstruction, recording publication and requested exports.
-
-The processing selector offers the graph and a disabled **Add custom pipeline…**
-item with a **Coming soon** tooltip.
-
-## Output Artifacts
-
-`<recording>_data.parquet` in the recording folder is the primary processed
-record. Requested scientific exports live in `exports/`; opt-in individual NPY
-arrays live in their own subfolder. Saved runs use the recording's run ID and
-retention policy. Annotated videos are separate from numerical processing.
-
-For the end-user workflow, see the
-[Post-Hoc Motion Capture guide](/docs/guides/posthoc-mocap).
-
-## Blender Export
-
-Triggered after mocap processing (or manually via REST API). The export flow:
-
-1. **Checks required .npy files** exist in `output/`
-2. **Detects Blender executable** (auto-detect or user-specified path)
-3. **Runs Blender in `--background` mode** with `--python run_blender_export.py`
-4. **Injects `freemocap_blender_addon`** site-packages into Blender's `sys.path` (no addon installation into Blender's user preferences needed)
-5. **Waits** for subprocess to complete
-6. **Verifies** the `.blend` file was created and is non-empty
-7. **Optionally opens** the `.blend` in Blender GUI via `subprocess.Popen`
-
-The Blender addon reads the `.npy` files and builds a complete 3D scene: skeleton mesh, camera frustums, ground plane, lighting.
-
-## Realtime vs Posthoc: Known Differences (V2 Alpha)
-
-Since the posthoc pipeline was ported from V1 while the realtime pipeline was built fresh for V2, there are implementation differences:
+## Realtime vs Posthoc Summary
 
 | Aspect | Realtime | Posthoc |
-|---|---|---|
-| Filtering | One Euro + velocity gate + rigid-body correction | V1 filtering pipeline (being updated) |
-| Triangulation | DLT with subset-ensemble outlier rejection | DLT with configurable outlier rejection |
-| Detector | RTMPose (default); MediaPipe in per-camera mode | RTMPose or MediaPipe (configurable) |
-| Output format | WebSocket streaming | .npy + .parquet files |
-
-These gaps are known and will be closed as the posthoc pipeline is updated to match the realtime pipeline's filtering and triangulation approach. See the [Post-Hoc Motion Capture guide](/docs/guides/posthoc-mocap) for the current user-facing workflow and reprocessing options.
+| --- | --- | --- |
+| **Temporal processing** | Causal One Euro + velocity gate (`TemporalPipeline`) | Non-causal full-recording gap filling + filtering (`skellyforge`) |
+| **Scale fitting** | Rolling online window (`streaming_model_scale_source`) | Global multi-frame fit over measured support |
+| **Stage restarts** | Not applicable (live stream) | Restart from any saved Parquet stage |
+| **Primary output** | WebSocket CBOR `frame` + optional live streaming protocols | `<recording>_data.parquet` + `exports/` + optional annotated videos |

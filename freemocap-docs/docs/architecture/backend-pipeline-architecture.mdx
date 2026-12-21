@@ -7,282 +7,92 @@ import { Tip } from '@freemocap/skellydocs';
 
 # Pipeline Architecture
 
-Pipelines are the central abstraction of the FreeMoCap backend. A pipeline takes data from sources (cameras or video files), processes it through a chain of nodes, and produces output (3D keypoints, calibration parameters, Blender scenes).
+FreeMoCap separates live preview processing (**realtime**) from full-frame offline processing (**posthoc**). Both share one application-owned `InferenceService` so GPU/ONNX sessions are reused cleanly instead of competing across processes.
 
-## Two Pipeline Types
+## Realtime vs Posthoc
 
-| | Realtime | Posthoc |
-|---|---|---|
-| **Source** | Camera shared memory ring buffers | Video files (OpenCV `VideoCapture`) |
-| **Cadence** | Latest frame, drops stale frames | Sequential, processes every frame |
-| **Accuracy** | Best-effort (frame dropping is acceptable) | Highest possible (no drops, full dataset) |
-| **Lifetime** | Long-lived, bound to camera group | Fire-and-forget, ends when video ends |
-| **Dataset access** | Current frame only | Full video (forward/backward, global context) |
-| **GPU inference** | Batched centralized node (default) | Inline per video node |
-| **Output** | WebSocket → frontend (streaming) | Files on disk → playback |
+| Property | Realtime | Posthoc |
+| --- | --- | --- |
+| **Input** | SkellyCam shared memory ring buffers (`CaptureGroup`) | Synchronized video files or saved Parquet stages |
+| **Cadence** | Newest frame wins (drops stale frames when behind) | Sequential, every frame processed |
+| **Lifetime** | Long-lived while attached to active cameras | Finite job tracked in `TaskRegistry` |
+| **Inference** | Batched centralized node (default) or inline per camera | Registered on shared `InferenceService` |
+| **Output** | WebSocket CBOR `frame` stream + optional streaming outputs | `<recording>_data.parquet`, calibration TOML, exports, annotated videos |
 
 ```mermaid
 graph LR
     subgraph Realtime["Realtime Pipeline"]
-        CG["CameraGroup<br/>(shared memory)"] --> CN1["CameraNode 1"]
-        CG --> CN2["CameraNode 2"]
-        CG --> CN3["CameraNode N"]
-        CN1 -->|"observations"| AGG["AggregatorNode<br/>(triangulation + filtering)"]
-        CN2 -->|"observations"| AGG
-        CN3 -->|"observations"| AGG
-        AGG -->|"3D keypoints"| WS["WebSocket → Frontend"]
+        CG["CaptureGroup<br/>(shared memory)"] --> CN["CameraNodes<br/>(ChArUco / inline)"]
+        CG --> SIN["RealtimeSkeletonInferenceNode<br/>(batched GPU/CPU)"]
+        CN -->|"CameraNodeOutput"| AGG["RealtimeAggregatorNode<br/>(triangulate + filter + reconstruct)"]
+        SIN -->|"SkeletonInferenceResult"| AGG
+        AGG -->|"AggregationNodeOutput"| WS["WebSocket CBOR Relay"]
     end
 
-    subgraph Posthoc["Posthoc Pipeline"]
-        VG["VideoGroup<br/>(video files)"] --> VN1["VideoNode 1"]
-        VG --> VN2["VideoNode 2"]
-        VG --> VN3["VideoNode N"]
-        VN1 -->|"observations"| PAGG["AggregatorNode<br/>(task_fn)"]
-        VN2 -->|"observations"| PAGG
-        VN3 -->|"observations"| PAGG
-        PAGG -->|"processed data"| DISK["Files on Disk"]
+    subgraph Posthoc["Posthoc Pipelines"]
+        VID["Video / Saved Stage Sources"] --> DF["Dataflow Graph (MocapPipeline)<br/>or CalibrationPipeline"]
+        DF -->|"Parquet + TOML + Exports"| DISK["Recording Folder"]
+        DF -->|"TaskRegistry snapshots"| PROG["HTTP /tasks + WS progress"]
     end
 ```
 
-## Abstract Base Classes
+## Shared Infrastructure
 
-All pipeline components inherit from a shared set of ABCs in `core/pipeline/abcs/`.
+### Shared `InferenceService` (`core/pipeline/inference_service.py`)
 
-### BaseNode
+`InferenceService` runs a single managed worker thread (`SharedInference`) backed by SkellyTracker's `SharedSessionPool`:
 
-Every node in a pipeline (source or aggregator) extends `BaseNode`. It provides:
+- Realtime and posthoc pipelines register `InferenceClient` handles with their `TrackerConfig` and `SessionRequest`s.
+- Each client can have at most one outstanding request at a time; realtime adapters always pick the latest frame while posthoc adapters submit every frame index.
+- Scheduling is round-robin within each mode; after 3 consecutive realtime turns, ready posthoc work receives a turn so offline jobs make steady progress alongside live preview.
+- Model and detector session lifetimes stay on this thread.
 
-- **Lifecycle**: `start()` spawns a child process via `ManagedWorker`; `shutdown()` signals it to stop; `is_alive` checks if the process is still running
-- **Shutdown signal**: Each node holds a `shutdown_self_flag` (`multiprocessing.Value('b', False)`, a synchronized bool) checked in its main loop
-- **Global kill**: Nodes also check `global_kill_flag`, the nuclear option that stops everything
-- **Windows spawn staggering**: 0.25s delay between child process starts to avoid `spawn` mode race conditions
+### Pipeline ABCs and `PipelineIPC` (`core/pipeline/abcs/`)
 
-### SourceNode and AggregatorNode
+- **`BaseNode`:** wraps worker startup via `ManagedWorker`, holds a per-node `shutdown_self_flag`, and staggers Windows `spawn` startup by `0.25s`.
+- **`SourceNode` / `AggregatorNode` / `PipelineABC` / `PipelineManagerABC`:** role and lifecycle interfaces.
+- **`PipelineIPC`:** owns `pipeline_id`, `pipeline_shutdown_flag`, a reference to `global_kill_flag`, and `heartbeat_timestamp`. Workers poll `ipc.should_continue`, which turns `False` if the pipeline stops, the global kill switch trips, or the main process heartbeat expires.
+  - `shutdown_pipeline()` stops only that pipeline.
+  - `kill_everything()` trips both pipeline and global kill flags (reserved for unrecoverable faults).
 
-Marker ABCs that distinguish the two node roles. `SourceNode` produces observations (camera frames, video frames). `AggregatorNode` consumes them and produces final output.
+## Realtime Pipeline (`core/pipeline/realtime/`)
 
-### PipelineABC and PipelineManagerABC
+A `RealtimePipeline` attaches to a `CaptureGroup` and coordinates four node types over a pipeline-private `PubSubTopicManager`:
 
-Marker ABCs for pipelines and their managers. These exist for type clarity rather than shared behavior, because the realtime and posthoc implementations diverge significantly.
+1. **`CameraNode` (`camera_node.py`):** one worker per camera. Waits on `ProcessFrameNumberTopic`, reads the requested frame from the camera's ring buffer, applies configured rotation, verifies the frame number was not overwritten, and publishes `CameraNodeOutputMessage`. In centralized mode (`use_centralized_inference=True`, default), `CameraNode` runs ChArUco only (CPU) and skips skeleton inference.
+2. **`RealtimeSkeletonInferenceNode` (`realtime_skeleton_inference_node.py`):** active when `use_centralized_inference=True`. Drains `ProcessFrameNumberTopic` to the newest frame, reads frames from all camera ring buffers, runs batched multi-camera inference (`tracker.process_batch()`), and publishes `SkeletonInferenceResultMessage`. Catches GPU `MemoryError` (rebuilding the session up to 3 times and skipping the affected frame). Default `execution_provider` is `None` (auto-select: `trt -> cuda -> coreml -> cpu`).
+3. **`CharucoRecorderNode` (`charuco_recorder_node.py`):** optional node that subscribes to `CalibrationRecordingStateTopic` to buffer live ChArUco detections during calibration capture.
+4. **`RealtimeAggregatorNode` (`realtime_aggregator_node.py`):** owns `CalibrationStateTracker` (with live camera binding and 1-second hot-reload polling), merges per-camera and batched skeleton observations, requests frame `N+1` optimistically while processing frame `N`, triangulates via `Triangulator`, runs `TemporalPipeline` (One Euro smoothing + velocity point gate) and `reconstruct_skeleton()` per tracked model, and publishes `AggregationNodeOutputMessage`. Uses `result_ready_event` / `result_consumed_event` to hand the newest output to the main process.
 
-### PipelineIPC
+Dynamic config updates (`PipelineConfigUpdateTopic`), calibration transform saves (`CalibrationUpdateResultTopic`), and skeleton-fitter resets (`SkeletonFitterResetTopic`) flow over the pipeline's pub/sub bus without restarting cameras.
 
-Shared IPC primitives owned by each pipeline:
+## Posthoc Pipelines (`core/pipeline/posthoc/` and `core/pipeline/dataflow/`)
 
-| Field | Purpose |
-|---|---|
-| `pipeline_id` | Unique identifier |
-| `pipeline_shutdown_flag` | Stops this pipeline only |
-| `global_kill_flag` | Shared reference to the global kill switch |
-| `heartbeat_timestamp` | Last heartbeat from each child node |
-| `ws_queue` | Queue for messages destined for the WebSocket |
+`PosthocPipelineManager` (`posthoc_pipeline_manager.py`) owns offline workers, cancellation, per-recording concurrency locks (`RecordingAccess`), and retained progress (`TaskRegistry`).
 
-The `should_continue` property checks all three stop conditions: `not global_kill_flag.value and not pipeline_shutdown_flag.value and check_main_process_heartbeat(...)`. This ensures nodes stop if either the global kill switch is triggered, their pipeline is shut down, or the main process has died.
+### Posthoc Mocap (`MocapPipeline` + Dataflow Graph)
 
-Two shutdown authorities:
-- `shutdown_pipeline()`: stops this pipeline, leaves everything else running
-- `kill_everything()`: sets both pipeline shutdown AND global kill flags (nuclear option, used when a CameraNode crashes)
+`core/pipeline/dataflow/application_pipeline.py` runs the typed dataflow graph for posthoc mocap, managed by `posthoc/mocap_pipeline.py`:
 
-## Realtime Pipeline
+- Supports both fresh synchronized video runs (`video_sources.py`) and saved-stage restarts (`saved_observation_source.py`, `saved_spatial_source.py`, `saved_stage_processing.py`) driven by `stage_dependencies.py` and `stage_execution_plan.py`.
+- Writes `<recording>_data.parquet` as the primary output record, plus optional annotated videos (`annotation_workers.py`) and requested exports (`export_completion.py`).
 
-The realtime pipeline streams live camera data, processes it frame-by-frame, and sends results to the frontend over WebSocket. It's designed for **low latency**: the latest frame is always processed, and stale frames are dropped.
+### Posthoc Calibration (`CalibrationPipeline`)
 
-### Topology
+Runs per-video ChArUco detection (`VideoNode`) and feeds collected observations to `posthoc_calibration_task.py` for Anipose bundle adjustment and groundplane alignment.
 
-```
-CameraGroup (shared memory ring buffers, one per camera)
-    │
-    ▼
-CameraNodes (one child process per camera)
-    │ Reads from ring buffer, blocks on ProcessFrameNumberTopic
-    │ Runs ChArUco detection inline (CPU); skeleton only in per-camera mode
-    │ Publishes CameraNodeOutputMessage per frame
-    │
-    ▼  (default: use_centralized_inference=True)
-RealtimeSkeletonInferenceNode (centralized GPU, the default skeleton path)
-    │ One OnnxSession; tracker.process_batch() batches all cameras in one call
-    │ Drains to latest frame (drops stale frames)
-    │ Publishes SkeletonInferenceResultMessage
-    │
-    ▼
-RealtimeAggregatorNode (child process)
-    │ Collects per-camera observations for current frame
-    │ If calibration valid: triangulates (DLT) → filters → outputs
-    │ Publishes AggregationNodeOutputMessage
-    │
-    ▼
-RealtimePipeline.get_latest_frontend_payload() (main process)
-    │ Called by WebSocket relay
-    │
-    ▼
-WebSocket → Frontend
-```
+- `VideoNode` (`video_node.py`) reads frames sequentially with OpenCV `VideoCapture`, guards against 0-frame or unreadable-codec videos (`frame_count <= 0`, `fps <= 0`, or zero decoded frames), and on failure reports `FAILED` progress and calls `ipc.shutdown_pipeline()` without affecting other pipelines.
 
-### CameraNode (`camera_node.py`, ~258 lines)
+### Task Lifecycle and Progress (`TaskRegistry`)
 
-Each camera gets its own child process running a `CameraNode`:
+Task state is stored in `PosthocPipelineManager.registry` (`task_snapshot.py`) independently of WebSocket connections:
 
-1. **Reads frames** from the camera's `CameraSharedMemoryRingBuffer` (shared memory, no copy)
-2. **Blocks on `ProcessFrameNumberTopic`**: the aggregator tells it which frame to process (up to 5ms timeout)
-3. **Runs trackers inline** via `tracker_factory` (`core/tracking/`): a ChArUco `Tracker` (CPU) for calibration markers, and (only in per-camera mode) a skeleton `Tracker` (RTMPose or MediaPipe). Each is a SkellyTracker `Tracker`; the node calls `tracker.process_image(image, frame_number, state)`.
-4. **Applies image rotation** from camera metadata (if the camera is physically rotated)
-5. **Verifies frame_number** matches the requested frame, detecting ring buffer overwrites (camera writing faster than pipeline reads)
-6. **Publishes `CameraNodeOutputMessage`** per frame (observations + metadata)
-7. **On exception**: calls `ipc.kill_everything()` (the nuclear option). A camera node crash means the pipeline can't produce valid output, so everything stops.
+- HTTP callers query `GET /freemocap/tasks` and `GET /freemocap/tasks/{task_id}`, and cancel explicitly via `POST /freemocap/tasks/{task_id}/cancel`.
+- The WebSocket relay broadcasts `progress` CBOR `snapshot` messages carrying the server identity and monotonic revision.
+- When a posthoc pipeline exits, `_evict_dead()` flushes the pub/sub relay and drains final `COMPLETE` / `FAILED` messages before shutting down the pipeline and releasing its `RecordingAccess` reservation.
 
-**By default** (`use_centralized_inference=True`) CameraNodes run **ChArUco only** and skip skeleton detection, while the centralized `RealtimeSkeletonInferenceNode` does batched skeleton inference for all cameras. Inline per-camera skeleton detection is the `use_centralized_inference=False` fallback (more GPU memory, no batching; useful for CPU-bound setups). See [Tracking Integration](/docs/architecture/tracking-integration).
+<Tip shortInfo="Closing a browser tab or WebSocket connection does not cancel a running posthoc task. Cancellation requires an explicit HTTP command, and reconnecting clients receive the latest retained TaskRegistry snapshot." />
 
-### RealtimeSkeletonInferenceNode (`realtime_skeleton_inference_node.py`, ~435 lines)
+## Timing Diagnostics
 
-The **default** skeleton path (`use_centralized_inference=True`): a dedicated GPU worker doing batched inference for all cameras. See [Tracking Integration](/docs/architecture/tracking-integration) for how the tracker is built.
-
-1. **One CUDA context, one `OnnxSession` + `Tracker`** (built via `tracker_factory`), avoiding per-node GPU context switching overhead
-2. **Subscribes to `ProcessFrameNumberTopic`**, drains to the latest frame (drops stale frames when GPU falls behind)
-3. **Reads images directly** from per-camera ring buffers (read-only, no copy)
-4. **Calls `tracker.process_batch(images_dict)`**: one batched SkellyTracker call (one ONNX `session.run` per model) for all cameras at once
-5. **Publishes `SkeletonInferenceResultMessage`**: per-camera skeleton observations keyed by frame_number
-6. **GPU OOM recovery**: catches `MemoryError`, rebuilds session (up to 3 retries), skips the affected frame
-7. **TensorRT engine compilation** available when configured with execution provider `"trt"` (1-3 minutes on first run, cached on subsequent runs). The default execution provider is `None` (auto-selects best available: TensorRT, CUDA, CoreML, or CPU).
-
-### RealtimeAggregatorNode (`realtime_aggregator_node.py`, ~621 lines)
-
-The aggregator is where the real work happens. It runs as a child process:
-
-1. **Owns a `CalibrationStateTracker`** for hot-reloadable calibration (loads on creation, polls for changes when called)
-2. **Collects `CameraNodeOutputMessage`** from all cameras (blocks up to 5ms per camera)
-3. **In GPU mode**: waits for `SkeletonInferenceResultMessage`, splices per-camera skeletons into camera outputs
-4. **Optimistically requests next frame** before processing the current one (parallelism: cameras work on frame N+1 while aggregator processes frame N)
-5. **Triangulation**: DLT via `calibration.try_angulate()` (which uses the `Triangulator` class internally), reprojection error gating
-6. **Filtering and reconstruction pipeline**: `TemporalPipeline` (One Euro smoothing + velocity point gate) -> `reconstruct_skeleton` (per-skeleton rigid-body reconstruction via SkellyForge)
-7. **All processing in `dict[str, ndarray]`** until final `Point3d` conversion (avoids per-point object overhead)
-8. **Backpressure**: `result_ready_event` / `result_consumed_event` pair so the aggregator waits for the main process to consume the previous result before producing the next one
-
-### RealtimePipelineManager (`realtime_pipeline_manager.py`, ~156 lines)
-
-- Maintains `pipelines: dict[PipelineIdString, RealtimePipeline]`
-- **One pipeline per camera group** (singleton by camera ID set)
-- `wait_for_any_result_ready()`: concurrent `asyncio.to_thread(event.wait)` across all alive pipelines
-- `pause_unpause_all()`: toggles all camera groups
-- Thread-safe via `multiprocessing.Lock`
-
-## Posthoc Pipeline
-
-The posthoc pipeline processes recorded videos offline. It's designed for **accuracy**: every frame is processed sequentially, the full dataset is available, and the output is written to disk.
-
-### Topology
-
-```
-VideoGroup (set of synchronized video files on disk)
-    │
-    ▼
-VideoNodes (one child process per video)
-    │ Reads frames sequentially via OpenCV VideoCapture
-    │ Runs detector from config (CharUco, MediaPipe, RTMPose)
-    │ Optionally produces annotated video output
-    │ Reports progress per frame
-    │ Publishes VideoNodeOutputMessage per frame
-    │
-    ▼
-PosthocAggregatorNode (child process)
-    │ Collects observations from all video nodes
-    │ Runs task_fn (calibration or mocap logic)
-    │ Writes output artifacts to disk
-    │ Reports progress
-    │
-    ▼
-Output files on disk → Playback via REST API
-```
-
-### VideoNode (`video_node.py`, ~340 lines)
-
-Each video gets a child process:
-
-1. **Reads frames** via OpenCV `cv2.VideoCapture` (sequential, no frame dropping)
-2. **Builds a SkellyTracker `Tracker`** from its `TrackerConfig` / `DetectionStageConfig` (ChArUco, MediaPipe, or RTMPose) and calls `tracker.process_image()` per frame
-3. **Publishes `VideoNodeOutputMessage`** per frame (detection observations)
-4. **Annotated video output**: layers detection annotations on frames
-   - Tries H.264 ("avc1") encoder first, falls back to mp4v
-   - If existing annotated video exists, layers on top of it (preserves previous annotations)
-5. **Progress per frame**: `VideoNodeProgressMessage` at each phase transition
-6. **On error**: logs exception, sends FAILED progress, calls `ipc.shutdown_pipeline()` (pipeline-local; does NOT trigger global kill)
-
-### VideoGroupHelper (`video_group_helper.py`, ~581 lines)
-
-Manages the set of video files for a posthoc pipeline:
-
-- **`VideoHelper`**: LRU-cached video reader with frame cache (configurable MB limit), sequential read optimization
-- **`VideoMetadata`**: Pydantic model (width, height, fps, frame_count, fourcc, duration)
-- **Source resolution**: prefers manifest's `videos` map (authoritative camera_id → filename); falls back to filename parsing with collision detection
-- **Validates** all videos have the same frame count
-
-### PosthocPipelineManager (`posthoc_pipeline_manager.py`, ~216 lines)
-
-- `pipelines: dict[PipelineIdString, PosthocPipeline]`
-- **Fire-and-forget**: creates pipelines that run to completion independently
-- **Lazy dead-pipeline eviction**: drains final progress messages before removing completed/failed pipelines
-- `create_calibration_pipeline()`: binds `run_posthoc_calibration_task` via `functools.partial`
-- `create_mocap_pipeline()`: binds `run_posthoc_mocap_aggregator_task`
-- Each pipeline emits a "queued" progress message before starting workers
-
-## Pipeline Phases & Progress Reporting
-
-Pipeline progress flows from backend to frontend through WebSocket → rAF loop → Redux dispatch. The phase enums must stay in sync with `ServerContextProvider.tsx`.
-
-### VideoNode Phase
-```
-SETTING_UP → PROCESSING_IMAGES → COMPLETE
-                               → FAILED
-```
-
-### Aggregator Phase
-```
-COLLECTING_CAMERA_OUTPUT → COMPLETE
-                         → FAILED
-```
-
-### Calibration Stage
-```
-VALIDATING_OBSERVATIONS → RUNNING_SOLVER → SAVING_CALIBRATION
-```
-
-### Mocap Stage
-```
-BUILDING_RECORDERS → TRIANGULATING → EXPORTING_BLENDER
-```
-
-### Progress Message Structure
-
-```python
-@dataclass
-class PipelineProgressMessage:
-    message_type: str = "posthoc_progress"
-    pipeline_id: str = ""
-    pipeline_type: str = ""              # "calibration" or "mocap"
-    phase: str = ""                      # Current phase enum value
-    progress_fraction: float = 0.0       # 0.0 to 1.0
-    detail: str = ""                     # Human-readable status
-    recording_name: str = ""
-    recording_path: str = ""
-```
-
-Video node progress adds `camera_id`. Aggregator progress uses the base message. The frontend groups progress by `pipeline_id` and displays per-stage completion in the pipeline progress panel.
-
-<Tip shortInfo="Progress messages are JSON over WebSocket, not REST. This means the frontend gets live progress without polling. The frontend's rAF loop dispatches them to Redux, which triggers UI updates in the PipelineProgressPanel and PipelineProgressSnackbar components." />
-
-## Additional Pipeline Components
-
-Several pipeline components exist in the codebase without dedicated documentation sections yet:
-
-| Component | File | Lines | Purpose |
-|---|---|---|---|
-| `RealtimePipeline` | `realtime_pipeline.py` | ~371 | Pipeline dataclass: create, start, shutdown, config update for realtime pipelines |
-| `PosthocPipeline` | `posthoc_pipeline.py` | ~221 | Pipeline dataclass: create, start, shutdown for posthoc pipelines |
-| `PosthocAggregationNode` | `posthoc_aggregation_node.py` | ~286 | Collects all VideoNode outputs by frame, delegates to task function |
-| `CameraNodeConfig` | `camera_node_config.py` | ~25 | Pydantic model for CameraNode configuration |
-| `RealtimeAggregatorNodeConfig` | `realtime_aggregator_node_config.py` | ~24 | Pydantic model for AggregatorNode configuration |
-| `RealtimePipelineConfig` | `realtime_pipeline_config.py` | ~28 | Pydantic model for RealtimePipeline configuration |
-| `RealtimeSkeletonInferenceNodeConfig` | `realtime_skeleton_inference_node_config.py` | ~36 | Pydantic model for SkeletonInferenceNode configuration |
-| `PipelineStageTimer` | `pipeline_stage_timer.py` | ~69 | Per-node accumulator for stage timing measurements |
-| `PipelineTimingReporter` | `pipeline_timing_reporter.py` | ~291 | Subscribes to timing data, prints consolidated report tables |
-| `TaskProgressReporter` | `task_progress_reporter.py` | ~50 | Typed progress-reporting interface for task functions |
-| `SimpleRealtimeKeypointFilter` | `realtime_keypoint_filter.py` | ~123 | One Euro filter with gap-filling for realtime keypoints |
+Nodes publish batched per-stage elapsed-millisecond samples on `PipelineTimingTopic` via `PipelineStageTimer`. `PipelineTimingReporter` aggregates camera-node samples across cameras so log volume stays bounded as camera count increases.

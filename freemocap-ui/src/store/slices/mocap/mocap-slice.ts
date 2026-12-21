@@ -83,6 +83,8 @@ export interface MocapConfig {
     detectorType: DetectorType;
     /** null selects the legacy tracker, and then the detector settings below apply. */
     trackingPipeline: PipelineSelection | null;
+    /** Realtime runs use it too. */
+    logPipelineTimes: boolean;
     dlcModelPath: string | null;
     dlcGeometryPath: string | null;
     dlcConfidenceThreshold: number;
@@ -205,6 +207,7 @@ const DEFAULT_MOCAP_CONFIG: MocapConfig = {
     charucoTrackingEnabled: true,
     detectorType: "rtmpose",
     trackingPipeline: DEFAULT_PIPELINE_SELECTION,
+    logPipelineTimes: false,
     dlcModelPath: null,
     dlcGeometryPath: null,
     dlcConfidenceThreshold: 0.4,
@@ -330,6 +333,10 @@ export const mocapSlice = createSlice({
             state.config.trackingPipeline = action.payload;
             // DLC runs only on the legacy tracker.
             if (action.payload && state.config.detectorType === 'dlc') state.config.detectorType = DEFAULT_MOCAP_CONFIG.detectorType;
+        },
+
+        logPipelineTimesChanged: (state, action: PayloadAction<boolean>) => {
+            state.config.logPipelineTimes = action.payload;
         },
 
         /** Change the RTMPose model variant. */
@@ -536,6 +543,7 @@ export const {
     mocapRtmPoseConfidenceThresholdChanged,
     mocapExecutionProviderChanged,
     mocapTrackingPipelineChanged,
+    logPipelineTimesChanged,
     mocapMediapipeComplexityChanged,
     mocapMediapipeDetectionConfidenceChanged,
     mocapMediapipePresenceConfidenceChanged,

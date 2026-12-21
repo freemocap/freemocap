@@ -57,6 +57,7 @@ export const applyRealtimePipeline = createAsyncThunk<
 
         const configWithBoard = realtimeExecutionSettings({
             ...realtimeConfig,
+            log_pipeline_times: getState().mocap.config.logPipelineTimes,
             camera_node_config: {
                 ...realtimeConfig.camera_node_config,
                 charuco_board: liveBoard,

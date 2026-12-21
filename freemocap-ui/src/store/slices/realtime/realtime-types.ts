@@ -58,6 +58,8 @@ export interface RealtimePipelineConfig {
     camera_node_config: CameraNodeConfig;
     skeleton_inference_node_config: RealtimeSkeletonInferenceNodeConfig;
     aggregator_config: RealtimeAggregatorNodeConfig;
+    /** Set from the saved `mocap.config.logPipelineTimes` on every apply. */
+    log_pipeline_times?: boolean;
 }
 
 export const defaultRealtimePipelineConfig: RealtimePipelineConfig = {

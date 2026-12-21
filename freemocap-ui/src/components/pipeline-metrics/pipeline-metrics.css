@@ -1,0 +1,306 @@
+/* ============================================================
+   Pipeline metrics window (PipelineMetricsWindowPage, SystemInformationPanel,
+   PipelineNetworkTimeline)
+   ============================================================ */
+
+.pipeline-metrics-page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--color-bg-primary);
+  color: var(--color-text-secondary);
+}
+
+.pipeline-metrics-header {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--color-border-hairline-strong);
+}
+
+/* The part above the tabs stays put; it shrinks and scrolls when the window is short. */
+.pipeline-metrics-top {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* The tabs keep at least this height; the part above them shrinks and scrolls first. */
+.pipeline-metrics-tabs {
+  flex: 1 1 0;
+  min-height: 240px;
+  margin: 0 8px 8px;
+}
+
+.pipeline-metrics-notice {
+  margin: 8px;
+  padding: 8px;
+  border: 1px solid var(--color-border-hairline-strong);
+  border-radius: 4px;
+}
+
+.pipeline-metrics-notice.is-warning {
+  border-color: var(--color-warning-text);
+}
+
+.pipeline-metrics-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.pipeline-metrics-table :is(th, td) {
+  padding: 2px 12px 2px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-border-hairline-strong);
+}
+
+.pipeline-metrics-table th {
+  font-weight: 400;
+  color: var(--color-text-help);
+}
+
+.pipeline-metrics-table .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pipeline-metrics-summary {
+  padding: 4px 8px;
+}
+
+/* Explanations under a value: secondary prose. */
+.pipeline-metrics-help {
+  color: var(--color-text-help);
+}
+
+.pipeline-metrics-warning-text {
+  color: var(--color-warning-text);
+}
+
+.pipeline-metrics-tab-column {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.pipeline-metrics-tab-intro {
+  padding-bottom: 4px;
+}
+
+.pipeline-metrics-scroll {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.pipeline-metrics-timeline-frame {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--color-border-hairline-strong);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.pipeline-metrics-stage-table {
+  max-width: 760px;
+}
+
+/* ---------- System information panel ---------- */
+
+.pipeline-metrics-system {
+  padding: 2px 8px 4px;
+  border-bottom: 1px solid var(--color-border-hairline-strong);
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
+.pipeline-metrics-system-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  column-gap: 16px;
+}
+
+.pipeline-metrics-group-summary {
+  color: var(--color-text-help);
+  font-weight: 400;
+}
+
+.pipeline-metrics-group-body {
+  padding-bottom: 4px;
+}
+
+td.pipeline-metrics-row-label {
+  color: var(--color-text-help);
+}
+
+/* ---------- Timeline ----------
+   The px sizes below match the constants of PipelineNetworkTimeline.tsx
+   (ROW_HEIGHT 22, LABEL_WIDTH 300, CHART_PADDING_RIGHT 8, RULER_HEIGHT 28):
+   change both together. */
+
+.pipeline-timeline {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.pipeline-timeline-ruler {
+  display: flex;
+  height: 28px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--color-border-hairline-strong);
+}
+
+.pipeline-timeline-ruler-controls {
+  width: 300px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  padding-right: 4px;
+}
+
+.pipeline-timeline-ruler-ticks {
+  flex: 1;
+  position: relative;
+  margin-right: 8px;
+}
+
+.pipeline-timeline-tick {
+  position: absolute;
+  top: 6px;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-help);
+}
+
+.pipeline-timeline-rows {
+  flex: 1;
+  overflow: auto;
+  position: relative;
+}
+
+/* Parent-to-child links; the SVG scrolls with the rows it sits among. */
+.pipeline-timeline-links {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.pipeline-timeline-row {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.pipeline-timeline-row.frame-odd {
+  background-color: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+}
+
+.pipeline-timeline-row.frame-even {
+  background-color: color-mix(in srgb, var(--color-surface-ground) 50%, transparent);
+}
+
+.pipeline-timeline-row.is-selected {
+  background-color: var(--color-info-surface);
+}
+
+/* Hatching marks a frame the server lists as incomplete. */
+.pipeline-timeline-row.is-incomplete {
+  background-image: repeating-linear-gradient(-45deg, transparent, transparent 4px,
+    var(--color-warning-alpha-08) 4px, var(--color-warning-alpha-08) 8px);
+}
+
+.pipeline-timeline-label-col {
+  width: 300px;
+  min-width: 300px;
+  flex-shrink: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 8px;
+}
+
+.pipeline-timeline-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  cursor: help;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pipeline-timeline-chart-col {
+  flex: 1;
+  position: relative;
+  height: 100%;
+  padding-right: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* --bar-color is the task category's colour, set on the element. */
+.pipeline-timeline-parent-span {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-left: 1px solid color-mix(in srgb, var(--bar-color) 35%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--bar-color) 35%, transparent);
+  background-color: color-mix(in srgb, var(--bar-color) 8%, transparent);
+  pointer-events: none;
+}
+
+.pipeline-timeline-bar {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  min-width: 2px;
+  border-radius: 4px;
+  background-color: var(--bar-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.pipeline-timeline-bar-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--color-text-primary);
+  text-shadow: 0 0 2px var(--color-surface-overlay);
+  pointer-events: none;
+  padding: 0 1px;
+  white-space: nowrap;
+}
+
+.pipeline-timeline-bar-label.is-hidden {
+  visibility: hidden;
+}
+
+.pipeline-timeline-detail {
+  padding: 8px;
+  border-top: 1px solid var(--color-border-hairline-strong);
+  flex-shrink: 0;
+}
+
+.pipeline-timeline-detail-label {
+  font-weight: 600;
+}
+
+.pipeline-timeline-detail-text {
+  margin-top: 2px;
+}

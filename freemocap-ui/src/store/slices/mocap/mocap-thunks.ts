@@ -36,6 +36,7 @@ function buildPosthocConfig(state: RootState) {
         charucoBoard: state.calibration.config.charucoBoard,
         detectorType: config.detectorType,
         trackingPipeline: config.trackingPipeline,
+        logPipelineTimes: config.logPipelineTimes,
         dlcModelPath: config.dlcModelPath,
         dlcConfidenceThreshold: config.dlcConfidenceThreshold,
         rtmPoseModelName: config.rtmPoseModelName,

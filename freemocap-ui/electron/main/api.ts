@@ -12,6 +12,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import {APP_PATHS} from './app-paths';
 import {getBaseDataFolder, setBaseDataFolder, resetBaseDataFolder} from './base-folder';
+import {openPipelineMetricsWindow} from './services/pipeline-metrics-window';
 
 const { autoUpdater } = pkg;
 
@@ -426,6 +427,12 @@ export const api = t.router({
     }),
 
     // App Info & Updates
+    windows: t.router({
+        openPipelineMetrics: t.procedure
+            .input(z.object({pipeline: z.string().regex(/^(realtime|posthoc):[\w-]+$/)}).optional())
+            .mutation(({input}) => openPipelineMetricsWindow(input?.pipeline)),
+    }),
+
     app: t.router({
         getVersion: t.procedure
             .query((): string => {

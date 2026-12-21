@@ -1,10 +1,8 @@
-"""Run a SkellyTracker pipeline with the interface and the point names of the legacy `Tracker`.
+"""Run a SkellyTracker pipeline in the place of the legacy `Tracker`.
 
-The rest of Core reads observations in the names of `tracker_profile(detector_type)`. This module renames the
-points of a pipeline to those names, so mappings, streaming and saved recordings are the same for both engines.
+The observations have the layout and the point names of the legacy preset, so mappings, streaming and saved
+recordings are the same for both engines.
 """
-from collections.abc import Mapping
-from functools import cache
 import logging
 from typing import Any, Literal
 
@@ -12,11 +10,8 @@ import numpy as np
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field
 from skellytracker.core import TrackerConfig
-from skellytracker.core.data_primitives.bounding_box import BoundingBox
-from skellytracker.core.data_primitives.keypoints import Keypoints
-from skellytracker.core.data_primitives.observation import Observation, StageObservation
-from skellytracker.core.data_primitives.tracked_hand import TrackedHand
-from skellytracker.core.io.tracker_profiles import tracker_profile
+from skellytracker.core.data_primitives.observation import Observation
+from skellytracker.core.io.pipeline_observations import stages_from_result
 
 from freemocap.core.tracking.execution_providers import ModelProviderStatus
 
@@ -32,7 +27,6 @@ PIPELINES: dict[str, tuple[str, str]] = {
     "hands": ("mediapipe-hands-tasks@skellytracker", "mediapipe_hands"),
 }
 BOARD_STAGE = "charuco"
-HAND_SIDES = ("left", "right")
 
 
 class PipelineSelection(BaseModel):
@@ -49,79 +43,6 @@ class PipelineSelection(BaseModel):
     @property
     def detector_type(self) -> str:
         return PIPELINES[self.pipeline][1]
-
-
-# RTMW numbers the joints of each finger from its base. MediaPipe names them.
-_RTMW_FINGERS = {
-    "thumb": ("thumb", ("cmc", "mcp", "ip", "tip")),
-    **{old: (new, ("mcp", "pip", "dip", "tip")) for old, new in (
-        ("forefinger", "index_finger"), ("middle_finger", "middle_finger"),
-        ("ring_finger", "ring_finger"), ("pinky_finger", "pinky"))},
-}
-
-
-def _rtmw_pipeline_names() -> dict[str, str]:
-    """Legacy RTMW point name -> the name of the same point in the pipeline output."""
-    hands = {f"{side}_hand_root": f"{side}_hand/wrist" for side in HAND_SIDES}
-    for side in HAND_SIDES:
-        for old, (new, joints) in _RTMW_FINGERS.items():
-            hands |= {f"{side}_hand_{old}{number}": f"{side}_hand/{new}_{joint}" for number, joint in enumerate(joints, 1)}
-    faces = {f"face_{number:04d}": f"face/face-{number}" for number in range(68)}
-    return hands | faces
-
-
-@cache
-def _selection(stage_names: tuple[str, ...], pipeline_names: tuple[str, ...], detector_type: str) -> NDArray[np.intp]:
-    """The row of the pipeline output for each legacy point. An unknown name raises KeyError when the run starts."""
-    rows = {name: row for row, name in enumerate(pipeline_names)}
-    renamed = _rtmw_pipeline_names() if detector_type == "rtmpose" else {}
-    indices = []
-    for name in stage_names:
-        group = next((side for side in ("left_hand", "right_hand", "face") if name.startswith(f"{side}_")), "body")
-        point = name if group in ("body", "face") else name.removeprefix(f"{group}_")
-        indices.append(rows[renamed.get(name, f"{group}/{point}")])
-    return np.asarray(indices, dtype=np.intp)
-
-
-def _stage_keypoints(value: Any, names: tuple[str, ...], detector_type: str, min_score: float) -> Keypoints:
-    """Row 0, the one person, in the legacy names. A missing point is NaN with visibility 0."""
-    if not value.present[0]:
-        return Keypoints(names=names, xyz=np.full((len(names), 3), np.nan), visibility=np.zeros(len(names)))
-    rows = _selection(names, tuple(value.point_names), detector_type)
-    depth = np.zeros(len(names)) if value.z is None else value.z[0][rows]
-    xyz = np.column_stack([value.xy[0][rows], depth]).astype(np.float64)
-    visibility = value.score[0][rows].astype(np.float64)
-    missing = (visibility < min_score) | ~np.isfinite(xyz[:, :2]).all(axis=1)
-    xyz[missing], visibility[missing] = np.nan, 0.0
-    return Keypoints(names=names, xyz=xyz, visibility=visibility)
-
-
-def _hands_stage(value: Any) -> StageObservation:
-    hands = []
-    for row in np.flatnonzero(value.present):
-        depth = np.zeros(len(value.point_names)) if value.z is None else value.z[row]
-        hands.append(TrackedHand(
-            track_id=int(value.track_ids[row]), handedness=HAND_SIDES[int(value.side[row])],
-            keypoints=Keypoints(names=tuple(name.split("/", 1)[1] for name in value.point_names),
-                                xyz=np.column_stack([value.xy[row], depth]).astype(np.float64),
-                                visibility=value.score[row].astype(np.float64))))
-    return StageObservation(name="hands", hands=tuple(hands))
-
-
-def stages_from_result(result: Mapping[str, Any], detector_type: str, min_score: float) -> dict[str, StageObservation]:
-    """One camera's pipeline result as the stages that the legacy preset gives."""
-    if detector_type == "mediapipe_hands":
-        return {"hands": _hands_stage(result["hands"])}
-    names = tracker_profile(detector_type).keypoint_names
-    if detector_type == "mediapipe":
-        return {"body": StageObservation(name="body", keypoints=_stage_keypoints(result["holistic"], names, detector_type, 0.0))}
-    boxes, detected = [], result["boxes"]
-    if detected.present[0]:
-        limit = np.tile((result["image_width"], result["image_height"]), 2)
-        boxes.append(BoundingBox(*(int(side) for side in np.clip(detected.xyxy[0], 0, limit)), float(detected.score[0])))
-    return {"body": StageObservation(
-        name="body", bounding_boxes=boxes, detector_ran=bool(detected.detector_ran[0]),
-        keypoints=_stage_keypoints(result["wholebody"], names, detector_type, min_score))}
 
 
 class PipelineTracker:

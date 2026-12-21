@@ -102,14 +102,14 @@ wheels = [
 
 [[package]]
 name = "av"
-version = "19.0.1"
+version = "19.0.2"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/90/bc/a2a40e503250fe5d4174471911828f31658864eb69a8a7cb960c715e17b7/av-19.0.1.tar.gz", hash = "sha256:08674930eaf1af78a3ed8f93d3ba49383323b3a867e84349d9c399e36f7497da", size = 4274648, upload-time = "2026-10-03T01:48:28.575Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/23/01/76b6bf563fe907597cf58f10d10168e93fe588b6db9f2658db87e87efa7e/av-19.0.2.tar.gz", hash = "sha256:bebbc52598886480f4d861c575dc2b020785d6c04e1308680ddcc545e1b94c66", size = 4277157, upload-time = "2026-10-21T03:45:30.799Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ff/75/db37bb43a12a317cc0c0b96ddabc7896f582503b377e0803d4d721969522/av-19.0.1-cp312-abi3-macosx_14_0_arm64.whl", hash = "sha256:29d85e4ee36bf8f475dad07d4f4417c07bba62535f6a7179429c357e0ca8fb0f", size = 18439188, upload-time = "2026-10-03T01:47:25.541Z" },
-    { url = "https://files.pythonhosted.org/packages/c8/97/5fb45934ac64e8afc2c6869a7dcb8cb2af1ddab09a725367548856cbb59f/av-19.0.1-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:1bea5b6134209305199bce7627ac3d33964de2cf2b09c77d08e7f67cf8bd4170", size = 34983451, upload-time = "2026-10-03T01:47:32.895Z" },
-    { url = "https://files.pythonhosted.org/packages/7a/41/b9af863f635f64abaf5eb734521306487fc79447f5d55d792339a81c8a4d/av-19.0.1-cp312-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:935a6b6386a6994964e324eb02af4dab01eedbcbbde23b4b21bf1dc59b004244", size = 36008899, upload-time = "2026-10-03T01:47:44.13Z" },
-    { url = "https://files.pythonhosted.org/packages/e6/dc/a87a5a5e3ac462734f9befd8bad1447301e5802d8c111e22bf708fba7af3/av-19.0.1-cp312-abi3-win_amd64.whl", hash = "sha256:906fc3db09288319a75ea23ffefb59961c7dbe0d1c074601507a89de7d8593d8", size = 28149519, upload-time = "2026-10-03T01:47:47.372Z" },
+    { url = "https://files.pythonhosted.org/packages/7c/42/067d0bcd2c07103f18cc23b510a8289dd80330e984c49d51ce0bafcee017/av-19.0.2-cp312-abi3-macosx_14_0_arm64.whl", hash = "sha256:b0dff6dfcc6ff9944fbbff15bc4ee2d90a2c1695d493bdea96e86f48823e9feb", size = 18556422, upload-time = "2026-10-21T03:44:31.267Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/7f/9f1237feb894afa472ef834aa1fbfe4d6398f28dc7e86a1b418650204c36/av-19.0.2-cp312-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:9c1da7aad0fa6c13b4a5c1e7985be0d13f8526a96284573acaf3d55ead6d3fe8", size = 34990159, upload-time = "2026-10-21T03:44:37.637Z" },
+    { url = "https://files.pythonhosted.org/packages/30/44/4de8c0ff5a5e25ceb0841efc0a4a7530a22d61800bc0cc19a1d03aa04358/av-19.0.2-cp312-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:44d3faae747cf04a33f39db8ae983ff3d93adc864ee663bc186b25b686803c3e", size = 36014845, upload-time = "2026-10-21T03:44:49.64Z" },
+    { url = "https://files.pythonhosted.org/packages/32/5a/743a83666ded197df8b9957e2800bef9a39d52b23be2ca211bbd14b5fb22/av-19.0.2-cp312-abi3-win_amd64.whl", hash = "sha256:3ce5a1d7b916d13c16ac58f1756f0fee4af2d53f02bc1403e18550b50d375a22", size = 28150949, upload-time = "2026-10-21T03:44:53.434Z" },
 ]
 
 [[package]]
@@ -438,7 +438,7 @@ requires-dist = [
     { name = "requests", specifier = ">=2.32.3" },
     { name = "scikit-learn", specifier = ">=1.7.2" },
     { name = "scipy-stubs", specifier = "~=1.18.1" },
-    { name = "skelly-synchronize", editable = "../skellysync" },
+    { name = "skelly-synchronize", git = "https://github.com/domisjustanumber/skellysync?branch=dom%2Fpython-3.13" },
     { name = "skellycam", editable = "../skellycam" },
     { name = "skellyforge", editable = "../skellyforge" },
     { name = "skellylogs", editable = "../utils/skellylogs" },
@@ -1483,7 +1483,8 @@ wheels = [
 
 [[package]]
 name = "skelly-synchronize"
-source = { editable = "../skellysync" }
+version = "2025.4.1037"
+source = { git = "https://github.com/domisjustanumber/skellysync?branch=dom%2Fpython-3.13#383f62c6eb6940c599e6dd34ec0068e66adb1f1c" }
 dependencies = [
     { name = "audioread" },
     { name = "deffcode" },
@@ -1496,35 +1497,6 @@ dependencies = [
     { name = "setuptools" },
     { name = "toml" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "audioread", specifier = ">=3.1.0" },
-    { name = "black", marker = "extra == 'dev'" },
-    { name = "bumpver", marker = "extra == 'dev'" },
-    { name = "deffcode", specifier = "==0.2.6" },
-    { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.110,<1" },
-    { name = "flake8", marker = "extra == 'dev'" },
-    { name = "flake8-bandit", marker = "extra == 'dev'" },
-    { name = "flake8-bugbear", marker = "extra == 'dev'" },
-    { name = "httpx", marker = "extra == 'dev'" },
-    { name = "isort", marker = "extra == 'dev'" },
-    { name = "librosa", specifier = "==0.10.1" },
-    { name = "matplotlib", specifier = ">=3.8.2,<4" },
-    { name = "numpy", specifier = ">=1.26.2,<3" },
-    { name = "opencv-contrib-python", specifier = ">=4.8" },
-    { name = "pip-tools", marker = "extra == 'dev'" },
-    { name = "poethepoet", marker = "extra == 'dev'" },
-    { name = "pydantic", specifier = ">=2.0" },
-    { name = "pyinstaller", marker = "extra == 'packaging'", specifier = ">=6,<7" },
-    { name = "pytest", marker = "extra == 'dev'" },
-    { name = "requests", marker = "extra == 'dev'" },
-    { name = "scipy", specifier = ">=1.11.4,<2" },
-    { name = "setuptools", specifier = "==75.8.0" },
-    { name = "toml", specifier = "==0.10.2" },
-    { name = "uvicorn", extras = ["standard"], marker = "extra == 'api'", specifier = ">=0.30,<1" },
-]
-provides-extras = ["api", "dev", "packaging"]
 
 [[package]]
 name = "skellycam"

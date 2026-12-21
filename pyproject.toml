@@ -43,16 +43,17 @@ skellycam = { path = "../skellycam", editable = true }
 skellytracker = { path = "../skellytracker", editable = true }
 skellyforge = { path = "../skellyforge", editable = true }
 freemocap_blender_addon = { path = "../freemocap_blender_addon", editable = true }
-skelly_synchronize = { path = "../skellysync", editable = true }
+skelly_synchronize = { git = "https://github.com/domisjustanumber/skellysync", branch = "dom/python-3.13" }
 
 skellylogs = { path = "../utils/skellylogs", editable = true }
 skellypings = { path = "../utils/skellypings", editable = true }
 
 # Clone/switch metadata for the workspace tools; UV installs the paths above.
+# The forks hold the Python 3.13 and pipeline branches until they merge to `development`.
 [tool.freemocap.workspace.sources]
 skellycam = { git = "https://github.com/freemocap/skellycam", branch = "development" }
-skellytracker = { git = "https://github.com/freemocap/skellytracker", branch = "development" }
-skellyforge = { git = "https://github.com/freemocap/skellyforge", branch = "development" }
+skellytracker = { git = "https://github.com/domisjustanumber/skellytracker", branch = "dom/sidecars-pipelines" }
+skellyforge = { git = "https://github.com/domisjustanumber/skellyforge", branch = "dom/python-3.13" }
 freemocap_blender_addon = { git = "https://github.com/freemocap/freemocap_blender_addon", branch = "development" }
 skellylogs = { git = "https://github.com/freemocap/skellylogs" }
 skellypings = { git = "https://github.com/freemocap/skellypings" }

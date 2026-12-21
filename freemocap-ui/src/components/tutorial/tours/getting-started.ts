@@ -33,8 +33,8 @@ export const gettingStartedTour: Tour = {
             deeper: 'server-connection.1',
             next: 'camera-connection',
         },
-        // ── Server-connection sub-tour (steps 2.1, 2.2) — rejoins the main path at
-        //    camera-connection. A sub-step just sets parentStepId + chains via next.
+        // Server-connection sub-tour (step 2.1), rejoins the main path at
+        // camera-connection. A sub-step sets parentStepId and chains via next.
         'server-connection.1': {
             id: 'server-connection.1',
             parentStepId: 'server-connection',
@@ -44,7 +44,7 @@ export const gettingStartedTour: Tour = {
             position: 'pos-right',
             offsetTop: 150,
             // Open the connection panel so the sub-tour can point at its innards.
-            // The dropdown closes on the next outside click, so each sub-step reopens it.
+            // The dropdown closes on the next outside click, so entering reopens it.
             onEnter: {
                 type: 'click',
                 target: '[data-onboarding="connection:server-connection"] .connection-status-button-opener',
@@ -57,28 +57,6 @@ export const gettingStartedTour: Tour = {
             },
             titleKey: 'tour.serverDeep.status.title',
             textKey: 'tour.serverDeep.status.text',
-            next: 'server-connection.2',
-        },
-        'server-connection.2': {
-            id: 'server-connection.2',
-            parentStepId: 'server-connection',
-            kind: 'pointer',
-            route: '/streaming',
-            target: '.connection-container',
-            position: 'pos-right',
-            offsetTop: 150,
-            onEnter: {
-                type: 'click',
-                target: '[data-onboarding="connection:server-connection"] .connection-status-button-opener',
-                unlessVisible: '.connection-container',
-            },
-            onExit: {
-                type: 'click',
-                target: '[data-onboarding="connection:server-connection"] .connection-status-button-opener',
-                onlyIfVisible: '.connection-container',
-            },
-            titleKey: 'tour.serverDeep.toggle.title',
-            textKey: 'tour.serverDeep.toggle.text',
             next: 'camera-connection',
         },
         'camera-connection': {
@@ -92,20 +70,9 @@ export const gettingStartedTour: Tour = {
             deeper: 'camera-connection.1',
             next: 'realtime-pipeline',
         },
-        // ── Camera-connection sub-tour (steps 3.1, 3.2) — rejoins at realtime-pipeline.
+        // Camera-connection sub-tour (step 3.1), rejoins at realtime-pipeline.
         'camera-connection.1': {
             id: 'camera-connection.1',
-            parentStepId: 'camera-connection',
-            kind: 'pointer',
-            route: '/streaming',
-            target: '[data-onboarding="camera:connect-camera"]',
-            position: 'pos-bottom-left',
-            titleKey: 'tour.cameraDeep.detect.title',
-            textKey: 'tour.cameraDeep.detect.text',
-            next: 'camera-connection.2',
-        },
-        'camera-connection.2': {
-            id: 'camera-connection.2',
             parentStepId: 'camera-connection',
             kind: 'pointer',
             route: '/streaming',
@@ -123,30 +90,6 @@ export const gettingStartedTour: Tour = {
             position: 'pos-bottom-right',
             titleKey: 'tour.realtime.title',
             textKey: 'tour.realtime.text',
-            deeper: 'realtime-pipeline.1',
-            next: 'calibration',
-        },
-        // ── Realtime-pipeline sub-tour (steps 4.1, 4.2) — rejoins at calibration.
-        'realtime-pipeline.1': {
-            id: 'realtime-pipeline.1',
-            parentStepId: 'realtime-pipeline',
-            kind: 'pointer',
-            route: '/streaming',
-            target: '[data-onboarding="realtime:pipeline"]',
-            position: 'pos-bottom-right',
-            titleKey: 'tour.realtimeDeep.controls.title',
-            textKey: 'tour.realtimeDeep.controls.text',
-            next: 'realtime-pipeline.2',
-        },
-        'realtime-pipeline.2': {
-            id: 'realtime-pipeline.2',
-            parentStepId: 'realtime-pipeline',
-            kind: 'pointer',
-            route: '/streaming',
-            target: '[data-onboarding="realtime:pipeline"]',
-            position: 'pos-bottom-right',
-            titleKey: 'tour.realtimeDeep.recording.title',
-            textKey: 'tour.realtimeDeep.recording.text',
             next: 'calibration',
         },
         calibration: {
@@ -185,6 +128,8 @@ export const gettingStartedTour: Tour = {
             kind: 'info',
             titleKey: 'tour.finish.title',
             textKey: 'tour.finish.text',
+            docsUrl: EXTERNAL_URLS.GET_STARTED_DOCS,
+            docsLabelKey: 'tour.finish.docs',
             choices: [
                 {id: 'done', labelKey: 'tour.finish.done', next: ''},
             ],

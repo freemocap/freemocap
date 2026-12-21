@@ -276,16 +276,16 @@
     "replay": "Replay tour",
     "welcome": {
       "title": "Welcome to FreeMoCap",
-      "text": "This tour walks through the main workflow: connecting the local server, your cameras, real-time processing, calibration, and your first recording. It only takes a minute.",
+      "text": "This tour walks through the main workflow: connecting the local server, your cameras, real-time processing, calibration, and your first recording.",
       "start": "Start the tour"
     },
     "tabs": {
       "title": "Streaming and playback",
-      "text": "Finally, look at the two tabs at the top. Streaming (where you are now) is for live cameras and recording. Your captures then show up under Playback, where you review and process them."
+      "text": "Finally, these two tabs switch between Streaming (where you are now) for live cameras and recording, and Playback, which is where your captures show up."
     },
     "server": {
       "title": "Server connection",
-      "text": "FreeMoCap is a client-server app. This window talks to a FreeMoCap server running locally on your computer. This panel shows that connection. It connects automatically, and you can open it here to reconnect or stop the server."
+      "text": "FreeMoCap is a client-server app. This window talks to a FreeMoCap server running locally on your computer. Stop or reconnect the server here."
     },
     "camera": {
       "title": "Connect your cameras",
@@ -293,17 +293,7 @@
     },
     "realtime": {
       "title": "Real-time pipeline",
-      "text": "These controls run live tracking while you stream. Click Real-time processing to turn live processing on or off, and open Processing settings to configure tracking, triangulation, filtering, reconstruction, and streaming outputs."
-    },
-    "realtimeDeep": {
-      "controls": {
-        "title": "Turning it on and off",
-        "text": "Click Real-time processing to start or stop live processing. Pausing your cameras pauses the pipeline automatically. If you start Real-time processing while cameras are disconnected, FreeMoCap connects your selected cameras first, then starts processing. Open Processing settings to configure 2D tracking, triangulation, filtering, skeleton reconstruction, and streaming outputs."
-      },
-      "recording": {
-        "title": "It never slows your recording",
-        "text": "The real-time pipeline cannot interfere with recording. Even if the live preview runs slower than your camera frame rate, videos saved to disk capture at the full requested frame rate. When you process a recording later, you get full-frame-rate data regardless of live preview speed."
-      }
+      "text": "Toggle real-time processing here. Open Processing settings to configure tracking, triangulation, filtering, reconstruction, and streaming outputs.\n\nThe real-time pipeline cannot interfere with your recording. Videos are saved and processed separately, regardless of live preview speed."
     },
     "calibration": {
       "title": "Calibrate your cameras",
@@ -315,24 +305,17 @@
     },
     "finish": {
       "title": "You're all set!",
-      "text": "That's the main path: server, cameras, real-time processing, calibration, and recording. Check the docs for more, and replay this tour any time from the Welcome screen, Settings, or the Help menu.",
+      "text": "That's the main path. Make sure the server is connected and cameras are running, then calibrate, record, and process. Check the docs for a more in-depth explanation, and replay this tour any time from the Welcome screen, Settings, or the Help menu.",
+      "docs": "FreeMoCap Documentation",
       "done": "Finish"
     },
     "serverDeep": {
       "status": {
         "title": "Connection status",
-        "text": "The colored dot shows whether the local server is reachable, and the row below it shows the websocket. FreeMoCap is connected once that websocket is open."
-      },
-      "toggle": {
-        "title": "Start, stop, and reconnect",
-        "text": "Open this panel to start or stop the local server and reconnect the websocket. It reconnects on its own, and this is where you take manual control if something gets stuck."
+        "text": "The colored dot shows whether the local server is reachable, and the row below it shows the websocket."
       }
     },
     "cameraDeep": {
-      "detect": {
-        "title": "Detect and connect",
-        "text": "Detect scans for plugged-in cameras, and Connect Cameras starts streaming from the ones you selected."
-      },
       "settings": {
         "title": "Per-camera settings",
         "text": "Expand a camera row to set its resolution, exposure, and rotation, and toggle whether it is included in the capture group and the real-time pipeline."

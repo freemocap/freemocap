@@ -11,13 +11,14 @@ export const TourNav: React.FC = () => {
     const {t} = useTranslation();
     const {currentStep, stepLabel, canGoBack, canGoDeeper, next, back, deeper, skip} = useTutorial();
     const docsUrl = currentStep?.docsUrl;
+    const docsLabelKey = currentStep?.docsLabelKey ?? 'tour.controls.docs';
 
     return (
         <div className="tour-nav justify-content-space-between flex flex-row flex-wrap items-center gap-1">
             {docsUrl && (
                 <ButtonSm
                     iconClass="learn-icon"
-                    text={t('tour.controls.docs')}
+                    text={t(docsLabelKey)}
                     rightSideIcon="externallink"
                     textColor="text-gray"
                     className="tour-docs-link"

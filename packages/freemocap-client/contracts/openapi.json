@@ -3533,6 +3533,229 @@
           }
         }
       }
+    },
+    "/freemocap/onnx/pipelines/setup": {
+      "get": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Get Pipeline Setup",
+        "description": "The execution providers of this computer, and the model files that the pipeline still needs. It uses no network.",
+        "operationId": "get_pipeline_setup_freemocap_onnx_pipelines_setup_get",
+        "parameters": [
+          {
+            "name": "pipeline",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "standard",
+                "high_res",
+                "mediapipe",
+                "hands"
+              ],
+              "type": "string",
+              "title": "Pipeline"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineSetup"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/onnx/pipelines/download": {
+      "get": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Get Pipeline Download",
+        "description": "The running download, or how the last one ended.",
+        "operationId": "get_pipeline_download_freemocap_onnx_pipelines_download_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DownloadState"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Pipeline Download Freemocap Onnx Pipelines Download Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Cancel Pipeline Download",
+        "operationId": "cancel_pipeline_download_freemocap_onnx_pipelines_download_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DownloadState"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Cancel Pipeline Download Freemocap Onnx Pipelines Download Delete"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/onnx/pipelines/download/model_files": {
+      "post": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Download Pipeline Model Files",
+        "operationId": "download_pipeline_model_files_freemocap_onnx_pipelines_download_model_files_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/onnx/pipelines/download/execution_provider": {
+      "post": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Download Pipeline Execution Provider",
+        "operationId": "download_pipeline_execution_provider_freemocap_onnx_pipelines_download_execution_provider_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecutionProviderKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/onnx/pipelines/allow": {
+      "post": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Allow Pipeline Execution Provider",
+        "description": "The user chose an experimental execution provider, or one that failed on this computer before.",
+        "operationId": "allow_pipeline_execution_provider_freemocap_onnx_pipelines_allow_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecutionProviderKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4972,6 +5195,16 @@
             "type": "number",
             "title": "Confidence Threshold",
             "default": 0.4
+          },
+          "tracking_pipeline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -5118,6 +5351,16 @@
             "type": "number",
             "title": "Confidence Threshold",
             "default": 0.4
+          },
+          "tracking_pipeline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -8156,6 +8399,17 @@
             "title": "Autoopenblendfile",
             "description": "If True, open the .blend file in Blender after export completes.",
             "default": true
+          },
+          "trackingPipeline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineSelection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A SkellyTracker pipeline tracks the person and sets detectorType. None uses the legacy tracker."
           }
         },
         "type": "object",
@@ -10911,6 +11165,428 @@
           "phase_elapsed_seconds"
         ],
         "title": "RealtimeStartupResponse"
+      },
+      "DownloadState": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "execution_provider",
+              "model_files"
+            ],
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "cancelling",
+              "done",
+              "cancelled",
+              "failed"
+            ],
+            "title": "State"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "bytes_done": {
+            "type": "integer",
+            "title": "Bytes Done"
+          },
+          "bytes_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bytes Total"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "state",
+          "phase",
+          "bytes_done",
+          "bytes_total",
+          "error"
+        ],
+        "title": "DownloadState"
+      },
+      "ExecutionProviderKey": {
+        "properties": {
+          "execution_provider": {
+            "type": "string",
+            "title": "Execution Provider"
+          }
+        },
+        "type": "object",
+        "required": [
+          "execution_provider"
+        ],
+        "title": "ExecutionProviderKey"
+      },
+      "PipelineDevice": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "PipelineDevice"
+      },
+      "PipelineExecutionProvider": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "usable": {
+            "type": "boolean",
+            "title": "Usable"
+          },
+          "experimental": {
+            "type": "boolean",
+            "title": "Experimental"
+          },
+          "installed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed",
+            "description": "Null for an execution provider that needs no download."
+          },
+          "blocked": {
+            "type": "boolean",
+            "title": "Blocked",
+            "description": "It failed on this computer. `allow` lets it run again."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why it is not usable."
+          },
+          "download_bytes": {
+            "type": "integer",
+            "title": "Download Bytes"
+          },
+          "licences": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineLicence"
+            },
+            "type": "array",
+            "title": "Licences"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineDevice"
+            },
+            "type": "array",
+            "title": "Devices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "description",
+          "usable",
+          "experimental",
+          "installed",
+          "blocked",
+          "reason",
+          "download_bytes",
+          "licences",
+          "devices"
+        ],
+        "title": "PipelineExecutionProvider"
+      },
+      "PipelineKey": {
+        "properties": {
+          "pipeline": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "high_res",
+              "mediapipe",
+              "hands"
+            ],
+            "title": "Pipeline"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pipeline"
+        ],
+        "title": "PipelineKey"
+      },
+      "PipelineLicence": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "url"
+        ],
+        "title": "PipelineLicence"
+      },
+      "PipelineModelFile": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bytes"
+          },
+          "licence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "model",
+          "bytes",
+          "licence"
+        ],
+        "title": "PipelineModelFile"
+      },
+      "PipelineSelection": {
+        "properties": {
+          "pipeline": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "high_res",
+              "mediapipe",
+              "hands"
+            ],
+            "title": "Pipeline",
+            "default": "standard"
+          },
+          "execution_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Provider",
+            "description": "EP key of SkellyTracker. None selects the best one."
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device",
+            "description": "GPU key of SkellyTracker. None selects the GPU."
+          },
+          "confidence_threshold": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence Threshold",
+            "description": "An RTMW point with a lower score is missing. The score is calibrated: 0.5 is even odds.",
+            "default": 0.5
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PipelineSelection",
+        "description": "The user's choice of a pipeline. A config with no selection uses the legacy tracker."
+      },
+      "PipelineSetup": {
+        "properties": {
+          "uses_execution_provider": {
+            "type": "boolean",
+            "title": "Uses Execution Provider",
+            "description": "False for a pipeline that runs only on the CPU."
+          },
+          "execution_providers": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineExecutionProvider"
+            },
+            "type": "array",
+            "title": "Execution Providers",
+            "description": "In the order of preference."
+          },
+          "auto": {
+            "type": "string",
+            "title": "Auto",
+            "description": "The key of the execution provider that Auto selects now."
+          },
+          "auto_install": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Install",
+            "description": "The key of a faster execution provider that Auto selects after its install."
+          },
+          "auto_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Note"
+          },
+          "missing_files": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineModelFile"
+            },
+            "type": "array",
+            "title": "Missing Files"
+          },
+          "missing_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Bytes"
+          },
+          "missing_hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Hosts"
+          },
+          "download": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DownloadState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "uses_execution_provider",
+          "execution_providers",
+          "auto",
+          "auto_install",
+          "auto_note",
+          "missing_files",
+          "missing_bytes",
+          "missing_hosts",
+          "download"
+        ],
+        "title": "PipelineSetup"
       }
     }
   },

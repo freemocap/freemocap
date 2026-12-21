@@ -1274,6 +1274,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/freemocap/onnx/pipelines/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Pipeline Setup
+         * @description The execution providers of this computer, and the model files that the pipeline still needs. It uses no network.
+         */
+        get: operations["get_pipeline_setup_freemocap_onnx_pipelines_setup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/onnx/pipelines/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Pipeline Download
+         * @description The running download, or how the last one ended.
+         */
+        get: operations["get_pipeline_download_freemocap_onnx_pipelines_download_get"];
+        put?: never;
+        post?: never;
+        /** Cancel Pipeline Download */
+        delete: operations["cancel_pipeline_download_freemocap_onnx_pipelines_download_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/onnx/pipelines/download/model_files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download Pipeline Model Files */
+        post: operations["download_pipeline_model_files_freemocap_onnx_pipelines_download_model_files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/onnx/pipelines/download/execution_provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download Pipeline Execution Provider */
+        post: operations["download_pipeline_execution_provider_freemocap_onnx_pipelines_download_execution_provider_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/onnx/pipelines/allow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allow Pipeline Execution Provider
+         * @description The user chose an experimental execution provider, or one that failed on this computer before.
+         */
+        post: operations["allow_pipeline_execution_provider_freemocap_onnx_pipelines_allow_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2046,6 +2141,7 @@ export interface components {
              * @default 0.4
              */
             confidence_threshold?: number;
+            tracking_pipeline?: components["schemas"]["PipelineSelection"] | null;
         };
         /** CameraNodeConfig */
         "CameraNodeConfig-Output": {
@@ -2129,6 +2225,7 @@ export interface components {
              * @default 0.4
              */
             confidence_threshold?: number;
+            tracking_pipeline?: components["schemas"]["PipelineSelection"] | null;
         };
         /** CameraPauseState */
         CameraPauseState: {
@@ -3526,6 +3623,8 @@ export interface components {
              * @default true
              */
             autoOpenBlendFile?: boolean;
+            /** @description A SkellyTracker pipeline tracks the person and sets detectorType. None uses the legacy tracker. */
+            trackingPipeline?: components["schemas"]["PipelineSelection"] | null;
         };
         /** ProcessingAccepted */
         ProcessingAccepted: {
@@ -4788,6 +4887,161 @@ export interface components {
              * @default false
              */
             preview_ready?: boolean;
+        };
+        /** DownloadState */
+        DownloadState: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "execution_provider" | "model_files";
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "cancelling" | "done" | "cancelled" | "failed";
+            /** Phase */
+            phase: string | null;
+            /** Bytes Done */
+            bytes_done: number;
+            /** Bytes Total */
+            bytes_total: number | null;
+            /** Error */
+            error: string | null;
+        };
+        /** ExecutionProviderKey */
+        ExecutionProviderKey: {
+            /** Execution Provider */
+            execution_provider: string;
+        };
+        /** PipelineDevice */
+        PipelineDevice: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string | null;
+        };
+        /** PipelineExecutionProvider */
+        PipelineExecutionProvider: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+            /** Usable */
+            usable: boolean;
+            /** Experimental */
+            experimental: boolean;
+            /**
+             * Installed
+             * @description Null for an execution provider that needs no download.
+             */
+            installed: boolean | null;
+            /**
+             * Blocked
+             * @description It failed on this computer. `allow` lets it run again.
+             */
+            blocked: boolean;
+            /**
+             * Reason
+             * @description Why it is not usable.
+             */
+            reason: string | null;
+            /** Download Bytes */
+            download_bytes: number;
+            /** Licences */
+            licences: components["schemas"]["PipelineLicence"][];
+            /** Devices */
+            devices: components["schemas"]["PipelineDevice"][];
+        };
+        /** PipelineKey */
+        PipelineKey: {
+            /**
+             * Pipeline
+             * @enum {string}
+             */
+            pipeline: "standard" | "high_res" | "mediapipe" | "hands";
+        };
+        /** PipelineLicence */
+        PipelineLicence: {
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+        };
+        /** PipelineModelFile */
+        PipelineModelFile: {
+            /** Filename */
+            filename: string;
+            /** Model */
+            model: string;
+            /** Bytes */
+            bytes: number | null;
+            /** Licence */
+            licence: string | null;
+        };
+        /**
+         * PipelineSelection
+         * @description The user's choice of a pipeline. A config with no selection uses the legacy tracker.
+         */
+        PipelineSelection: {
+            /**
+             * Pipeline
+             * @default standard
+             * @enum {string}
+             */
+            pipeline?: "standard" | "high_res" | "mediapipe" | "hands";
+            /**
+             * Execution Provider
+             * @description EP key of SkellyTracker. None selects the best one.
+             */
+            execution_provider?: string | null;
+            /**
+             * Device
+             * @description GPU key of SkellyTracker. None selects the GPU.
+             */
+            device?: string | null;
+            /**
+             * Confidence Threshold
+             * @description An RTMW point with a lower score is missing. The score is calibrated: 0.5 is even odds.
+             * @default 0.5
+             */
+            confidence_threshold?: number;
+        };
+        /** PipelineSetup */
+        PipelineSetup: {
+            /**
+             * Uses Execution Provider
+             * @description False for a pipeline that runs only on the CPU.
+             */
+            uses_execution_provider: boolean;
+            /**
+             * Execution Providers
+             * @description In the order of preference.
+             */
+            execution_providers: components["schemas"]["PipelineExecutionProvider"][];
+            /**
+             * Auto
+             * @description The key of the execution provider that Auto selects now.
+             */
+            auto: string;
+            /**
+             * Auto Install
+             * @description The key of a faster execution provider that Auto selects after its install.
+             */
+            auto_install: string | null;
+            /** Auto Note */
+            auto_note: string | null;
+            /** Missing Files */
+            missing_files: components["schemas"]["PipelineModelFile"][];
+            /** Missing Bytes */
+            missing_bytes: number | null;
+            /** Missing Hosts */
+            missing_hosts: string[];
+            download: components["schemas"]["DownloadState"] | null;
         };
     };
     responses: never;
@@ -7268,6 +7522,174 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RealtimeStartupResponse"];
+                };
+            };
+        };
+    };
+    get_pipeline_setup_freemocap_onnx_pipelines_setup_get: {
+        parameters: {
+            query: {
+                pipeline: "standard" | "high_res" | "mediapipe" | "hands";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineSetup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pipeline_download_freemocap_onnx_pipelines_download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadState"] | null;
+                };
+            };
+        };
+    };
+    cancel_pipeline_download_freemocap_onnx_pipelines_download_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadState"] | null;
+                };
+            };
+        };
+    };
+    download_pipeline_model_files_freemocap_onnx_pipelines_download_model_files_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineKey"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_pipeline_execution_provider_freemocap_onnx_pipelines_download_execution_provider_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecutionProviderKey"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    allow_pipeline_execution_provider_freemocap_onnx_pipelines_allow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecutionProviderKey"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

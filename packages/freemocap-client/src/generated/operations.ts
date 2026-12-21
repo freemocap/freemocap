@@ -359,5 +359,35 @@ export const operationDefinitions = {
     "method": "POST",
     "path": "/freemocap/realtime/startup/stop",
     "asset": false
+  },
+  "get_pipeline_setup_freemocap_onnx_pipelines_setup_get": {
+    "method": "GET",
+    "path": "/freemocap/onnx/pipelines/setup",
+    "asset": false
+  },
+  "get_pipeline_download_freemocap_onnx_pipelines_download_get": {
+    "method": "GET",
+    "path": "/freemocap/onnx/pipelines/download",
+    "asset": false
+  },
+  "cancel_pipeline_download_freemocap_onnx_pipelines_download_delete": {
+    "method": "DELETE",
+    "path": "/freemocap/onnx/pipelines/download",
+    "asset": false
+  },
+  "download_pipeline_model_files_freemocap_onnx_pipelines_download_model_files_post": {
+    "method": "POST",
+    "path": "/freemocap/onnx/pipelines/download/model_files",
+    "asset": false
+  },
+  "download_pipeline_execution_provider_freemocap_onnx_pipelines_download_execution_provider_post": {
+    "method": "POST",
+    "path": "/freemocap/onnx/pipelines/download/execution_provider",
+    "asset": false
+  },
+  "allow_pipeline_execution_provider_freemocap_onnx_pipelines_allow_post": {
+    "method": "POST",
+    "path": "/freemocap/onnx/pipelines/allow",
+    "asset": false
   }
 } as const;

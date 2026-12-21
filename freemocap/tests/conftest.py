@@ -88,8 +88,9 @@ def pytest_sessionfinish(session, exitstatus):
     import multiprocessing.queues
 
     for obj in gc.get_objects():
-        if isinstance(obj, multiprocessing.queues.Queue):
-            try:
+        try:
+            # Dead weakref proxies raise ReferenceError during isinstance().
+            if isinstance(obj, multiprocessing.queues.Queue):
                 obj.cancel_join_thread()
-            except Exception:
-                pass
+        except Exception:
+            pass

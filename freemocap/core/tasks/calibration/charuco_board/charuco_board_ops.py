@@ -95,12 +95,19 @@ def estimate_pose_points(
     """
     if corners is None or ids is None:
         return None, None
-    img_points = corners.reshape(-1, 1, 2).astype(np.float64)
-    flat_ids = ids.flatten()
-    finite = np.isfinite(img_points).all(axis=(1, 2))
-    if finite.sum() < 6:
+
+    img_points = np.asarray(corners, dtype=np.float64).reshape(-1, 1, 2)
+    flat_ids = np.asarray(ids).ravel()
+    if len(img_points) != len(flat_ids):
         return None, None
-    img_points, flat_ids = img_points[finite], flat_ids[finite]
+    # Exporter writes NaN-filled rows of length n_corners for undetected frames.
+    finite = np.isfinite(img_points[:, 0, :]).all(axis=1)
+    if np.count_nonzero(finite) < 6:
+        return None, None
+    if not finite.all():
+        img_points = img_points[finite]
+        flat_ids = flat_ids[finite]
+
     obj_points = get_object_points(board)[flat_ids].astype(np.float64)
 
     K = camera.intrinsics.to_camera_matrix()

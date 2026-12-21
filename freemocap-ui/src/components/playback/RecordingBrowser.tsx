@@ -3,7 +3,7 @@ import {serverClient} from '@/services/server/sdk';
  * RecordingBrowser — lists available recording sessions from the server,
  * with search filtering, multi-field sorting, and rich per-recording metadata.
  */
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { useTranslation } from "react-i18next";
 import { useElectronIPC } from "@/services";
@@ -26,6 +26,7 @@ import {
 import {
   selectRecordingsList,
   selectRecordingsIsLoading,
+  selectRecordingsParentDirectory,
 } from "@/store/slices/recording-status/recording-status-slice";
 import { serverUrls } from "@/constants/server-urls";
 import ButtonSm from "@/components/ui-components/ButtonSm";
@@ -173,7 +174,9 @@ export const RecordingBrowser: React.FC<RecordingBrowserProps> = ({
 
   const recordings = useAppSelector(selectRecordingsList);
   const isLoadingList = useAppSelector(selectRecordingsIsLoading);
+  const recordingsParentDirectory = useAppSelector(selectRecordingsParentDirectory);
   const baseDirectory = useAppSelector(selectActiveRecordingBaseDirectory);
+  const lastFetchedDirectoryRef = useRef<string | null>(null);
 
   const [isLoadingRecording, setIsLoadingRecording] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -188,15 +191,33 @@ export const RecordingBrowser: React.FC<RecordingBrowserProps> = ({
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
   const fetchRecordings = useCallback(
-    async () => {
+    async (directoryOverride?: string) => {
+      const targetDirectory = directoryOverride ?? baseDirectory;
       try {
-        await dispatch(fetchAllRecordings()).unwrap();
+        await dispatch(
+          fetchAllRecordings({ recordingParentDirectory: targetDirectory }),
+        ).unwrap();
       } catch (e) {
         setError(String(e));
       }
     },
-    [dispatch],
+    [dispatch, baseDirectory],
   );
+
+  useEffect(() => {
+    setManualPath(baseDirectory);
+  }, [baseDirectory]);
+
+  useEffect(() => {
+    if (!baseDirectory || isLoadingList) return;
+    if (recordingsParentDirectory === baseDirectory) {
+      lastFetchedDirectoryRef.current = baseDirectory;
+      return;
+    }
+    if (lastFetchedDirectoryRef.current === baseDirectory) return;
+    lastFetchedDirectoryRef.current = baseDirectory;
+    void fetchRecordings(baseDirectory);
+  }, [baseDirectory, recordingsParentDirectory, isLoadingList, fetchRecordings]);
 
 
   const filteredSorted = useMemo(() => {

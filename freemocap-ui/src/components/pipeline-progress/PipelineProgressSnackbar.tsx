@@ -181,7 +181,11 @@ export default function PipelineProgressSnackbar() {
                             </div>
                             {summaryGroup?.isActive && (
                                 <div className="update-progress-track progress-track-sm">
-                                    <div className="update-progress-fill h-full progress-fill-sm" style={{width: `${summaryProgress === null ? "In progress" : `${summaryProgress ?? 0}%`}`}}/>
+                                    {summaryProgress === null ? (
+                                        <div className="h-full sub-progress-indeterminate" style={{backgroundColor: 'var(--color-info)'}}/>
+                                    ) : (
+                                        <div className="update-progress-fill h-full progress-fill-sm" style={{width: `${summaryProgress}%`}}/>
+                                    )}
                                 </div>
                             )}
                         </div>

@@ -1,48 +1,13 @@
 import {createSlice, PayloadAction} from '@reduxjs/toolkit';
 import {RootState} from '@/store/root-state-types';
-import {ComputedRecordingPath, PendingOperation, RecordingConfig, RecordingInfo} from './recording-types';
+import {PendingOperation, RecordingConfig, RecordingInfo} from './recording-types';
 import {startRecording, stopRecording} from './recording-thunks';
 import {serverStateReceived, serverDisconnected} from '../connection/connection-slice';
 import {loadFromStorage} from '@/store/persistence';
-import {getTimestampString} from './getTimestampString';
 import {recordingsDirFromBaseFolder} from '@/utils/dataFolder';
+import {computeRecordingPath} from './computeRecordingPath';
 
-const computeRecordingPath = (
-    recordingDirectory: string,
-    config: RecordingConfig
-): ComputedRecordingPath => {
-    const parts: string[] = [];
-
-    if (config.useTimestamp) {
-        parts.push(getTimestampString());
-    } else {
-        parts.push(config.baseName);
-    }
-
-    if (config.useIncrement) {
-        parts.push(String(config.currentIncrement).padStart(3, '0'));
-    }
-
-    if (config.recordingTag) {
-        parts.push(config.recordingTag);
-    }
-
-    const recordingName = parts.join("_");
-
-    const subfolderName = config.createSubfolder
-        ? config.customSubfolderName || getTimestampString()
-        : "";
-
-    const fullRecordingPath = config.createSubfolder
-        ? `${recordingDirectory}/${subfolderName}`
-        : recordingDirectory;
-
-    return {
-        recordingName,
-        subfolderName,
-        fullRecordingPath,
-    };
-};
+export {computeRecordingPath};
 
 // The recording directory must NEVER be empty — it is always either the user's persisted
 // override or a real path derived from the base data folder. The base data folder itself is

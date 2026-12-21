@@ -99,7 +99,4 @@ For integration tests, set `FREEMOCAP_BLENDER_EXE` and `FREEMOCAP_BLENDER_ZIP`,
 then run `freemocap/tests/test_blender_integration.py`. They use the core prepared
 publication workflow and skip when the runtime/package variables are absent.
 
-macOS/Linux runtime testing, a complete historical NPY recording and a full
-interactive Electron session remain outside this measured coverage. Existing
-Windows Extension DLL-cleanup warnings can require restarting Blender after
-updating a loaded package.
+On macOS (`arm64`), `freemocap.tools.datasets validate test_data` also passed end-to-end `parquet_segments` export on Blender 5.2.2 (Extension, 222 frames, 61 segments, 124 landmarks, 2e-6 m position tolerance). Linux runtime testing, a complete historical `npy` recording, and a full interactive Electron session remain outside this measured coverage. Existing Windows Extension DLL-cleanup warnings can require restarting Blender after updating a loaded package.

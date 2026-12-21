@@ -3,108 +3,108 @@ sidebar_position: 1
 title: Testing
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
-
-<AiGeneratedBanner />
+import { Tip } from '@freemocap/skellydocs';
 
 # Testing
 
-FreeMoCap uses a multi-layered testing strategy spanning the Python backend, React frontend, and end-to-end integration.
+FreeMoCap uses a multi-layered testing strategy across the Python backend, TypeScript SDK, Electron and React frontend, reference datasets, and physical camera hardware. For our structured stabilization protocol (Quality Assurance with Remediation (QA+R), Google ACC, Whittaker Exploratory Testing Tours, and Bach SFDIPOT), see [QA Methodology](./qa-methodology.mdx).
 
-## Test Layers
+## Test layers
 
 | Layer | Tool | Scope | When to run |
 |---|---|---|---|
-| **Backend unit** | `pytest` | Individual functions, models, utilities | Every commit |
-| **Backend integration** | `pytest` + `httpx` | REST endpoints, WebSocket, pipeline startup | Before PR |
-| **Frontend unit** | Vitest (via Vite) | Components, hooks, Redux slices | Every commit |
-| **E2E** | Playwright | Full app (Electron + backend) | Before release |
-| **Multi-Python** | `nox` | Tests against Python 3.11, 3.12, 3.13 | Before release |
+| **Python backend unit and contract** | `pytest` + `httpx` | Pipelines, calibration, HTTP routes, websocket transport | Every change |
+| **Python backend lint and imports** | `ruff` | Lint rules and `TYPE_CHECKING` import hygiene | Every change |
+| **TypeScript SDK and UI unit** | `tsc` + Node test runner (`tools/test-sdk-integration.mjs`) | `@freemocap/client`, Redux slices, UI components, hooks | Every change |
+| **UI style guard** | `tools/check-ui-styles.mjs` | CSS token definitions, raw hex literals, icon path casing | Every change |
+| **UI E2E and a11y** | Playwright + `@axe-core/playwright` | Playback, task lifecycle, modals, visual baselines, WCAG contrast | Before PR |
+| **Reference datasets** | `freemocap.tools.datasets` | End-to-end calibration, post-hoc parquet, Blender export, 15-range `stage_matrix` | Pipeline changes |
+| **Hardware validation** | `freemocap.tools.hardware_validation` | Multi-camera capture, recording, backend switching, route coverage | Camera or runtime changes |
+| **Multi-Python** | `nox` | Python backend compatibility across Python versions | Before release |
 
-## Running Tests
+## Running tests
 
-### Backend (Python)
+### Python backend
+
+Run commands from the `freemocap/` repo root:
 
 ```bash
 # Run all backend tests
-uv run poe test
+uv run --no-sync poe test
 
-# Run specific test categories
-uv run poe test-schema      # Pydantic schema validation
-uv run poe test-settings    # Configuration tests
-uv run poe test-http        # REST endpoint tests
-uv run poe test-ws          # WebSocket tests
-uv run poe test-sync        # Synchronization tests
-uv run poe test-calibration # Calibration pipeline tests
-uv run poe test-e2e         # End-to-end pipeline tests
+# Run targeted backend suites
+uv run --no-sync poe test-http           # HTTP routers and API contracts
+uv run --no-sync poe test-ws             # Websocket transport and relays
+uv run --no-sync poe test-contracts      # Combined HTTP and websocket suites
+uv run --no-sync poe test-calibration    # Calibration integration tests
+uv run --no-sync poe test-pipelines-fast # Fast post-hoc and realtime pipeline tests
+uv run --no-sync poe test-pipelines      # Full post-hoc and realtime pipeline tests
 
-# Run with nox (tests across Python versions)
+# Run with nox across Python versions
 nox -s test_all
 ```
 
-### Frontend (TypeScript)
+### Desktop UI frontend
+
+Run commands from `freemocap-ui/`:
 
 ```bash
-cd freemocap-ui
-
-# Run frontend tests
+# Build @freemocap/client, typecheck, and run all unit/SDK tests
 npm test
 
-# Run E2E tests (requires Playwright)
-npm run e2e
+# Run CSS token and style guard checks
+npm run test:styles
 
-# E2E setup (first time)
-npm run pree2e
+# Run Playwright standard E2E suite
+npm run test:standard
+
+# Run playback E2E suite
+npm run test:playback
+
+# Run visual baseline and Axe WCAG contrast harness
+npm run test:harness
+
+# Verify @freemocap/client Vite HMR
+npm run test:client-hmr
 ```
 
-### Linting & Type Checking
+### Linting and import checks
 
 ```bash
 # Backend linting (ruff)
-uv run poe lint
+uv run --no-sync poe lint
 
-# Backend type checking (pyright)
-uv run poe tc-check
+# Check type-only imports that can move behind TYPE_CHECKING (ruff --select TC)
+uv run --no-sync poe tc-check
 
 # Auto-fix type-only imports
-uv run poe tc-fix
+uv run --no-sync poe tc-fix
+
+# Validate documentation bibliography keys
+uv run --no-sync python tools/check_references.py
 ```
 
-## Test File Conventions
+### Reference datasets and hardware validation
 
-### Backend
-Tests live in `freemocap/tests/` mirroring the source structure:
-```
-freemocap/tests/
-├── test_binary_keypoints_protocol.py
-├── test_e2e_pipeline.py
-├── calibration/
-│   └── test_*.py
-└── triangulation/
-    └── test_*.py
-```
+```bash
+# Process and validate the standard reference recording
+uv run --no-sync poe process-test-data
+uv run --no-sync python -B -m freemocap.tools.datasets validate test_data
 
-### Frontend
-Tests co-locate with source files:
-```
-freemocap-ui/src/
-├── components/
-│   └── playback/
-│       └── SyncedVideoPlayer.test.tsx
-└── store/
-    └── slices/
-        └── cameras/
-            └── cameras-slice.test.ts
+# Verify all 15 contiguous post-hoc stage restart/resume ranges
+uv run --no-sync python -B -m freemocap.tools.datasets.stage_matrix \
+  --calibration <path-to-calibration.toml> \
+  --output <new-short-output-dir>
+
+# Run automated physical-camera validation against connected USB cameras
+uv run --no-sync python -B -m freemocap.tools.hardware_validation \
+  camera-suite --suite extended --backend python --output .test-artifacts/hw-suite
 ```
 
-## E2E Testing
+## Test file layout
 
-E2E tests use Playwright to drive the full Electron application against a running Python backend. They cover:
+- **Python tests:** `freemocap/tests/` (HTTP contracts in `freemocap/tests/http/`, calibration in `freemocap/tests/calibration/`, pipeline tests in `freemocap/tests/pipelines/` and `freemocap/tests/reference_recordings/`).
+- **UI unit tests:** co-located `*.test.ts` and `*.test.tsx` files under `freemocap-ui/src/`, executed by `freemocap-ui/tools/test-sdk-integration.mjs`.
+- **UI E2E tests:** browser specs under `freemocap-ui/e2e/` run with Playwright.
 
-- Camera detection and connection
-- Recording start/stop lifecycle
-- Calibration workflow
-- Mocap processing pipeline
-- Blender export
-
-<Tip shortInfo="See TESTING.md in the repo root for the comprehensive testing guide with details on test coverage expectations, mocking patterns, and CI integration." />
+<Tip shortInfo="See TESTING.md in the repository root for additional details on test markers, environment variables, and CI workflows." />

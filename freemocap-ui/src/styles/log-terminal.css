@@ -84,7 +84,7 @@
   filter:grayscale(0);
 }
 .button.sm.br-1:not(.active,.button-sm-group) {
-  color: var(--color-text-tertiary);
+  color: var(--color-text-muted);
   
 }
 /* Level border colours */

@@ -5,14 +5,16 @@ import {mkdtemp, readFile, mkdir, copyFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {spawn} from 'node:child_process';
+import {ensureDecoderFixture} from './fixtures/decoder-fixture';
 
 for (const compatibility of [false, true]) test(`app playback plays, seeks, switches and reloads (conversion=${compatibility})`, async () => {
     test.setTimeout(120_000);
     const temporary = await mkdtemp(join(tmpdir(), 'native-app-playback-'));
+    const fixturePath = ensureDecoderFixture();
     for (const annotated of [false, true]) {
         const folder = join(temporary, 'test', annotated ? 'annotated_videos' : 'synchronized_videos');
         await mkdir(folder, {recursive: true});
-        for (let index = 0; index < 2; index++) await copyFile('../.test-artifacts/decoder-fixtures/numbered-bframes.mp4', join(folder, `camera${index}${annotated ? '_annotated' : ''}.mp4`));
+        for (let index = 0; index < 2; index++) await copyFile(fixturePath, join(folder, `camera${index}${annotated ? '_annotated' : ''}.mp4`));
     }
     const portFile = join(temporary, 'port.txt');
     const backend = spawn(process.env.FREEMOCAP_TEST_PYTHON ?? resolve(process.platform === 'win32' ? '../.venv/Scripts/python.exe' : '../.venv/bin/python'),

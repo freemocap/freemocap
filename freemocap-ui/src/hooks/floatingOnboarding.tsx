@@ -272,10 +272,10 @@ const childShouldRender =
       //     VIEWPORT_PADDING;
       // }
 
-      setPosition({
+      setPosition((prev) => (prev.top === top && prev.left === left ? prev : {
         top,
         left,
-      });
+      }));
     };
 
     useLayoutEffect(() => {

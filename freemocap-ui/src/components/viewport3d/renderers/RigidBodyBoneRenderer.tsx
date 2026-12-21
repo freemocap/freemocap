@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { InstancedMesh, MeshBasicMaterial } from "three";
 import { useKeypointsSource, useModelDefinitionsById } from "../KeypointsSourceContext";
@@ -27,7 +27,7 @@ export function RigidBodyBoneRenderer() {
     const material = useMemo(() => new MeshBasicMaterial({color: "#ffffff"}), []);
     useEffect(() => () => {geometry.dispose(); material.dispose();}, [geometry, material]);
     useEffect(() => subscribeToModelFrames(frames => {framesRef.current = frames; dirtyRef.current = true;}), [subscribeToModelFrames]);
-    useEffect(() => {
+    useLayoutEffect(() => {
         const mesh = meshRef.current;
         if (!mesh) return;
         ensureInstanceBuffers(mesh, INITIAL_BONES);

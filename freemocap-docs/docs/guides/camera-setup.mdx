@@ -3,91 +3,71 @@ sidebar_position: 2
 title: Camera Setup
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
-
-<AiGeneratedBanner />
+import { Tip } from '@freemocap/skellydocs';
 
 # Camera Setup
 
-FreeMoCap works with standard USB cameras. This guide covers hardware selection, physical setup, and configuration.
+FreeMoCap captures synchronized multi-view video from standard USB cameras via [SkellyCam](https://freemocap.github.io/skellycam/).
 
-## Supported Cameras
+## Supported Cameras and Backends
 
-Any USB camera accessible via OpenCV's `VideoCapture` backend should work. Tested configurations:
+Most USB webcams work. Commonly tested hardware:
 
 | Camera | Resolution | FPS | Notes |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Logitech C920 | 1080p / 720p | 30 / 60 | Widely used, reliable |
-| Logitech C922 | 1080p / 720p | 30 / 60 | Similar to C920 with better low light |
-| Logitech Brio | 4K / 1080p | 30 / 60 | Higher resolution, wider FOV |
-| Elgato Cam Link | 1080p | 60 | HDMI capture (use with DSLR/mirrorless) |
-| Generic USB webcams | Variable | Variable | May work, quality varies |
+| Logitech C922 | 1080p / 720p | 30 / 60 | Similar to C920 with better low-light response |
+| Logitech Brio | 4K / 1080p | 30 / 60 | Higher resolution, wider field of view |
+| Elgato Cam Link | 1080p | 60 | HDMI capture for DSLR or mirrorless cameras |
+| Generic USB webcams | Variable | Variable | Supported, quality varies by sensor and firmware |
 
-<Tip shortInfo="Camera detection and configuration is handled by SkellyCam. See the SkellyCam documentation at freemocap.github.io/skellycam for detailed camera compatibility and advanced configuration." />
+### Selecting a Camera Backend
 
-## Camera Count Recommendations
+When cameras are disconnected, the Streaming sidebar lets you switch between:
+- **Python / OpenCV (`AVFoundation` on macOS, `DSHOW` on Windows, `V4L2` on Linux)**
+- **Rust / OpenPNP**
 
-| Cameras | Quality | Use case |
-|---|---|---|
-| 2 | Basic | Single-plane motion, limited occlusion handling |
-| 3-4 | Good | General mocap, most body movements |
-| 5-6 | Better | Full-body with occlusion handling |
-| 7+ | Best | High-precision, complex movements, multiple subjects |
+On macOS, some USB webcams only expose uncompressed formats (`yuvs` or `420v`) rather than `MJPG`. If a camera fails to stream on an older build under Rust / OpenPNP, switch to **Python / OpenCV** (non-MJPG macOS support in the Rust backend is addressed in `skellycam#152`).
 
-More cameras improve triangulation accuracy and reduce occlusion issues, but increase USB bandwidth requirements and GPU load.
+Virtual cameras (such as OBS Virtual Camera) are filtered out by default. Enable **Include virtual cameras when detecting devices** under **File > Settings > Cameras** to list them.
 
-## Physical Setup
+## Camera Count Guidelines
 
-### Camera Placement
+| Cameras | Result | Typical Use |
+| --- | --- | --- |
+| 1 | 2D / planar projection | Quick setup check, no calibration required |
+| 2 | Basic 3D | Single-plane motion, limited occlusion recovery |
+| 3-4 | Good 3D | General full-body capture |
+| 5-6+ | High coverage | Complex motion, strong occlusion handling |
 
-- **Elevation**: Cameras should be slightly above the capture volume, angled down (~15-30°)
-- **Spacing**: Distribute cameras evenly around the capture volume. Avoid clustering cameras on one side.
-- **Distance**: Cameras should be far enough to see the full body throughout the movement range
-- **Background**: Avoid busy backgrounds — they increase false positive detections
+## Physical Setup and USB Bandwidth
 
-### USB Bandwidth
+- **Placement:** mount cameras slightly above the capture volume angled down (~15 to 30 degrees), spaced around the subject rather than clustered on one side. Keep backgrounds simple to avoid false detections.
+- **Lighting:** use bright, even, diffuse lighting. Avoid backlighting and hard shadows.
+- **USB bandwidth:** plug cameras directly into the computer rather than through unpowered hubs, spread cameras across separate USB host controllers, prefer USB 3 ports, and drop resolution (for example to 720p) if cameras disconnect or drop frames.
 
-USB cameras consume significant bandwidth. Key considerations:
+## Camera Settings in the UI
 
-- Use separate USB controllers when possible (not just different ports on the same hub)
-- USB 3.0 provides more bandwidth than USB 2.0
-- Lower resolution = less bandwidth = more cameras on one controller
-- If cameras disconnect or drop frames, spread them across USB controllers
+Expand a camera row in the Streaming sidebar to configure:
 
-### Lighting
+| Setting | Recommendation |
+| --- | --- |
+| **Rotate** | Match physical camera mounting orientation |
+| **Resolution** | 720p is a good default balance of detail and USB bandwidth |
+| **Exposure** | Manual and fixed (Linux webcams currently stay on automatic exposure) |
+| **Capture / Realtime toggles** | Choose whether the camera participates in the capture group and live pipeline |
 
-- Bright, even lighting improves detection accuracy
-- Avoid backlighting (subject dark against bright background)
-- Avoid harsh shadows that obscure body parts
-- Diffuse lighting works best
+<Tip shortInfo="Lock exposure whenever your OS and camera support it. Auto-exposure shifts during recording change brightness and motion blur, which degrades tracking and calibration accuracy. FreeMoCap does not expose frame rate, focus, or white balance sliders; lock focus and white balance in your camera vendor software if needed." />
 
 ## Calibration Board
 
-FreeMoCap uses a **ChArUco board** for camera calibration. You need a printed ChArUco board:
+Multi-camera 3D capture requires calibrating with a rigid, flat **ChArUco board**:
+- Printable board files live in `shared/charuco/`.
+- Mount the printout flat on rigid foam board or cardboard.
+- Match the board square size and layout in the **Capture volume** calibration settings.
 
-- **Board files** are in `shared/charuco/` in the repository
-- Print on rigid material (foam board, cardboard) for flatness
-- Standard board: a letter-size ChArUco layout (configurable in the calibration settings), with ArUco markers in the white squares
-- The board dimensions must match the calibration config in the UI
+## Software Synchronization
 
-## Camera Configuration
-
-Cameras are configured through the FreeMoCap UI (sidebar → Camera Config Tree). Key settings:
-
-| Setting | Recommendation |
-|---|---|
-| Resolution | 720p (good balance of quality and bandwidth) |
-| Framerate | 30 FPS minimum, 60 FPS for fast movements |
-| Exposure | Manual, fixed (auto-exposure changes during recording cause calibration drift) |
-| Focus | Manual, fixed on the capture volume |
-| White balance | Manual, fixed |
-
-<Tip shortInfo="Fixed exposure and focus are critical for calibration stability. If auto-exposure changes mid-session, the calibration can drift because the detected feature positions shift with brightness changes." />
-
-## Multiple Camera Synchronization
-
-FreeMoCap uses software synchronization — cameras are not hardware-genlocked. Frame timestamps are aligned in post-processing using the recording's inter-camera timing data. For best results:
-
-- Use cameras that support consistent framerates (not variable frame rate)
-- Keep recording sessions under 30 minutes to minimize sync drift
-- The `mean_inter_camera_sync_ms` metric in recording responses shows sync quality
+Cameras are software-synchronized rather than hardware-genlocked. Frame timestamps are recorded per camera and aligned across views:
+- Prefer cameras that maintain a steady frame rate (avoid variable frame rate modes).
+- Keep individual recordings under ~30 minutes to limit software clock drift.

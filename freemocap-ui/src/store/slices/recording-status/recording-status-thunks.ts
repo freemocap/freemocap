@@ -44,18 +44,22 @@ export const fetchRecordingStatus = createAsyncThunk<
 );
 
 export const fetchAllRecordings = createAsyncThunk<
-    { recordings: RecordingListEntry[]; fetchedAt: number },
+    { recordings: RecordingListEntry[]; fetchedAt: number; recordingParentDirectory: string | null },
     { recordingParentDirectory?: string | null } | undefined,
     { state: RootState }
 >(
     'recordingStatus/fetchAll',
-    async (options) => {
-        const response = await serverClient().responses.recordings_list_recordings({query:{recording_parent_directory:options?.recordingParentDirectory},});
+    async (options, {getState}) => {
+        const recordingParentDirectory =
+            options?.recordingParentDirectory ?? getState().activeRecording.baseDirectory ?? null;
+        const response = await serverClient().responses.recordings_list_recordings({
+            query: {recording_parent_directory: recordingParentDirectory || undefined},
+        });
         if (!response.ok) {
             throw new Error(`Failed to fetch recordings: ${response.status}`);
         }
         const recordings: RecordingListEntry[] = await response.json();
-        return { recordings, fetchedAt: Date.now() };
+        return { recordings, fetchedAt: Date.now(), recordingParentDirectory };
     },
     {condition: (_, {getState}) => !getState().recordingStatus.recordingsIsLoading}
 );

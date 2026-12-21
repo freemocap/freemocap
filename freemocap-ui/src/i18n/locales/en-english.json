@@ -276,66 +276,49 @@
     "replay": "Replay tour",
     "welcome": {
       "title": "Welcome to FreeMoCap",
-      "text": "Let's walk the main path: connecting the local server, your cameras, the realtime pipeline, calibration, and your first recording. It only takes a minute.",
+      "text": "This tour walks through the main workflow: connecting the local server, your cameras, real-time processing, calibration, and your first recording.",
       "start": "Start the tour"
     },
     "tabs": {
-      "title": "Streaming vs Playback",
-      "text": "Last thing — these two tabs up top. Streaming (where you are now) is for live cameras and recording; your captures then show up under Playback, where you review and process them."
+      "title": "Streaming and playback",
+      "text": "Finally, these two tabs switch between Streaming (where you are now) for live cameras and recording, and Playback, which is where your captures show up."
     },
     "server": {
       "title": "Server connection",
-      "text": "FreeMoCap is a client–server app: this window talks to a FreeMoCap server running locally on your own computer. This panel shows that connection — it links up automatically, and you can toggle it here to reconnect."
+      "text": "FreeMoCap is a client-server app. This window talks to a FreeMoCap server running locally on your computer. Stop or reconnect the server here."
     },
     "camera": {
       "title": "Connect your cameras",
-      "text": "Once the server is connected, detect and connect your cameras here. Each camera has its own settings, and you can toggle whether it's included in the realtime pipeline."
+      "text": "Once the server is connected, detect and connect your cameras here. Each camera has its own settings, and you can toggle whether it is included in the real-time pipeline."
     },
     "realtime": {
-      "title": "Realtime pipeline",
-      "text": "These controls run the live pipeline. Toggle 2D skeleton tracking, 3D triangulation, and filtering on or off, and choose which tracking model to use — all live as you stream."
-    },
-    "realtimeDeep": {
-      "controls": {
-        "title": "Turning it on & off",
-        "text": "The lightning toggle turns the live pipeline fully on or off (it's not a pause — pausing the cameras is what pauses the pipeline, automatically). If you turn it on while your cameras are off, it connects your selected cameras first, then starts the pipeline. With it on, switch 2D skeleton tracking, 3D triangulation, and filtering on or off, and pick the tracking model — each stage adds detail (and compute), so turn off what you don't need."
-      },
-      "recording": {
-        "title": "It never slows your recording",
-        "text": "The realtime pipeline is designed so it can't interfere with recording. Even if the live preview can't keep up with your cameras' full frame rate, the videos saved to disk are captured at the full requested frame rate — so when you process a recording later, you get full-frame-rate data no matter how fast the live pipeline ran."
-      }
+      "title": "Real-time pipeline",
+      "text": "Toggle real-time processing here. Open Processing settings to configure tracking, triangulation, filtering, reconstruction, and streaming outputs.\n\nThe real-time pipeline cannot interfere with your recording. Videos are saved and processed separately, regardless of live preview speed."
     },
     "calibration": {
       "title": "Calibrate your cameras",
-      "text": "To get 3D motion capture from multiple cameras, calibrate them first — this works out where each camera sits in space. (A single camera works without calibration.) See the guide to calibrate with a ChArUco board."
+      "text": "To get 3D motion capture from multiple cameras, calibrate them first so FreeMoCap knows where each camera sits in space. (A single camera works without calibration.) See the guide to calibrate with a ChArUco board."
     },
     "recording": {
       "title": "Record your capture",
-      "text": "When you're ready, hit Start Recording. Auto-process is on by default, so FreeMoCap runs motion capture automatically as soon as the recording finishes."
+      "text": "When you are ready, click Start Recording. Auto-process is on by default, so FreeMoCap runs motion capture automatically as soon as the recording finishes."
     },
     "finish": {
       "title": "You're all set!",
-      "text": "That's the main path — server, cameras, pipeline, calibration, and recording. Dig into the docs for more, and replay this tour any time from the Welcome screen, Settings, or the Help menu.",
+      "text": "That's the main path. Make sure the server is connected and cameras are running, then calibrate, record, and process. Check the docs for a more in-depth explanation, and replay this tour any time from the Welcome screen, Settings, or the Help menu.",
+      "docs": "FreeMoCap Documentation",
       "done": "Finish"
     },
     "serverDeep": {
       "status": {
-        "title": "Connection status",
-        "text": "The colored dot shows whether the local server is reachable, and the row below it shows the websocket — FreeMoCap is \"connected\" once that websocket is open."
-      },
-      "toggle": {
-        "title": "Start, stop & reconnect",
-        "text": "Open this panel to start or stop the local server and reconnect the websocket. It reconnects on its own, but this is where you take manual control if something gets stuck."
+        "title": "Server connection details",
+        "text": "Status and Websocket: The colored dot shows whether the local server is reachable, and Websocket shows the live data stream.\nStop / Reconnect: Manually restart or reconnect the server if a session gets stuck.\nAuto-connect: Reconnects automatically when the app opens or the server restarts.\nHost and Port: Defaults to localhost:53117; change this to connect to another port or machine.\nServer API: Opens the interactive HTTP endpoint docs in your browser."
       }
     },
     "cameraDeep": {
-      "detect": {
-        "title": "Detect & connect",
-        "text": "Detect scans for plugged-in cameras; Connect starts streaming from the ones you've selected. Each detected camera shows up as a row you can expand."
-      },
       "settings": {
-        "title": "Per-camera settings",
-        "text": "Expand a camera to set its resolution, exposure and rotation, and use the toggles to include or exclude it from the capture group and the realtime pipeline."
+        "title": "Camera panel details",
+        "text": "Camera backend: Switch between Python / OpenCV and Rust / OpenPNP while cameras are disconnected.\nCapture group checkbox: Selects which cameras stream and save video when you record.\nReal-time toggle: Selects whether a camera feeds live 3D tracking (independent of recording).\nCamera settings: Click a camera row to change resolution, manual exposure, and rotation."
       }
     },
     "controls": {
@@ -344,7 +327,7 @@
       "deeper": "Deeper",
       "skip": "Skip tour",
       "docs": "Read the calibration guide",
-      "targetHidden": "Can't highlight this right now — it may be in a collapsed panel. Click Next to continue."
+      "targetHidden": "Cannot highlight this right now. It may be in a collapsed panel. Click Next to continue."
     }
   }
 }

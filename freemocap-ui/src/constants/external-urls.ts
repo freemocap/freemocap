@@ -1,5 +1,7 @@
 export const EXTERNAL_URLS = {
     DOCS: 'https://docs.freemocap.org/freemocap',
+    GET_STARTED_DOCS: 'https://docs.freemocap.org/start/',
+    CALIBRATION_GUIDE: 'https://docs.freemocap.org/documentation/multi-camera-calibration.html',
     ROADMAP: 'https://docs.freemocap.org/freemocap/roadmap',
     GITHUB_REPO: 'https://github.com/freemocap/freemocap',
     GITHUB_RELEASES: 'https://github.com/freemocap/freemocap/releases',

@@ -39,10 +39,11 @@ export const OperationErrorBanner: React.FC = () => {
               <span className="text-bold">{label}:</span> {error}
             </p>
             <IconButton
-              icon="clear-icon"
+              icon="close-icon"
               iconSize="icon-size-12"
               onClick={() => dispatch(clear())}
               title="Dismiss"
+              ariaLabel={`Dismiss ${label} error`}
             />
           </div>
         </div>

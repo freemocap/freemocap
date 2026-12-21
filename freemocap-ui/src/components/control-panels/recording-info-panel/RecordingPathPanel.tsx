@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   baseNameChanged,
+  computeRecordingPath,
   createSubfolderToggled,
   currentIncrementChanged,
   customSubfolderNameChanged,
@@ -54,14 +55,12 @@ export const RecordingPathPanel: React.FC = () => {
   }, [recordingTag]);
 
   // Build display path for the read-only preview
-  const previewNameParts = useTimestamp ? [previewTimestamp] : [baseName];
-  if (recordingTag) previewNameParts.push(recordingTag);
-  if (useIncrement) previewNameParts.push(String(currentIncrement));
-  const previewName = previewNameParts.join("_");
-  const displayPath =
-    createSubfolder && customSubfolderName
-      ? `${recordingInfo.recordingDirectory}/${customSubfolderName}/${previewName}`
-      : `${recordingInfo.recordingDirectory}/${previewName}`;
+  const computedPreview = computeRecordingPath(
+    recordingInfo.recordingDirectory,
+    recordingInfo.config,
+    previewTimestamp,
+  );
+  const displayPath = `${computedPreview.fullRecordingPath}/${computedPreview.recordingName}`;
 
   const modalProps = {
     recordingDirectory: recordingInfo.recordingDirectory,

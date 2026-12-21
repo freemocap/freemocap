@@ -32,6 +32,11 @@ export default function DropdownButton({
   useEffect(() => {
     if (!open) return;
     function handleClickOutside(event: MouseEvent) {
+      const target = event.target as HTMLElement | null;
+      // Keep dropdown open while stepping through guided tour bubbles anchored to it.
+      if (target?.closest?.(".tour-bubble-layer, .tour-overlay, .tour-pointer-fallback")) {
+        return;
+      }
       if (
         popupRef.current && !popupRef.current.contains(event.target as Node) &&
         buttonRef.current && !buttonRef.current.contains(event.target as Node)

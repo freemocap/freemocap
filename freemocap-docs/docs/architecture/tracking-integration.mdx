@@ -3,99 +3,66 @@ sidebar_position: 14
 title: Tracking Integration (SkellyTracker)
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
-
-<AiGeneratedBanner />
+import { Tip } from '@freemocap/skellydocs';
 
 # Tracking Integration (SkellyTracker)
 
-FreeMoCap does not implement pose estimation itself — it delegates that to
-[**SkellyTracker**](https://freemocap.github.io/skellytracker/), which exposes a
-unified `Tracker → Session → Detector` API and owns **batched multi-camera
-inference**. This page documents the seam: how the FreeMoCap backend builds and
-drives SkellyTracker `Tracker`s.
+FreeMoCap delegates 2D detection, detector recipes, model caching, and batched multi-camera inference to [**SkellyTracker**](https://freemocap.github.io/skellytracker/). This page documents the integration boundary in `freemocap/core/tracking/`.
 
-<Tip shortInfo="SkellyTracker has its own docs at freemocap.github.io/skellytracker. It owns the detector implementations (MediaPipe, RTMPose, YOLOX, ArUco, ChArUco), the ONNX/CoreML sessions, temporal smoothing, and the batched process_batch() inference call. FreeMoCap orchestrates it across cameras and consumes the resulting Observations." />
+<Tip shortInfo="SkellyTracker owns detector implementations (RTMW, MediaPipe, YOLOX, ChArUco, DLC), ONNX/CoreML/MediaPipe sessions, SharedSessionPool, and batched process_batch() calls. FreeMoCap translates application settings, schedules inference via InferenceService, and consumes Observation outputs." />
 
-## The bridge: `tracker_factory.py`
+## Ownership Boundary
 
-Every `Tracker.create()` call lives in one module —
-`core/tracking/tracker_factory.py` — so that detector-registry import side effects,
-config construction, and session creation happen in exactly one place. Other
-modules import these builders rather than constructing trackers directly.
+| Concern | Owner |
+| --- | --- |
+| Detector implementations, sidecar YAML specs, model downloads (`FileLock` cache) | SkellyTracker |
+| ONNX / CoreML / MediaPipe / CPU sessions and `SharedSessionPool` | SkellyTracker |
+| Batched multi-camera inference (`process_batch`) and bounding-box policies | SkellyTracker |
+| Translating app settings to `TrackerConfig` (`tracker_factory.py`) | FreeMoCap |
+| Provider diagnostics (`execution_providers.py`) and shared scheduling (`InferenceService`) | FreeMoCap |
+| Triangulation, temporal filtering, SkellyForge reconstruction, Parquet/exports | FreeMoCap |
 
-| Builder | Backend session | Produces |
-|---|---|---|
-| `build_charuco_tracker(board_def)` | `CpuSession` | ChArUco board detector (calibration markers) |
-| `build_skeleton_onnx_session(batch_size, model_name, …)` | `OnnxSession` | Shared RTMPose + YOLOX session (batch size = camera count) |
-| `build_skeleton_tracker(onnx_session, …)` | (uses the OnnxSession above) | Body-pose `Tracker` (YOLOX person crop → RTMPose) with `BBoxPolicyConfig` |
-| `build_mediapipe_tracker(…)` | `MediaPipeSession` | MediaPipe body + hands + face `Tracker` |
+## `freemocap/core/tracking/tracker_factory.py`
 
-Each builder returns a SkellyTracker `Tracker` (and, where relevant, the
-`Session` so the caller can `close()` it). Per frame, FreeMoCap calls
-`tracker.process_image(image, frame_number, state)` (single) or
-`tracker.process_batch(images_dict, …)` (multi-camera) and receives an
-`Observation` + updated `TrackerState`.
+All `Tracker.create()` construction goes through `tracker_factory.py`, protected by an in-process `_onnx_session_build_lock` (complementing SkellyTracker's cross-process `FileLock` on model cache downloads):
 
-## Two inference modes
+| Entry Point | Purpose |
+| --- | --- |
+| `tracker_config_for_settings(settings, video_fps)` | Translates UI/API settings (`rtmpose`, `mediapipe`, `dlc`) into a SkellyTracker `TrackerConfig` |
+| `tracker_session_requests(config, batch_size, execution_provider)` | Describes required `SessionRequest`s for `InferenceService` without allocating sessions yet (validates DLC explicit `cpu`/`cuda` FP32 constraints) |
+| `build_configured_tracker(config, batch_size, execution_provider)` | Allocates and inspects sessions with `ExitStack` rollback on construction failure, returning an owning `Tracker` |
+| `build_charuco_tracker(board_def)` | Builds a `CpuSession`-backed ChArUco board detector |
+| `build_skeleton_onnx_session(...)` / `build_skeleton_tracker(...)` | Explicit RTMW + YOLOX `OnnxSession` and `Tracker` helpers |
+| `build_mediapipe_tracker(...)` | Builds a MediaPipe body + hands + face `Tracker` (`MediaPipeSession` + `CpuSession`) |
 
-Skeleton inference runs in one of two modes, selected by
-`RealtimePipelineConfig.use_centralized_inference` (**default: `True`**).
+## Realtime Inference Modes
+
+Selected by `RealtimePipelineConfig.use_centralized_inference` (**default: `True`**):
 
 ```mermaid
 flowchart TB
-    subgraph Central["Centralized (default) — use_centralized_inference=True"]
+    subgraph Central["Centralized (default): use_centralized_inference=True"]
       direction TB
-      RB["per-camera ring buffers"] --> SIN["RealtimeSkeletonInferenceNode<br/>one OnnxSession"]
-      SIN -->|"tracker.process_batch({cam: image})"| BATCH["one batched GPU call<br/>for all cameras"]
+      RB["Per-camera ring buffers"] --> SIN["RealtimeSkeletonInferenceNode"]
+      SIN -->|"InferenceService / process_batch()"| BATCH["One batched ONNX call<br/>for all cameras"]
       CNc["CameraNodes<br/>(ChArUco only, CPU)"]
     end
-    subgraph PerCam["Per-camera fallback — use_centralized_inference=False"]
+    subgraph PerCam["Per-camera fallback: use_centralized_inference=False"]
       direction TB
-      CNp["each CameraNode builds its own skeleton Tracker<br/>tracker.process_image(...)"]
+      CNp["Each CameraNode runs its own Tracker<br/>tracker.process_image(...)"]
     end
 ```
 
-- **Centralized (default).** The dedicated `RealtimeSkeletonInferenceNode` owns a
-  single `OnnxSession` and calls `tracker.process_batch(images_dict)` — **one
-  batched GPU call per frame for all cameras**. In this mode `CameraNode`s run
-  **ChArUco detection only** (CPU) and skip skeleton inference.
-- **Per-camera (fallback).** With `use_centralized_inference=False`, each
-  `CameraNode` builds its own skeleton `Tracker` and calls `process_image()`
-  itself. This uses more GPU memory and has no batching benefit — it's mainly
-  useful for CPU-bound setups or when a single dedicated GPU worker isn't
-  desired.
+- **Centralized (default):** `RealtimeSkeletonInferenceNode` submits batched multi-camera frames to `InferenceService` (`SharedSessionPool`), avoiding per-camera GPU context overhead. `CameraNode`s run ChArUco on CPU only.
+- **Per-camera fallback (`use_centralized_inference=False`):** each `CameraNode` runs its own inline skeleton `Tracker`. Uses more GPU memory and skips batching, but removes inter-camera coupling for CPU-only or single-camera debugging.
 
-See [Pipeline Architecture](./backend-pipeline-architecture.mdx) for how these
-nodes fit into the realtime pipeline, and
-[SkellyTracker's multi-camera batching guide](https://freemocap.github.io/skellytracker/guides/multi-camera-batching)
-for how `process_batch` works internally.
+## Model and Convention Metadata on the Wire
 
-## Tracker schemas
+The WebSocket uses **self-describing CBOR `frame` messages** (no separate schema handshake). Every live frame includes the active coordinate convention, camera definitions, ordered `ModelDefinition`s, model instances, and tracker observations so any newly connected client can render keypoints and skeleton topology immediately. See [WebSocket Contract](./backend-websocket-server.mdx).
 
-So the frontend can render keypoints and skeleton connections without hardcoding
-any tracker's layout, the backend sends a **tracker-schema handshake** on connect.
-Each active tracker is described by a `TrackerDefinition`
-(`core/tracking/tracker_definitions.py` — e.g. `RTMPOSE_WHOLEBODY_DEFINITION`,
-`MEDIAPIPE_WHOLEBODY_DEFINITION`), carrying its `tracked_points` and `connections`.
-These are sent as a `TrackerSchemasMessage` over the WebSocket. See the
-[API Boundary](./api-boundary.mdx) page for the message shape.
+## Cross-References
 
-## Who owns what
-
-| Concern | Owner |
-|---|---|
-| Detector implementations (MediaPipe, RTMPose, YOLOX, ArUco, ChArUco) | SkellyTracker |
-| ONNX / CoreML sessions, execution-provider selection | SkellyTracker |
-| Batched multi-camera inference (`process_batch` / `run_batched`) | SkellyTracker |
-| Temporal smoothing (bbox policy, keypoint filtering) | SkellyTracker |
-| Building/configuring trackers for FreeMoCap's needs (`tracker_factory`) | FreeMoCap |
-| Running trackers across camera/video nodes; collecting `Observation`s | FreeMoCap |
-| Triangulation, skeleton filtering, calibration, export | FreeMoCap |
-
-## Cross-references
-
-- **SkellyTracker docs**: [freemocap.github.io/skellytracker](https://freemocap.github.io/skellytracker/)
-  — the `Tracker → Session → Detector` API, detectors, sessions, and batched inference.
-- [Pipeline Architecture](./backend-pipeline-architecture.mdx) — realtime/posthoc node topology.
-- [Mocap & Skeleton Processing](./backend-mocap.mdx) — what happens to the `Observation`s downstream.
+- [SkellyTracker Documentation](https://freemocap.github.io/skellytracker/)
+- [Pipeline Architecture](./backend-pipeline-architecture.mdx)
+- [Mocap & Skeleton Processing](./backend-mocap.mdx)
+- [GPU & ONNX Setup](../guides/gpu-setup.mdx)

@@ -3,106 +3,62 @@ sidebar_position: 10
 title: Calibration
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
-
-<AiGeneratedBanner />
-
 # Calibration
 
-Calibration estimates each camera's position, orientation, and lens parameters by observing a known physical target — a ChArUco board — from multiple viewpoints. The output is a `CalibrationResult`: a set of camera models that enable 3D triangulation. ChArUco detection and the `CharucoBoardDefinition` geometry come from [SkellyTracker](https://freemocap.github.io/skellytracker/); calibration consumes the resulting `Observation`s.
+Calibration estimates camera intrinsics (focal length, principal point, lens distortion) and extrinsics (position and orientation in a shared 3D frame) from multi-view observations of a ChArUco board. ChArUco corner detection and `CharucoBoardDefinition` geometry come from [SkellyTracker](https://freemocap.github.io/skellytracker/); `freemocap/core/tasks/calibration/` owns solving, alignment, persistence, and live camera binding.
 
-## When Calibration Runs
+## Realtime vs Posthoc Calibration Flow
 
-**Realtime**: The `RealtimeAggregatorNode` holds a `CalibrationStateTracker` that loads calibration on startup and hot-reloads it when the file changes. This means you can calibrate once, then all subsequent realtime sessions use that calibration without restarting.
+- **Posthoc calibration (`CalibrationPipeline` + `posthoc_calibration_task.py`):** `VideoNode`s detect ChArUco corners across recorded calibration videos, validate `CharucoObservation`s, run the Anipose bundle-adjustment solver, align the ground plane, save `{recording_name}_calibration.toml` (and update `last_successful_camera_calibration.toml`), and persist observations JSON and health metrics.
+- **Realtime calibration (`CalibrationStateTracker` in `RealtimeAggregatorNode`):** optimistically loads the latest calibration TOML at startup and polls for file updates roughly once per second (`check_for_update()`). Editing or replacing a calibration file hot-reloads it and resets the live temporal filter and velocity gate without restarting cameras.
 
-**Posthoc**: Calibration runs as a fire-and-forget posthoc pipeline. VideoNodes detect ChArUco corners in each frame; the AggregatorNode collects them and runs the solver.
+## Anipose Bundle Adjustment (`core/tasks/calibration/anipose_calibration/`)
 
-## Solver Methods
+FreeMoCap uses an in-repo port of [aniposelib](https://github.com/lambdaloop/aniposelib) adapted for multi-process execution, TOML serialization, partial ChArUco detections, and reprojection error gating. Core algorithm: SciPy `least_squares` bundle adjustment.
 
-### Anipose
+- `run_anipose_calibration.py`: top-level solver orchestration
+- `helpers/freemocap_anipose.py`: observation conversion and solver interface
+- `helpers/bundle_adjust.py`: bundle adjustment optimization
+- `helpers/camera_model_solver_ops.py`: builds `CameraModel` objects from solved parameters
 
-The Anipose solver is the workhorse of FreeMoCap calibration. It's based on the [aniposelib](https://github.com/lambdaloop/aniposelib) library but has been **rewritten into our codebase**.
+`charuco_board/charuco_board_ops.py` filters non-finite (NaN/inf) corner rows before `cv2.solvePnP` and validates finite pose outputs so degenerate single-frame board views do not crash calibration.
 
-**Why we rewrote it**: The original aniposelib is designed for interactive Jupyter notebook use. FreeMoCap needed it integrated into a multi-process pipeline architecture — loading from TOML files, hot-reloading, working with our camera model types, and handling the specific failure modes of markerless motion capture (partial detections, varying camera counts, reprojection error gating).
+## Data Models (`core/tasks/calibration/shared/`)
 
-**Willing to contribute back**: If the aniposelib maintainers are interested in integrating our modifications upstream, we're happy to collaborate on that. The core algorithm is the same — bundle adjustment via SciPy's `least_squares` — but the integration layer is substantially different.
-
-**Files in `core/tasks/calibration/anipose_calibration/`:**
-- `run_anipose_calibration.py` — Orchestrates the full calibration pipeline (top-level)
-- `helpers/freemocap_anipose.py` — FreeMoCap interface to aniposelib
-- `helpers/bundle_adjust.py` — Bundle adjustment logic
-- `helpers/camera_model_solver_ops.py` — Camera model construction from solver output
-
-## CalibrationResult Model
-
-The output of calibration is a `CalibrationResult` (Pydantic model, ~219 lines):
+### `CalibrationResult` (`calibration_result.py`)
 
 ```python
 class CalibrationResult(BaseModel):
     cameras: list[CameraModel]          # One per calibrated camera
     board: CharucoBoardDefinition       # Board geometry
     reprojection_error_px: float        # Aggregate reprojection error (pixels)
-    initial_cost: float                 # Initial solver cost
-    final_cost: float                   # Final solver cost
-    n_iterations: int                   # Number of solver iterations
-    time_seconds: float                 # Solver runtime
-    n_observations_used: int            # Observations accepted
-    n_observations_rejected: int        # Observations rejected
-    groundplane_aligned: bool           # Whether groundplane alignment was applied
+    initial_cost: float
+    final_cost: float
+    n_iterations: int
+    time_seconds: float
+    n_observations_used: int
+    n_observations_rejected: int
+    groundplane_aligned: bool
 ```
 
-Each `CameraModel` contains:
-- **Intrinsics**: focal length (fx, fy), principal point (cx, cy), distortion coefficients (k1, k2, p1, p2)
-- **Extrinsics**: rodrigues rotation vector, translation vector, rotation matrix
-- **World pose**: position (x, y, z) and orientation in world coordinates
+Each `CameraModel` (`camera_model.py`) stores:
+- **Intrinsics (`camera_intrinsics.py`):** OpenCV pinhole model (`fx`, `fy`, `cx`, `cy`) plus radial/tangential distortion (`k1`, `k2`, `p1`, `p2`).
+- **Extrinsics (`camera_extrinsics.py`):** 3-element Rodrigues rotation vector, 3x3 rotation matrix, translation vector, and world pose for 3D camera frustum rendering.
 
-Serializes to / deserializes from anipose-compatible TOML format. Provides `get_triangulator()` and `get_triangulator_for_cameras(camera_ids)` for building `Triangulator` instances from the calibration result.
+Serialization (`calibration_toml.py`) uses Anipose-compatible TOML so calibration files remain portable across tools. `CalibrationResult` builds `Triangulator` instances via `get_triangulator()` and `get_triangulator_for_cameras(camera_ids)`.
 
-## CalibrationStateTracker (Realtime)
+## Live Camera Binding and `CalibrationStateTracker`
 
-Used by `RealtimeAggregatorNode` for live calibration during realtime sessions (`calibration_state.py`, ~378 lines):
+`RealtimeAggregatorNode` is the sole runtime owner of calibration state (`calibration_state.py`, `calibration_camera_binding.py`, `camera_matching/live_matching.py`):
 
-- **Optimistic load on creation**: loads the most recent calibration TOML immediately
-- **Hot-reload**: checks for file changes when `check_for_update()` is called by the aggregator's main loop (at approximately 1 second intervals)
-- **`try_angulate()`**: triangulation with reprojection error gating
-  - Fast path for RTMPose observations (vectorized stacking)
-  - Fallback for CharUco observations
-  - Per-camera name matching: exact match → camera-id prefix heuristic
-- **Camera subset cache**: avoids rebuilding `Triangulator` for each unique camera combination
-- **Graded degradation**: 10 consecutive triangulation failures → invalidates calibration (camera positions may have changed)
+- **Per-camera binding:** every live camera receives a `LiveCameraCalibrationBinding` with `match_kind` (`"exact"`, `"index"`, or `"unmatched"`). If the loaded calibration does not cover the live camera set, `calibration_applicable` is `False` and the pipeline runs normally in 2D-only mode (not an error state).
+- **`try_angulate()`:** triangulates synchronized 2D detections with reprojection error gating, caching `Triangulator` instances per unique camera subset.
+- **Graded degradation:** 10 consecutive triangulation failures invalidate the active calibration so stale extrinsics do not emit garbage 3D points.
+- **Custom transforms:** `POST /freemocap/calibration/transform` updates orientation/origin transforms (`calibration_transform.py`, `transform_math.py`) and hands the updated `LoadedCalibration` back through `RealtimePipeline.save_calibration_transform()`.
 
-## Posthoc Calibration Task
+## Groundplane Alignment (`groundplane_alignment.py`, `groundplane_math.py`)
 
-Orchestrated by `posthoc_calibration_task.py` (~340 lines):
-
-1. Receives collected observations from all VideoNodes
-2. Validates all are `CharucoObservation`, converts to shared `CharucoCornersObservation` format
-3. Runs the Anipose solver, the sole supported `task_config.solver_method`
-4. Saves observations to JSON for later analysis / debugging
-5. Computes and logs calibration health metrics (reprojection error per camera, solver convergence)
-
-## Groundplane Alignment
-
-After calibration, the world coordinate system is aligned to the ChArUco board's plane:
-
-- The board defines the ground plane (Z = 0)
-- The up-vector is disambiguated to point camera-ward (cameras are above the board looking down)
-- `groundplane_math.py` handles the rotation/translation math
-- `groundplane_alignment.py` orchestrates the full alignment
-
-## Camera Model Details
-
-### Intrinsics Model
-Uses the standard pinhole camera model with radial and tangential distortion (OpenCV convention):
-- fx, fy: focal length in pixels (x and y may differ for non-square pixels)
-- cx, cy: principal point (usually near image center)
-- k1, k2: radial distortion coefficients
-- p1, p2: tangential distortion coefficients
-
-### Extrinsics Model
-- Rotation: stored as rodrigues vector (3 elements), convertible to 3×3 rotation matrix
-- Translation: camera position in world coordinates
-- World pose: camera position + orientation, used for 3D viewport rendering of camera frustums
-
-### Serialization
-All models serialize to TOML in anipose-compatible format, so calibration files can be exchanged with tools that expect the anipose TOML format.
+After bundle adjustment, world coordinates are aligned to the observed ChArUco board:
+- Board plane defines `Z = 0`.
+- The up-vector is disambiguated toward the cameras (assuming cameras sit above the board looking down).
+- In posthoc mocap, capture volume alignment defaults to **Automatic** (keeps an already-aligned calibration frame, or estimates alignment from tracked foot support when unaligned), with **Use calibration** and **Align to person** overrides.

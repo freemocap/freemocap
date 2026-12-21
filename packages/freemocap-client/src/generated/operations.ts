@@ -389,5 +389,10 @@ export const operationDefinitions = {
     "method": "POST",
     "path": "/freemocap/onnx/pipelines/allow",
     "asset": false
+  },
+  "get_system_information_freemocap_onnx_system_information_get": {
+    "method": "GET",
+    "path": "/freemocap/onnx/system_information",
+    "asset": false
   }
 } as const;

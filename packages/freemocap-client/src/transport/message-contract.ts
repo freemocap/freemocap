@@ -373,6 +373,60 @@ export const TaskRegistrySnapshotSchema = z.object({
 });
 export type TaskRegistrySnapshot = z.infer<typeof TaskRegistrySnapshotSchema>;
 export const ProgressMessageSchema = z.object({kind: z.literal('progress'), ...ENVELOPE, snapshot: TaskRegistrySnapshotSchema});
+
+// shortcut: perf_counter nanoseconds arrive as CBOR uint64, a bigint from cbor-x once past 2^32, and are read
+// as numbers, exact below 2^53 ns (about 104 days of server uptime); keep them bigint if longer uptimes matter.
+const NanosecondsSchema = z.union([z.number().int().nonnegative(), z.bigint().nonnegative()]).transform(Number);
+const StageSamplesSchema = z.record(z.string(), z.record(z.string(), z.array(z.number())));
+/** One measured span of one pipeline task. The server leaves out null fields. */
+export const PipelineTimingEventSchema = z.object({
+  task_id: z.string(), parent_task_ids: z.array(z.string()), stage: z.string(), node_kind: z.string(),
+  camera_id: z.string().nullable().default(null), frame_number: z.number().int().nullable().default(null),
+  start_time_ns: NanosecondsSchema, end_time_ns: NanosecondsSchema, duration_ms: z.number().finite(),
+  batch_index: z.number().int().nullable().default(null), batch_size: z.number().int().nullable().default(null),
+});
+const Ratio = z.number().min(0).max(1).nullable().default(null);
+// Byte counts over 4 GiB arrive as CBOR 64-bit integers, which cbor-x decodes to bigint.
+const Bytes = z.union([z.number().int().nonnegative(), z.bigint().nonnegative()]).transform(Number);
+const OptionalBytes = Bytes.nullable().default(null);
+/** One NVIDIA GPU of a live-load sample, by skellytracker device key; VRAM used is null under Windows WDDM. */
+export const LiveGpuLoadSchema = z.object({
+  device_key: z.string().nullable().default(null), name: z.string().nullable().default(null), utilization: Ratio,
+  vram_used_bytes: OptionalBytes, vram_free_bytes: OptionalBytes, process_vram_used_bytes: OptionalBytes,
+});
+/** The host and backend-process load (the inference service runs in the backend); CPU values are null on the first sample. */
+export const LiveLoadSchema = z.object({
+  sample_perf_counter_ns: NanosecondsSchema, interval_s: z.number().positive(),
+  memory_used_bytes: Bytes, memory_available_bytes: Bytes,
+  cpu_utilization: Ratio, process_cpu_utilization: Ratio, process_rss_bytes: OptionalBytes, process_vram_used_bytes: OptionalBytes,
+  gpus: z.array(LiveGpuLoadSchema), sample_errors: z.array(z.string()),
+});
+export const PipelineTimingMessageSchema = z.object({
+  kind: z.literal('pipeline_timing'), ...ENVELOPE,
+  mode: z.enum(['realtime', 'posthoc']), pipeline_id: z.string(),
+  /** Null for a posthoc run, which has no camera group. */
+  camera_group_id: z.string().nullable().default(null),
+  /** The recording a posthoc run processes. */
+  recording_name: z.string().nullable().default(null),
+  realtime_pipeline_active: z.boolean(), log_pipeline_times_enabled: z.boolean(),
+  configured_camera_fps_hz: z.number().positive().nullable().default(null),
+  /** Stage samples the nodes reported since the previous message was built. */
+  per_node: StageSamplesSchema, per_camera: StageSamplesSchema,
+  /** The task events of the newest complete frames. */
+  events: z.array(PipelineTimingEventSchema),
+  clock_domain: z.string().min(1), relay_perf_counter_ns: NanosecondsSchema,
+  /** Events the nodes dropped since the previous message was built; not a running total. */
+  dropped_timing_events: z.number().int().nonnegative(),
+  node_lag: z.record(z.string(), z.number().int().nonnegative()),
+  incomplete_frames: z.array(z.number().int()), stale_nodes: z.array(z.string()),
+  /** The newest live load, the same in every pipeline's message; null before the first sample. */
+  live_load: LiveLoadSchema.nullable().default(null),
+});
+export type PipelineTimingEvent = z.infer<typeof PipelineTimingEventSchema>;
+export type LiveLoad = z.infer<typeof LiveLoadSchema>;
+export type LiveGpuLoad = z.infer<typeof LiveGpuLoadSchema>;
+export type PipelineTimingMessage = z.infer<typeof PipelineTimingMessageSchema>;
+
 export type CoordinateConvention = z.infer<typeof CoordinateConventionSchema>;
 export type CameraIntrinsics = z.infer<typeof CameraIntrinsicsSchema>;
 export type CameraExtrinsics = z.infer<typeof CameraExtrinsicsSchema>;
@@ -391,6 +445,7 @@ export const MessageSchema = z.discriminatedUnion("kind", [
   FramerateMessageSchema,
   AppStateMessageSchema,
   ProgressMessageSchema,
+  PipelineTimingMessageSchema,
 ]);
 export type Message = z.infer<typeof MessageSchema>;
 export type MessageKind = Message["kind"];

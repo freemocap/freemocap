@@ -59,6 +59,7 @@ errors, aborts, cancellation and asset ownership; compatibility records list act
 | GET | `/freemocap/ffmpeg/detect` | `detect_ffmpeg_freemocap_ffmpeg_detect_get` | Core integration |
 | GET | `/freemocap/onnx/execution_providers` | `get_available_execution_providers_freemocap_onnx_execution_providers_get` | Core integration |
 | GET | `/freemocap/onnx/session_providers` | `get_session_providers_freemocap_onnx_session_providers_get` | Core integration |
+| GET | `/freemocap/onnx/system_information` | `get_system_information_freemocap_onnx_system_information_get` | Core integration |
 | GET | `/freemocap/onnx/pipelines/setup` | `get_pipeline_setup_freemocap_onnx_pipelines_setup_get` | Core integration |
 | GET | `/freemocap/onnx/pipelines/download` | `get_pipeline_download_freemocap_onnx_pipelines_download_get` | Core integration |
 | DELETE | `/freemocap/onnx/pipelines/download` | `cancel_pipeline_download_freemocap_onnx_pipelines_download_delete` | Core integration |

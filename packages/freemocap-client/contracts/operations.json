@@ -702,6 +702,19 @@
     },
     {
       "method": "GET",
+      "path": "/freemocap/onnx/system_information",
+      "operation_id": "get_system_information_freemocap_onnx_system_information_get",
+      "handler": "get_system_information",
+      "source": "freemocap/api/http/onnx/system_information_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path/query/body serialization matches declared aliases and optionality",
+        "response and error bodies retain contract distinctions",
+        "network failure and request abort surfaced without blind mutation retry"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/freemocap/onnx/pipelines/setup",
       "operation_id": "get_pipeline_setup_freemocap_onnx_pipelines_setup_get",
       "handler": "get_pipeline_setup",

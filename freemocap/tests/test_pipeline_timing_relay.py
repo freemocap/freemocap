@@ -145,7 +145,11 @@ def test_the_last_interest_ending_releases_the_subscription_and_a_new_one_resubs
     relay.remove_interest(connection)
     assert pipeline._timing_subscription is None and len(pubsub.topics[PipelineTimingTopic].subscriptions) == 0
     assert relay.latest(pipelines)[1] == ()
-    _publish(pubsub, _event(2))  # published while nobody listens: not kept
+    # Published while the relay does not listen: not kept. A queue delivers late, so the probe waits until it has.
+    probe = pubsub.get_subscription(PipelineTimingTopic)
+    _publish(pubsub, _event(2))
+    probe.get(timeout=5)
+    pubsub.release_subscription(PipelineTimingTopic, probe)
     reconnected = object()
     relay.add_interest(reconnected)
     relay.latest(pipelines)

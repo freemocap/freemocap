@@ -1701,7 +1701,6 @@ dev = [
     { name = "poethepoet", specifier = ">=0.32.0" },
     { name = "pytest" },
     { name = "ruff" },
-    { name = "skellyforge", editable = "../skellyforge" },
 ]
 ep-cuda = [
     { name = "nvidia-cublas", marker = "sys_platform != 'darwin'", specifier = "==13.8.0.4" },

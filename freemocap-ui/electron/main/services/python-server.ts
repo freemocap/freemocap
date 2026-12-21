@@ -1,4 +1,4 @@
-import {exec} from 'child_process';
+import {exec, type ChildProcess} from 'child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {LifecycleLogger} from "./logger";
@@ -157,6 +157,8 @@ export class PythonServer {
 
         console.log(`Shutting down Python server (PID: ${pythonProcess.pid})`);
 
+        if (await this.requestShutdown(pythonProcess)) return;
+
         try {
             await treeKillAsync(pythonProcess.pid);
             console.log('âœ” Python server process tree terminated');
@@ -180,6 +182,25 @@ export class PythonServer {
         this.currentExecutablePath = null;
         this.discoveredPort = null;
         console.log('âœ” Python server shutdown complete');
+    }
+
+    /**
+     * Ask the server to close its cameras and GPU sessions itself. Returns whether it exited in time.
+     * SkellyTracker counts a killed GPU session as a crash, and blocks the GPU after two in a row.
+     */
+    private static async requestShutdown(server: ChildProcess): Promise<boolean> {
+        if (this.discoveredPort === null) return false;
+        const exited = new Promise<boolean>(resolve => server.once('exit', () => resolve(true)));
+        try {
+            const response = await fetch(`http://127.0.0.1:${this.discoveredPort}/shutdown`, {
+                method: 'POST', signal: AbortSignal.timeout(3000),
+            });
+            if (!response.ok) return false;
+        } catch (error) {
+            console.warn('The shutdown request failed:', error);
+            return false;
+        }
+        return Promise.race([exited, new Promise<boolean>(resolve => setTimeout(() => resolve(false), 10_000))]);
     }
 
     /**

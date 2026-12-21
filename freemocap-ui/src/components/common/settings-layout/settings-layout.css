@@ -542,6 +542,11 @@
   border-radius: 6px;
 }
 
+/* An offer or a state, not a failure. */
+.settings-note-offer {
+  border-color: var(--color-border-secondary);
+}
+
 .settings-note-dismissable .setting-action-button {
   flex: none;
 }

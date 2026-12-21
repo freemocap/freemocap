@@ -12,6 +12,8 @@ export interface CharucoBoardConfigForPipeline {
 
 export type RealtimeDetectorType = DetectorType | 'rtmw_onnx_hands' | 'mediapipe_hands';
 
+import {DEFAULT_PIPELINE_SELECTION, type PipelineSelection} from '@/types/pipeline-selection';
+
 export type HandCount = 'one' | 'two' | 'unknown';
 
 export interface CameraNodeConfig {
@@ -19,6 +21,8 @@ export interface CameraNodeConfig {
     skeleton_tracking_enabled: boolean;
     charuco_board?: CharucoBoardConfigForPipeline;
     detector_type?: RealtimeDetectorType;
+    /** null selects the legacy tracker, and then the detector settings below apply. */
+    tracking_pipeline: PipelineSelection | null;
     dlc_model_path?: string | null;
     dlc_geometry_path?: string | null;
     dlc_confidence_threshold?: number;
@@ -60,6 +64,7 @@ export const defaultRealtimePipelineConfig: RealtimePipelineConfig = {
     camera_node_config: {
         charuco_tracking_enabled: true,
         skeleton_tracking_enabled: true,
+        tracking_pipeline: DEFAULT_PIPELINE_SELECTION,
         detector_type: "rtmpose",
         rtmpose_model_name: "rtmw-x-l_256x192",
         rtmpose_confidence_threshold: 0.0025,

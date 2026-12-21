@@ -5,6 +5,7 @@ import {createSelector, createSlice, PayloadAction} from '@reduxjs/toolkit';
 import {RootState} from '../../root-state-types';
 import type {ExportChannel, ExportFormat, ExportChannelKind} from '@/types/recording-exports';
 import {loadFromStorage} from '@/store/persistence';
+import {DEFAULT_PIPELINE_SELECTION, type PipelineSelection} from '@/types/pipeline-selection';
 import {matchesSavedManualOffset, saveCalibrationTransform} from '@/store/slices/calibration/calibration-save';
 import {
     processMocapRecording,
@@ -80,6 +81,8 @@ export interface MocapConfig {
     triangulation: TriangulationConfig;
     posthoc_filter: PosthocFilterConfig;
     detectorType: DetectorType;
+    /** null selects the legacy tracker, and then the detector settings below apply. */
+    trackingPipeline: PipelineSelection | null;
     dlcModelPath: string | null;
     dlcGeometryPath: string | null;
     dlcConfidenceThreshold: number;
@@ -201,6 +204,7 @@ const DEFAULT_MOCAP_CONFIG: MocapConfig = {
 
     charucoTrackingEnabled: true,
     detectorType: "rtmpose",
+    trackingPipeline: DEFAULT_PIPELINE_SELECTION,
     dlcModelPath: null,
     dlcGeometryPath: null,
     dlcConfidenceThreshold: 0.4,
@@ -233,6 +237,8 @@ const _persistedMocapConfig = exportSettingsMigration.config as Partial<MocapCon
 
 const initialMocapConfig: MocapConfig = {
     ...DEFAULT_MOCAP_CONFIG,
+    // DLC runs only on the legacy tracker, so a DLC setup from before the pipelines keeps it.
+    ...(_persistedMocapConfig?.detectorType === 'dlc' ? {trackingPipeline: null} : {}),
     ...(_persistedMocapConfig ?? {}),
 
     detector: {
@@ -318,6 +324,12 @@ export const mocapSlice = createSlice({
         /** Switch between rtmpose and mediapipe detector backends. */
         mocapDetectorTypeChanged: (state, action: PayloadAction<DetectorType>) => {
             state.config.detectorType = action.payload;
+        },
+
+        mocapTrackingPipelineChanged: (state, action: PayloadAction<PipelineSelection | null>) => {
+            state.config.trackingPipeline = action.payload;
+            // DLC runs only on the legacy tracker.
+            if (action.payload && state.config.detectorType === 'dlc') state.config.detectorType = DEFAULT_MOCAP_CONFIG.detectorType;
         },
 
         /** Change the RTMPose model variant. */
@@ -523,6 +535,7 @@ export const {
     mocapRtmPoseModelNameChanged,
     mocapRtmPoseConfidenceThresholdChanged,
     mocapExecutionProviderChanged,
+    mocapTrackingPipelineChanged,
     mocapMediapipeComplexityChanged,
     mocapMediapipeDetectionConfidenceChanged,
     mocapMediapipePresenceConfidenceChanged,

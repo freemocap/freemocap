@@ -36,6 +36,7 @@ from freemocap.core.pipeline.posthoc.progress_messages import PipelineProgressMe
 from freemocap.pubsub.pubsub_topics import AggregationNodeOutputMessage  # noqa: TC001 — beartype resolves the get_latest_aggregator_outputs return annotation at runtime
 from skelly_synchronize.core.models import SyncRequest
 from freemocap.core.streaming.outputs.manager import StreamingOutputManager
+from freemocap.core.tracking.tracking_downloads import TrackingDownloads
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,7 @@ class FreemocapApplication:
     sync_job_manager: SyncJobManager
     camera_group_manager: CameraBackendManager
     streaming_outputs: StreamingOutputManager = field(init=False)
+    tracking_downloads: TrackingDownloads = field(default_factory=TrackingDownloads, init=False)
     startup_status: RealtimeStartupStatus = field(default_factory=RealtimeStartupStatus, init=False)
     _realtime_lifecycle_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
     _realtime_startup_operation: asyncio.Task | None = field(default=None, init=False, repr=False)
@@ -338,6 +340,8 @@ class FreemocapApplication:
         self.realtime_pipeline_manager.pause_unpause_all()
 
     def close(self) -> None:
+        from skellytracker.core.eps import note_exit_requested
+        note_exit_requested()
         self.global_kill_flag.value = True
         try:
             try:

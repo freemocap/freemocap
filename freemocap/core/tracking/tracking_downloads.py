@@ -1,0 +1,131 @@
+"""Download what a SkellyTracker pipeline needs: the pack of an execution provider (EP) and the model files.
+
+A download starts only on a request of the user. The server always makes its own plan, so a client never gives an
+address. One download runs at a time, beside a running pipeline: the next start of tracking uses the new files.
+"""
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+import logging
+import threading
+from typing import Literal
+
+from freemocap.core.tracking.pipeline_tracker import PIPELINES, PipelineName
+
+logger = logging.getLogger(__name__)
+
+SHUTDOWN_GRACE_SECONDS = 5.0
+
+
+class DownloadRefusedError(RuntimeError):
+    """The download cannot start now, or there is nothing to download."""
+
+
+@dataclass(frozen=True)
+class DownloadJob:
+    kind: Literal["execution_provider", "model_files"]
+    name: str
+    """The EP key or the pipeline."""
+    state: Literal["running", "cancelling", "done", "cancelled", "failed"] = "running"
+    phase: str | None = None
+    bytes_done: int = 0
+    bytes_total: int | None = None
+    error: str | None = None
+
+
+def missing_model_files(pipeline: PipelineName):
+    """SkellyTracker's `ModelDownloadPlan` of the absent files of a pipeline. It uses no network."""
+    from skellytracker.core.pipelines import plan_pipeline_download
+    return plan_pipeline_download(PIPELINES[pipeline][0])
+
+
+@dataclass
+class TrackingDownloads:
+    job: DownloadJob | None = None
+    """The running download, or how the last one ended."""
+    _lock: threading.Lock = field(default_factory=threading.Lock)
+    _cancel: threading.Event = field(default_factory=threading.Event)
+    _thread: threading.Thread | None = None
+
+    def install_execution_provider(self, key: str) -> DownloadJob:
+        from skellytracker.core import eps
+        from skellytracker.core.errors import EpRequestError, EpUnavailableError
+        row = next((row for row in eps.status().eps if row.key == key), None)
+        if row is None or row.state == "unsupported" or row.installed is None:
+            raise DownloadRefusedError(f"{row.label if row else key} has no download for this computer.")
+        if row.installed:
+            raise DownloadRefusedError(f"{row.label} is installed.")
+        try:
+            plan = eps.plan_install([key], field_test=True)
+        except (EpRequestError, EpUnavailableError) as error:
+            raise DownloadRefusedError(str(error)) from error
+
+        def work(cancel: threading.Event) -> dict:
+            if row.catalog_status == "field-test":
+                eps.opt_in_field_test(key)
+            result = eps.install(plan, cancel=cancel, progress=lambda event: self._update(
+                phase=event.phase, bytes_done=event.bytes_done, bytes_total=event.bytes_total or None))
+            if key in result.ok:
+                return {"state": "done"}
+            if key in result.cancelled:
+                return {"state": "cancelled"}
+            return {"state": "failed", "error": "; ".join(message for _, _, message in result.failed) or "The install failed."}
+
+        return self._start(DownloadJob("execution_provider", key, bytes_total=row.download_bytes or None), work)
+
+    def download_model_files(self, pipeline: PipelineName) -> DownloadJob:
+        plan = missing_model_files(pipeline)
+        if not plan.items:
+            raise DownloadRefusedError("All model files of this pipeline are on this computer.")
+
+        def work(cancel: threading.Event) -> dict:
+            from skellytracker.core.detectors import DownloadCancelledError, download_models
+            done: dict[str, int] = {}
+
+            def progress(item, bytes_done: int) -> None:
+                done[f"{item.key}:{item.filename}"] = bytes_done
+                self._update(phase="download", bytes_done=sum(done.values()))
+
+            try:
+                download_models(plan, progress=progress, cancel=cancel)
+            except DownloadCancelledError:
+                return {"state": "cancelled"}
+            return {"state": "done"}
+
+        return self._start(DownloadJob("model_files", pipeline, bytes_total=plan.total_bytes), work)
+
+    def _start(self, job: DownloadJob, work: Callable[[threading.Event], dict]) -> DownloadJob:
+        with self._lock:
+            if self.job is not None and self.job.state in ("running", "cancelling"):
+                raise DownloadRefusedError("Another download is running. Start this one when it ends.")
+            self._cancel = threading.Event()
+            self._thread = threading.Thread(target=self._run, args=(job, work, self._cancel), name="TrackingDownload", daemon=True)
+            self._thread.start()
+            self.job = job
+        logger.info("Download of %s started", job.name)
+        return job
+
+    def _run(self, job: DownloadJob, work: Callable[[threading.Event], dict], cancel: threading.Event) -> None:
+        try:
+            ended = work(cancel)
+        except Exception as error:  # noqa: BLE001 - the user sees how the download ended
+            logger.exception("Download of %s failed", job.name)
+            ended = {"state": "failed", "error": str(error) or type(error).__name__}
+        self._update(**ended)
+        logger.info("Download of %s ended: %s", job.name, ended["state"])
+
+    def _update(self, **changes) -> None:
+        with self._lock:
+            self.job = replace(self.job, **changes)
+
+    def cancel(self) -> DownloadJob | None:
+        """Ask the running download to stop. The partial file stays, and the next download continues it."""
+        with self._lock:
+            if self.job is not None and self.job.state == "running":
+                self._cancel.set()
+                self.job = replace(self.job, state="cancelling")
+            return self.job
+
+    def close(self) -> None:
+        self._cancel.set()
+        if self._thread is not None:
+            self._thread.join(timeout=SHUTDOWN_GRACE_SECONDS)

@@ -50,15 +50,15 @@ class PipelineTracker:
 
     def __init__(self, *, selection: PipelineSelection, camera_ids: tuple[str, ...], live: bool, board: Any = None) -> None:
         from skellytracker.core.errors import EpUnavailableError, SessionCreationError, VRAMExhaustionError
-        from skellytracker.core.pipelines import check_pipeline, load_pipeline, start_pipeline
+        from skellytracker.core.pipelines import check_pipeline, load_pipeline, plan_pipeline_download, start_pipeline
 
         self.tracker = self
         self._selection = selection
         self._board = board
         self._sizes: dict[str, tuple[int, ...]] = {}
         config = load_pipeline(PIPELINES[selection.pipeline][0])
-        provider, options, device = (_execution(selection) if check_pipeline(config).needs_execution_provider
-                                     else (None, None, None))
+        provider, options, device, note = (_execution(selection) if check_pipeline(config).needs_execution_provider
+                                           else (None, None, None, None))
 
         def start(provider, options, device):
             return start_pipeline(config, camera_ids=list(camera_ids), running_mode="live" if live else "video",
@@ -66,14 +66,19 @@ class PipelineTracker:
 
         try:
             self._run = start(provider, options, device)
-        except (EpUnavailableError, SessionCreationError, VRAMExhaustionError) as error:
+        except Exception as error:
+            if plan_pipeline_download(PIPELINES[selection.pipeline][0]).items:
+                raise RuntimeError("Model files of this pipeline are not on this computer. "
+                                   "Download them in the 2D tracking settings, then start again.") from error
             # An EP that the user chose by name must not change without a message.
-            if selection.execution_provider is not None or provider in (None, "cpu"):
+            if (not isinstance(error, (EpUnavailableError, SessionCreationError, VRAMExhaustionError))
+                    or selection.execution_provider is not None or provider in (None, "cpu")):
                 raise
-            logger.warning("Auto chose %s, which could not start (%s); tracking uses the CPU", provider, error)
+            note = f"{provider} could not start, so tracking uses the CPU: {error}"
+            logger.warning(note)
             self._run = start("cpu", None, None)
         self.provider_status = tuple(
-            ModelProviderStatus(node, selection.execution_provider, (str(model["execution_provider"]),))
+            ModelProviderStatus(node, selection.execution_provider, (str(model["execution_provider"]),), note)
             for node, model in self._run.models.items() if model.get("execution_provider"))
 
     def process_batch(self, *, images: dict[str, NDArray[np.uint8]], frame_number: int, states: dict,
@@ -106,13 +111,17 @@ class PipelineTracker:
             self._board.close()
 
 
-def _execution(selection: PipelineSelection) -> tuple[str, dict[str, str] | None, str | None]:
+def _execution(selection: PipelineSelection) -> tuple[str, dict[str, str] | None, str | None, str | None]:
+    """The provider, its options, the GPU, and a note for the user."""
     if selection.execution_provider is not None:
-        return selection.execution_provider, None, selection.device
+        return selection.execution_provider, None, selection.device, None
     from skellytracker.core import eps
     recommendation = eps.recommend("performance")
     chosen = recommendation.chosen
-    return chosen.ep_key, dict(recommendation.options) or None, chosen.device_key
+    note = None
+    if chosen.ep_key == "cpu" and any(offer.kind == "add-pack" for offer in recommendation.offers):
+        note = "Tracking uses the CPU. To use your graphics card, install its support in the 2D tracking settings."
+    return chosen.ep_key, dict(recommendation.options) or None, chosen.device_key, note
 
 
 def board_only(config: TrackerConfig) -> TrackerConfig | None:

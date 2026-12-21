@@ -379,6 +379,7 @@ async def app_lifespan(
             with suppress(asyncio.CancelledError):
                 await collector
             await get_freemocap_app().streaming_outputs.aclose()
+            await asyncio.to_thread(get_freemocap_app().tracking_downloads.close)
     except Exception as error:
         app.state.fatal_error = error
         raise

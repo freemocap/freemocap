@@ -15,7 +15,11 @@ PROVIDER_NAMES = {
 
 def advertised_providers() -> list[str]:
     import onnxruntime
+    from skellytracker.core.sessions.ort_session_utils import cuda_is_a_pack, provider_loads
     installed = set(onnxruntime.get_available_providers())
+    # ONNX Runtime lists the CUDA EP pack only after a session registers it.
+    if cuda_is_a_pack() and provider_loads('cuda'):
+        installed.add(PROVIDER_NAMES['cuda'])
     return [name for name, native in PROVIDER_NAMES.items()
             if native in installed and (name != 'coreml' or sys.platform == 'darwin')]
 
@@ -38,6 +42,8 @@ class ModelProviderStatus:
     model_name: str
     requested_provider: str | None
     applied_providers: tuple[str, ...]
+    note: str | None = None
+    """Why Auto did not use the provider that it chose first."""
 
 
 def inspect_onnx_session(session, config) -> tuple[ModelProviderStatus, ...]:

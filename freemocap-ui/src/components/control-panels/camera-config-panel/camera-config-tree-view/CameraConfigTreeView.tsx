@@ -39,7 +39,7 @@ export const CameraConfigTreeView: React.FC = () => {
     }, [isConnected, cameras.length, dispatch, filterVirtualCameras]);
 
     return (
-        <div className="camera-config-sidebar-panel flex flex-col flex-1 bg-middark br-2 p-1 min-h-0 order-1">
+        <div data-onboarding="camera:camera-panel" className="camera-config-sidebar-panel flex flex-col flex-1 bg-middark br-2 p-1 min-h-0 order-1">
             <div className="camera-backend-control flex items-center gap-2 p-1">
                 <label htmlFor="camera-backend" className="text sm text-gray text-nowrap">Camera backend</label>
                 <select id="camera-backend" value={backend} disabled={isLoading || connectedCameras.length > 0}
@@ -65,7 +65,7 @@ export const CameraConfigTreeView: React.FC = () => {
             </div>
 
             {/* Camera list */}
-            <div className="camera-list-container min-h-0 flex-1 flex flex-col overflow-y overflow-x-hidden z-1 pos-rel">
+            <div data-onboarding="camera:camera-list" className="camera-list-container min-h-0 flex-1 flex flex-col overflow-y overflow-x-hidden z-1 pos-rel">
                 {cameras.length === 0 ? (
                     <NoCamerasPlaceholder />
                 ) : (

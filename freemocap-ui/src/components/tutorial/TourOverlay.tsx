@@ -18,6 +18,8 @@ export const TourOverlay: React.FC = () => {
 
     const choices = currentStep.choices ?? [];
     const isSingle = choices.length === 1;
+    const docsUrl = currentStep.docsUrl;
+    const docsLabelKey = currentStep.docsLabelKey ?? 'tour.controls.docs';
 
     return (
         <div
@@ -44,6 +46,18 @@ export const TourOverlay: React.FC = () => {
                     <p className="text md text-gray" style={{whiteSpace: 'pre-line'}}>
                         {t(currentStep.textKey)}
                     </p>
+
+                    {docsUrl && (
+                        <ButtonSm
+                            iconClass="learn-icon"
+                            text={t(docsLabelKey)}
+                            rightSideIcon="externallink"
+                            buttonType="secondary"
+                            textColor="text-white"
+                            className="tour-docs-link full-width justify-center"
+                            onClick={() => window.open(docsUrl, '_blank')}
+                        />
+                    )}
 
                     {isSingle ? (
                         <ButtonSm

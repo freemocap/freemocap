@@ -32,8 +32,10 @@ renderer.render(scene,camera);
 window.skellyResult={device,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
 `;
 const bundle = await build({stdin: {contents: entry, resolveDir: process.cwd(), loader: 'ts'}, bundle: true, write: false, format: 'iife'});
-const browser = await chromium.launch({headless: true, executablePath: process.env.SKELLY_TEST_BROWSER ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-sandbox']});
+const launchOptions = {headless: true,
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-sandbox']};
+if (process.env.SKELLY_TEST_BROWSER) launchOptions.executablePath = process.env.SKELLY_TEST_BROWSER;
+const browser = await chromium.launch(launchOptions);
 try {
     const page = await browser.newPage({viewport: {width: 800, height: 800}});
     const errors = []; page.on('pageerror', error => errors.push(String(error)));

@@ -1,88 +1,90 @@
 ---
 sidebar_position: 2
-title: Build & Deployment
+title: Build and deployment
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
+import { Tip } from '@freemocap/skellydocs';
 
-<AiGeneratedBanner />
+# Build and deployment
 
-# Build & Deployment
+FreeMoCap ships as an Electron desktop app with a bundled Python backend. The release pipeline freezes the Python server with PyInstaller and packages it alongside the React frontend using `electron-builder`.
 
-FreeMoCap ships as an Electron desktop application with a bundled Python backend. The build process freezes the Python server into a standalone executable and packages it with the React frontend.
+## Architecture of a release
 
-## Architecture of a Release
-
-```
-freemocap-setup.exe (or .dmg / .AppImage)
-├── freemocap-ui/          Electron + React frontend
-├── freemocap_server.exe   PyInstaller-frozen Python backend
-└── resources/             ONNX models, charuco boards, assets
+```text
+FreeMoCap installer (.exe / .dmg / .AppImage)
+├── freemocap-ui/          Electron and React frontend
+├── freemocap_server       PyInstaller-frozen Python backend executable
+└── resources/             Bundled assets and ChArUco board definitions
 ```
 
-## Backend: PyInstaller
+## Python backend (PyInstaller)
 
-The Python backend is frozen into a standalone executable using PyInstaller.
-
-**Config:** `freemocap.spec` in the repo root.
+The Python backend is frozen into a standalone executable using `freemocap.spec` in the repository root.
 
 ```bash
-# Build the backend executable
-pyinstaller freemocap.spec
+uv run --no-sync pyinstaller freemocap.spec
 ```
 
-**What gets bundled:**
-- `freemocap/__main__.py` as the entry point
-- OpenCV, scipy, pandas, mediapipe
-- ONNX Runtime (GPU + CPU)
-- NVIDIA CUDA libraries (cublas, cuda_runtime, cudnn)
-- Skelly ecosystem packages (skellycam, skellytracker, skellyforge)
-- RTMLib, onnx
+Key components bundled in the frozen server:
 
-**What's excluded:** pytest, tkinter, IPython, numba (unused at runtime), sklearn, mediapipe dev tools, legacy skellytracker modules.
+- `freemocap/__main__.py` entry point
+- FastAPI HTTP and CBOR websocket server (default port `53117`)
+- OpenCV, SciPy, NumPy, `pyarrow`, and MediaPipe
+- ONNX Runtime execution providers (CPU, CoreML on Apple Silicon, DirectML/CUDA on supported GPUs)
+- Sibling Skelly packages (`skellycam`, `skellytracker`, `skellyforge`, `skellylogs`, `skellypings`)
 
-**Output:** `freemocap_server.exe` (Windows), equivalent on macOS/Linux.
+## Desktop UI frontend
 
-## Frontend: Electron Builder
-
-The React frontend is packaged with `electron-builder`.
-
-**Config:** `freemocap-ui/electron-builder.json`
+The React frontend and shared `@freemocap/client` package are built and packaged from `freemocap-ui/` using `electron-builder.json`.
 
 ```bash
 cd freemocap-ui
 
-# Development (Vite + Electron)
+# Development (Vite and Electron)
 npm run dev
 
 # Build for production
 npm run build
 
-# Preview production build
+# Build without macOS notarization or hardened runtime (local testing)
+npm run build:dev
+
+# Preview built frontend assets
 npm run preview
 ```
 
-**Key dependencies packaged:**
-- React 19 + React DOM
-- Redux Toolkit + React Redux
-- Three.js + @react-three/fiber + @react-three/drei
-- Monaco editor, D3, i18next
-- Zod, smol-toml, hyparquet, superjson
+Key frontend packages:
 
-## CI/CD (GitHub Actions)
+- React 19, Redux Toolkit, React Router
+- `@freemocap/client` (`packages/freemocap-client`, CBOR transport and parquet recording reader)
+- Three.js (`@react-three/fiber`, `@react-three/drei`), D3, `hyparquet`, `cbor-x`, `i18next`, `zod`
 
-Build and deployment workflows live in `.github/workflows/`:
+## CI/CD workflows
+
+GitHub Actions workflows live in `.github/workflows/`:
 
 | Workflow | Purpose |
 |---|---|
-| `build-installers-pyinstaller.yml` | Builds platform-specific installers on push to main |
-| `deploy-docs.yml` | Builds and deploys this documentation site to GitHub Pages |
-| `test.yml` | Runs backend + frontend tests on PR |
+| `build-installers-pyinstaller.yml` | Builds platform installers (Windows, macOS arm64 and Intel, Linux) on `development`, release tags, or manual dispatch |
+| `test.yml` | Runs fast backend tests (Ubuntu, Windows, macOS) and frontend typecheck on pull requests to `main` and `development` |
+| `e2e-tests.yml` | Runs slow and E2E backend tests on pull requests to `main` or manual dispatch |
+| `lint.yml` | Runs backend `ruff` checks |
+| `references.yml` | Validates documentation citation keys via `tools/check_references.py` |
+| `deploy-docs.yml` | Builds and deploys documentation |
 
 ## Versioning
 
-- **Backend version**: `v2.0.0-alpha.11` (in `freemocap/__init__.py`), managed by `bumpver`
-- **Frontend version**: `2.0.0-alpha.1` (in `freemocap-ui/package.json`)
-- **Electron updater**: `electron-updater` handles auto-updates for installed releases
+FreeMoCap uses a single canonical version in `pyproject.toml` (`[tool.bumpver] current_version`), synchronized across the Python package (`2.0.0a26`) and the Electron frontend (`2.0.0-alpha.26`) via `bumpver`.
 
-<Tip shortInfo="Both the Python backend (v2.0.0-alpha.x) and the frontend (v2.0.0-alpha.x) are on the v2 alpha line. The two are bumped independently, so the exact alpha/patch numbers may differ." />
+```bash
+# Show the current version
+uv run --no-sync poe version
+
+# Preview a version bump without modifying files
+uv run --no-sync poe bump-alpha --dry
+```
+
+Installed releases check for updates through `electron-updater`.
+
+<Tip shortInfo="Never bump pyproject.toml and freemocap-ui/package.json independently. Use the bumpver Poe tasks so Python and Electron versions stay aligned." />

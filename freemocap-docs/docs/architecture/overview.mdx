@@ -3,17 +3,13 @@ sidebar_position: 1
 title: Architecture Overview
 ---
 
-import { AiGeneratedBanner, Tip } from '@freemocap/skellydocs';
+# Architecture overview
 
-<AiGeneratedBanner />
+FreeMoCap is a markerless motion capture system. A React and Electron desktop UI talks to a Python backend over REST and websocket, streaming live multi-camera video, recording synchronized footage, and processing it into 3D skeleton data.
 
-# Architecture Overview
+This page gives you the system-level picture. The pages that follow zoom into each layer (frontend, API boundary, and backend) so you can drill to whatever depth you need.
 
-FreeMoCap is a markerless motion capture system. A React/Electron desktop UI talks to a Python backend over REST and WebSocket, streaming live multi-camera video, recording synchronized footage, and processing it into 3D skeleton data.
-
-This page gives you the system-level picture. The pages that follow zoom into each layer — frontend, API boundary, and backend — so you can drill to whatever depth you need.
-
-## System Diagram
+## System diagram
 
 ```mermaid
 graph TD
@@ -39,14 +35,14 @@ graph TD
     Cameras -->|"USB"| Python
 ```
 
-Two communication channels between frontend and backend:
+Two communication channels connect the frontend and backend:
 
-- **REST API** (`localhost:53117`) — Commands: detect cameras, start/stop recording, run calibration, process mocap, export to Blender. HTTP request/response.
-- **WebSocket** (`localhost:53117/websocket/connect`) — Streaming data: live camera frames (binary JPEG), keypoints, logs, framerate stats, pipeline progress. Persistent connection with auto-reconnect.
+- **REST API** (`localhost:53117`): commands to detect cameras, start or stop recording, run calibration, run mocap processing, and export to Blender.
+- **Live websocket** (`localhost:53117/websocket/connect`): streaming data including live camera frames (binary JPEG), keypoints, logs, framerate stats, and pipeline progress over a persistent auto-reconnecting socket.
 
-There's also **Electron IPC** for desktop-specific operations (file system dialogs, native menus, auto-updater) via a tRPC proxy — but the core system works in a browser too.
+There is also **Electron IPC** for desktop operations (file dialogs, native menus, auto-updater) via a tRPC proxy, while the core app also runs in a browser.
 
-## Repository Map
+## Repository map
 
 ```
 freemocap/
@@ -65,18 +61,19 @@ freemocap/
 │       ├── utils/          Pure utility functions
 │       └── constants/      URLs, external links
 │
-├── freemocap/             Python backend (FastAPI, WebSocket, processing pipelines)
-│
+├── freemocap/             Python backend (FastAPI, websocket, processing pipelines)
+├── packages/              Shared TypeScript packages (@freemocap/client)
 ├── freemocap-docs/        This documentation site (Docusaurus v3 + SkellyDocs)
-│
 └── shared/                Shared assets (charuco boards, logos, macOS packaging)
 ```
 
-FreeMoCap builds on two sibling projects, each with its own docs site:
-[**SkellyCam**](https://freemocap.github.io/skellycam/) (the camera backend) and
-[**SkellyTracker**](https://freemocap.github.io/skellytracker/) (the pose-estimation backend).
+FreeMoCap builds on standalone sibling repositories managed through [`freemocap/project`](https://github.com/freemocap/project):
+[**SkellyCam**](https://github.com/freemocap/skellycam) (camera capture and sync),
+[**SkellyTracker**](https://github.com/freemocap/skellytracker) (2D pose and board detection),
+[**SkellyForge**](https://github.com/freemocap/skellyforge) (3D math, filtering, and skeleton reconstruction), and
+[**freemocap_blender_addon**](https://github.com/freemocap/freemocap_blender_addon) (Blender scene and rig export).
 
-## Communication Flow
+## Communication flow
 
 ```mermaid
 sequenceDiagram
@@ -106,40 +103,40 @@ sequenceDiagram
     WS-->>UI: Pipeline progress
 ```
 
-## Design Philosophy
+## Design philosophy
 
-These principles shape every decision in the codebase. They're non-negotiable.
+These principles shape decisions across the codebase.
 
-### Depth-Stackable Complexity
+### Depth-stackable complexity
 
-Everything in FreeMoCap should be approachable for a newcomer while exposing full power for experts. The UI defaults to sensible paths, but advanced controls are never hidden — just organized so you find them when you need them.
+Everything in FreeMoCap should be approachable for a newcomer while exposing full power for experts. The UI defaults to sensible paths, and advanced controls stay organized where you can reach them when needed.
 
-This documentation follows the same rule. Every page starts with a summary you can read in 30 seconds. Keep scrolling and you hit full implementation detail.
+This documentation follows the same rule. Each page starts with a short summary, followed by deeper implementation detail.
 
-### Fail Loudly
+### Fail loudly
 
-The default is to crash with a clear error message rather than silently degrading. This surfaces bugs immediately instead of papering over them. Valid exception handling is used at system boundaries (user input validation, external API responses, GPU OOM recovery, network reconnection) and for graceful degradation when optional features are unavailable (e.g., falling back to CPU inference when a GPU execution provider is missing).
+The default is to raise a clear error rather than silently degrading. This surfaces bugs early instead of hiding them. Exception handling belongs at system boundaries (user input validation, external API responses, GPU OOM recovery, network reconnection) and for explicit fallback when optional hardware is unavailable (such as CPU inference when no GPU provider is present).
 
-### Single Source of Truth
+### Single source of truth
 
-Every decision — backend selection, config flag, feature toggle — should have exactly one definition. No duplicated boolean flags. No config keys defined in two places that can drift out of sync. The architecture docs tell you where the canonical location is. (In practice, a few constants like the port number and WebSocket path are necessarily duplicated at the frontend/backend boundary — these are documented in both `server-urls.ts` and `server_constants.py`.)
+Every decision (backend selection, config flag, feature toggle) should have one canonical definition, avoiding duplicated flags that drift out of sync. Where a constant must exist on both sides of the frontend/backend boundary (such as the default port and websocket path), both sides are documented in `server-urls.ts` and `server_constants.py`.
 
-### Zero Backwards Compatibility (Aspirational)
+### Pragmatic compatibility
 
-New code targets the current architecture without shims or migration layers. However, the project retains some legacy compatibility: the `RecordingStructure` model supports both canonical and legacy recording layouts, and some pipeline configs offer legacy operating modes (e.g., inline per-camera skeleton detection vs the default centralized GPU inference). Legacy support is pragmatic — it keeps existing recordings usable while the system evolves.
+New code targets the current architecture without unnecessary shims. Where legacy recordings or modes are still supported (such as `RecordingStructure` reading both canonical and legacy layouts), compatibility is explicit so existing recordings remain usable while the system evolves.
 
-## Quick Reference
+## Quick reference
 
-### Which file owns what?
+### File ownership
 
 | Concern | Canonical location |
 |---|---|
 | App entry point | `freemocap-ui/src/main.tsx` |
-| Provider hierarchy + routing | `freemocap-ui/src/app/AppContent.tsx` |
+| Provider hierarchy and routing | `freemocap-ui/src/app/AppContent.tsx` |
 | Panel layout | `freemocap-ui/src/layout/BasePanelLayout.tsx` |
 | Route definitions | `freemocap-ui/src/layout/content/BaseContentRouter.tsx` |
 | Redux store config | `freemocap-ui/src/store/store.ts` |
-| WebSocket + frame processing | `freemocap-ui/src/services/server/ServerContextProvider.tsx` |
+| Live websocket and frame processing | `freemocap-ui/src/services/server/ServerContextProvider.tsx` |
 | REST API endpoints | `freemocap-ui/src/constants/server-urls.ts` |
 | CSS design tokens | `freemocap-ui/src/styles/color.css` |
 | CSS utility classes | `freemocap-ui/src/styles/App.css` |
@@ -149,8 +146,8 @@ New code targets the current architecture without shims or migration layers. How
 
 | What | Default |
 |---|---|
-| Backend HTTP | `http://localhost:53117` |
-| Backend WebSocket | `ws://localhost:53117/websocket/connect` |
+| HTTP API | `http://localhost:53117` |
+| Live websocket | `ws://localhost:53117/websocket/connect` |
 | Production domain | `https://freemocap.org` |
 
 ### Key dependencies (frontend)
@@ -160,10 +157,10 @@ New code targets the current architecture without shims or migration layers. How
 | `react` / `react-dom` | UI framework |
 | `@reduxjs/toolkit` / `react-redux` | State management |
 | `react-router-dom` | Client-side routing (HashRouter) |
-| `react-resizable-panels` | Draggable panel layout |
+| `react-resizable-panels` | Split resizable panel layout |
 | `react-grid-layout` | Camera grid with drag-to-reorder |
 | `three` / `@react-three/fiber` | 3D skeleton viewport |
-| `d3` | Framerate charts |
+| `d3` | Live framerate charts |
 | `i18next` / `react-i18next` | Internationalization |
 | `zod` | Runtime schema validation |
 | `electron` | Desktop packaging |

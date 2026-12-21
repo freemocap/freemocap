@@ -60,9 +60,10 @@ export interface TourStep {
     // makes cleanup work for every input method, not just mouse click-outside.
     onEnter?: TourAction;
     onExit?: TourAction;
-    // Optional "Read the docs →" link shown on the step, for steps that hand off to
-    // deeper documentation (e.g. calibration).
+    // Optional docs link shown on the step, for steps that hand off to
+    // deeper documentation (e.g. calibration or finish).
     docsUrl?: string;
+    docsLabelKey?: string;
     // 'branch'/'info' only. For 'info', a single choice acts as the sole button.
     choices?: TourChoice[];
     // 'pointer' only: the next step id. Omitted = this is the last step.

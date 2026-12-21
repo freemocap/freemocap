@@ -28,6 +28,7 @@ import {
 import { selectIsLoading } from "@/store/slices/cameras/cameras-selectors";
 import { selectPipelineError } from "@/store/slices/realtime";
 import { getTimestampString } from "@/store/slices/recording/getTimestampString";
+import { EXTERNAL_URLS } from "@/constants/external-urls";
 import "@/styles/calibration.css";
 
 
@@ -78,7 +79,7 @@ const CalibrationModule = ({
   const [showCalibrationSettings, setShowCalibrationSettings] = useState(false);
   const [calibrationSource, setCalibrationSource] =
     useState<CalibrationSource>("record");
-  const [isStopping, setIsStopping] = useState(false);
+  const isStopping = isRecording && isLoading;
   const [recordingStartTime, setRecordingStartTime] = useState<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [showImportVideosModal, setShowImportVideosModal] = useState(false);
@@ -121,7 +122,6 @@ const CalibrationModule = ({
   useEffect(() => {
     if (!isRecording) {
       setMessageIndex(0);
-      setIsStopping(false); // Reset stopping state when recording stops
       setRecordingStartTime(null);
       return;
     }
@@ -305,7 +305,7 @@ const CalibrationModule = ({
   );
 
   const calibrationHelp = <AnchoredInfo title="How to calibrate" text="Print a ChArUco board and enter its measured square size. Show it to every camera while recording; move and rotate it through the capture volume."
-    imageSrc={charucoBoardImage} link={{label: 'Download ChArUco board', url: 'https://docs.freemocap.org/documentation/multi-camera-calibration.html'}}/>;
+    imageSrc={charucoBoardImage} link={{label: 'Download ChArUco board', url: EXTERNAL_URLS.CALIBRATION_GUIDE}}/>;
   const importVideosModal = (
     <ImportVideosModal
       open={showImportVideosModal}
@@ -321,7 +321,7 @@ const CalibrationModule = ({
       <>
       {importVideosModal}
     
-      <div className="calibration-module-recording flex flex-col p-1 bg-middark br-2 pos-rel gap-1 min-w-0 w-full">
+      <div data-onboarding="calibration:what-is-calibration" className="calibration-module-recording flex flex-col p-1 bg-middark br-2 pos-rel gap-1 min-w-0 w-full">
         <SubactionHeader text={panelTitle}/>
         {errorBanner}
         <div className="flex flex-row items-center min-w-0 w-full">
@@ -379,7 +379,6 @@ const CalibrationModule = ({
             }
             className="accent button min-w-full full-width-text-center"
             onClick={() => {
-              setIsStopping(true);
               dispatchStopCalibrationRecording();
             }}
             tooltip={true}
@@ -415,6 +414,7 @@ const CalibrationModule = ({
       {importVideosModal}
     
       <div
+        data-onboarding="calibration:what-is-calibration"
         className="calibration-module-calibarted z-4 flex flex-col p-1 bg-middark br-1 pos-rel"
         style={{ minWidth: 0 }}
       >
@@ -437,14 +437,11 @@ const CalibrationModule = ({
                 className="recording-path-preview tooltip-wrapper pos-rel flex flex-row items-center flex-1 p-1"
                 style={{ minWidth: 0, overflow: "visible" }}
               >
-                <div className="recording-path-part" style={{minWidth: 0, maxWidth: "20%"}}>
-                  <p className="text-gray text md">{calibrationPathDir}</p>
-                </div>
                 <p
                   className="text-gray text md text-nowrap text-align-left"
-                  style={{ minWidth: 0, display: "flex", flex: 1 }}
+                  style={{ minWidth: 0, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
                 >
-                  <span style={{overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0}}>{calibrationPathFilename.slice(0, Math.ceil(calibrationPathFilename.length / 2))}</span><span style={{flexShrink: 0}}>{calibrationPathFilename.slice(Math.ceil(calibrationPathFilename.length / 2))}</span>
+                  {calibrationPathFilename || calibrationPathDir}
                 </p>
                 {loadedCalibration?.path && (
                   <TooltipSurface
@@ -512,12 +509,12 @@ const CalibrationModule = ({
     <>
     {importVideosModal}
     
-    <div className="calibration-module-idle  flex flex-col p-1 bg-middark br-2 pos-rel order-2 ">
+    <div data-onboarding="calibration:what-is-calibration" className="calibration-module-idle  flex flex-col p-1 bg-middark br-2 pos-rel order-2 ">
       {errorBanner}
       <div className="flex flex-row items-center">
         <div className="flex flex-row flex-1 justify-content-space-between items-center w-100">
           <SubactionHeader text={panelTitle} />
-          <div data-onboarding="calibration:what-is-calibration" className="flex flex-row pos-rel gap-1 items-center">
+          <div className="flex flex-row pos-rel gap-1 items-center">
             {calibrationHelp}
 
           </div>

@@ -184,7 +184,7 @@ export default memo(function BaseD3ChartView({
                 <p className="text sm text-gray pos-abs top-2 left-8 z-5 m-0" style={{
                     
                     opacity: 0.9,
-                    backgroundColor: "var(--color-bg-default)",
+                    backgroundColor: "var(--color-bg-primary)",
                     padding: "0 4px",
                     borderRadius: 2,
                     lineHeight: 1.4,

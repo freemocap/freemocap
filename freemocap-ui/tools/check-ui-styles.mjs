@@ -25,10 +25,18 @@ for (const m of icons.matchAll(/url\(\s*['"]?([^)'"\s]+)['"]?\s*\)/g)) {
   if (/^(data:|https?:)/.test(m[1])) continue;
   const target = m[1].split(/[?#]/)[0];
   const absolute = target.startsWith('/') ? path.join(root,'public',target) : path.resolve(root,'src/styles',target);
-  let current=path.parse(absolute).root;
-  for(const part of absolute.slice(current.length).split(path.sep)) {
-    if (!fs.existsSync(current) || !fs.readdirSync(current).includes(part)) {errors.push(`icons.css: missing or wrong filename case: ${target}`); break;}
-    current=path.join(current,part);
+  const relative = path.relative(root, absolute);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+    errors.push(`icons.css: path outside freemocap-ui root: ${target}`);
+    continue;
+  }
+  let current = root;
+  for (const part of relative.split(path.sep)) {
+    if (!fs.existsSync(current) || !fs.statSync(current).isDirectory() || !fs.readdirSync(current).includes(part)) {
+      errors.push(`icons.css: missing or wrong filename case: ${target}`);
+      break;
+    }
+    current = path.join(current, part);
   }
 }
 console.log(JSON.stringify({base,files:files.length,declarations:declarations.size,errors:[...new Set(errors)]},null,2));

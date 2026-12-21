@@ -700,37 +700,6 @@
   width: 100%;
 }
 
-/* ============================================================
-   REQUIRED MISSING TOKENS
-   ADD THESE TO color.css
-   ============================================================ */
-
-/*
-
---color-white-alpha-40: rgba(255,255,255,0.4);
---color-white-alpha-45: rgba(255,255,255,0.45);
---color-white-alpha-50: rgba(255,255,255,0.5);
---color-white-alpha-60: rgba(255,255,255,0.6);
-
---overlay-50: rgba(0,0,0,0.5);
---overlay-65: rgba(0,0,0,0.65);
---overlay-75: rgba(0,0,0,0.75);
-
---red-500-alpha-15: rgba(215,24,75,0.15);
---red-500-alpha-40: rgba(215,24,75,0.4);
-
---color-success-alpha-08: rgba(22,221,18,0.08);
---color-success-alpha-10: rgba(22,221,18,0.1);
---color-success-alpha-20: rgba(22,221,18,0.2);
-
---color-warning-alpha-06: rgba(230,73,0,0.06);
---color-warning-alpha-08: rgba(230,73,0,0.08);
---color-warning-alpha-15: rgba(230,73,0,0.15);
---color-warning-alpha-20: rgba(230,73,0,0.2);
-
---color-warning-soft: #ffcc80;
-
-*/
 .recording-path-tail {
   min-width: 0;
   overflow: hidden;

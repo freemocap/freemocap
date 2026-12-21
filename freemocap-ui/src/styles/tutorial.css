@@ -43,7 +43,7 @@
 .tour-nav {
   margin-top: 4px;
   padding-top: 8px;
-  border-top: 1px solid var(--color-border, rgba(255, 255, 255, 0.12));
+  border-top: 1px solid var(--color-border-muted);
 }
 
 .tour-nav .tour-step-counter {

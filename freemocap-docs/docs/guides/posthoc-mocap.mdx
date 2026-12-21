@@ -3,204 +3,73 @@ title: Post-Hoc Motion Capture
 sidebar_position: 1
 ---
 
-import { AiGeneratedBanner } from '@freemocap/skellydocs';
+# Post-Hoc Motion Capture
 
-<AiGeneratedBanner generationType="human-generated" />
+Post-hoc motion capture processes synchronized multi-camera videos offline to reconstruct 3D trajectories, rigid skeleton kinematics, and optional exports. Use it to process newly recorded sessions or reprocess an existing recording with different tracker, alignment, filtering, or scale-fitting settings.
 
-# FreeMoCap Alpha: Running Post-Hoc Motion Capture
+## Requirements
 
-Post-hoc motion capture processes previously recorded, synchronized camera videos and reconstructs a 3D skeleton. Use this workflow when you have already recorded a session and want to process—or reprocess—it with RTMPose or MediaPipe.
-
-> **Alpha note:** This is an early build. Expect bugs, crashes, and for this documentation and workflow to change significantly before the final release.
-
-## Reprocessing saved stages
-
-Open **Process Mocap → Processing stages** after selecting a recording. FreeMoCap
-checks the recording's saved results and selects unfinished work. For a completed
-recording, check the first stage you want to rerun:
-
-- **2D tracking:** rerun SkellyTracker and all downstream processing.
-- **Triangulation and coordinate alignment:** reuse saved 2D detections, with the
-  currently selected calibration and triangulation/alignment settings.
-- **Gap filling and filtering:** reuse raw 3D points, then apply the
-  current filtering settings, refit person scale and reconstruct the skeleton.
-- **Person scale fitting:** reuse prepared trajectories and refit scale before
-  reconstructing the skeleton.
-- **Skeleton reconstruction and biomechanics:** reuse prepared trajectories and
-  their saved person-scale fit.
-- **Connected skeleton fit:** rerun just the optional connected fit, when enabled
-  in Post-processing settings.
-
-Dependent stages remain checked automatically. Results replace the selected saved
-run; other saved runs remain available. Reusing tracking keeps its original detector
-settings. Reusing triangulation preserves its existing coordinate frame: changing
-calibration or alignment requires selecting triangulation again. Reused tracking
-does not regenerate annotated videos.
-
-Completed tracking and aligned 3D trajectories are saved before skeleton
-reconstruction. If a later stage fails, reopen processing to resume from the saved
-inputs. Missing or incomplete inputs produce an error instead of silently running
-tracking again. Saved 3D processing does not require the original videos or a
-calibration file.
-
-## Before you begin
-
-Mocap capture volume alignment defaults to **Automatic**. When the selected
-calibration says it is already aligned, processing keeps that coordinate frame.
-Otherwise, processing estimates alignment from the tracked person and foot support.
-**Use calibration** always keeps the calibration frame; **Align to person** always
-estimates a new alignment, even when the calibration is already aligned. An enabled
-custom transform is applied last in all three modes. If person evidence is
-insufficient, the calibration frame is retained and the processing log reports it.
-
-These settings apply when triangulating recordings, including when reusing saved
-2D tracking. Restarting from saved 3D points preserves their existing frame.
-
-You will need:
-
-- A FreeMoCap recording containing synchronized videos from at least two cameras.
-
-
-Your recording folder should look approximately like this:
+- A recording folder containing synchronized camera videos from at least 2 cameras (for 3D) or 1 camera (for planar single-camera processing), plus a valid camera calibration TOML for multi-camera 3D.
 
 ```text
 recording_folder/
-├── synchronized_videos/
+├── synchronized_videos/    (or videos/synchronized/)
 │   ├── camera_0.mp4
 │   ├── camera_1.mp4
 │   └── ...
 └── ...
-
 ```
 
+## Step-by-Step Workflow
 
+### 1. Select the Recording
 
-## Process an existing recording
+Open the **Playback** tab, pick your recording from the **Recordings** browser in the left sidebar (which follows your selected parent folder), and click **Open Mocap Processing**.
 
-### 1. Select the recording
+### 2. Confirm Directory and Calibration
 
-Open the **Playback** tab and select the recording you want to process.
+- Verify the top-level recording folder (the directory containing `synchronized_videos/` or `videos/synchronized/`). Click **Re-check Folder** if you added or moved video files after opening the dialog.
+- Under **Calibration**, use the calibration TOML found in the recording folder, pick an existing calibration TOML, or process calibration videos. A calibration stays valid only while cameras do not move.
 
-Click **Continue to Mocap Setup** to open the post-hoc processing settings.
+### 3. Choose Stages to Run (`Process Mocap -> Processing stages`)
 
-### 2. Confirm the processing directory
+FreeMoCap inspects saved stages inside `<recording-id>_data.parquet` and selects unfinished work automatically. To reprocess a completed recording, select the earliest stage you want to rerun (downstream stages select automatically):
 
-Under **Processing Directory**, select the recording's top-level folder.
+- **2D tracking:** rerun SkellyTracker and all downstream stages.
+- **Triangulation and coordinate alignment:** reuse saved 2D observations with the selected calibration and alignment mode (**Automatic**, **Use calibration**, or **Align to person**, plus optional custom transform).
+- **Gap filling and filtering:** reuse raw 3D points, apply current filtering settings, refit person scale, and reconstruct the skeleton.
+- **Person scale fitting:** reuse prepared trajectories and refit anthropometric scale before reconstruction.
+- **Skeleton reconstruction and biomechanics:** reuse prepared trajectories and saved scale fit.
+- **Connected skeleton fit:** rerun only the optional connected fit when enabled.
 
-The selected folder must contain a `synchronized_videos` subfolder with the videos you want to process. Use the re-check button if you add or change files after selecting the directory. *Bug*: If the `Process Mocap` button is disabled at the bottom even after properly selecting a recording, try pressing the `Re-check Folder` button to refresh the status
+Saved 3D restarts do not require the original videos or a calibration file, and reusing 2D tracking keeps the original detector settings without regenerating annotated videos. Choose **overwrite** or **new run** in the stage panel before replacing an existing run.
 
-### 3. Select the calibration
+### 4. Select Detector and Optional Blender Export
 
-Under **Calibration**, confirm that the correct camera calibration is loaded. You can:
+- Under **2D tracking**, choose a detector preset (RTMW, MediaPipe, or a custom DeepLabCut sidecar model), execution provider, model variant, and confidence threshold.
+- Under **Blender**, enable or disable automatic `.blend` export after processing and verify the detected Blender executable path. Parquet-based Blender export (`parquet_segments` or `parquet_constraints`) works regardless of which detector produced the mapped standard human model. See [Blender Export](./blender-export).
 
-- Use a calibration TOML found in the recording folder.
-- Import an existing calibration TOML.
-- Import and process calibration videos.
+### 5. Run and Review
 
-> **Important:** A calibration is only valid while the cameras remain in the same positions and orientations. If any camera moved, create a new calibration before processing.
+Click **Process Mocap**. Progress updates live in the pipeline progress panel and snackbar (backed by the server `TaskRegistry`, so closing or reloading the UI does not cancel an active backend job).
 
-*Bug*: When selecting calibration videos, make sure to select the outer top-level recording folder (the folder CONTAINING the `synchronized_videos` subfolder) or else it will not find the calibration videos. We will fix this in a future update.
-
-### 4. Choose a detector
-
-Under **Detector**, select either MediaPipe or RTMPose. Then select the detector model and confidence threshold.
-
-*NOTE:* RTMPose does not currently have a working blender export, so while you will get 3d data for it, the Blender export currently only works with MediaPipe. We will fix this in a future update.
-
-### 5. Configure Blender export (optional)
-
-Under **Blender**, turn off **Export to Blender after mocap processing** if you only need the motion-capture data files.
-
-If Blender export is enabled:
-
-- Confirm that the correct Blender executable has been detected or selected.
-- Enable **Auto-open .blend file in Blender when done** if you want the completed file to open automatically.
-
-### 6. Start processing
-
-Click **Process Mocap**.
-
-The pipeline progress window will show the current processing stage. Keep FreeMoCap open until the pipeline reports that processing is complete.
-
-Processing can take a substantial amount of time depending on:
-
-- Recording length.
-- Number and resolution of camera videos.
-- Selected detector and model.
-- Available CPU and GPU resources.
-
-## Find and review the results
-
-The results are saved inside the selected recording folder:
+Outputs are written inside the recording folder:
 
 ```text
 recording_folder/
-├── synchronized_videos/
-├── annotated_videos/
-├── output_data/
-│   ├── *.npy
-│   ├── *.csv
-│   ├── *.parquet
-│   └── per_camera_weights.npy
-├── tracker_schema.json
-└── camera_calibration.toml
+├── <recording-id>_data.parquet
+├── <recording-id>_recording_info.json
+├── <recording-id>_calibration.toml        (or <recording-id>_camera_calibration.toml)
+├── synchronized_videos/                   (or videos/synchronized/)
+├── annotated_videos/                      (or videos/annotated/)
+└── exports/                               (requested CSV, NPY, NPZ, or .blend exports)
 ```
 
-- **`annotated_videos/`** contains copies of the camera videos with detected 2D keypoints drawn over the images.
-- **`output_data/`** contains the reconstructed and post-processed 3D motion-capture data.
-- **`tracker_schema.json`** describes the keypoint structure used by the tracker.
-- **The calibration TOML** is copied into the recording folder so the calibration used for processing is preserved with the results.
-
-After processing, reload the recording in Playback to inspect the synchronized videos and reconstructed 3D skeleton.
-
-## Reprocessing a recording
-
-You can run post-hoc processing again to test a different detector or detector configuration. Before reprocessing an important recording, make a copy of any existing results you want to preserve.
-
-Annotated videos from an earlier run may be renamed with a `.prev` suffix when new annotated videos are generated. Other output files may be replaced by the new processing run.
-
-## Current Alpha limitation
-
-The settings displayed under **3D Reconstruction**, including Point Gate, One Euro Filter, and FABRIK settings, are not currently passed into the post-hoc pipeline. Changing these controls will not change post-hoc output in this Alpha build.
-
-The following settings are passed into post-hoc processing:
-
-- Selected recording directory.
-- Selected camera calibration.
-- RTMPose or MediaPipe detector selection.
-- Detector model and confidence settings.
-- Blender export settings.
+Reload the recording in **Playback** to inspect synchronized videos alongside the 3D skeleton.
 
 ## Troubleshooting
 
-
-### FreeMoCap reports that the video frame counts do not match
-
-Check `synchronized_videos` for stale or unrelated video files. The folder should contain only the synchronized camera videos from one recording session, and every video should have the same number of frames.
-
-### Calibration or camera-ID error
-
-Confirm that the selected calibration was created with the same cameras used for the recording. Camera identifiers in the recording must correspond to camera identifiers in the calibration TOML.
-
-### The reconstructed skeleton looks distorted or appears in the wrong location
-
-Possible causes include:
-
-- A camera moved after calibration.
-- The wrong calibration TOML was selected.
-- The calibration did not adequately cover the capture volume.
-- Keypoints were not visible in enough camera views.
-
-Review the annotated videos first. If the 2D detections look reasonable but the 3D reconstruction does not, repeat calibration and reprocess the recording.
-
-### Processing fails or stops unexpectedly
-
-When reporting an Alpha issue, include:
-
-- FreeMoCap version or commit.
-- Operating system and relevant hardware, especially the GPU.
-- Recording name and number of cameras.
-- Selected detector and model.
-- The pipeline stage where processing stopped.
-- The full error message and relevant log output.
-
+- **Mismatched frame counts:** check `synchronized_videos/` for stray or unrelated video files. Every synchronized video must have the same frame count.
+- **Zero-frame or unreadable codec error:** verify the videos decode cleanly (for example, hardware-encoded AV1 files may require an FFmpeg/OpenCV decoder build or transcoding to H.264).
+- **Camera ID / calibration mismatch:** confirm the calibration TOML was created with the same camera set used for the recording.
+- **Distorted or misplaced 3D skeleton:** check `annotated_videos/` first. If 2D keypoints look accurate, recalibrate (a camera moved or the calibration did not cover the capture volume) and rerun from **Triangulation and coordinate alignment**.

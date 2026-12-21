@@ -169,6 +169,19 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
                 store.dispatch(serverDisconnected());
                 store.dispatch(wsConnectionChanged(true));
             }
+            const activeCameraIds = Object.values(message.state.camera_groups)
+                .filter((group) => group.alive !== false)
+                .flatMap((group) => Object.keys(group.configs));
+            if (activeCameraIds.length === 0 && lastCameraIdsRef.current.length > 0) {
+                for (const cameraId of lastCameraIdsRef.current) {
+                    canvasManagerRef.current?.terminateWorker(cameraId);
+                }
+                lastCameraIdsRef.current = [];
+                pendingPayloadRef.current = null;
+                pendingOverlaysRef.current.clear();
+                framerateStoreRef.current.clear();
+                setConnectedCameraIds([]);
+            }
             store.dispatch(serverStateReceived(message));
         }));
         subs.push(transport.subscribeToProgress((message) => handleProgress(message)));

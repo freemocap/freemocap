@@ -1,0 +1,34 @@
+---
+sidebar_position: 3
+title: QA Methodology
+---
+
+# QA Methodology
+
+FreeMoCap runs stabilization passes using **Quality Assurance with Remediation (QA+R)** paired with standardized software testing protocols.
+
+## Quality Assurance with Remediation (QA+R)
+
+Our pass structure is a **QA+R run (Planck-scale, hierarchical)**:
+
+- **QA+R (Quality Assurance with Remediation):** QA plus remediation at the same time. It is distinct from QA alone (bug identification only), Fixit (backlog burndown only), or QAR (Quality Assurance Review).
+- **Planck-scale:** Cut work into fundamental atomic slices and fix one root cause at a time with full verification.
+- **Hierarchical:** Audit every level and prioritize from foundation to surface. Map dependencies, downstream fallout, tech debt, and collisions before editing code.
+
+### Hierarchy Tiers (L0 to L5)
+
+- **L0: Tooling, build, and test signal hygiene** (test runners, style guards, Electron and Node setup, CI)
+- **L1: Core backend, pipelines, and domain contracts** (calibration, recording and Parquet storage, worker error propagation, sibling library boundaries)
+- **L2: Transport, client state, and recovery contract** (CBOR WebSocket, Redux and context state, error dismissal persistence, reconnects, stable control labels)
+- **L3: Frontend UI, styling, and visual components** (CSS tokens, raw hex literals, overlays, 3D viewport, playback UI)
+- **L4: Onboarding, guided tour, and live user workflow** (`WelcomeModal`, guided tour selectors and copy, 0-camera and multi-camera flows)
+- **L5: Documentation and repository hygiene** (`README.md`, `TESTING.md`, `CONTRIBUTING.md`, `freemocap-docs/`, and `docs.freemocap.org`)
+
+## Standardized Methodologies
+
+Each QA+R pass layers four established methodologies over the [automated test suites](./testing.mdx):
+
+1. **Google ACC Risk Matrix** (*How Google Tests Software* by Whittaker, Arbon, and Carollo): Maps cross-cutting **Attributes** against core **Components** to rank **Capabilities** by frequency times impact.
+2. **Whittaker Exploratory Testing Tours** (*Exploratory Software Testing* and *How Google Tests Software*): Seven structured live tours run against the app with physical USB cameras (**Guidebook**, **Bad-Neighborhood**, **Sabotage / Chaos**, **FedEx**, **Money / Landmark**, **Boundary / Obsessive-Compulsive**, and **All-Nighter / Soak**).
+3. **Bach SFDIPOT Heuristic Checklist** (Heuristic Test Strategy Model): Probes **Structure**, **Function**, **Data**, **Interfaces**, **Platform**, **Operations**, and **Time** inside each ACC risk cell.
+4. **Automated Standards Checks:** **Axe / WCAG** accessibility and contrast auditing (`npm run test:harness`), UI style guard (`npm run test:styles`), and **Vale** prose linting (Google and FreeMoCap style rules).

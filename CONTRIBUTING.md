@@ -1,87 +1,37 @@
-# Contributing to Freemocap
+# Contributing to FreeMoCap
 
-We love your input! We want to make contributing to this project as easy and transparent as possible, whether it's:
+Contributions are welcome, whether you are reporting a bug, improving documentation, adding tests, or submitting a fix.
 
-- Reporting a bug
-- Discussing the current state of the code
-- Submitting a fix
-- Proposing new features
-- Becoming a maintainer
+## Development workflow
 
-## We Develop with Github
+FreeMoCap v2 uses a polyrepo workspace managed by [`freemocap/project`](https://github.com/freemocap/project). See [README.md](README.md) for full workspace setup and local run instructions.
 
-We use github to host code, to track issues and feature requests, as well as accept pull requests.
+1. Set up the polyrepo workspace with `poe setup` and `poe align` from `freemocap/project`, then install dev dependencies (`uv sync --group dev` in `repos/freemocap` and `npm install` in `repos/freemocap/freemocap-ui`).
+2. Create a feature or fix branch off `development` (or follow your fork's branch workflow).
+3. Add or update tests for every behavior change.
+4. Update documentation if your change affects CLI commands, APIs, settings, or UI behavior.
+5. Verify tests and linters locally before opening a pull request:
+   - Python backend: `uv run --no-sync poe test` and `uv run --no-sync poe lint`
+   - UI frontend: `npm test`, `npm run test:styles`, and relevant Playwright specs from `freemocap-ui/`
+6. Open a pull request against `development` (include a short screen recording or screenshot for UI changes).
 
-## We Use [Github Flow](https://docs.github.com/en/get-started/quickstart/github-flow), So All Code Changes Happen Through Pull Requests
+See [AGENTS.md](AGENTS.md) for repository boundaries (keep Core thin and keep `skellycam`, `skellytracker`, and `skellyforge` independently usable) and [TESTING.md](TESTING.md) for the full test matrix.
 
-Pull requests are the best way to propose changes to the codebase (we
-use [Github Flow](https://docs.github.com/en/get-started/quickstart/github-flow)). We actively welcome your pull
-requests:
+## Code style
 
-1. Fork the repo and create your branch from `main`.
-2. Download the development dependencies with `pip install -e '.[dev]'`.
-2. If you've added code that should be tested, add tests.
-3. If you've changed APIs, update the documentation.
-4. Ensure the test suite passes by running `pytest freemocap/tests`.
-5. Make sure your code lints.
-6. Issue that pull request!
+- **Python:** linted with [Ruff](https://docs.astral.sh/ruff/) (`uv run --no-sync poe lint` and `uv run --no-sync poe tc-check`).
+- **TypeScript and CSS:** type-checked with `tsc --noEmit` (`npm test`) and validated against the design token style guard (`npm run test:styles`). Use semantic tokens from `freemocap-ui/src/styles/color.css` instead of raw hex literals.
+- **Architecture contracts:** check [RECORDING_CONTRACT.md](RECORDING_CONTRACT.md), [CONTEXT.md](CONTEXT.md), and `current-work-plans/` before changing data formats, transport messages, or client error-recovery behavior.
 
-## Any contributions you make will be under the AGPL Software License
+## Reporting bugs
 
-In short, when you submit code changes, your submissions are understood to be under the same [AGPL](LICENSE) that covers
-the project. Feel free to contact the maintainers to understand what that means.
+Report bugs on [GitHub Issues](https://github.com/freemocap/freemocap/issues/new). Good bug reports include:
 
-## Report bugs using Github's [issues](https://github.com/freemocap/freemocap/issues)
-
-We use GitHub issues to track public bugs. Report a bug
-by [opening a new issue](https://github.com/freemocap/freemocap/issues/new); it's that easy!
-
-## Write bug reports with detail, background, and sample code
-
-[This is an example](http://stackoverflow.com/q/12488905/180626) of a "great" bug report.
-
-**Great Bug Reports** tend to have:
-
-- A quick summary and/or background
-- Steps to reproduce
-    - Be specific!
-    - Include an uploaded ZIP of the freemocap data session you ran that produced the issue.
-    - Give sample code if you can. [This stackoverflow question](http://stackoverflow.com/q/12488905/180626)
-      demonstrates the user giving as much information as possible.
-- What you expected would happen
-- What actually happens
-- Notes (possibly including why you think this might be happening, or stuff you tried that didn't work)
-
-People *love* thorough bug reports. The likelihood that the community and/or maintainers will help you with your issues
-stems from how well you can help them understand you. :)
-
-## Pull Request (PR) Guidelines
-
-> **DISCLAIMER:** These are the guidelines we expect all pull requests from contibuters to follow. If your PR does not
-> follow these guidelines, we may ask you to make some changes before we can review it.
-
-- Any code that comes through a PR should be covered with tests
-- Make sure the tests pass locally by running `pytest freemcap/tests`
-- Those test must pass our Github Actions workflow before they may be merged
-- Any UI changes should include a small video of the working application with the change included
-
-## Use a Consistent Coding Style
-
-We use the [Black](https://black.readthedocs.io/en/stable/) autoformatter as the de-facto syntax style guide of choice.
-
-### PyQT Style Guide
-
-COMING SOON
-
-### API Style Guide
-
-COMING SOON
+- A concise summary of what went wrong.
+- Exact steps to reproduce (including OS, install method or branch/commit, and camera count if relevant).
+- Expected behavior versus actual behavior.
+- Relevant logs from the app log folder or terminal output (and a sample recording archive if the issue depends on specific data).
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under its [AGPL](LICENSE) License.
-
-## References
-
-This document was adapted from the open-source contribution guidelines
-for [Facebook's Draft](https://github.com/facebook/draft-js/blob/main/CONTRIBUTING.md)
+FreeMoCap is licensed under the [AGPLv3](LICENSE). By contributing, you agree that your contributions are licensed under the same AGPLv3 license.

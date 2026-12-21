@@ -60,12 +60,9 @@ lint-fix = { cmd = "ruff check --fix freemocap/", help = "Auto-fix all ruff lint
 
 # ── Testing ─────────────────────────────────────────────────────────────
 test = { cmd = "pytest freemocap/tests/ -v", help = "Run all backend tests" }
-test-schema = { cmd = "pytest freemocap/tests/test_schema_contract.py -v", help = "Run schema contract tests (frontend/backend sync)" }
-test-settings = { cmd = "pytest freemocap/tests/test_settings_manager.py -v", help = "Run SettingsManager unit tests" }
-test-http = { cmd = "pytest freemocap/tests/test_http_config_endpoints.py -v", help = "Run HTTP endpoint integration tests" }
-test-ws = { cmd = "pytest freemocap/tests/test_websocket_settings_protocol.py -v", help = "Run WebSocket protocol tests" }
-test-e2e = { cmd = "pytest freemocap/tests/test_e2e_http_settings_sync.py freemocap/tests/test_e2e_websocket_settings_sync.py -v", help = "Run end-to-end integration tests (HTTP + WebSocket round-trip)" }
-test-sync = { cmd = "pytest freemocap/tests/test_schema_contract.py freemocap/tests/test_settings_manager.py freemocap/tests/test_http_config_endpoints.py freemocap/tests/test_websocket_settings_protocol.py freemocap/tests/test_e2e_http_settings_sync.py freemocap/tests/test_e2e_websocket_settings_sync.py -v", help = "Run all frontend/backend sync tests" }
+test-http = { cmd = "pytest freemocap/tests/http/ freemocap/tests/test_api_contract.py freemocap/tests/test_control_routes.py -v", help = "Run HTTP router and API contract tests" }
+test-ws = { cmd = "pytest freemocap/tests/test_message_model.py freemocap/tests/test_frame_relay.py freemocap/tests/test_log_relay.py freemocap/tests/test_websocket_disconnect.py freemocap/tests/test_websocket_framerate.py freemocap/tests/test_camera_only_websocket.py -v", help = "Run WebSocket transport and relay tests" }
+test-contracts = { sequence = ["test-http", "test-ws"], help = "Run HTTP, API contract, and WebSocket transport tests" }
 test-calibration = { cmd = "pytest freemocap/tests/calibration/ -v -s --timeout=600", help = "Run calibration integration tests (requires --test-data-path or FREEMOCAP_TEST_DATA_PATH)" }
 test-reference = { cmd = "pytest freemocap/tests/reference_recordings/ freemocap/tests/test_rust_group_realtime_replay.py -v --timeout=1800 --timeout-method=thread", help = "Fresh posthoc and prepared recording consumers; set isolated reference roots" }
 test-pipelines = { cmd = "pytest freemocap/tests/pipelines/ freemocap/tests/reference_recordings/test_fresh_posthoc.py freemocap/tests/reference_recordings/test_realtime_pipeline.py freemocap/tests/test_rust_group_realtime_replay.py -v --timeout=600 --timeout-method=thread", help = "Run E2E posthoc+realtime pipeline tests against FREEMOCAP_TEST_DATA_PATH (skips if data absent)" }

@@ -5,6 +5,6 @@ export const EXECUTION_PROVIDERS: { label: string; value: ExecutionProviderName 
     { label: "Auto", value: null },
     { label: "CUDA", value: "cuda" },
     { label: "CoreML", value: "coreml" },
-    { label: "DirectML", value: "directml" },
+    { label: "DirectML (AMD, Intel)", value: "directml" },
     { label: "CPU", value: "cpu" },
 ];

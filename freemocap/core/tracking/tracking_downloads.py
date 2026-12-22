@@ -33,9 +33,24 @@ class DownloadJob:
 
 
 def missing_model_files(pipeline: PipelineName):
-    """SkellyTracker's `ModelDownloadPlan` of the absent files of a pipeline. It uses no network."""
-    from skellytracker.core.pipelines import plan_pipeline_download
-    return plan_pipeline_download(PIPELINES[pipeline][0])
+    """SkellyTracker's `ModelDownloadPlan` of the absent files of a pipeline. It uses no network.
+
+    None when the description of the pipeline is absent too: then its files are not known yet.
+    """
+    from skellytracker.core.pipelines import PipelineNotFoundError, plan_pipeline_download
+    try:
+        return plan_pipeline_download(PIPELINES[pipeline][0])
+    except PipelineNotFoundError:
+        return None
+
+
+def _get_description(pipeline: PipelineName) -> dict:
+    """Get only the small description files, so that the user sees the size and the licence before the models."""
+    from skellytracker.core.detectors import refresh_model_source
+    refresh_model_source("experimental")
+    if missing_model_files(pipeline) is None:
+        return {"state": "failed", "error": "This version of the pipeline is no longer available. Update FreeMoCap."}
+    return {"state": "done"}
 
 
 @dataclass
@@ -74,6 +89,8 @@ class TrackingDownloads:
 
     def download_model_files(self, pipeline: PipelineName) -> DownloadJob:
         plan = missing_model_files(pipeline)
+        if plan is None:
+            return self._start(DownloadJob("model_files", pipeline), lambda _: _get_description(pipeline))
         if not plan.items:
             raise DownloadRefusedError("All model files of this pipeline are on this computer.")
 

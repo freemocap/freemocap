@@ -3552,7 +3552,8 @@
                 "standard",
                 "high_res",
                 "mediapipe",
-                "hands"
+                "hands",
+                "experimental"
               ],
               "type": "string",
               "title": "Pipeline"
@@ -11401,7 +11402,8 @@
               "standard",
               "high_res",
               "mediapipe",
-              "hands"
+              "hands",
+              "experimental"
             ],
             "title": "Pipeline"
           }
@@ -11480,7 +11482,8 @@
               "standard",
               "high_res",
               "mediapipe",
-              "hands"
+              "hands",
+              "experimental"
             ],
             "title": "Pipeline",
             "default": "standard"
@@ -11564,7 +11567,13 @@
                 "type": "null"
               }
             ],
-            "title": "Auto Note"
+            "title": "Auto Note",
+            "description": "What else can make Auto faster, for example a driver update."
+          },
+          "missing_description": {
+            "type": "boolean",
+            "title": "Missing Description",
+            "description": "The pipeline is not described on this computer yet, so its files are not known."
           },
           "missing_files": {
             "items": {
@@ -11609,6 +11618,7 @@
           "auto",
           "auto_install",
           "auto_note",
+          "missing_description",
           "missing_files",
           "missing_bytes",
           "missing_hosts",

@@ -71,6 +71,18 @@ def test_nothing_starts_when_no_file_is_missing(monkeypatch):
         TrackingDownloads().download_model_files("standard")
 
 
+@pytest.mark.parametrize("found, state", [(True, "done"), (False, "failed")])
+def test_an_unknown_pipeline_gets_only_its_description(monkeypatch, found, state):
+    plans = [None, SimpleNamespace(items=ITEMS, total_bytes=30) if found else None]
+    monkeypatch.setattr(tracking_downloads, "missing_model_files", lambda _: plans.pop(0))
+    refreshed = []
+    monkeypatch.setattr("skellytracker.core.detectors.refresh_model_source", refreshed.append)
+    monkeypatch.setattr("skellytracker.core.detectors.download_models", lambda *_, **__: pytest.fail("models need a second request"))
+    downloads = TrackingDownloads()
+    downloads.download_model_files("experimental")
+    assert (finish(downloads).state, refreshed) == (state, ["experimental"])
+
+
 def test_an_execution_provider_that_needs_no_download_is_refused():
     with pytest.raises(DownloadRefusedError):
         TrackingDownloads().install_execution_provider("cpu")

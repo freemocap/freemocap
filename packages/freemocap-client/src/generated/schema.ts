@@ -4991,7 +4991,7 @@ export interface components {
              * Pipeline
              * @enum {string}
              */
-            pipeline: "standard" | "high_res" | "mediapipe" | "hands";
+            pipeline: "standard" | "high_res" | "mediapipe" | "hands" | "experimental";
         };
         /** PipelineLicence */
         PipelineLicence: {
@@ -5021,7 +5021,7 @@ export interface components {
              * @default standard
              * @enum {string}
              */
-            pipeline?: "standard" | "high_res" | "mediapipe" | "hands";
+            pipeline?: "standard" | "high_res" | "mediapipe" | "hands" | "experimental";
             /**
              * Execution Provider
              * @description EP key of SkellyTracker. None selects the best one.
@@ -5061,8 +5061,16 @@ export interface components {
              * @description The key of a faster execution provider that Auto selects after its install.
              */
             auto_install: string | null;
-            /** Auto Note */
+            /**
+             * Auto Note
+             * @description What else can make Auto faster, for example a driver update.
+             */
             auto_note: string | null;
+            /**
+             * Missing Description
+             * @description The pipeline is not described on this computer yet, so its files are not known.
+             */
+            missing_description: boolean;
             /** Missing Files */
             missing_files: components["schemas"]["PipelineModelFile"][];
             /** Missing Bytes */
@@ -7752,7 +7760,7 @@ export interface operations {
     get_pipeline_setup_freemocap_onnx_pipelines_setup_get: {
         parameters: {
             query: {
-                pipeline: "standard" | "high_res" | "mediapipe" | "hands";
+                pipeline: "standard" | "high_res" | "mediapipe" | "hands" | "experimental";
             };
             header?: never;
             path?: never;

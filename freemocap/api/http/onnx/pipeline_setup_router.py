@@ -57,6 +57,7 @@ class PipelineSetup(BaseModel):
     auto: str = Field(description="The key of the execution provider that Auto selects now.")
     auto_install: str | None = Field(description="The key of a faster execution provider that Auto selects after its install.")
     auto_note: str | None = Field(description="What else can make Auto faster, for example a driver update.")
+    missing_description: bool = Field(description="The pipeline is not described on this computer yet, so its files are not known.")
     missing_files: list[PipelineModelFile]
     missing_bytes: int | None
     missing_hosts: list[str]
@@ -90,9 +91,9 @@ def get_pipeline_setup(pipeline: PipelineName) -> PipelineSetup:
     from freemocap.core.tracking.tracking_downloads import missing_model_files
     status, plan = eps.status(), missing_model_files(pipeline)
     offers = status.performance.offers
-    model_licences = dict(plan.licenses)
+    model_licences = dict(plan.licenses) if plan else {}
     return PipelineSetup(
-        uses_execution_provider=check_pipeline(load_pipeline(PIPELINES[pipeline][0])).needs_execution_provider,
+        uses_execution_provider=plan is None or check_pipeline(load_pipeline(PIPELINES[pipeline][0])).needs_execution_provider,
         execution_providers=[PipelineExecutionProvider(
             key=row.key, label=row.label, description=row.description, usable=row.usable,
             experimental=row.catalog_status == "field-test", installed=row.installed,
@@ -103,9 +104,10 @@ def get_pipeline_setup(pipeline: PipelineName) -> PipelineSetup:
         auto=status.performance.chosen.ep_key,
         auto_install=next((offer.ep_key for offer in offers if offer.kind == "add-pack"), None),
         auto_note=next((offer.note for offer in offers if offer.kind != "add-pack" and offer.note), None),
+        missing_description=plan is None,
         missing_files=[PipelineModelFile(filename=item.filename, model=item.key, bytes=item.bytes,
-                                         licence=model_licences.get(item.key)) for item in plan.items],
-        missing_bytes=plan.total_bytes, missing_hosts=list(plan.hosts), download=_state(_downloads().job))
+                                         licence=model_licences.get(item.key)) for item in (plan.items if plan else ())],
+        missing_bytes=plan.total_bytes if plan else None, missing_hosts=list(plan.hosts) if plan else [], download=_state(_downloads().job))
 
 
 @pipeline_setup_router.get("/download")

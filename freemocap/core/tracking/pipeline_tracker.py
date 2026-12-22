@@ -18,7 +18,7 @@ from freemocap.core.tracking.execution_providers import ModelProviderStatus
 
 logger = logging.getLogger(__name__)
 
-PipelineName = Literal["standard", "high_res", "mediapipe", "hands"]
+PipelineName = Literal["standard", "high_res", "mediapipe", "hands", "experimental"]
 
 # The pipeline of SkellyTracker, and the legacy preset that has the same points.
 PIPELINES: dict[str, tuple[str, str]] = {
@@ -26,8 +26,12 @@ PIPELINES: dict[str, tuple[str, str]] = {
     "high_res": ("yolox-rtmw-wholebody-high-res@skellytracker", "rtmpose"),
     "mediapipe": ("mediapipe-holistic-tasks@skellytracker", "mediapipe"),
     "hands": ("mediapipe-hands-tasks@skellytracker", "mediapipe_hands"),
+    # SkellyTracker loads a pipeline of its experimental source only by an exact version.
+    "experimental": ("rfdetr-rtmw-wholebody@roboflow-exporter==0.2.0", "rtmpose"),
 }
 BOARD_STAGE = "charuco"
+FILES_ARE_MISSING = ("Model files of this pipeline are not on this computer. "
+                     "Download them in the 2D tracking settings, then start again.")
 
 
 class PipelineSelection(BaseModel):
@@ -52,13 +56,17 @@ class PipelineTracker:
     def __init__(self, *, selection: PipelineSelection, camera_ids: tuple[str, ...], live: bool, board: Any = None,
                  timing_sink: Callable[[dict], None] | None = None) -> None:
         from skellytracker.core.errors import EpUnavailableError, SessionCreationError, VRAMExhaustionError
-        from skellytracker.core.pipelines import check_pipeline, load_pipeline, plan_pipeline_download, start_pipeline
+        from skellytracker.core.pipelines import (
+            PipelineNotFoundError, check_pipeline, load_pipeline, plan_pipeline_download, start_pipeline)
 
         self.tracker = self
         self._selection = selection
         self._board = board
         self._sizes: dict[str, tuple[int, ...]] = {}
-        config = load_pipeline(PIPELINES[selection.pipeline][0])
+        try:
+            config = load_pipeline(PIPELINES[selection.pipeline][0])
+        except PipelineNotFoundError as error:
+            raise RuntimeError(FILES_ARE_MISSING) from error
         if timing_sink is not None:
             config = _with_timing_spans(config)
         provider, options, device, note = (_execution(selection) if check_pipeline(config).needs_execution_provider
@@ -72,8 +80,7 @@ class PipelineTracker:
             self._run = start(provider, options, device)
         except Exception as error:
             if plan_pipeline_download(PIPELINES[selection.pipeline][0]).items:
-                raise RuntimeError("Model files of this pipeline are not on this computer. "
-                                   "Download them in the 2D tracking settings, then start again.") from error
+                raise RuntimeError(FILES_ARE_MISSING) from error
             # An EP that the user chose by name must not change without a message.
             if (not isinstance(error, (EpUnavailableError, SessionCreationError, VRAMExhaustionError))
                     or selection.execution_provider is not None or provider in (None, "cpu")):

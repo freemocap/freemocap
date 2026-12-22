@@ -16,7 +16,7 @@ const CUDA = provider('cuda', 'NVIDIA CUDA', {installed: true, devices: [{key: '
 const CPU = provider('cpu', 'CPU');
 const setupWith = (more: Partial<PipelineSetup> = {}): PipelineSetup => ({
     uses_execution_provider: true, execution_providers: [CUDA, CPU], auto: 'cuda', auto_install: null, auto_note: null,
-    missing_files: [], missing_bytes: 0, missing_hosts: [], download: null, ...more,
+    missing_description: false, missing_files: [], missing_bytes: 0, missing_hosts: [], download: null, ...more,
 });
 const JOB: PipelineDownload = {
     kind: 'execution_provider', name: 'cuda', state: 'running', phase: 'download', bytes_done: 5e8, bytes_total: 1.009e9, error: null,
@@ -45,6 +45,12 @@ test('missing model files show their number, size, source and licence before a d
     assert.match(html, /2 model files\s*\(300 MB\) from huggingface\.co/);
     assert.match(html, /Licence: Apache-2\.0\./);
     assert.match(html, />Download</);
+});
+
+test('a pipeline with no description offers only the description', () => {
+    const html = rows(setupWith({missing_description: true, missing_bytes: null}), {selection: {pipeline: 'experimental'}});
+    assert.match(html, />Get description</);
+    assert.doesNotMatch(html, />Download</);
 });
 
 test('a running download replaces the install button with its progress and a cancel button', () => {

@@ -28,6 +28,7 @@ const PIPELINE_INFO = {
         <p><strong>High-res</strong> — the same points from a larger image of the person: more accurate, and slower.</p>
         <p><strong>MediaPipe</strong> — body, hands and face with the models of Google. It runs on the CPU.</p>
         <p><strong>Hands only</strong> — up to two hands, in real-time processing only. It runs on the CPU.</p>
+        <p><strong>Experimental</strong> — Standard with RF-DETR of Roboflow to find the person. For tests, not for recordings that matter.</p>
     </>,
 };
 
@@ -112,6 +113,9 @@ export function PipelineRows({selection, onChange, context, setup, download, err
         {isDownloading(download) ? <div className="settings-note settings-note-dismissable settings-note-offer" role="status">
             <span>{downloadText(download, setup)}</span>
             <ButtonSm text="Cancel" className="setting-action-button" onClick={() => run(cancelPipelineDownload)}/>
+        </div> : setup?.missing_description ? <div className="settings-note settings-note-dismissable settings-note-offer" role="status">
+            <span>The description of this pipeline is not on this computer. Get it from huggingface.co (less than 1 MB) to see the size and the licence of its model files.</span>
+            <ButtonSm text="Get description" className="setting-action-button" onClick={() => run(() => downloadModelFiles(selection.pipeline))}/>
         </div> : setup && setup.missing_files.length > 0 && <div className="settings-note settings-note-dismissable settings-note-offer" role="status">
             <span>This pipeline needs {setup.missing_files.length} model files
                 ({megabytes(setup.missing_bytes)}) from {setup.missing_hosts.join(', ')}.
@@ -121,7 +125,7 @@ export function PipelineRows({selection, onChange, context, setup, download, err
         {download?.state === 'failed' && <p className="settings-note settings-note-error" role="alert">{downloadText(download, setup)}</p>}
         {error && <p className="settings-note settings-note-error" role="alert">{error}</p>}
 
-        {(setup?.uses_execution_provider ?? (selection.pipeline === 'standard' || selection.pipeline === 'high_res')) && <>
+        {(setup?.uses_execution_provider ?? !['mediapipe', 'hands'].includes(selection.pipeline)) && <>
             <SettingRow label="Execution provider" info={PROVIDER_INFO}
                 control={<SettingSelectInput label="Execution provider" value={chosen ?? AUTO} options={providerOptions}
                     onChange={chooseProvider}/>}/>

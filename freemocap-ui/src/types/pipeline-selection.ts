@@ -1,5 +1,5 @@
 /** The choice of a SkellyTracker pipeline, as the server takes it. `null` in a config selects the legacy tracker. */
-export type PipelineName = 'standard' | 'high_res' | 'mediapipe' | 'hands';
+export type PipelineName = 'standard' | 'high_res' | 'mediapipe' | 'hands' | 'experimental';
 
 export interface PipelineSelection {
     pipeline: PipelineName;
@@ -19,6 +19,7 @@ export const PIPELINE_OPTIONS: {label: string; value: PipelineName}[] = [
     {label: 'High-res', value: 'high_res'},
     {label: 'MediaPipe', value: 'mediapipe'},
     {label: 'Hands only', value: 'hands'},
+    {label: 'Experimental', value: 'experimental'},
 ];
 
 export const pipelineLabel = (name: PipelineName): string =>

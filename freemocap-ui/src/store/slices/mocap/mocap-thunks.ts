@@ -11,10 +11,14 @@ import {selectLoadedCalibration} from "@/store/slices/calibration";
 
 import type {StageSelection} from '@/services/recording/posthoc-processing';
 
+export function waitsForCalibration({mocap: {config}, calibration}: RootState): boolean {
+    return (config.detectorType !== 'dlc' || Boolean(config.dlcTriangulationEnabled)) && calibration.loadRequestId !== null;
+}
+
 function buildPosthocConfig(state: RootState) {
     const { config } = state.mocap;
     const blender = state.blender;
-    if ((config.detectorType !== 'dlc' || config.dlcTriangulationEnabled) && state.calibration.loadRequestId) throw new Error('Wait for the selected calibration to finish loading.');
+    if (waitsForCalibration(state)) throw new Error('Wait for the selected calibration to finish loading.');
     const calibrationTomlPath = selectLoadedCalibration(state)?.path ?? null;
     return {
         bodyAlignment: {

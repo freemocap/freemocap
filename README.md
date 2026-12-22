@@ -37,10 +37,9 @@ If you just want to use FreeMoCap, install the desktop app. You do not need Pyth
 
 | Platform | Installer | Notes |
 | --- | --- | --- |
-| Windows (x64) | `.exe` | Use the **CUDA** build if you have an NVIDIA GPU, otherwise **CPU**. |
+| Windows (x64) | `.exe` | One installer for every PC. FreeMoCap offers the software for your graphics card when you start tracking. |
 | macOS (Apple Silicon) | `.dmg` | M1 or newer. |
-| macOS (Intel) | `.dmg` | Separate native x86\_64 build. |
-| Linux (x64) | `.deb` / `.AppImage` | Use **CUDA** for NVIDIA GPUs (hosted on the [FreeMoCap download page](https://freemocap.org/download)), otherwise **CPU**. |
+| Linux (x64) | `.deb` / `.AppImage` | One installer for every PC, as on Windows. |
 
 > **Note on `pip install freemocap`:** FreeMoCap v2 ships as a desktop app (Electron frontend plus bundled Python server). The `freemocap` package on PyPI is still v1.
 
@@ -183,7 +182,7 @@ Development builds from this branch need Apple Silicon. SkellyTracker's Python 3
 To package a local macOS app from `repos/freemocap`:
 
 ```bash
-FREEMOCAP_BUILD_VARIANT=cpu .venv/bin/python -m PyInstaller freemocap.spec
+.venv/bin/python -m PyInstaller freemocap.spec
 # Preserve framework symlinks; freemocap-ui/freemocap_server must not already exist.
 cp -a dist/freemocap_server freemocap-ui/freemocap_server
 cd freemocap-ui

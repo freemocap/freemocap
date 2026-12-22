@@ -17,6 +17,7 @@
     "**/freemocap-logo.png"
   ],
   "compression": "normal",
+  "npmRebuild": false,
 
   "win": {
     "icon": "../shared/freemocap-logo/freemocap-favicon.ico",
@@ -94,6 +95,8 @@
   "deb": {
     "depends": [
       "libgl1-mesa-glx",
+      "libegl1",
+      "libgles2",
       "libglib2.0-0",
       "libsm6",
       "libxext6",

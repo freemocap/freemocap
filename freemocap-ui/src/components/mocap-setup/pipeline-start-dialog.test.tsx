@@ -4,7 +4,7 @@ import {beforeEach, test} from 'node:test';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {store} from '@/store';
 import type {PipelineDownload, PipelineExecutionProvider, PipelineSetup} from '@/services/server/pipeline-setup';
-import {declineOffer, pipelineNeeds, waitForPipelineDownloads, waitingPipelineStart} from '@/services/server/pipeline-start';
+import {declineOffer, forgetDeclinedOffer, pipelineNeeds, waitForPipelineDownloads, waitingPipelineStart} from '@/services/server/pipeline-start';
 import {applyRealtimePipeline} from '@/store/slices/realtime';
 import {DEFAULT_PIPELINE_SELECTION} from '@/types/pipeline-selection';
 import type {DownloadControls} from './pipeline-setting-rows';
@@ -47,6 +47,7 @@ beforeEach(() => {
     const saved = new Map<string, string>();
     Object.defineProperty(globalThis, 'localStorage', {configurable: true, value: {
         getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => {saved.set(key, value);},
+        removeItem: (key: string) => {saved.delete(key);},
     }});
 });
 
@@ -56,7 +57,7 @@ test('missing models, and a chosen provider that cannot run, are required; a fas
     assert.equal(pipelineNeeds(READY, {...AUTO, execution_provider: 'cuda'}).required, true);
     const offered = pipelineNeeds({...READY, auto_install: 'cuda'}, AUTO);
     assert.deepEqual([offered.required, offered.offer?.key], [false, 'cuda']);
-    assert.deepEqual(pipelineNeeds({...READY, uses_execution_provider: false, auto_install: 'cuda'}, AUTO), {required: false, offer: null});
+    assert.deepEqual(pipelineNeeds({...READY, uses_execution_provider: false, auto_install: 'cuda'}, AUTO), {required: false, offer: null, installing: false});
 });
 
 test('a start of real-time processing with no models asks, and a cancel sends nothing and shows no error', async () => {
@@ -77,7 +78,7 @@ test('the start goes on after the answer Start, and a declined offer does not co
     const start = waitForPipelineDownloads(AUTO);
     (await opened())!.answer(true);
     await start;
-    declineOffer('cuda');
+    declineOffer('cuda', null);
     await waitForPipelineDownloads(AUTO);
     assert.equal(waitingPipelineStart(), null);
 });
@@ -116,4 +117,25 @@ test('one button gets both, only while both are missing and nothing runs', async
     assert.equal(both(missing, {queued: 'execution_provider'}), '');
     assert.equal(both(NO_MODELS), '');
     assert.equal(both({...missing, missing_files: []}), '');
+});
+
+test('the question comes back after a stopped install, after a new install, and while an install still runs', async () => {
+    const asks = async (setup: PipelineSetup) => {
+        serve(setup);
+        const start = waitForPipelineDownloads(AUTO);
+        const asked = await Promise.race([opened(), start.then(() => null)]);
+        asked?.answer(true);
+        await start;
+        return asked !== null;
+    };
+    const offered = {...READY, auto_install: 'cuda'};
+    const install: PipelineDownload = {kind: 'execution_provider', name: 'cuda', state: 'cancelled', phase: 'download',
+        bytes_done: 0, bytes_total: null, error: null};
+    declineOffer('cuda', install);
+    assert.equal(await asks(offered), true);
+    declineOffer('cuda', null);
+    assert.equal(await asks(offered), false);
+    assert.equal(await asks({...READY, download: {...install, state: 'running', phase: 'verify'}}), true);
+    forgetDeclinedOffer();
+    assert.equal(await asks(offered), true);
 });

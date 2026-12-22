@@ -1,7 +1,7 @@
 import {useSyncExternalStore} from 'react';
 import ButtonSm from '@/components/ui-components/ButtonSm';
 import {usePipelineSetup} from '@/hooks/usePipelineSetup';
-import {isDownloading, megabytes} from '@/services/server/pipeline-setup';
+import {cancelPipelineDownload, isDownloading, megabytes} from '@/services/server/pipeline-setup';
 import {
     declineOffer, pipelineNeeds, subscribeToPipelineStart, waitingPipelineStart, type PipelineStart,
 } from '@/services/server/pipeline-start';
@@ -39,12 +39,17 @@ export function DownloadBothButton({selection, controls: {setup, download, queue
 function WaitingStart({start: {selection, answer}}: {start: PipelineStart}) {
     const controls = usePipelineSetup(selection.pipeline);
     const needs = controls.setup && pipelineNeeds(controls.setup, selection);
-    return <TrackerSettingsDialog compact title="Downloads for tracking" onClose={() => answer(false)} footer={<>
-        <ButtonSm text="Cancel" className="secondary" onClick={() => answer(false)}/>
+    const cancel = () => {
+        controls.unqueue();
+        if (isDownloading(controls.download)) void controls.run(cancelPipelineDownload);
+        answer(false);
+    };
+    return <TrackerSettingsDialog compact title="Downloads for tracking" onClose={cancel} footer={<>
+        <ButtonSm text="Cancel" className="secondary" onClick={cancel}/>
         <DownloadBothButton selection={selection} controls={controls}/>
         <ButtonSm text="Start" className="primary accent" textColor="text-white"
             disabled={needs === null || needs.required || isDownloading(controls.download) || controls.queued !== null} onClick={() => {
-                if (needs?.offer) declineOffer(needs.offer.key);
+                if (needs?.offer) declineOffer(needs.offer.key, controls.download);
                 answer(true);
             }}/>
     </>}>

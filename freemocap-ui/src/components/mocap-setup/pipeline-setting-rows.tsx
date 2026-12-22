@@ -10,6 +10,7 @@ import {
     allowExecutionProvider, cancelPipelineDownload, downloadModelFiles, installExecutionProvider, isDownloading, megabytes,
     type PipelineDownload, type PipelineExecutionProvider, type PipelineSetup,
 } from '@/services/server/pipeline-setup';
+import {forgetDeclinedOffer} from '@/services/server/pipeline-start';
 import {DEFAULT_PIPELINE_SELECTION, PIPELINE_OPTIONS, pipelineLabel, type PipelineName, type PipelineSelection} from '@/types/pipeline-selection';
 import {CONFIDENCE_INFO} from './detector-setting-rows';
 
@@ -70,7 +71,10 @@ export type DownloadControls = Pick<ReturnType<typeof usePipelineSetup>, 'setup'
 export const modelFilesDownload = (pipeline: PipelineName): QueuedDownload =>
     ({kind: 'model_files', command: () => downloadModelFiles(pipeline)});
 export const providerDownload = (key: string): QueuedDownload =>
-    ({kind: 'execution_provider', command: () => installExecutionProvider(key)});
+    ({kind: 'execution_provider', command: () => {
+        forgetDeclinedOffer();
+        return installExecutionProvider(key);
+    }});
 
 /** The provider that the user can install for this choice. `null` is Auto. */
 export function installableProvider(setup: PipelineSetup | null, chosen: string | null): PipelineExecutionProvider | undefined {

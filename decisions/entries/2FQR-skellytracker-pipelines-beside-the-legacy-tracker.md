@@ -5,8 +5,8 @@
 ## Decision
 
 1. **Two engines.** `tracking_pipeline` (realtime) and `trackingPipeline` (posthoc) hold a `PipelineSelection`. With none,
-   the legacy `Tracker` runs. The server default is none. The UI default is the pipeline "Standard", and the UI offers the
-   legacy tracker.
+   the legacy `Tracker` runs. The server default is none. The UI default is the pipeline `standard` (YOLOX+RTMW), and the UI
+   offers the legacy tracker.
 2. **Pipeline names.** The settings and the API use the names of `PIPELINES` in `freemocap/core/tracking/pipeline_tracker.py`,
    not the pipeline keys of SkellyTracker. SkellyTracker sets the models and their sizes.
 3. **Same output.** A pipeline gives the point names and the layout of the legacy preset. Mappings, streaming and saved
@@ -31,8 +31,9 @@
 
 ## Consequences
 
-- The installer workflow still names the removed dependency groups. It needs its own change before a release.
-- The first run of a pipeline needs a download of its model files, which the user starts in the settings.
+- There is one installer for each system, with no CPU and CUDA variants. The app downloads the GPU providers.
+- The first run of a pipeline needs a download of its model files, which the user starts in the settings or in
+  the pop-up that opens at the start of tracking.
 
 ## Alternatives rejected
 

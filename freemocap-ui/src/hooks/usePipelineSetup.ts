@@ -13,14 +13,16 @@ export interface QueuedDownload {kind: PipelineDownload['kind']; command: Pipeli
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-/** What the connected server says about a pipeline. It is read again when a download ends. */
-export function usePipelineSetup(pipeline: PipelineName | null) {
+/** What the connected server says about a pipeline. It is read again when a download ends. `first` is shown until the first answer. */
+export function usePipelineSetup(pipeline: PipelineName | null, first: PipelineSetup | null = null) {
     const {isConnected, serverPid, trackingPipelines} = useAppSelector(state => state.connection);
-    const [setup, setSetup] = useState<PipelineSetup | null>(null);
-    const [download, setDownload] = useState<PipelineDownload | null>(null);
+    const [answer, setSetup] = useState<PipelineSetup | null>(null);
+    const [current, setDownload] = useState<PipelineDownload | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [queued, setQueued] = useState<QueuedDownload | null>(null);
     const [revision, setRevision] = useState(0);
+    const setup = answer ?? first;
+    const download = answer ? current : current ?? first?.download ?? null;
 
     useEffect(() => {
         setSetup(null);

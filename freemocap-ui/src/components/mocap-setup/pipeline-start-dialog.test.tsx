@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import {beforeEach, test} from 'node:test';
 import {renderToStaticMarkup} from 'react-dom/server';
+import {Provider} from 'react-redux';
+import {usePipelineSetup} from '@/hooks/usePipelineSetup';
 import {store} from '@/store';
 import type {PipelineDownload, PipelineExecutionProvider, PipelineSetup} from '@/services/server/pipeline-setup';
 import {declineOffer, forgetDeclinedOffer, pipelineNeeds, waitForPipelineDownloads, waitingPipelineStart} from '@/services/server/pipeline-start';
@@ -71,6 +73,19 @@ test('a start of real-time processing with no models asks, and a cancel sends no
     assert.equal(waitingPipelineStart(), null);
     assert.equal(store.getState().realtime.error, null);
     assert.equal(store.getState().realtime.isLoading, false);
+});
+
+test('the dialog opens with the answer that the start got, so it does not wait for a second one', async () => {
+    serve(NO_MODELS);
+    const start = waitForPipelineDownloads(AUTO);
+    const waiting = (await opened())!;
+    // A static render runs no effects, so the request of the hook never gets an answer here.
+    const Opened = () => <PipelineStartBody selection={AUTO} controls={usePipelineSetup(AUTO.pipeline, waiting.setup)}/>;
+    const html = renderToStaticMarkup(<Provider store={store}><Opened/></Provider>);
+    waiting.answer(true);
+    await start;
+    assert.doesNotMatch(html, /Reading what this computer has/);
+    assert.match(html, /needs its downloads.*>Download</s);
 });
 
 test('the start goes on after the answer Start, and a declined offer does not come back', async () => {

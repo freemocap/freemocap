@@ -36,8 +36,8 @@ export function DownloadBothButton({selection, controls: {setup, download, queue
         onClick={() => void start(modelFilesDownload(selection.pipeline), providerDownload(provider.key))}/>;
 }
 
-function WaitingStart({start: {selection, answer}}: {start: PipelineStart}) {
-    const controls = usePipelineSetup(selection.pipeline);
+function WaitingStart({start: {selection, setup, answer}}: {start: PipelineStart}) {
+    const controls = usePipelineSetup(selection.pipeline, setup);
     const needs = controls.setup && pipelineNeeds(controls.setup, selection);
     const cancel = () => {
         controls.unqueue();

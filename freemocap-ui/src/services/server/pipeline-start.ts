@@ -27,6 +27,8 @@ export function pipelineNeeds(setup: PipelineSetup, {execution_provider: chosen}
 
 export interface PipelineStart {
     selection: PipelineSelection;
+    /** What the server said when the start had to wait. */
+    setup: PipelineSetup;
     answer: (start: boolean) => void;
 }
 
@@ -60,6 +62,6 @@ export async function waitForPipelineDownloads(selection: PipelineSelection): Pr
     const {required, offer, installing} = pipelineNeeds(setup, selection);
     if (!required && !installing && (offer === null || localStorage.getItem(DECLINED_KEY) === offer.key)) return;
     waiting?.answer(false);
-    const start = await new Promise<boolean>(resolve => show({selection, answer: value => {show(null); resolve(value);}}));
+    const start = await new Promise<boolean>(resolve => show({selection, setup, answer: value => {show(null); resolve(value);}}));
     if (!start) throw new StartupStoppedError('The start was cancelled.');
 }

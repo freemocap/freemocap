@@ -20,3 +20,7 @@ beartype_this_package()
 # Near-zero steady-state overhead — handlers stay dormant until a fatal signal actually fires.
 import faulthandler
 faulthandler.enable()
+
+# Spawned workers re-import this package, so this covers them too.
+from freemocap.system.windows_power_throttling import refuse_execution_speed_throttling
+refuse_execution_speed_throttling()

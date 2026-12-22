@@ -1,5 +1,5 @@
 // The rows that choose a SkellyTracker pipeline, for the realtime and the posthoc tracking settings.
-import {useEffect, useState, type ReactNode} from 'react';
+import type {ReactNode} from 'react';
 import SettingRow from '@/components/common/settings-layout/setting-row';
 import SettingSelectInput from '@/components/common/settings-layout/setting-select-input';
 import SettingToggleSwitch from '@/components/common/settings-layout/setting-toggle-switch';
@@ -123,8 +123,8 @@ export function ModelFilesNote({pipeline, controls, showReady = false}: {
 }
 
 /** What the chosen execution provider needs before it runs. `null` is Auto. */
-export function ProviderNote({chosen, controls, onWant, showReady = false}: {
-    chosen: string | null; controls: DownloadControls; onWant?: (key: string) => void; showReady?: boolean;
+export function ProviderNote({chosen, controls, showReady = false}: {
+    chosen: string | null; controls: DownloadControls; showReady?: boolean;
 }) {
     const {setup, download, run, start, queued} = controls;
     const row = (key: string | null) => setup?.execution_providers.find(provider => provider.key === key);
@@ -136,10 +136,7 @@ export function ProviderNote({chosen, controls, onWant, showReady = false}: {
     return <>
         {setup && chosen !== null && !shown && <p className="settings-note settings-note-error">{chosen} is not on this computer. Select another execution provider in the 2D tracking settings.</p>}
         {running || waiting ? <DownloadNote controls={controls} running={running} waiting={waiting}/>
-            : install ? <Offer button="Install" onClick={() => {
-                if (chosen !== null) onWant?.(chosen);
-                void start(providerDownload(install.key));
-            }}>
+            : install ? <Offer button="Install" onClick={() => void start(providerDownload(install.key))}>
                 {chosen === null
                     ? `Tracking uses ${row(setup?.auto ?? null)?.label}. To use your graphics card, install ${install.label} (${megabytes(install.download_bytes)}).`
                     : `${install.label} is a download of ${megabytes(install.download_bytes)}. ${install.description}`}
@@ -149,10 +146,7 @@ export function ProviderNote({chosen, controls, onWant, showReady = false}: {
         {mine && download.state === 'failed' && <p className="settings-note settings-note-error" role="alert">{downloadText(download, setup)}</p>}
         {chosen === null && setup?.auto_note && <p className="settings-note">{setup.auto_note}</p>}
         {shown && !shown.usable && shown.installed !== false && (shown.blocked || shown.experimental
-            ? <Offer button="Use it" onClick={() => {
-                onWant?.(shown.key);
-                void run(() => allowExecutionProvider(shown.key));
-            }}>
+            ? <Offer button="Use it" onClick={() => void run(() => allowExecutionProvider(shown.key))}>
                 {shown.blocked ? `${shown.label} failed on this computer, so it is stopped.`
                     : `${shown.label} is experimental. ${shown.description}`}
             </Offer> : <p className="settings-note settings-note-error">{shown.reason}</p>)}
@@ -169,32 +163,15 @@ interface PipelineRowsProps {
 /** The rows of the new pipelines. Everything arrives through props. */
 export function PipelineRows({selection, onChange, context, controls}: PipelineRowsProps) {
     const {setup} = controls;
-    // A provider that must be installed or allowed first. The running selection changes when it is usable.
-    const [wanted, setWanted] = useState<string | null>(null);
     const providers = setup?.execution_providers ?? [];
     const row = (key: string | null) => providers.find(provider => provider.key === key);
-    const wantedIsUsable = row(wanted)?.usable ?? false;
-    useEffect(() => {
-        if (wanted === null || !wantedIsUsable) return;
-        setWanted(null);
-        onChange({...selection, execution_provider: wanted, device: null});
-    }, [wanted, wantedIsUsable, onChange, selection]);
-
-    const chosen = wanted ?? selection.execution_provider;
-    const shown = row(chosen);
-    const devices = row(selection.execution_provider ?? setup?.auto ?? null)?.devices ?? [];
-    const chooseProvider = (key: string) => {
-        const provider = row(key);
-        if (key === AUTO || provider?.usable || !provider) {
-            setWanted(null);
-            onChange({...selection, execution_provider: key === AUTO ? null : key, device: null});
-        } else setWanted(key);
-    };
+    const chosen = selection.execution_provider;
+    const devices = row(chosen ?? setup?.auto ?? null)?.devices ?? [];
     const option = (label: string, value: string) => ({label, value});
     const providerOptions = [option(setup ? `Auto (${row(setup.auto)?.label ?? setup.auto})` : 'Auto', AUTO),
         ...providers.map(provider => option(providerOptionLabel(provider), provider.key))];
     // A saved choice stays visible, also when this server does not have it.
-    if (chosen !== null && !shown) providerOptions.push(option(setup ? `${chosen} (not on this computer)` : chosen, chosen));
+    if (chosen !== null && !row(chosen)) providerOptions.push(option(setup ? `${chosen} (not on this computer)` : chosen, chosen));
 
     return <>
         <SettingRow promoted={context === 'posthoc'} label="Pipeline" info={PIPELINE_INFO}
@@ -207,8 +184,9 @@ export function PipelineRows({selection, onChange, context, controls}: PipelineR
         {(setup?.uses_execution_provider ?? !['mediapipe', 'hands'].includes(selection.pipeline)) && <>
             <SettingRow label="Execution provider" info={PROVIDER_INFO}
                 control={<SettingSelectInput label="Execution provider" value={chosen ?? AUTO} options={providerOptions}
-                    onChange={chooseProvider}/>}/>
-            <ProviderNote chosen={chosen} controls={controls} onWant={setWanted}/>
+                    // Also one that is not installed: the start then asks for it.
+                    onChange={key => onChange({...selection, execution_provider: key === AUTO ? null : key, device: null})}/>}/>
+            <ProviderNote chosen={chosen} controls={controls}/>
             {devices.length > 1 && <SettingRow label="Graphics card" info={DEVICE_INFO}
                 control={<SettingSelectInput label="Graphics card" value={selection.device ?? AUTO}
                     options={[option('Auto', AUTO), ...devices.map(device => option(device.name ?? device.key, device.key))]}

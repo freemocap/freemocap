@@ -1,5 +1,6 @@
 // Run: node src/components/realtime-processing/run-realtime-processing-tests.mjs
 import assert from 'node:assert/strict';
+import type {ReactElement, ReactNode} from 'react';
 import {test} from 'node:test';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {store} from '@/store';
@@ -66,6 +67,21 @@ test('a provider that failed here stays selected and can be used again', () => {
     const html = rows(setupWith({execution_providers: [{...CUDA, usable: false, blocked: true}, CPU]}), {selection: {execution_provider: 'cuda'}});
     assert.match(html, /<option value="cuda" selected="">NVIDIA CUDA \(stopped after a failure\)/);
     assert.match(html, />Use it</);
+});
+
+test('a provider that is not installed is saved when it is picked, so a start cannot use another one unseen', () => {
+    const saved: PipelineSelection[] = [];
+    const tree = PipelineRows({selection: DEFAULT_PIPELINE_SELECTION, onChange: selection => saved.push(selection), context: 'posthoc',
+        controls: {setup: setupWith({auto: 'cpu', execution_providers: [{...CUDA, usable: false, installed: false}, CPU]}), download: null,
+            error: null, queued: null, run: async () => true, start: async () => {}, unqueue: () => {}}});
+    const find = (node: ReactNode): ReactElement<any> | undefined => {
+        if (Array.isArray(node)) return node.map(find).find(Boolean);
+        const element = node as ReactElement<any> | null;
+        if (!element?.props) return undefined;
+        return element.props.label === 'Execution provider' ? element.props.control : find(element.props.children);
+    };
+    find(tree)!.props.onChange('cuda');
+    assert.deepEqual(saved, [{...DEFAULT_PIPELINE_SELECTION, execution_provider: 'cuda'}]);
 });
 
 test('a CPU pipeline has no provider rows, and recordings have no hands-only pipeline', () => {

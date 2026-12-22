@@ -10,6 +10,7 @@ import {fetchTaskSnapshot} from "@/store/slices/pipelines/pipelines-thunks";
 import {selectLoadedCalibration} from "@/store/slices/calibration";
 
 import type {StageSelection} from '@/services/recording/posthoc-processing';
+import {waitForPipelineDownloads} from '@/services/server/pipeline-start';
 
 export function waitsForCalibration({mocap: {config}, calibration}: RootState): boolean {
     return (config.detectorType !== 'dlc' || Boolean(config.dlcTriangulationEnabled)) && calibration.loadRequestId !== null;
@@ -325,6 +326,9 @@ export const processMocapRecording = createAsyncThunk<
 >(
     'mocap/processMocapRecording',
     async (selection, { getState, rejectWithValue, dispatch }) => {
+        const {trackingPipeline} = getState().mocap.config;
+        const tracks = !selection || selection.startStage === 'observations';
+        if (trackingPipeline && tracks) await waitForPipelineDownloads(trackingPipeline);
         try {
             const state = getState();
             const mocapRecordingDirectory = selectMocapRecordingPath(state);

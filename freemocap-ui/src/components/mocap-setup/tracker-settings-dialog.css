@@ -27,6 +27,12 @@
   color: var(--color-text-primary);
 }
 
+/* A short question, not a settings window. */
+.tracker-settings-modal.compact {
+  width: min(560px, calc(100vw - 48px));
+  height: min(340px, calc(100dvh - 48px));
+}
+
 /* The window takes focus so keyboard users start inside it; it is not a control. */
 .tracker-settings-modal:focus {
   outline: none;
@@ -65,4 +71,9 @@
   .tracker-settings-body {
     padding: 12px;
   }
+}
+
+.tracker-settings-footer .button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

@@ -10,6 +10,7 @@ import {loadRealtimeCalibrationDefault} from '@/store/slices/calibration/calibra
 import {getDetailedErrorMessage} from '@/store/slices/thunk-helpers';
 import {realtimeExecutionSettings} from './realtime-settings';
 import {checkStartupStopped} from '@/services/server/startup-stopped';
+import {waitForPipelineDownloads} from '@/services/server/pipeline-start';
 
 export const applyRealtimePipeline = createAsyncThunk<
     PipelineApplyResponse,
@@ -18,7 +19,9 @@ export const applyRealtimePipeline = createAsyncThunk<
 >(
     'realtime/apply',
     async (realtimeConfig, {getState, dispatch}) => {
-        const isDlc = realtimeConfig.camera_node_config.detector_type === 'dlc';
+        const {tracking_pipeline, skeleton_tracking_enabled, detector_type} = realtimeConfig.camera_node_config;
+        if (tracking_pipeline && skeleton_tracking_enabled && detector_type !== 'dlc') await waitForPipelineDownloads(tracking_pipeline);
+        const isDlc = detector_type === 'dlc';
         if ((!isDlc || realtimeConfig.aggregator_config.triangulation_enabled) && getState().calibration.loadRequestId) throw new Error('Wait for the selected calibration to finish loading.');
         // Null is the product's default-calibration selection. The backend also
         // resolves null independently; load it here to keep the displayed file

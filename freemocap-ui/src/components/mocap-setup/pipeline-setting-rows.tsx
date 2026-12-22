@@ -64,6 +64,65 @@ export function downloadText(download: PipelineDownload, setup: PipelineSetup | 
     return `Downloading ${name}: ${megabytes(download.bytes_done)}${total}`;
 }
 
+export type PipelineCommand = () => Promise<PipelineDownload | null | void>;
+
+/** The model files that a pipeline still needs, or the download that runs now. */
+export function ModelFilesNote({pipeline, setup, download, error, run}: {
+    pipeline: PipelineName; setup: PipelineSetup | null; download: PipelineDownload | null; error: string | null;
+    run: (command: PipelineCommand) => void;
+}) {
+    return <>
+        {isDownloading(download) ? <div className="settings-note settings-note-dismissable settings-note-offer" role="status">
+            <span>{downloadText(download, setup)}</span>
+            <ButtonSm text="Cancel" className="setting-action-button" onClick={() => run(cancelPipelineDownload)}/>
+        </div> : setup?.missing_description ? <div className="settings-note settings-note-dismissable settings-note-offer" role="status">
+            <span>The description of this pipeline is not on this computer. Get it from huggingface.co (less than 1 MB) to see the size and the licence of its model files.</span>
+            <ButtonSm text="Get description" className="setting-action-button" onClick={() => run(() => downloadModelFiles(pipeline))}/>
+        </div> : setup && setup.missing_files.length > 0 && <div className="settings-note settings-note-dismissable settings-note-offer" role="status">
+            <span>This pipeline needs {setup.missing_files.length} model files
+                ({megabytes(setup.missing_bytes)}) from {setup.missing_hosts.join(', ')}.
+                {' '}Licence: {[...new Set(setup.missing_files.map(file => file.licence ?? 'not known'))].join(', ')}.</span>
+            <ButtonSm text="Download" className="setting-action-button" onClick={() => run(() => downloadModelFiles(pipeline))}/>
+        </div>}
+        {download?.state === 'failed' && <p className="settings-note settings-note-error" role="alert">{downloadText(download, setup)}</p>}
+        {error && <p className="settings-note settings-note-error" role="alert">{error}</p>}
+    </>;
+}
+
+/** What the chosen execution provider needs before it runs. `null` is Auto. */
+export function ProviderNote({chosen, setup, download, run, onWant}: {
+    chosen: string | null; setup: PipelineSetup | null; download: PipelineDownload | null;
+    run: (command: PipelineCommand) => void; onWant?: (key: string) => void;
+}) {
+    const row = (key: string | null) => setup?.execution_providers.find(provider => provider.key === key);
+    const shown = row(chosen);
+    const install = chosen === null ? row(setup?.auto_install ?? null) : shown?.installed === false ? shown : undefined;
+    return <>
+        {setup && chosen !== null && !shown && <p className="settings-note settings-note-error">{chosen} is not on this computer. Select another execution provider in the 2D tracking settings.</p>}
+        {install && !isDownloading(download) && <div className="settings-note settings-note-dismissable settings-note-offer" role="status">
+            <span>{chosen === null
+                ? `Tracking uses ${row(setup?.auto ?? null)?.label}. To use your graphics card, install ${install.label} (${megabytes(install.download_bytes)}).`
+                : `${install.label} is a download of ${megabytes(install.download_bytes)}. ${install.description}`}
+                {' '}Licences: {install.licences.map((licence, index) => <span key={licence.url}>{index > 0 && ', '}
+                    <a href={licence.url} target="_blank" rel="noreferrer">{licence.name}</a></span>)}</span>
+            <ButtonSm text="Install" className="setting-action-button" onClick={() => {
+                if (chosen !== null) onWant?.(chosen);
+                run(() => installExecutionProvider(install.key));
+            }}/>
+        </div>}
+        {chosen === null && setup?.auto_note && <p className="settings-note">{setup.auto_note}</p>}
+        {shown && !shown.usable && shown.installed !== false && (shown.blocked || shown.experimental
+            ? <div className="settings-note settings-note-dismissable settings-note-offer" role="status">
+                <span>{shown.blocked ? `${shown.label} failed on this computer, so it is stopped.`
+                    : `${shown.label} is experimental. ${shown.description}`}</span>
+                <ButtonSm text="Use it" className="setting-action-button" onClick={() => {
+                    onWant?.(shown.key);
+                    run(() => allowExecutionProvider(shown.key));
+                }}/>
+            </div> : <p className="settings-note settings-note-error">{shown.reason}</p>)}
+    </>;
+}
+
 interface PipelineRowsProps {
     selection: PipelineSelection;
     onChange: (selection: PipelineSelection) => void;
@@ -71,7 +130,7 @@ interface PipelineRowsProps {
     setup: PipelineSetup | null;
     download: PipelineDownload | null;
     error: string | null;
-    run: (command: () => Promise<PipelineDownload | null | void>) => void;
+    run: (command: PipelineCommand) => void;
 }
 
 /** The rows of the new pipelines. Everything arrives through props. */
@@ -90,7 +149,6 @@ export function PipelineRows({selection, onChange, context, setup, download, err
     const chosen = wanted ?? selection.execution_provider;
     const shown = row(chosen);
     const devices = row(selection.execution_provider ?? setup?.auto ?? null)?.devices ?? [];
-    const install = chosen === null ? row(setup?.auto_install ?? null) : shown?.installed === false ? shown : undefined;
     const chooseProvider = (key: string) => {
         const provider = row(key);
         if (key === AUTO || provider?.usable || !provider) {
@@ -110,46 +168,13 @@ export function PipelineRows({selection, onChange, context, setup, download, err
                 options={context === 'posthoc' ? PIPELINE_OPTIONS.filter(item => item.value !== 'hands') : PIPELINE_OPTIONS}
                 onChange={(pipeline: PipelineName) => onChange({...selection, pipeline})}/>}/>
 
-        {isDownloading(download) ? <div className="settings-note settings-note-dismissable settings-note-offer" role="status">
-            <span>{downloadText(download, setup)}</span>
-            <ButtonSm text="Cancel" className="setting-action-button" onClick={() => run(cancelPipelineDownload)}/>
-        </div> : setup?.missing_description ? <div className="settings-note settings-note-dismissable settings-note-offer" role="status">
-            <span>The description of this pipeline is not on this computer. Get it from huggingface.co (less than 1 MB) to see the size and the licence of its model files.</span>
-            <ButtonSm text="Get description" className="setting-action-button" onClick={() => run(() => downloadModelFiles(selection.pipeline))}/>
-        </div> : setup && setup.missing_files.length > 0 && <div className="settings-note settings-note-dismissable settings-note-offer" role="status">
-            <span>This pipeline needs {setup.missing_files.length} model files
-                ({megabytes(setup.missing_bytes)}) from {setup.missing_hosts.join(', ')}.
-                {' '}Licence: {[...new Set(setup.missing_files.map(file => file.licence ?? 'not known'))].join(', ')}.</span>
-            <ButtonSm text="Download" className="setting-action-button" onClick={() => run(() => downloadModelFiles(selection.pipeline))}/>
-        </div>}
-        {download?.state === 'failed' && <p className="settings-note settings-note-error" role="alert">{downloadText(download, setup)}</p>}
-        {error && <p className="settings-note settings-note-error" role="alert">{error}</p>}
+        <ModelFilesNote pipeline={selection.pipeline} setup={setup} download={download} error={error} run={run}/>
 
         {(setup?.uses_execution_provider ?? !['mediapipe', 'hands'].includes(selection.pipeline)) && <>
             <SettingRow label="Execution provider" info={PROVIDER_INFO}
                 control={<SettingSelectInput label="Execution provider" value={chosen ?? AUTO} options={providerOptions}
                     onChange={chooseProvider}/>}/>
-            {install && !isDownloading(download) && <div className="settings-note settings-note-dismissable settings-note-offer" role="status">
-                <span>{chosen === null
-                    ? `Tracking uses ${row(setup?.auto ?? null)?.label}. To use your graphics card, install ${install.label} (${megabytes(install.download_bytes)}).`
-                    : `${install.label} is a download of ${megabytes(install.download_bytes)}. ${install.description}`}
-                    {' '}Licences: {install.licences.map((licence, index) => <span key={licence.url}>{index > 0 && ', '}
-                        <a href={licence.url} target="_blank" rel="noreferrer">{licence.name}</a></span>)}</span>
-                <ButtonSm text="Install" className="setting-action-button" onClick={() => {
-                    if (chosen !== null) setWanted(chosen);
-                    run(() => installExecutionProvider(install.key));
-                }}/>
-            </div>}
-            {chosen === null && setup?.auto_note && <p className="settings-note">{setup.auto_note}</p>}
-            {shown && !shown.usable && shown.installed !== false && (shown.blocked || shown.experimental
-                ? <div className="settings-note settings-note-dismissable settings-note-offer" role="status">
-                    <span>{shown.blocked ? `${shown.label} failed on this computer, so it is stopped.`
-                        : `${shown.label} is experimental. ${shown.description}`}</span>
-                    <ButtonSm text="Use it" className="setting-action-button" onClick={() => {
-                        setWanted(shown.key);
-                        run(() => allowExecutionProvider(shown.key));
-                    }}/>
-                </div> : <p className="settings-note settings-note-error">{shown.reason}</p>)}
+            <ProviderNote chosen={chosen} setup={setup} download={download} run={run} onWant={setWanted}/>
             {devices.length > 1 && <SettingRow label="Graphics card" info={DEVICE_INFO}
                 control={<SettingSelectInput label="Graphics card" value={selection.device ?? AUTO}
                     options={[option('Auto', AUTO), ...devices.map(device => option(device.name ?? device.key, device.key))]}

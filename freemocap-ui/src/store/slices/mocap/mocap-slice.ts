@@ -1,3 +1,4 @@
+import {isStartupStopped} from '@/services/server/startup-stopped';
 import type {ExecutionProviderName} from '@/types/execution-provider';
 import {migrateExportSettings} from '@/store/export-settings-migration';
 import {CameraMatchingOptions, defaultCameraMatchingOptions} from '@/types/camera-matching';
@@ -467,7 +468,7 @@ export const mocapSlice = createSlice({
             })
             .addCase(processMocapRecording.rejected, (state, action) => {
                 state.isLoading = false;
-                state.error = action.payload || 'Failed to process recording';
+                state.error = isStartupStopped(action.error) ? null : action.payload || 'Failed to process recording';
             });
 
     },

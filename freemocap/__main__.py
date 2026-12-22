@@ -134,6 +134,9 @@ async def _run_application(force_preferred_port, log_relay, producers_stopped, *
             # CBOR frame again adds synchronous send work on the API event loop.
             ws_per_message_deflate=False,
             reload=False,
+            # A paused video keeps its connection open, and Uvicorn waits for it forever, also after a second Ctrl+C.
+            # Keep this well under the 10 s after which the desktop app kills the backend.
+            timeout_graceful_shutdown=3,
         )
         server = uvicorn.Server(config)
 

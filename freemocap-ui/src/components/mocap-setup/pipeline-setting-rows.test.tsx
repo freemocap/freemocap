@@ -23,7 +23,8 @@ const JOB: PipelineDownload = {
 };
 const rows = (setup: PipelineSetup | null, more: {selection?: Partial<PipelineSelection>; context?: 'realtime' | 'posthoc'; download?: PipelineDownload} = {}) =>
     renderToStaticMarkup(<PipelineRows selection={{...DEFAULT_PIPELINE_SELECTION, ...more.selection}} onChange={() => {}}
-        context={more.context ?? 'realtime'} setup={setup} download={more.download ?? null} error={null} run={() => {}}/>);
+        context={more.context ?? 'realtime'} controls={{setup, download: more.download ?? null, error: null, queued: null,
+            run: async () => true, start: async () => {}, unqueue: () => {}}}/>);
 
 test('Auto names the provider that it selects, and a ready setup offers no download', () => {
     const html = rows(setupWith());

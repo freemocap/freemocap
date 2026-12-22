@@ -24,6 +24,8 @@ export interface PipelineSetup {
     download: PipelineDownload | null;
 }
 
+export type PipelineCommand = () => Promise<PipelineDownload | null | void>;
+
 const JSON_HEADERS = {'Content-Type': 'application/json'};
 
 async function read<T>(request: Promise<Response>): Promise<T> {

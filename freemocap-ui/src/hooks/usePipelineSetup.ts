@@ -1,11 +1,16 @@
 import {useCallback, useEffect, useState} from 'react';
 import {
-    isDownloading, requestPipelineDownload, requestPipelineSetup, type PipelineDownload, type PipelineSetup,
+    isDownloading, requestPipelineDownload, requestPipelineSetup, type PipelineCommand, type PipelineDownload,
+    type PipelineSetup,
 } from '@/services/server/pipeline-setup';
 import {useAppSelector} from '@/store/hooks';
 import type {PipelineName} from '@/types/pipeline-selection';
 
 const POLL_MS = 1000;
+
+/** A download that starts when the running one ends: the server runs one at a time. */
+export interface QueuedDownload {kind: PipelineDownload['kind']; command: PipelineCommand}
+
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 /** What the connected server says about a pipeline. It is read again when a download ends. */
@@ -14,12 +19,14 @@ export function usePipelineSetup(pipeline: PipelineName | null) {
     const [setup, setSetup] = useState<PipelineSetup | null>(null);
     const [download, setDownload] = useState<PipelineDownload | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [queued, setQueued] = useState<QueuedDownload | null>(null);
     const [revision, setRevision] = useState(0);
 
     useEffect(() => {
         setSetup(null);
         setDownload(null);
         setError(null);
+        setQueued(null);
     }, [pipeline, isConnected, serverPid]);
 
     useEffect(() => {
@@ -35,6 +42,7 @@ export function usePipelineSetup(pipeline: PipelineName | null) {
         return () => controller.abort();
     }, [pipeline, isConnected, serverPid, revision]);
 
+    const failed = download?.state === 'failed';
     const downloading = isDownloading(download);
     useEffect(() => {
         if (!isConnected || !downloading) return;
@@ -50,16 +58,32 @@ export function usePipelineSetup(pipeline: PipelineName | null) {
     }, [isConnected, downloading]);
 
     /** Run a command of the user, show its error, and read the setup again. */
-    const run = useCallback(async (command: () => Promise<PipelineDownload | null | void>) => {
+    const run = useCallback(async (command: PipelineCommand): Promise<boolean> => {
         setError(null);
         try {
             const result = await command();
             if (result) setDownload(result);
             setRevision(value => value + 1);
+            return true;
         } catch (reason) {
             setError(message(reason));
+            return false;
         }
     }, []);
 
-    return {setup, download, error, run};
+    useEffect(() => {
+        if (queued === null || downloading) return;
+        setQueued(null);
+        // After a failure the user decides first, so that its message stays on the screen.
+        if (!failed) void run(queued.command);
+    }, [queued, downloading, failed, run]);
+
+    /** Start downloads in this order. They wait for a download that runs already. */
+    const start = useCallback(async (first: QueuedDownload, second?: QueuedDownload) => {
+        if (downloading) setQueued(first);
+        else if (await run(first.command) && second) setQueued(second);
+    }, [downloading, run]);
+    const unqueue = useCallback(() => setQueued(null), []);
+
+    return {setup, download, error, run, start, queued: queued?.kind ?? null, unqueue};
 }

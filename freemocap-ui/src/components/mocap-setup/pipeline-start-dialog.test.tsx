@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import {beforeEach, test} from 'node:test';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {store} from '@/store';
-import type {PipelineExecutionProvider, PipelineSetup} from '@/services/server/pipeline-setup';
+import type {PipelineDownload, PipelineExecutionProvider, PipelineSetup} from '@/services/server/pipeline-setup';
 import {declineOffer, pipelineNeeds, waitForPipelineDownloads, waitingPipelineStart} from '@/services/server/pipeline-start';
 import {applyRealtimePipeline} from '@/store/slices/realtime';
 import {DEFAULT_PIPELINE_SELECTION} from '@/types/pipeline-selection';
-import {PipelineStartBody} from './pipeline-start-dialog';
+import type {DownloadControls} from './pipeline-setting-rows';
+import {DownloadBothButton, PipelineStartBody} from './pipeline-start-dialog';
 
 const provider = (key: string, more: Partial<PipelineExecutionProvider> = {}): PipelineExecutionProvider => ({
     key, label: key.toUpperCase(), description: '', usable: true, experimental: false, installed: null, blocked: false,
@@ -21,6 +22,14 @@ const READY: PipelineSetup = {
 const NO_MODELS: PipelineSetup = {...READY, missing_bytes: 4.96e8, missing_hosts: ['huggingface.co'],
     missing_files: [{filename: 'a.onnx', model: 'a', bytes: 4.96e8, licence: 'Apache-2.0'}]};
 const AUTO = DEFAULT_PIPELINE_SELECTION;
+
+const controls = (setup: PipelineSetup, more: Partial<DownloadControls> = {}): DownloadControls => ({
+    setup, download: null, error: null, queued: null, run: async () => true, start: async () => {}, unqueue: () => {}, ...more,
+});
+const body = (setup: PipelineSetup, more?: Partial<DownloadControls>) => renderToStaticMarkup(
+    <PipelineStartBody selection={AUTO} controls={controls(setup, more)}/>);
+const both = (setup: PipelineSetup, more?: Partial<DownloadControls>) => renderToStaticMarkup(
+    <DownloadBothButton selection={AUTO} controls={controls(setup, more)}/>);
 
 let requests: string[] = [];
 const serve = (setup: PipelineSetup | null) => {
@@ -82,9 +91,29 @@ test('a ready computer, and a server that cannot answer, start with no question'
 });
 
 test('the dialog says what is needed and offers the download', () => {
-    const body = (setup: PipelineSetup) => renderToStaticMarkup(
-        <PipelineStartBody selection={AUTO} setup={setup} download={null} error={null} run={() => {}}/>);
     assert.match(body(NO_MODELS), /Standard pipeline needs its downloads.*496 MB.*>Download</s);
     assert.match(body({...READY, auto_install: 'cuda'}), /ready to start.*>Install</s);
     assert.match(body(READY), /Everything is ready/);
+});
+
+test('both sections stay on the screen while one of them works, waits or is done', () => {
+    const missing = {...NO_MODELS, auto_install: 'cuda'};
+    const job = (kind: PipelineDownload['kind'], name: string): PipelineDownload =>
+        ({kind, name, state: 'running', phase: 'download', bytes_done: 1e8, bytes_total: 4.96e8, error: null});
+    const models = job('model_files', 'standard');
+    assert.match(body(missing, {download: models}), /Downloading the Standard model files: 100 MB.*>Cancel<.*>Install</s);
+    assert.match(body(missing, {download: models, queued: 'execution_provider'}), /Downloading the Standard.*Waiting for the other download/s);
+    assert.match(body(missing, {download: job('execution_provider', 'cuda')}), />Download<.*Downloading CUDA: 100 MB.*>Cancel</s);
+    assert.match(body({...READY, auto_install: 'cuda'}, {download: job('execution_provider', 'cuda')}),
+        /model files are on this computer.*Downloading CUDA/s);
+    assert.match(body(READY), /model files are on this computer.*Tracking uses CPU/s);
+});
+
+test('one button gets both, only while both are missing and nothing runs', async () => {
+    const missing = {...NO_MODELS, auto_install: 'cuda', execution_providers: [
+        provider('cuda', {usable: false, installed: false, download_bytes: 1.04e8}), provider('cpu')]};
+    assert.match(both(missing), />Download and install both \(600 MB\)</);
+    assert.equal(both(missing, {queued: 'execution_provider'}), '');
+    assert.equal(both(NO_MODELS), '');
+    assert.equal(both({...missing, missing_files: []}), '');
 });

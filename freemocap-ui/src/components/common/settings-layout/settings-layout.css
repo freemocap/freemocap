@@ -329,7 +329,8 @@
   pointer-events: none;
 }
 
-.setting-select-input select {
+.setting-select-input select,
+.pipeline-select-button {
   appearance: none;
   width: 100%;
   padding: 8px 30px 8px 11px;
@@ -346,13 +347,93 @@
   cursor: pointer;
 }
 
-.setting-select-input select:hover {
+.setting-select-input select:hover,
+.pipeline-select-button:hover {
   border-color: var(--color-text-disabled);
 }
 
 .setting-select-input select:disabled {
   cursor: not-allowed;
   color: var(--color-text-disabled);
+}
+
+.pipeline-select-button,
+.pipeline-select-list [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+}
+
+.pipeline-select {
+  anchor-scope: --pipeline-select;
+}
+
+.pipeline-select-button {
+  anchor-name: --pipeline-select;
+}
+
+.pipeline-select .icon {
+  flex: none;
+  margin-block: -4px;
+}
+
+.pipeline-select-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pipeline-select-list {
+  position-anchor: --pipeline-select;
+  inset: auto;
+  top: anchor(bottom);
+  left: anchor(left);
+  box-sizing: border-box;
+  width: anchor-size(width);
+  margin: 4px 0;
+  padding: 4px;
+  background: var(--color-surface-control);
+  border: 1px solid var(--color-border-control);
+  border-radius: 6px;
+  box-shadow: var(--shadow-elevated-sharp);
+  color: var(--color-text-primary);
+  font-size: 12px;
+  position-try-fallbacks: flip-block;
+}
+
+.pipeline-select-list [role="option"] {
+  width: 100%;
+  padding: 7px 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pipeline-select-list [role="option"]:is(:hover, :focus-visible, [aria-selected="true"]) {
+  background: var(--color-surface-hover);
+}
+
+.pipeline-select-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 7px 8px 4px;
+  border-top: 1px solid var(--color-border-hairline-strong);
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.pipeline-select-legend > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* ---------------------------------------------------------

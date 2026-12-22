@@ -1,3 +1,5 @@
+import type {TrackingPipelines} from '@/types/pipeline-selection';
+
 /** One camera group as reported in the server's pushed APP_STATE snapshot. */
 export interface CameraGroupSnapshot {
     backend?: 'python' | 'rust';
@@ -27,6 +29,7 @@ export interface AppStateSnapshot {
  * pushed on connect and whenever it changes. */
 export interface AppStateMessage {
     mediapipe_unavailable_reason?: string | null;
+    tracking_pipelines?: TrackingPipelines;
     server_pid: number;
     state: AppStateSnapshot;
 }
@@ -36,6 +39,8 @@ export interface ConnectionState {
     streamError: string | null;
     isConnected: boolean;
     mediapipeUnavailableReason: string | null;
+    /** As the server reads the pipeline files. It stays after a disconnect, so that the menu keeps its labels. */
+    trackingPipelines: TrackingPipelines;
     serverPid: number | null;
     cameraGroups: CameraGroupSnapshot[];
     realtimePipelines: RealtimePipelineSnapshot[];

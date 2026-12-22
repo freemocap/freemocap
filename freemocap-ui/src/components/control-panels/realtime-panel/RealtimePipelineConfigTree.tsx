@@ -55,6 +55,7 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
 
     // ── Realtime pipeline config (for context="realtime") ──────────────────────
     const pipelineConfig = useAppSelector(state => state.realtime.pipelineConfig);
+    const trackingPipelines = useAppSelector(state => state.connection.trackingPipelines);
     const cameraNodeConfig = pipelineConfig.camera_node_config;
     const inferenceNodeConfig = pipelineConfig.skeleton_inference_node_config;
 
@@ -201,7 +202,7 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
                     label={activeDetectorType === "dlc" ? "Model keypoints" : "Skeleton"}
                     checked={skeletonEnabled}
                     onToggle={onSkeletonToggle}
-                    summaryWhenCollapsed={trackingPipeline ? pipelineLabel(trackingPipeline.pipeline) : activeDetectorType === "dlc" ? "DLC · 2D keypoints" : REALTIME_DETECTOR_OPTIONS.find(option => option.value === activeDetectorType)?.label}
+                    summaryWhenCollapsed={trackingPipeline ? pipelineLabel(trackingPipeline.pipeline, trackingPipelines) : activeDetectorType === "dlc" ? "DLC · 2D keypoints" : REALTIME_DETECTOR_OPTIONS.find(option => option.value === activeDetectorType)?.label}
                 >
                     <div className="p-1 flex flex-col gap-1 pl-4" style={{borderLeft: '2px solid var(--color-border-secondary)'}}>
 

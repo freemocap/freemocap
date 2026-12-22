@@ -83,6 +83,24 @@ def test_an_unknown_pipeline_gets_only_its_description(monkeypatch, found, state
     assert (finish(downloads).state, refreshed) == (state, ["experimental"])
 
 
+def test_a_pipeline_has_the_name_of_its_file_and_says_whether_it_needs_a_download(monkeypatch):
+    from skellytracker.core.pipelines import PipelineNotFoundError
+
+    def find(key):
+        if key.startswith("rfdetr"):
+            raise PipelineNotFoundError("not here")
+        return SimpleNamespace(name=f"Name of {key}")
+
+    plans = {"high_res": SimpleNamespace(items=("a.onnx",)), "experimental": None}
+    monkeypatch.setattr("skellytracker.core.pipelines.get_pipeline", find)
+    monkeypatch.setattr(tracking_downloads, "missing_model_files", lambda name: plans.get(name, SimpleNamespace(items=())))
+    downloads = TrackingDownloads()
+    downloads.read_pipelines()
+    assert downloads.pipelines["standard"] == {"name": "Name of yolox-rtmw-wholebody@skellytracker", "needs_download": False}
+    assert downloads.pipelines["high_res"]["needs_download"]
+    assert downloads.pipelines["experimental"] == {"name": "rfdetr-rtmw-wholebody", "needs_download": True}
+
+
 def test_an_execution_provider_that_needs_no_download_is_refused():
     with pytest.raises(DownloadRefusedError):
         TrackingDownloads().install_execution_provider("cpu")

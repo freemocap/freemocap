@@ -73,11 +73,12 @@ export interface ProcessingSection<Id extends string = SectionId> {
 export function useProcessingSections(mode: 'recording' | 'playback'): ProcessingSection[] {
     const config = useAppSelector(state => state.mocap.config);
     const blender = useAppSelector(selectBlender);
+    const trackingPipelines = useAppSelector(state => state.connection.trackingPipelines);
     const sourceRunId = useAppSelector(selectSourceRunId);
     const {mocapRecordingPath, isLoading, isRecording} = useMocap();
     const recordingName = mocapRecordingPath?.split(/[\\/]/).filter(Boolean).pop() ?? '';
     const model = RTMPOSE_MODELS.find(entry => entry.value === config.rtmPoseModelName);
-    const detector = config.trackingPipeline ? pipelineLabel(config.trackingPipeline.pipeline)
+    const detector = config.trackingPipeline ? pipelineLabel(config.trackingPipeline.pipeline, trackingPipelines)
         : config.detectorType === 'dlc' ? 'DLC'
         : config.detectorType === 'mediapipe' ? `MediaPipe · ${config.mediapipeModelComplexity}`
             : [config.detectorType === 'rtmw_mediapipe_hands' ? 'RTMW + MediaPipe hands' : 'RTMW', model?.label].filter(Boolean).join(' · ');

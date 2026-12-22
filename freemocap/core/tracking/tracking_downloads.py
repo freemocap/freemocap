@@ -9,7 +9,7 @@ import logging
 import threading
 from typing import Literal
 
-from freemocap.core.tracking.pipeline_tracker import PIPELINES, PipelineName
+from freemocap.core.tracking.pipeline_tracker import PIPELINES, PipelineName, pipeline_name
 
 logger = logging.getLogger(__name__)
 
@@ -57,9 +57,22 @@ def _get_description(pipeline: PipelineName) -> dict:
 class TrackingDownloads:
     job: DownloadJob | None = None
     """The running download, or how the last one ended."""
+    pipelines: dict[str, dict] = field(default_factory=dict)
+    """The name of each pipeline, and `needs_download`. The status messages of the server hold it."""
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _cancel: threading.Event = field(default_factory=threading.Event)
     _thread: threading.Thread | None = None
+
+    def read_pipelines(self) -> None:
+        """Read the pipelines again. It reads many files, so it never runs on the event loop."""
+        found = {}
+        for pipeline in PIPELINES:
+            try:
+                plan = missing_model_files(pipeline)
+                found[pipeline] = {"name": pipeline_name(pipeline), "needs_download": plan is None or bool(plan.items)}
+            except Exception:  # noqa: BLE001 - one bad pipeline file must not hide the others
+                logger.exception("Could not read the pipeline %s", pipeline)
+        self.pipelines = found
 
     def install_execution_provider(self, key: str) -> DownloadJob:
         from skellytracker.core import eps
@@ -127,6 +140,8 @@ class TrackingDownloads:
         except Exception as error:  # noqa: BLE001 - the user sees how the download ended
             logger.exception("Download of %s failed", job.name)
             ended = {"state": "failed", "error": str(error) or type(error).__name__}
+        if job.kind == "model_files":
+            self.read_pipelines()
         self._update(**ended)
         logger.info("Download of %s ended: %s", job.name, ended["state"])
 

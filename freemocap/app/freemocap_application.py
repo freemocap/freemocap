@@ -5,6 +5,7 @@ posthoc pipeline managers, and the worker registry, and orchestrates recording a
 calibration/mocap pipeline operations.
 """
 import logging
+import threading
 import multiprocessing
 import asyncio
 from freemocap.core.recording.recording_access import RecordingAccess
@@ -83,6 +84,7 @@ class FreemocapApplication:
         from freemocap.core.streaming.outputs.source import RuntimeOutputSource
         self.streaming_outputs = StreamingOutputManager(
             source=RuntimeOutputSource(self), protocols=builtin_protocols())
+        threading.Thread(target=self.tracking_downloads.read_pipelines, name="ReadPipelines", daemon=True).start()
 
     @classmethod
     def create(cls, fastapi_app: FastAPI) -> "FreemocapApplication":
@@ -331,6 +333,7 @@ class FreemocapApplication:
                 }
                 for pipeline in self.realtime_pipeline_manager.pipelines.values()
             ],
+            "tracking_pipelines": self.tracking_downloads.pipelines,
         }
 
     def shutdown_all_processing(self) -> None:

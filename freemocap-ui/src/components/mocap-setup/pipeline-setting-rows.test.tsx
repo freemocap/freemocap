@@ -22,10 +22,11 @@ const setupWith = (more: Partial<PipelineSetup> = {}): PipelineSetup => ({
 const JOB: PipelineDownload = {
     kind: 'execution_provider', name: 'cuda', state: 'running', phase: 'download', bytes_done: 5e8, bytes_total: 1.009e9, error: null,
 };
+const PIPELINES = {standard: {name: 'YOLOX+RTMW', needs_download: false}, experimental: {name: 'RF-DETR+RTMW', needs_download: true}};
 const rows = (setup: PipelineSetup | null, more: {selection?: Partial<PipelineSelection>; context?: 'realtime' | 'posthoc'; download?: PipelineDownload} = {}) =>
     renderToStaticMarkup(<PipelineRows selection={{...DEFAULT_PIPELINE_SELECTION, ...more.selection}} onChange={() => {}}
         context={more.context ?? 'realtime'} controls={{setup, download: more.download ?? null, error: null, queued: null,
-            run: async () => true, start: async () => {}, unqueue: () => {}}}/>);
+            run: async () => true, start: async () => {}, unqueue: () => {}, trackingPipelines: PIPELINES}}/>);
 
 test('Auto names the provider that it selects, and a ready setup offers no download', () => {
     const html = rows(setupWith());
@@ -55,12 +56,20 @@ test('a pipeline with no description offers only the description', () => {
     assert.doesNotMatch(html, />Download</);
 });
 
+test('the menu has the names of the pipeline files, and marks a pipeline that needs a download or is experimental', () => {
+    const html = rows(setupWith());
+    const option = (name: string) => html.match(new RegExp(`role="option"[^>]*>(?:(?!</button>).)*${name}.*?</button>`))![0];
+    assert.match(option('RF-DETR\\+RTMW'), /download-icon.*warning-icon/);
+    assert.doesNotMatch(option('YOLOX\\+RTMW'), /-icon/);
+    assert.match(html, /<\/button><\/div><p[^>]*>.*Needs a download.*Experimental/);
+});
+
 test('a running download replaces the install button with its progress and a cancel button', () => {
     const html = rows(setupWith({auto: 'cpu', auto_install: 'cuda'}), {download: JOB});
     assert.match(html, /Downloading NVIDIA CUDA: 500 MB of 1\.0 GB/);
     assert.match(html, />Cancel</);
     assert.doesNotMatch(html, />Install</);
-    assert.match(downloadText({...JOB, state: 'failed', error: 'offline'}, setupWith()), /NVIDIA CUDA failed: offline/);
+    assert.match(downloadText({...JOB, state: 'failed', error: 'offline'}, setupWith(), {}), /NVIDIA CUDA failed: offline/);
 });
 
 test('a provider that failed here stays selected and can be used again', () => {
@@ -73,7 +82,7 @@ test('a provider that is not installed is saved when it is picked, so a start ca
     const saved: PipelineSelection[] = [];
     const tree = PipelineRows({selection: DEFAULT_PIPELINE_SELECTION, onChange: selection => saved.push(selection), context: 'posthoc',
         controls: {setup: setupWith({auto: 'cpu', execution_providers: [{...CUDA, usable: false, installed: false}, CPU]}), download: null,
-            error: null, queued: null, run: async () => true, start: async () => {}, unqueue: () => {}}});
+            error: null, queued: null, run: async () => true, start: async () => {}, unqueue: () => {}, trackingPipelines: {}}});
     const find = (node: ReactNode): ReactElement<any> | undefined => {
         if (Array.isArray(node)) return node.map(find).find(Boolean);
         const element = node as ReactElement<any> | null;

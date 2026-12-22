@@ -14,13 +14,18 @@ export const DEFAULT_PIPELINE_SELECTION: PipelineSelection = {
     pipeline: 'standard', execution_provider: null, device: null, confidence_threshold: 0.5,
 };
 
-export const PIPELINE_OPTIONS: {label: string; value: PipelineName}[] = [
-    {label: 'Standard', value: 'standard'},
-    {label: 'High-res', value: 'high_res'},
-    {label: 'MediaPipe', value: 'mediapipe'},
-    {label: 'Hands only', value: 'hands'},
-    {label: 'Experimental', value: 'experimental'},
-];
+/** What the server says about each pipeline. It is empty until the server has read the pipeline files. */
+export type TrackingPipelines = Partial<Record<string, {name: string; needs_download: boolean}>>;
 
-export const pipelineLabel = (name: PipelineName): string =>
-    PIPELINE_OPTIONS.find(option => option.value === name)?.label ?? name;
+export interface PipelineOption {value: PipelineName; label: string; needsDownload: boolean; experimental: boolean}
+
+// The labels until the server gives the names of the pipeline files.
+const LABELS: Record<PipelineName, string> = {
+    standard: 'Standard', high_res: 'High-res', mediapipe: 'MediaPipe', hands: 'Hands only', experimental: 'rfdetr-rtmw-wholebody',
+};
+
+export const pipelineLabel = (name: PipelineName, pipelines: TrackingPipelines): string => pipelines[name]?.name ?? LABELS[name] ?? name;
+
+export const pipelineOptions = (pipelines: TrackingPipelines): PipelineOption[] => (Object.keys(LABELS) as PipelineName[]).map(value => ({
+    value, label: pipelineLabel(value, pipelines), needsDownload: pipelines[value]?.needs_download ?? false, experimental: value === 'experimental',
+}));

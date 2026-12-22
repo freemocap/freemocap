@@ -14,11 +14,11 @@ import TrackerSettingsDialog from './tracker-settings-dialog';
 interface PipelineStartProps {selection: PipelineSelection; controls: DownloadControls}
 
 export function PipelineStartBody({selection, controls}: PipelineStartProps) {
-    const {setup, download, queued} = controls;
+    const {setup, download, queued, trackingPipelines} = controls;
     const needs = setup && pipelineNeeds(setup, selection);
     return <>
         <p className="settings-note">{needs === null ? 'Reading what this computer has…'
-            : needs.required ? `The ${pipelineLabel(selection.pipeline)} pipeline needs its downloads before tracking can start.${needs.offer ? ' The graphics card software is optional.' : ''}`
+            : needs.required ? `The ${pipelineLabel(selection.pipeline, trackingPipelines)} pipeline needs its downloads before tracking can start.${needs.offer ? ' The graphics card software is optional.' : ''}`
                 : isDownloading(download) || queued ? 'You can start when the downloads end.'
                     : needs.offer ? 'Tracking is ready to start. It is faster with the software for your graphics card.'
                         : 'Everything is ready. Click Start.'}</p>

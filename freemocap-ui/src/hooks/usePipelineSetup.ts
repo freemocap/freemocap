@@ -15,7 +15,7 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 
 /** What the connected server says about a pipeline. It is read again when a download ends. */
 export function usePipelineSetup(pipeline: PipelineName | null) {
-    const {isConnected, serverPid} = useAppSelector(state => state.connection);
+    const {isConnected, serverPid, trackingPipelines} = useAppSelector(state => state.connection);
     const [setup, setSetup] = useState<PipelineSetup | null>(null);
     const [download, setDownload] = useState<PipelineDownload | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -85,5 +85,5 @@ export function usePipelineSetup(pipeline: PipelineName | null) {
     }, [downloading, run]);
     const unqueue = useCallback(() => setQueued(null), []);
 
-    return {setup, download, error, run, start, queued: queued?.kind ?? null, unqueue};
+    return {setup, download, error, run, start, queued: queued?.kind ?? null, unqueue, trackingPipelines};
 }

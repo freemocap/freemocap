@@ -27,11 +27,22 @@ PIPELINES: dict[str, tuple[str, str]] = {
     "mediapipe": ("mediapipe-holistic-tasks@skellytracker", "mediapipe"),
     "hands": ("mediapipe-hands-tasks@skellytracker", "mediapipe_hands"),
     # SkellyTracker loads a pipeline of its experimental source only by an exact version.
-    "experimental": ("rfdetr-rtmw-wholebody@roboflow-exporter==0.2.0", "rtmpose"),
+    "experimental": ("rfdetr-rtmw-wholebody@roboflow-exporter==0.2.1", "rtmpose"),
 }
 BOARD_STAGE = "charuco"
 FILES_ARE_MISSING = ("Model files of this pipeline are not on this computer. "
                      "Download them in the 2D tracking settings, then start again.")
+
+
+def pipeline_name(pipeline: PipelineName) -> str:
+    """The name that the pipeline file gives, or the id of the pipeline when the file gives none or is not on this computer."""
+    from skellytracker.core.pipelines import PipelineNotFoundError, get_pipeline
+    key = PIPELINES[pipeline][0]
+    try:
+        name = get_pipeline(key).name
+    except PipelineNotFoundError:
+        name = ""
+    return name or key.partition("@")[0]
 
 
 class PipelineSelection(BaseModel):

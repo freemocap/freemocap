@@ -24,7 +24,7 @@ const NO_MODELS: PipelineSetup = {...READY, missing_bytes: 4.96e8, missing_hosts
 const AUTO = DEFAULT_PIPELINE_SELECTION;
 
 const controls = (setup: PipelineSetup, more: Partial<DownloadControls> = {}): DownloadControls => ({
-    setup, download: null, error: null, queued: null, run: async () => true, start: async () => {}, unqueue: () => {}, ...more,
+    setup, download: null, error: null, queued: null, run: async () => true, start: async () => {}, unqueue: () => {}, trackingPipelines: {}, ...more,
 });
 const body = (setup: PipelineSetup, more?: Partial<DownloadControls>) => renderToStaticMarkup(
     <PipelineStartBody selection={AUTO} controls={controls(setup, more)}/>);

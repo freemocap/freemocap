@@ -11,8 +11,9 @@ import {
     type PipelineDownload, type PipelineExecutionProvider, type PipelineSetup,
 } from '@/services/server/pipeline-setup';
 import {forgetDeclinedOffer} from '@/services/server/pipeline-start';
-import {DEFAULT_PIPELINE_SELECTION, PIPELINE_OPTIONS, pipelineLabel, type PipelineName, type PipelineSelection} from '@/types/pipeline-selection';
+import {DEFAULT_PIPELINE_SELECTION, pipelineLabel, pipelineOptions, type PipelineName, type PipelineSelection, type TrackingPipelines} from '@/types/pipeline-selection';
 import {CONFIDENCE_INFO} from './detector-setting-rows';
+import PipelineSelect from './pipeline-select';
 
 const LEGACY_INFO = {
     title: 'Use legacy tracker',
@@ -22,16 +23,16 @@ const LEGACY_INFO = {
     </>,
 };
 
-const PIPELINE_INFO = {
+const pipelineInfo = (pipelines: TrackingPipelines) => ({
     title: 'Pipeline',
     text: <>
-        <p><strong>Standard</strong> — body, hands and face. The best choice for most recordings.</p>
-        <p><strong>High-res</strong> — the same points from a larger image of the person: more accurate, and slower.</p>
-        <p><strong>MediaPipe</strong> — body, hands and face with the models of Google. It runs on the CPU.</p>
-        <p><strong>Hands only</strong> — up to two hands, in real-time processing only. It runs on the CPU.</p>
-        <p><strong>Experimental</strong> — Standard with RF-DETR of Roboflow to find the person. For tests, not for recordings that matter.</p>
+        <p><strong>{pipelineLabel('standard', pipelines)}</strong> — body, hands and face. The best choice for most recordings.</p>
+        <p><strong>{pipelineLabel('high_res', pipelines)}</strong> — the same points from a larger image of the person: more accurate, and slower.</p>
+        <p><strong>{pipelineLabel('mediapipe', pipelines)}</strong> — body, hands and face with the models of Google. It runs on the CPU.</p>
+        <p><strong>{pipelineLabel('hands', pipelines)}</strong> — up to two hands, in real-time processing only. It runs on the CPU.</p>
+        <p><strong>{pipelineLabel('experimental', pipelines)}</strong> — an experiment: the first pipeline, with RF-DETR of Roboflow to find the person. For tests, not for recordings that matter.</p>
     </>,
-};
+});
 
 const PROVIDER_INFO = {
     title: 'Execution provider',
@@ -55,8 +56,8 @@ function providerOptionLabel(provider: PipelineExecutionProvider): string {
 }
 
 /** What the download is doing, for the user. */
-export function downloadText(download: PipelineDownload, setup: PipelineSetup | null): string {
-    const name = download.kind === 'model_files' ? `the ${pipelineLabel(download.name as PipelineName)} model files`
+export function downloadText(download: PipelineDownload, setup: PipelineSetup | null, pipelines: TrackingPipelines): string {
+    const name = download.kind === 'model_files' ? `the ${pipelineLabel(download.name as PipelineName, pipelines)} model files`
         : setup?.execution_providers.find(row => row.key === download.name)?.label ?? download.name;
     if (download.state === 'failed') return `The download of ${name} failed: ${download.error}`;
     if (download.state === 'cancelling') return `Stopping the download of ${name}…`;
@@ -66,7 +67,7 @@ export function downloadText(download: PipelineDownload, setup: PipelineSetup | 
 }
 
 /** The state of the downloads, and the commands that change it. */
-export type DownloadControls = Pick<ReturnType<typeof usePipelineSetup>, 'setup' | 'download' | 'error' | 'run' | 'start' | 'queued' | 'unqueue'>;
+export type DownloadControls = Pick<ReturnType<typeof usePipelineSetup>, 'setup' | 'download' | 'error' | 'run' | 'start' | 'queued' | 'unqueue' | 'trackingPipelines'>;
 
 export const modelFilesDownload = (pipeline: PipelineName): QueuedDownload =>
     ({kind: 'model_files', command: () => downloadModelFiles(pipeline)});
@@ -90,10 +91,10 @@ function Offer({children, button, onClick}: {children: ReactNode; button?: strin
 }
 
 /** The running or waiting download of one kind, or how it failed. */
-function DownloadNote({controls: {setup, download, run, unqueue}, running, waiting}: {
+function DownloadNote({controls: {setup, download, run, unqueue, trackingPipelines}, running, waiting}: {
     controls: DownloadControls; running: boolean; waiting: boolean;
 }) {
-    if (running) return <Offer button="Cancel" onClick={() => void run(cancelPipelineDownload)}>{downloadText(download!, setup)}</Offer>;
+    if (running) return <Offer button="Cancel" onClick={() => void run(cancelPipelineDownload)}>{downloadText(download!, setup, trackingPipelines)}</Offer>;
     if (waiting) return <Offer button="Cancel" onClick={unqueue}>Waiting for the other download to end…</Offer>;
     return null;
 }
@@ -102,7 +103,7 @@ function DownloadNote({controls: {setup, download, run, unqueue}, running, waiti
 export function ModelFilesNote({pipeline, controls, showReady = false}: {
     pipeline: PipelineName; controls: DownloadControls; showReady?: boolean;
 }) {
-    const {setup, download, error, start, queued} = controls;
+    const {setup, download, error, start, queued, trackingPipelines} = controls;
     // A pipeline with no provider section shows each download here.
     const mine = download?.kind === 'model_files' || setup?.uses_execution_provider === false;
     const running = mine && isDownloading(download);
@@ -117,7 +118,7 @@ export function ModelFilesNote({pipeline, controls, showReady = false}: {
                 ({megabytes(setup.missing_bytes)}) from {setup.missing_hosts.join(', ')}.
                 {' '}Licence: {[...new Set(setup.missing_files.map(file => file.licence ?? 'not known'))].join(', ')}.
             </Offer> : setup && showReady && <Offer>The model files are on this computer.</Offer>}
-        {mine && download?.state === 'failed' && <p className="settings-note settings-note-error" role="alert">{downloadText(download, setup)}</p>}
+        {mine && download?.state === 'failed' && <p className="settings-note settings-note-error" role="alert">{downloadText(download, setup, trackingPipelines)}</p>}
         {error && <p className="settings-note settings-note-error" role="alert">{error}</p>}
     </>;
 }
@@ -126,7 +127,7 @@ export function ModelFilesNote({pipeline, controls, showReady = false}: {
 export function ProviderNote({chosen, controls, showReady = false}: {
     chosen: string | null; controls: DownloadControls; showReady?: boolean;
 }) {
-    const {setup, download, run, start, queued} = controls;
+    const {setup, download, run, start, queued, trackingPipelines} = controls;
     const row = (key: string | null) => setup?.execution_providers.find(provider => provider.key === key);
     const shown = row(chosen);
     const install = installableProvider(setup, chosen);
@@ -143,7 +144,7 @@ export function ProviderNote({chosen, controls, showReady = false}: {
                 {' '}Licences: {install.licences.map((licence, index) => <span key={licence.url}>{index > 0 && ', '}
                     <a href={licence.url} target="_blank" rel="noreferrer">{licence.name}</a></span>)}
             </Offer> : showReady && (shown ?? row(setup?.auto ?? null))?.usable && <Offer>Tracking uses {(shown ?? row(setup?.auto ?? null))?.label}.</Offer>}
-        {mine && download.state === 'failed' && <p className="settings-note settings-note-error" role="alert">{downloadText(download, setup)}</p>}
+        {mine && download.state === 'failed' && <p className="settings-note settings-note-error" role="alert">{downloadText(download, setup, trackingPipelines)}</p>}
         {chosen === null && setup?.auto_note && <p className="settings-note">{setup.auto_note}</p>}
         {shown && !shown.usable && shown.installed !== false && (shown.blocked || shown.experimental
             ? <Offer button="Use it" onClick={() => void run(() => allowExecutionProvider(shown.key))}>
@@ -162,7 +163,8 @@ interface PipelineRowsProps {
 
 /** The rows of the new pipelines. Everything arrives through props. */
 export function PipelineRows({selection, onChange, context, controls}: PipelineRowsProps) {
-    const {setup} = controls;
+    const {setup, trackingPipelines} = controls;
+    const pipelines = pipelineOptions(trackingPipelines);
     const providers = setup?.execution_providers ?? [];
     const row = (key: string | null) => providers.find(provider => provider.key === key);
     const chosen = selection.execution_provider;
@@ -174,9 +176,9 @@ export function PipelineRows({selection, onChange, context, controls}: PipelineR
     if (chosen !== null && !row(chosen)) providerOptions.push(option(setup ? `${chosen} (not on this computer)` : chosen, chosen));
 
     return <>
-        <SettingRow promoted={context === 'posthoc'} label="Pipeline" info={PIPELINE_INFO}
-            control={<SettingSelectInput label="Pipeline" value={selection.pipeline}
-                options={context === 'posthoc' ? PIPELINE_OPTIONS.filter(item => item.value !== 'hands') : PIPELINE_OPTIONS}
+        <SettingRow promoted={context === 'posthoc'} label="Pipeline" info={pipelineInfo(trackingPipelines)}
+            control={<PipelineSelect value={selection.pipeline}
+                options={context === 'posthoc' ? pipelines.filter(item => item.value !== 'hands') : pipelines}
                 onChange={(pipeline: PipelineName) => onChange({...selection, pipeline})}/>}/>
 
         <ModelFilesNote pipeline={selection.pipeline} controls={controls}/>

@@ -714,12 +714,14 @@ class AppStateMessage:
     server_pid: int = 0
     state: AppStateSnapshot = field(default_factory=AppStateSnapshot)
     mediapipe_unavailable_reason: str | None = None
+    tracking_pipelines: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @classmethod
     def from_state_dict(cls, *, server_pid: int, state: dict[str, Any]) -> "AppStateMessage":
         from freemocap.system.tracker_capabilities import mediapipe_unavailable_reason
         return cls(server_pid=server_pid, state=AppStateSnapshot.from_state_dict(state),
-                   mediapipe_unavailable_reason=mediapipe_unavailable_reason())
+                   mediapipe_unavailable_reason=mediapipe_unavailable_reason(),
+                   tracking_pipelines=state.get("tracking_pipelines", {}))
 
 
 @dataclass(frozen=True, slots=True)

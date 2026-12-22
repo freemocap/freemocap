@@ -20,9 +20,24 @@ export default function PipelineSelect({value, options, onChange}: {
     value: PipelineName; options: PipelineOption[]; onChange: (value: PipelineName) => void;
 }) {
     const id = useId();
+    const button = useRef<HTMLButtonElement>(null);
     const list = useRef<HTMLDivElement>(null);
     const selected = options.find(option => option.value === value);
     const legend = KEYS.filter(key => options.some(option => option[key]));
+
+    // Not CSS anchors: Electron 35 ignores the transforms around the button, and the graph view scales its cards.
+    // The list follows the button until it closes, as in TooltipSurface.
+    const follow = () => {
+        const menu = list.current;
+        if (!menu?.matches(':popover-open')) return;
+        const box = button.current!.getBoundingClientRect();
+        menu.style.minWidth = `${box.width}px`;
+        const width = menu.offsetWidth, height = menu.offsetHeight;
+        const above = box.bottom + 4 + height > innerHeight && box.top > innerHeight - box.bottom;
+        menu.style.left = `${Math.max(8, Math.min(box.left, innerWidth - width - 8))}px`;
+        menu.style.top = `${above ? box.top - 4 - height : box.bottom + 4}px`;
+        requestAnimationFrame(follow);
+    };
 
     const moveFocus = (event: KeyboardEvent) => {
         // The browser closes the list; without this, the settings window would close with it.
@@ -36,7 +51,7 @@ export default function PipelineSelect({value, options, onChange}: {
     };
 
     return <span className="setting-select-input pipeline-select">
-        <button type="button" className="pipeline-select-button" aria-label={`Pipeline: ${selected?.label ?? value}`}
+        <button ref={button} type="button" className="pipeline-select-button" aria-label={`Pipeline: ${selected?.label ?? value}`}
             aria-haspopup="listbox" popoverTarget={id}
             onKeyDown={event => {
                 if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
@@ -46,8 +61,12 @@ export default function PipelineSelect({value, options, onChange}: {
             {selected ? <Label option={selected}/> : value}
         </button>
         <div ref={list} id={id} popover="auto" className="pipeline-select-list" onKeyDown={moveFocus}
+            onBeforeToggle={event => {
+                // The list has no size before it opens; the frame callback still runs before the first paint.
+                if (event.newState === 'open') requestAnimationFrame(follow);
+            }}
             onToggle={event => {
-                if (event.newState === 'open') list.current!.querySelector<HTMLElement>('[aria-selected=true]')?.focus();
+                if (event.newState === 'open') list.current!.querySelector<HTMLElement>('[aria-selected=true]')?.focus({preventScroll: true});
             }}>
             <div role="listbox" aria-label="Pipeline">
                 {options.map(option => <button key={option.value} type="button" role="option" aria-selected={option.value === value}

@@ -365,14 +365,6 @@
   text-align: left;
 }
 
-.pipeline-select {
-  anchor-scope: --pipeline-select;
-}
-
-.pipeline-select-button {
-  anchor-name: --pipeline-select;
-}
-
 .pipeline-select .icon {
   flex: none;
   margin-block: -4px;
@@ -387,13 +379,12 @@
 }
 
 .pipeline-select-list {
-  position-anchor: --pipeline-select;
+  position: fixed;
   inset: auto;
-  top: anchor(bottom);
-  left: anchor(left);
   box-sizing: border-box;
-  width: anchor-size(width);
-  margin: 4px 0;
+  width: max-content;
+  max-width: 280px;
+  margin: 0;
   padding: 4px;
   background: var(--color-surface-control);
   border: 1px solid var(--color-border-control);
@@ -401,7 +392,6 @@
   box-shadow: var(--shadow-elevated-sharp);
   color: var(--color-text-primary);
   font-size: 12px;
-  position-try-fallbacks: flip-block;
 }
 
 .pipeline-select-list [role="option"] {

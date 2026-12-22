@@ -18,7 +18,7 @@ export function pipelineNeeds(setup: PipelineSetup, {execution_provider: chosen}
     const provider = setup.uses_execution_provider && chosen !== null;
     const {download} = setup;
     return {
-        required: setup.missing_description || setup.missing_files.length > 0 || (provider && !row(chosen)?.usable),
+        required: setup.description_error !== null || setup.missing_files.length > 0 || (provider && !row(chosen)?.usable),
         offer: setup.uses_execution_provider && chosen === null ? row(setup.auto_install) ?? null : null,
         installing: setup.uses_execution_provider && isDownloading(download) && download?.kind === 'execution_provider'
             && (chosen === null || chosen === download.name),

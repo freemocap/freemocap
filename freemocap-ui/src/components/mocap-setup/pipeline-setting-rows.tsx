@@ -111,9 +111,9 @@ export function ModelFilesNote({pipeline, controls, showReady = false}: {
     const get = () => void start(modelFilesDownload(pipeline));
     return <>
         {running || waiting ? <DownloadNote controls={controls} running={running} waiting={waiting}/>
-            : setup?.missing_description ? <Offer button="Get description" onClick={get}>
-                The description of this pipeline is not on this computer. Get it from huggingface.co (less than 1 MB) to see the size and the licence of its model files.
-            </Offer> : setup && setup.missing_files.length > 0 ? <Offer button="Download" onClick={get}>
+            : setup?.description_error ? <p className="settings-note settings-note-error" role="alert">
+                Could not get the description of this pipeline from huggingface.co ({setup.description_error}). FreeMoCap tries again when you select it or start it.
+            </p> : setup && setup.missing_files.length > 0 ? <Offer button="Download" onClick={get}>
                 This pipeline needs {setup.missing_files.length} model files
                 ({megabytes(setup.missing_bytes)}) from {setup.missing_hosts.join(', ')}.
                 {' '}Licence: {[...new Set(setup.missing_files.map(file => file.licence ?? 'not known'))].join(', ')}.

@@ -18,7 +18,8 @@ export interface PipelineSetup {
     uses_execution_provider: boolean;
     execution_providers: PipelineExecutionProvider[];
     auto: string; auto_install: string | null; auto_note: string | null;
-    missing_description: boolean;
+    /** Why the pipeline file is absent; the server tries again on each request. */
+    description_error: string | null;
     missing_files: {filename: string; model: string; bytes: number | null; licence: string | null}[];
     missing_bytes: number | null; missing_hosts: string[];
     download: PipelineDownload | null;

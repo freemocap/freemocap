@@ -16,7 +16,7 @@ const provider = (key: string, more: Partial<PipelineExecutionProvider> = {}): P
 });
 const READY: PipelineSetup = {
     uses_execution_provider: true, execution_providers: [provider('cuda', {usable: false, installed: false}), provider('cpu')],
-    auto: 'cpu', auto_install: null, auto_note: null, missing_description: false, missing_files: [], missing_bytes: 0,
+    auto: 'cpu', auto_install: null, auto_note: null, description_error: null, missing_files: [], missing_bytes: 0,
     missing_hosts: [], download: null,
 };
 const NO_MODELS: PipelineSetup = {...READY, missing_bytes: 4.96e8, missing_hosts: ['huggingface.co'],
@@ -53,7 +53,7 @@ beforeEach(() => {
 
 test('missing models, and a chosen provider that cannot run, are required; a faster provider is an offer', () => {
     assert.equal(pipelineNeeds(NO_MODELS, AUTO).required, true);
-    assert.equal(pipelineNeeds({...READY, missing_description: true}, AUTO).required, true);
+    assert.equal(pipelineNeeds({...READY, description_error: 'offline'}, AUTO).required, true);
     assert.equal(pipelineNeeds(READY, {...AUTO, execution_provider: 'cuda'}).required, true);
     const offered = pipelineNeeds({...READY, auto_install: 'cuda'}, AUTO);
     assert.deepEqual([offered.required, offered.offer?.key], [false, 'cuda']);

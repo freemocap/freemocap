@@ -1,6 +1,6 @@
 """Download what a SkellyTracker pipeline needs: the pack of an execution provider (EP) and the model files.
 
-A download starts only on a request of the user. The server always makes its own plan, so a client never gives an
+A download of models or software starts only on a request of the user. The small description files come by themselves. The server always makes its own plan, so a client never gives an
 address. One download runs at a time, beside a running pipeline: the next start of tracking uses the new files.
 """
 from collections.abc import Callable
@@ -44,15 +44,6 @@ def missing_model_files(pipeline: PipelineName):
         return None
 
 
-def _get_description(pipeline: PipelineName) -> dict:
-    """Get only the small description files, so that the user sees the size and the licence before the models."""
-    from skellytracker.core.detectors import refresh_model_source
-    refresh_model_source("experimental")
-    if missing_model_files(pipeline) is None:
-        return {"state": "failed", "error": "This version of the pipeline is no longer available. Update FreeMoCap."}
-    return {"state": "done"}
-
-
 @dataclass
 class TrackingDownloads:
     job: DownloadJob | None = None
@@ -60,6 +51,7 @@ class TrackingDownloads:
     pipelines: dict[str, dict] = field(default_factory=dict)
     """The name of each pipeline, and `needs_download`. The status messages of the server hold it."""
     _lock: threading.Lock = field(default_factory=threading.Lock)
+    _description_lock: threading.Lock = field(default_factory=threading.Lock)
     _cancel: threading.Event = field(default_factory=threading.Event)
     _thread: threading.Thread | None = None
 
@@ -73,6 +65,31 @@ class TrackingDownloads:
             except Exception:  # noqa: BLE001 - one bad pipeline file must not hide the others
                 logger.exception("Could not read the pipeline %s", pipeline)
         self.pipelines = found
+
+    def start(self) -> None:
+        """Read the pipelines, and get each description that is absent. A server without a network still starts."""
+        def work() -> None:
+            self.read_pipelines()
+            for pipeline in PIPELINES:
+                self.get_description(pipeline)
+
+        threading.Thread(target=work, name="ReadPipelines", daemon=True).start()
+
+    def get_description(self, pipeline: PipelineName) -> str | None:
+        """Get the small description files of a pipeline when they are absent. Return why they are still absent."""
+        with self._description_lock:
+            try:
+                if missing_model_files(pipeline) is not None:
+                    return None
+                from skellytracker.core.detectors import refresh_model_source
+                refresh_model_source("experimental")
+                if missing_model_files(pipeline) is None:
+                    return "This version of the pipeline is no longer available. Update FreeMoCap."
+            except Exception as error:  # noqa: BLE001 - the user sees why, and the next request tries again
+                logger.warning("Could not get the description of the pipeline %s: %s", pipeline, error)
+                return str(error) or type(error).__name__
+        self.read_pipelines()
+        return None
 
     def install_execution_provider(self, key: str) -> DownloadJob:
         from skellytracker.core import eps
@@ -103,7 +120,7 @@ class TrackingDownloads:
     def download_model_files(self, pipeline: PipelineName) -> DownloadJob:
         plan = missing_model_files(pipeline)
         if plan is None:
-            return self._start(DownloadJob("model_files", pipeline), lambda _: _get_description(pipeline))
+            raise DownloadRefusedError("The description of this pipeline is not on this computer.")
         if not plan.items:
             raise DownloadRefusedError("All model files of this pipeline are on this computer.")
 

@@ -57,7 +57,8 @@ class PipelineSetup(BaseModel):
     auto: str = Field(description="The key of the execution provider that Auto selects now.")
     auto_install: str | None = Field(description="The key of a faster execution provider that Auto selects after its install.")
     auto_note: str | None = Field(description="What else can make Auto faster, for example a driver update.")
-    missing_description: bool = Field(description="The pipeline is not described on this computer yet, so its files are not known.")
+    description_error: str | None = Field(
+        description="Why the description of the pipeline is not on this computer: its files are then not known. The next request tries again.")
     missing_files: list[PipelineModelFile]
     missing_bytes: int | None
     missing_hosts: list[str]
@@ -83,12 +84,13 @@ def _state(job) -> DownloadState | None:
 
 @pipeline_setup_router.get("/setup")
 def get_pipeline_setup(pipeline: PipelineName) -> PipelineSetup:
-    """The execution providers of this computer, and the model files that the pipeline still needs. It uses no network."""
+    """The execution providers of this computer, and the model files that the pipeline still needs. It gets an absent description from the network."""
     from skellytracker.core import eps
     from skellytracker.core.pipelines import check_pipeline, load_pipeline
 
     from freemocap.core.tracking.pipeline_tracker import PIPELINES
     from freemocap.core.tracking.tracking_downloads import missing_model_files
+    description_error = _downloads().get_description(pipeline)
     status, plan = eps.status(), missing_model_files(pipeline)
     offers = status.performance.offers
     model_licences = dict(plan.licenses) if plan else {}
@@ -104,7 +106,7 @@ def get_pipeline_setup(pipeline: PipelineName) -> PipelineSetup:
         auto=status.performance.chosen.ep_key,
         auto_install=next((offer.ep_key for offer in offers if offer.kind == "add-pack"), None),
         auto_note=next((offer.note for offer in offers if offer.kind != "add-pack" and offer.note), None),
-        missing_description=plan is None,
+        description_error=description_error,
         missing_files=[PipelineModelFile(filename=item.filename, model=item.key, bytes=item.bytes,
                                          licence=model_licences.get(item.key)) for item in (plan.items if plan else ())],
         missing_bytes=plan.total_bytes if plan else None, missing_hosts=list(plan.hosts) if plan else [], download=_state(_downloads().job))

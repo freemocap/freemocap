@@ -371,6 +371,7 @@ async def app_lifespan(
             f"FreeMoCap API {freemocap.__version__} started successfully 💀✨\n"
             f"Swagger API docs: {app_url}/docs"
         )
+        get_freemocap_app().tracking_downloads.start()
         collector = asyncio.create_task(collect_task_progress(app), name="PosthocProgressCollector")
         try:
             yield

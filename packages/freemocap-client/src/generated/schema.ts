@@ -5067,10 +5067,10 @@ export interface components {
              */
             auto_note: string | null;
             /**
-             * Missing Description
-             * @description The pipeline is not described on this computer yet, so its files are not known.
+             * Description Error
+             * @description Why the description of the pipeline is not on this computer: its files are then not known. The next request tries again.
              */
-            missing_description: boolean;
+            description_error: string | null;
             /** Missing Files */
             missing_files: components["schemas"]["PipelineModelFile"][];
             /** Missing Bytes */

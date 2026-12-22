@@ -17,7 +17,7 @@ const CUDA = provider('cuda', 'NVIDIA CUDA', {installed: true, devices: [{key: '
 const CPU = provider('cpu', 'CPU');
 const setupWith = (more: Partial<PipelineSetup> = {}): PipelineSetup => ({
     uses_execution_provider: true, execution_providers: [CUDA, CPU], auto: 'cuda', auto_install: null, auto_note: null,
-    missing_description: false, missing_files: [], missing_bytes: 0, missing_hosts: [], download: null, ...more,
+    description_error: null, missing_files: [], missing_bytes: 0, missing_hosts: [], download: null, ...more,
 });
 const JOB: PipelineDownload = {
     kind: 'execution_provider', name: 'cuda', state: 'running', phase: 'download', bytes_done: 5e8, bytes_total: 1.009e9, error: null,
@@ -50,10 +50,10 @@ test('missing model files show their number, size, source and licence before a d
     assert.match(html, />Download</);
 });
 
-test('a pipeline with no description offers only the description', () => {
-    const html = rows(setupWith({missing_description: true, missing_bytes: null}), {selection: {pipeline: 'experimental'}});
-    assert.match(html, />Get description</);
-    assert.doesNotMatch(html, />Download</);
+test('a pipeline with no description says why, and offers no download', () => {
+    const html = rows(setupWith({description_error: 'offline.', missing_bytes: null}), {selection: {pipeline: 'experimental'}});
+    assert.match(html, /Could not get the description.*offline\./);
+    assert.doesNotMatch(html, />Download<|>Get description</);
 });
 
 test('the menu has the names of the pipeline files, and marks a pipeline that needs a download or is experimental', () => {

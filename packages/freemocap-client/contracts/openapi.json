@@ -11570,10 +11570,17 @@
             "title": "Auto Note",
             "description": "What else can make Auto faster, for example a driver update."
           },
-          "missing_description": {
-            "type": "boolean",
-            "title": "Missing Description",
-            "description": "The pipeline is not described on this computer yet, so its files are not known."
+          "description_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the description of the pipeline is not on this computer: its files are then not known. The next request tries again.",
+            "title": "Description Error"
           },
           "missing_files": {
             "items": {
@@ -11618,7 +11625,7 @@
           "auto",
           "auto_install",
           "auto_note",
-          "missing_description",
+          "description_error",
           "missing_files",
           "missing_bytes",
           "missing_hosts",

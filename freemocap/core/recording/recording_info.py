@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import tempfile
 
+from freemocap.core.recording.parquet_storage.shared_file import retry_while_in_use
+
 
 def write_recording_info(structure, metadata):
     """Caller holds the recording lock. Preserve capture and unknown user fields."""
@@ -34,7 +36,7 @@ def write_recording_info(structure, metadata):
                          units='per component', coordinates='per reference frame', array_order='frames, names, components'),
         export_inventories=[p.relative_to(structure.full_path).as_posix()
                             for p in sorted(structure.exports_dir.glob('**/*_recording_info.json'))])
-    descriptor, name = tempfile.mkstemp(dir=structure.full_path, suffix='.info.tmp')
+    descriptor, name = tempfile.mkstemp(dir=structure.full_path, prefix='~', suffix='.info.tmp')
     temporary = Path(name)
     try:
         with os.fdopen(descriptor, 'w', encoding='utf-8') as stream:
@@ -42,6 +44,6 @@ def write_recording_info(structure, metadata):
             stream.write('\n')
             stream.flush()
             os.fsync(stream.fileno())
-        temporary.replace(path)
+        retry_while_in_use(lambda: temporary.replace(path), path=path)
     finally:
         temporary.unlink(missing_ok=True)

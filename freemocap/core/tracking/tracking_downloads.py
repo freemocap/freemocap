@@ -68,6 +68,11 @@ class TrackingDownloads:
 
     def start(self) -> None:
         """Read the pipelines, and get each description that is absent. A server without a network still starts."""
+        # Load these before the thread starts: Python refuses an import that meets the same import in another thread,
+        # so a request during startup, such as `/shutdown`, would fail.
+        import skellytracker.core.eps
+        import skellytracker.core.pipelines  # noqa: F401
+
         def work() -> None:
             self.read_pipelines()
             for pipeline in PIPELINES:

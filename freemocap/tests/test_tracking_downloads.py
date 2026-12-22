@@ -1,4 +1,6 @@
 """The downloads of the 2D tracking settings: one at a time, with a clear end, and only from the plan of the server."""
+import subprocess
+import sys
 import threading
 from types import SimpleNamespace
 
@@ -127,3 +129,15 @@ def test_an_install_ends_with_the_result_of_skellytracker(monkeypatch, result, s
     downloads.install_execution_provider("cuda")
     job = finish(downloads)
     assert (job.state, job.error) == (state, error)
+
+
+def test_a_request_right_after_startup_cannot_meet_a_half_loaded_skellytracker():
+    code = (
+        "import sys, threading\n"
+        "from freemocap.core.tracking.tracking_downloads import TrackingDownloads\n"
+        "threading.Thread.start = lambda self: None\n"
+        "TrackingDownloads().start()\n"
+        "assert {'skellytracker.core.eps', 'skellytracker.core.pipelines'} <= set(sys.modules)\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr

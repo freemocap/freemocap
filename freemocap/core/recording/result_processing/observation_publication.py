@@ -8,6 +8,7 @@ from dataclasses import replace
 from freemocap.core.pipeline.posthoc.execution_inputs import CameraExecutionInputs
 from freemocap.core.recording.sample_encoding.channel_series import SeriesSampling
 from freemocap.core.recording.sample_encoding.diagnostic_samples import reprojection_series
+from freemocap.core.recording.sample_encoding.reconstruction_samples import model_source_name
 from pathlib import Path
 from freemocap.core.recording.result_processing.reconstruction_completion import (
     reconstruction_checkpoints,
@@ -311,6 +312,10 @@ def publish_posthoc_observations(
             previous = retained.reference_frames.get(name)
             if previous is not None and 'calibration_camera_id' in reference and reference['calibration_camera_id'] is None:
                 references[name] = dict(reference, calibration_camera_id=previous.get('calibration_camera_id'))
+        # A replaced model must not keep the tracker of an earlier run: a restart matches the model to its points by it.
+        used_sources = {channel.source for channel in (*retained.channels, *(item.channel for item in retained.static_channels))}
+        used_sources.update(fit.source for fit in retained.scale_fits)
+        stale_sources = {model_source_name(model_id) for model_id in run.models} - used_sources
         result = RunDescriptor(
             calibration_updates={
                 **retained.calibration_updates,
@@ -320,7 +325,7 @@ def publish_posthoc_observations(
             camera_geometry={**retained.camera_geometry,
                 **{group: geometry for group, geometry in run.camera_geometry.items() if geometry}},
             sensor_groups=retained.sensor_groups,
-            sources={**retained.sources, **sources},
+            sources={**{name: source for name, source in retained.sources.items() if name not in stale_sources}, **sources},
             reference_frames={**retained.reference_frames, **references},
             models={**retained.models, **run.models},
             processing=combined_processing,

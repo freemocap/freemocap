@@ -35,9 +35,10 @@ function SubProgressBar({
   label: string;
   isAggregator?: boolean;
 }) {
-  const isFailed = pipeline.phase === PipelinePhase.FAILED;
+  const isStopped = pipeline.taskStatus === "cancelled";
+  const isFailed = pipeline.phase === PipelinePhase.FAILED && !isStopped;
   const isComplete = pipeline.phase === PipelinePhase.COMPLETE;
-  const isTerminal = isComplete || isFailed;
+  const isTerminal = isComplete || isFailed || isStopped;
   const isIndeterminate =
     !isTerminal && pipeline.progress === null;
 
@@ -265,7 +266,9 @@ export default function PipelineGroupCard({
             pipeline={group.aggregator}
             isAggregator={true}
             label={
-              group.aggregator.phase === PipelinePhase.COMPLETE
+              group.aggregator.taskStatus === "cancelled"
+                ? "Processing stopped"
+                : group.aggregator.phase === PipelinePhase.COMPLETE
                 ? "Processing complete"
                 : group.aggregator.phase === PipelinePhase.FAILED
                   ? "Processing failed"

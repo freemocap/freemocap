@@ -45,7 +45,8 @@ def cancel_task(app, task_id: str) -> TaskSnapshot | BackgroundTaskSnapshot:
     elif task.task_type == 'realtime_startup':
         raise HTTPException(409, 'Startup cancellation requires the asynchronous task endpoint')
     else:
-        app.posthoc_pipeline_manager.stop_pipeline(pipeline_id=task_id, pipeline_type=PosthocPipelineType(task.task_type))
+        app.posthoc_pipeline_manager.stop_pipeline(
+            pipeline_id=task_id, pipeline_type=PosthocPipelineType(task.task_type))
     return find_task(app, task_id)
 
 

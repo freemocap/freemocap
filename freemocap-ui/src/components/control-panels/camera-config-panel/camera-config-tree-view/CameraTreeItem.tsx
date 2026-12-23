@@ -30,7 +30,9 @@ const getConfigSummary = (config: any): string[] => {
     summary.push(`${parseFloat(config.framerate).toFixed(2)}fps`);
   }
 
-  if (config.exposure !== undefined && config.exposure_mode === "MANUAL") {
+  if (config.exposure_mode === "AUTO") {
+    summary.push("E:A");
+  } else if (config.exposure !== undefined && config.exposure_mode === "MANUAL") {
     summary.push(`E:${config.exposure}`);
   }
 

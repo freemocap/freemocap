@@ -4,11 +4,12 @@ import {useAppDispatch, useAppSelector} from "@/store";
 import {
     camerasConnectOrUpdate,
     closeCameras,
-    detectCameras,
     pauseUnpauseCameras,
+    refreshCameras,
 } from "@/store/slices/cameras/cameras-thunks";
 import {recommendExposureForAll, selectConnectedCameras, selectFilterVirtualCameras, selectIsLoading, selectIsPaused} from "@/store/slices/cameras";
 import {selectIsAnyRecording} from "@/store/slices/recording/recording-slice";
+import {IS_MAC} from '@/utils/platform';
 import {useTranslation} from 'react-i18next';
 import IconButton from "@/components/ui-components/IconButton";
 import ButtonSm from "@/components/ui-components/ButtonSm";
@@ -17,10 +18,13 @@ export const CameraHeaderActions: React.FC = () => {
     const dispatch = useAppDispatch();
     const {t} = useTranslation();
     const [isStoppingCameras, setIsStoppingCameras] = useState(false);
+    const [isRefreshing, setIsRefreshing] = useState(false);
 
     const isLoading = useAppSelector(selectIsLoading);
     const isPaused = useAppSelector(selectIsPaused);
     const connectedCameras = useAppSelector(selectConnectedCameras);
+    const hasUnconnectedCameras = useAppSelector(state => IS_MAC && state.cameras.cameras.some(
+        camera => camera.selected && camera.connectionStatus !== 'connected'));
     const isRecording = useAppSelector(selectIsAnyRecording);
     const filterVirtualCameras = useAppSelector(selectFilterVirtualCameras);
 
@@ -30,8 +34,10 @@ export const CameraHeaderActions: React.FC = () => {
         }
     }, [isStoppingCameras, connectedCameras.length]);
 
-    const handleDetect = useCallback(() => {
-        dispatch(detectCameras({filterVirtual: filterVirtualCameras}));
+    const handleRefresh = useCallback(async () => {
+        setIsRefreshing(true);
+        await dispatch(refreshCameras({filterVirtual: filterVirtualCameras}));
+        setIsRefreshing(false);
     }, [dispatch, filterVirtualCameras]);
 
     const handleUpdate = useCallback(() => {
@@ -47,6 +53,8 @@ export const CameraHeaderActions: React.FC = () => {
         dispatch(pauseUnpauseCameras());
     }, [dispatch]);
 
+    const refreshText = IS_MAC && connectedCameras.length > 0 ? t('refreshCameras') : t('detectCameras');
+
     const handleRecommendExposure = useCallback(() => {
         dispatch(recommendExposureForAll());
     }, [dispatch]);
@@ -54,12 +62,13 @@ export const CameraHeaderActions: React.FC = () => {
     return (
         <>
             <IconButton
-                icon="scan-icon"
-                onClick={handleDetect}
+                icon={isRefreshing ? 'loader-icon' : 'refresh-icon'}
+                ariaLabel={refreshText}
+                onClick={handleRefresh}
                 tooltip
-                tooltipText={isRecording ? t('stopRecordingFirst') : t('detectCameras')}
+                tooltipText={isRecording ? t('stopRecordingFirst') : refreshText}
                 tooltipPosition="pos-bottom"
-                disabled={isRecording}
+                disabled={isRecording || isRefreshing || isStoppingCameras}
             />
 
             <IconButton
@@ -72,7 +81,7 @@ export const CameraHeaderActions: React.FC = () => {
                 disabled={connectedCameras.length === 0 || isLoading || isRecording || isStoppingCameras}
             />
 
-            {connectedCameras.length === 0 ? (
+            {(connectedCameras.length === 0 || (hasUnconnectedCameras && !isRecording)) && (
                 <ButtonSm
                     text={isLoading ? t('connecting') : t('connectCameras')}
                     iconClass={isLoading ? '' : ''}
@@ -83,7 +92,8 @@ export const CameraHeaderActions: React.FC = () => {
                     tooltipText={t('connectCameras')}
                     tooltipPosition="pos-bottom-right"
                 />
-            ) : (
+            )}
+            {connectedCameras.length > 0 && (
                 <>
                     <IconButton
                         icon={isPaused ? 'play-icon' : 'pause-icon'}

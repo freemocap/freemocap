@@ -30,7 +30,14 @@ assert.equal(migrated['camera-C'].realtimeEnabled, false);
 assert.ok(Object.values(migrated).every(entry => entry.settingsVersion === 2));
 assert.equal(legacy['camera-A'].desiredConfig.framerate, -1, 'migration must not mutate its input');
 
-// An automatic rate chosen with the control is saved as version 2 and survives reloads.
+// An exposure misreported by OpenCV on macOS must not become a long exposure.
+const savedExposure = (exposure: number, isMac = true) => migratePersistedCameraSettings({'camera-A': {
+    selected: true, realtimeEnabled: true, settingsVersion: 2, desiredConfig: {framerate: -1, exposure}}}, isMac)['camera-A'].desiredConfig;
+assert.deepEqual(savedExposure(0), {framerate: -1, exposure: -5});
+assert.equal(savedExposure(-4).exposure, -4);
+assert.equal(savedExposure(0, false).exposure, 0, 'saved exposures change on macOS only');
+
+// An automatic rate chosen with the control is saved and survives reloads.
 const autoEntry = buildPersistedEntry({...config, framerate: -1}, true, true);
 assert.equal(autoEntry.settingsVersion, 2);
 assert.equal(migratePersistedCameraSettings({'camera-A': autoEntry})['camera-A'].desiredConfig.framerate, -1);

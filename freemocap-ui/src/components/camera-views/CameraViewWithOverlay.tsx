@@ -3,7 +3,7 @@ import IconButton from "@/components/ui-components/IconButton";
 import ToggleComponent from "@/components/ui-components/ToggleComponent";
 import { Row } from "@/components/ui-components/Row";
 import SegmentedControl from "@/components/ui-components/SegmentedControl";
-import ValueSelector from "@/components/ui-components/ValueSelector";
+import ExposureValueSelector from "@/components/control-panels/camera-config-panel/ExposureValueSelector";
 import NameDropdownSelector from "@/components/ui-components/NameDropdownSelector";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { selectCameraById } from "@/store/slices/cameras/cameras-selectors";
@@ -13,14 +13,12 @@ import {
 } from "@/store/slices/cameras/cameras-slice";
 import { camerasConnectOrUpdate } from "@/store/slices/cameras/cameras-thunks";
 import {
+  AUTOMATIC_EXPOSURE_ONLY,
   ROTATION_DEGREE_LABELS,
   ROTATION_OPTIONS,
   RotationValue,
 } from "@/store/slices/cameras/cameras-types";
 import { CameraView } from "./CameraView";
-
-const EXPOSURE_MIN = -13;
-const EXPOSURE_MAX = -5;
 
 interface CameraViewWithOverlayProps {
   cameraIndex: number;
@@ -64,6 +62,8 @@ export const CameraViewWithOverlay: React.FC<CameraViewWithOverlayProps> = ({
 
   const EXPOSURE_MODE_LABELS = { AUTO: "Auto", MANUAL: "Custom" };
   const EXPOSURE_MODE_OPTIONS = Object.values(EXPOSURE_MODE_LABELS);
+
+  const automaticExposureOnly = camera?.deviceInfo.manualExposure === false;
 
   const handleExposureModeChange = (label: string) => {
     const modeMap: Record<string, "AUTO" | "MANUAL"> = {
@@ -152,24 +152,25 @@ export const CameraViewWithOverlay: React.FC<CameraViewWithOverlayProps> = ({
                 <NameDropdownSelector
                   key={exposureMode}
                   options={EXPOSURE_MODE_OPTIONS}
+                  disabledOptions={automaticExposureOnly ? [EXPOSURE_MODE_LABELS.MANUAL] : []}
+                  disabledReason={AUTOMATIC_EXPOSURE_ONLY}
                   initialValue={EXPOSURE_MODE_LABELS[exposureMode as "AUTO" | "MANUAL"]}
                   onChange={handleExposureModeChange}
                 />
               </div>
 
+              {automaticExposureOnly && <p className="text sm text-gray p-1">{AUTOMATIC_EXPOSURE_ONLY}</p>}
+
               {/* Exposure value — only when manual */}
-              {exposureMode === "MANUAL" && (
+              {exposureMode === "MANUAL" && !automaticExposureOnly && (
                 <div className="manual-exposure-group flex flex-row gap-1  p-1 justify-content-space-between">
                   <div className="flex flex-row items-center gap-1">
                     <span className="icon subcat-icon icon-size-20" />
                     <p className="text bg">Exposure</p>
                   </div>
 
-                  <ValueSelector
+                  <ExposureValueSelector
                     value={exposure}
-                    min={EXPOSURE_MIN}
-                    max={EXPOSURE_MAX}
-                    step={1}
                     onChange={handleExposureValueChange}
                     disabled={isLoading}
                   />

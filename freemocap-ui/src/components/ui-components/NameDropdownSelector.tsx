@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 
 interface NameDropdownSelectorProps {
   options?: string[];
+  disabledOptions?: string[];
+  disabledReason?: string;
   initialValue?: string;
   onChange?: (value: string) => void;
   className?: string;
@@ -10,6 +12,8 @@ interface NameDropdownSelectorProps {
 
 const NameDropdownSelector: React.FC<NameDropdownSelectorProps> = ({
   options = [],
+  disabledOptions = [],
+  disabledReason,
   initialValue = "",
   onChange,
   className = "",
@@ -53,6 +57,9 @@ const NameDropdownSelector: React.FC<NameDropdownSelectorProps> = ({
               <button
                 key={index}
                 className={`w-full gap-1 br-1 button sm fit-content flex-inline text-left items-center full-width ${selected === option ? "selected" : ""}`}
+                disabled={disabledOptions.includes(option)}
+                title={disabledOptions.includes(option) ? disabledReason : undefined}
+                style={disabledOptions.includes(option) ? {opacity: 0.4, cursor: "not-allowed"} : undefined}
                 onClick={() => handleSelect(option)}
               >
                 <p className="text-gray text md text-align-left text-nowrap">{option}</p>

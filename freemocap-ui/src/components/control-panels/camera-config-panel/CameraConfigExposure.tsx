@@ -1,5 +1,5 @@
 import React from 'react';
-import {ExposureMode} from "@/store/slices/cameras/cameras-types";
+import {EXPOSURE_MAX, EXPOSURE_MIN, ExposureMode} from "@/store/slices/cameras/cameras-types";
 import {useTranslation} from 'react-i18next';
 
 interface CameraConfigExposureProps {
@@ -10,8 +10,8 @@ interface CameraConfigExposureProps {
 }
 
 const EXPOSURE_CONSTRAINTS = {
-    min: -13,
-    max: -5,
+    min: EXPOSURE_MIN,
+    max: EXPOSURE_MAX,
     default: -7
 };
 

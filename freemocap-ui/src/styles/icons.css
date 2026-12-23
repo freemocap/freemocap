@@ -45,6 +45,7 @@ Study the codebase HTML structure carefully. You will notice that whenever icons
   --minus-icon: url("../assets/icons/minus_icon.svg");
   --close-icon: url("../assets/icons/close_icon.svg");
   --rotate-icon: url("../assets/icons/rotate_icon.svg");
+  --refresh-icon: url("../assets/icons/refresh_icon.svg");
   --pause-icon: url("../assets/icons/pause_icon.svg");
   --play-icon: url("../assets/icons/play_icon.svg");
   --scan-icon: url("../assets/icons/scan_icon.svg");
@@ -71,6 +72,7 @@ Study the codebase HTML structure carefully. You will notice that whenever icons
   --cancelcalibrate-icon: url("../assets/icons/cancelcalibrate_icon.svg");
   --camera-icon: url("../assets/icons/camera_icon.svg");
   --explainer-icon: url("../assets/icons/explainer_icon.svg");
+  --help-icon: url("../assets/icons/help_icon.svg");
   --expand-icon: url("../assets/icons/expand_icon.svg");
   --collapse-icon: url("../assets/icons/collapse_icon.svg");
   --copyover-icon: url("../assets/icons/copyover_icon.svg");
@@ -245,6 +247,12 @@ Study the codebase HTML structure carefully. You will notice that whenever icons
   background-color: var(--color-icon-idle);
 }
 
+.refresh-icon {
+  -webkit-mask-image: var(--refresh-icon);
+  mask-image: var(--refresh-icon);
+  background-color: var(--color-icon-idle);
+}
+
 .pause-icon {
   -webkit-mask-image: var(--pause-icon);
   mask-image: var(--pause-icon);
@@ -363,6 +371,12 @@ Study the codebase HTML structure carefully. You will notice that whenever icons
 .explainer-icon {
   -webkit-mask-image: var(--explainer-icon);
   mask-image: var(--explainer-icon);
+  background-color: var(--color-icon-idle);
+}
+
+.help-icon {
+  -webkit-mask-image: var(--help-icon);
+  mask-image: var(--help-icon);
   background-color: var(--color-icon-idle);
 }
 

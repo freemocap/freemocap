@@ -1,10 +1,13 @@
-import {CameraConfig, DEFAULT_CAMERA_FRAMERATE, extractConfigSettings} from './cameras-types';
+import {CameraConfig, DEFAULT_CAMERA_FRAMERATE, extractConfigSettings, HIGH_EXPOSURE} from './cameras-types';
+import {IS_MAC} from '@/utils/platform';
 
 const STORAGE_KEY = 'freemocap-camera-settings';
 
 // Version 2 entries were written after the frame-rate control existed.
 // Earlier entries could only have stored the old automatic default (-1).
 const CURRENT_SETTINGS_VERSION = 2;
+// On macOS OpenCV misreported every exposure as 0, which was saved and then limited to this when applied.
+const MISREPORTED_EXPOSURE_REPLACEMENT = -5;
 
 // What we persist per camera: the user-tunable settings + selection state
 export interface PersistedCameraSettings {
@@ -16,22 +19,24 @@ export interface PersistedCameraSettings {
 
 export type PersistedCameraSettingsMap = Record<string, PersistedCameraSettings>;
 
-// Replace the old implicit automatic frame rate, which users could not choose,
-// with the explicit default. Automatic rates chosen in version 2 are preserved.
-export function migratePersistedCameraSettings(settings: PersistedCameraSettingsMap): PersistedCameraSettingsMap {
+// Replace saved values that users could not have chosen when they were saved.
+export function migratePersistedCameraSettings(settings: PersistedCameraSettingsMap, isMac = IS_MAC): PersistedCameraSettingsMap {
     const migrated: PersistedCameraSettingsMap = {};
     for (const [cameraId, entry] of Object.entries(settings)) {
-        if ((entry.settingsVersion ?? 1) >= CURRENT_SETTINGS_VERSION) {
+        const isCurrent = (entry.settingsVersion ?? 1) >= CURRENT_SETTINGS_VERSION;
+        const exposureMisreported = isMac && (entry.desiredConfig?.exposure ?? HIGH_EXPOSURE) > HIGH_EXPOSURE;
+        if (isCurrent && !exposureMisreported) {
             migrated[cameraId] = entry;
             continue;
         }
-        const framerate = entry.desiredConfig?.framerate;
+        const desiredConfig = {...entry.desiredConfig};
+        if (!isCurrent && (desiredConfig.framerate === undefined || desiredConfig.framerate <= 0)) {
+            desiredConfig.framerate = DEFAULT_CAMERA_FRAMERATE;
+        }
+        if (exposureMisreported) desiredConfig.exposure = MISREPORTED_EXPOSURE_REPLACEMENT;
         migrated[cameraId] = {
             ...entry,
-            desiredConfig: {
-                ...entry.desiredConfig,
-                framerate: framerate === undefined || framerate <= 0 ? DEFAULT_CAMERA_FRAMERATE : framerate,
-            },
+            desiredConfig,
             settingsVersion: CURRENT_SETTINGS_VERSION,
         };
     }

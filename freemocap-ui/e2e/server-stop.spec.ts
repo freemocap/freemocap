@@ -29,6 +29,9 @@ async function mountPanel(page: Page, electron: boolean, owned: boolean, port = 
                 if (args.path.startsWith('@/store')) return {loader: 'ts', contents: `
                     export const selectServerPid = () => 1234;
                     export const useAppSelector = () => 1234;
+                    export const useAppDispatch = () => () => {};
+                    export const serverStartErrorCleared = () => ({type: 'cleared'});
+                    export const serverStartErrorReceived = () => ({type: 'received'});
                 `};
                 return {loader: 'ts', resolveDir: path.resolve('.'), contents: `
                     import {serverUrls} from './src/constants/server-urls';

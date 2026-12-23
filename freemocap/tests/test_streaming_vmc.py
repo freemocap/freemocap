@@ -542,7 +542,11 @@ def test_reference_recording_pose_replay(human, recording_id):
                 assert pose.source_timestamp_ns == timestamp_ns
                 received = {values[0]: values[1:] for address, values in wire if address == "/VMC/Ext/Bone/Pos"}
                 world_positions, world_rotations = {}, {}
+                assert received.keys() == set(pose.bone_names)
+                assert received.keys() >= {target_name for _, target_name, _ in BODY_BINDINGS}
                 for row, (source_name, target_name, _) in enumerate(projector.bindings):
+                    if target_name not in received:
+                        continue  # Fingers without data are not sent.
                     values = received[target_name]
                     parent = projector.parents[row]
                     parent_rotation = np.eye(3) if parent < 0 else world_rotations[int(parent)]

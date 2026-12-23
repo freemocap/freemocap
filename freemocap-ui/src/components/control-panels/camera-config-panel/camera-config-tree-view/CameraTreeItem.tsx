@@ -144,14 +144,28 @@ export const CameraTreeItem: React.FC<CameraTreeItemProps> = ({ camera }) => {
           {/* Realtime status indicator + config chips */}
           <div className="flex flex-row items-center gap-1 flex-nowrap">
             <div className="tooltip-wrapper pos-rel flex-inline">
-              <span
+              <button
+                type="button"
                 className={clsx(
-                  "icon icon-size-20 bg-middark br-1",
-                  camera.realtimeEnabled ? "live-active-icon" : "live-icon",
+                  "icon-button bg-middark br-1",
                   camera.selected ? "cursor-pointer" : "disabled",
                 )}
+                aria-label={
+                  camera.realtimeEnabled
+                    ? "Remove from realtime pipeline"
+                    : "Add to realtime pipeline"
+                }
+                aria-pressed={camera.realtimeEnabled}
                 onClick={camera.selected ? handleToggleRealtime : undefined}
-              />
+              >
+                <span
+                  aria-hidden
+                  className={clsx(
+                    "icon icon-size-20",
+                    camera.realtimeEnabled ? "live-active-icon" : "live-icon",
+                  )}
+                />
+              </button>
               <TooltipSurface className="tooltip-container elevated-sharp pos-right p-01 br-2 bg-dark">
                 <div className="tooltip-inner br-1 pl-2 pr-2 pt-1 pb-1 border-1 border-mid-black border-solid">
                   <p className="text-white text md">

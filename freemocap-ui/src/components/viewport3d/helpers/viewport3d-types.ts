@@ -49,11 +49,11 @@ export type LayerKey = keyof ViewportVisibility;
 
 export const DEFAULT_VISIBILITY: ViewportVisibility = {
     bones: true,
-    skellyMesh: false,
+    skellyMesh: true,
     boneLines: true,
     landmarks: false,
     segmentAxes: true,
-    face: true,
+    face: false,
     faceConnections: false,
     rawKeypoints: false,
     mappedKeypoints: false,

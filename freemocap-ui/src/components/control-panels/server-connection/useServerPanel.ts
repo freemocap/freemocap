@@ -3,6 +3,8 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {useServer} from '@/services/server/ServerContextProvider';
 import {useTranslation} from 'react-i18next';
 import {useElectronIPC} from '@/services';
+import {useAppDispatch} from '@/store';
+import {serverStartErrorCleared, serverStartErrorReceived} from '@/store/slices/connection/connection-slice';
 import {DEFAULT_HOST, DEFAULT_PORT, serverUrls} from '@/constants/server-urls';
 import {ExecutableCandidate} from './server-connection-types';
 import {STORAGE_KEYS, loadFromStorage, saveToStorage} from './storage';
@@ -60,6 +62,7 @@ export interface ServerPanelState {
 
 export function useServerPanel(): ServerPanelState {
     const {isConnected, isFailed, connect, disconnect, connectedCameraIds, updateServerConnection} = useServer();
+    const dispatch = useAppDispatch();
     const {t} = useTranslation();
     const {isElectron, api} = useElectronIPC();
 
@@ -90,7 +93,10 @@ export function useServerPanel(): ServerPanelState {
     const serverStoppingRef = useRef(false);
 
     useEffect(() => {
-        if (isConnected) setShutdownNotice(null);
+        if (isConnected) {
+            setShutdownNotice(null);
+            setError(null);
+        }
     }, [isConnected]);
 
     // ── Persistence effects ──
@@ -191,6 +197,7 @@ export function useServerPanel(): ServerPanelState {
         setServerLoading(true);
         setError(null);
         setShutdownNotice(null);
+        dispatch(serverStartErrorCleared());
         try {
             try {
                 await api.pythonServer.start.mutate({ exePath: selectedExePath || null });
@@ -209,12 +216,14 @@ export function useServerPanel(): ServerPanelState {
             await pollServerStatus();
         } catch (err) {
             console.error('Failed to start server:', err);
-            setError(`Start failed: ${err instanceof Error ? err.message : String(err)}`);
+            const message = `Start failed: ${err instanceof Error ? err.message : String(err)}`;
+            setError(message);
+            dispatch(serverStartErrorReceived(message));
         } finally {
             setServerLoading(false);
             serverLaunchingRef.current = false;
         }
-    }, [isElectron, api, selectedExePath, pollServerStatus]);
+    }, [isElectron, api, selectedExePath, pollServerStatus, dispatch]);
 
     const stopServer = useCallback(async () => {
         if (serverStoppingRef.current) return;
@@ -241,6 +250,7 @@ export function useServerPanel(): ServerPanelState {
         if (!isElectron || !api) return;
         setServerLoading(true);
         setError(null);
+        dispatch(serverStartErrorCleared());
         try {
             await api.pythonServer.stop.mutate();
             await new Promise((resolve) => setTimeout(resolve, 500));
@@ -258,11 +268,13 @@ export function useServerPanel(): ServerPanelState {
             await pollServerStatus();
         } catch (err) {
             console.error('Failed to reset server:', err);
-            setError(`Reset failed: ${err instanceof Error ? err.message : String(err)}`);
+            const message = `Reset failed: ${err instanceof Error ? err.message : String(err)}`;
+            setError(message);
+            dispatch(serverStartErrorReceived(message));
         } finally {
             setServerLoading(false);
         }
-    }, [isElectron, api, selectedExePath, pollServerStatus]);
+    }, [isElectron, api, selectedExePath, pollServerStatus, dispatch]);
 
     // ── Initial load + polling ──
 

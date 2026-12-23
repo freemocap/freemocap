@@ -9,6 +9,7 @@ import ProcessingOutline from '@/components/mocap-setup/processing-outline';
 import StageSection from '@/components/mocap-setup/stage-section';
 import type {ProcessingSection} from '@/components/mocap-setup/processing-sections';
 import SkeletonAnchorSetting from '@/components/mocap-setup/skeleton-anchor-setting';
+import SegmentScaleModeSetting from '@/components/mocap-setup/segment-scale-mode-setting';
 import SettingRow from '@/components/common/settings-layout/setting-row';
 import SettingToggleSwitch from '@/components/common/settings-layout/setting-toggle-switch';
 import {TemporalFilterControls} from '@/components/control-panels/realtime-panel/TemporalFilterControls';
@@ -69,8 +70,18 @@ export default function RealtimeProcessingSettings({onClose}: {onClose: () => vo
         {id: 'reconstruction', number: 4, title: 'Skeleton reconstruction', stage: null, summary: null,
             toggle: toggle('Fit skeleton', aggregator.skeleton_fitting_enabled, enabled => applyOrUpdatePipelineConfig({
                 ...pipelineConfig, aggregator_config: {...aggregator, skeleton_fitting_enabled: enabled}})),
-            content: <SkeletonAnchorSetting value={aggregator.anchor_segment_name} onChange={anchor_segment_name =>
-                applyOrUpdatePipelineConfig({...pipelineConfig, aggregator_config: {...aggregator, anchor_segment_name}})}/>},
+            content: <>
+                <SegmentScaleModeSetting
+                    value={aggregator.segment_scale_mode ?? 'bounded_symmetric'}
+                    onChange={segment_scale_mode =>
+                        applyOrUpdatePipelineConfig({...pipelineConfig, aggregator_config: {...aggregator, segment_scale_mode}})}
+                    anisotropic={aggregator.anisotropic_segment_scaling ?? true}
+                    onAnisotropicChange={anisotropic_segment_scaling =>
+                        applyOrUpdatePipelineConfig({...pipelineConfig, aggregator_config: {...aggregator, anisotropic_segment_scaling}})}
+                />
+                <SkeletonAnchorSetting value={aggregator.anchor_segment_name} onChange={anchor_segment_name =>
+                    applyOrUpdatePipelineConfig({...pipelineConfig, aggregator_config: {...aggregator, anchor_segment_name}})}/>
+            </>},
         {id: 'outputs', number: null, title: 'Streaming outputs', stage: null, after: true, summary: null,
             content: active === 'outputs' ? <StreamingOutputsPanel/> : null},
     ];

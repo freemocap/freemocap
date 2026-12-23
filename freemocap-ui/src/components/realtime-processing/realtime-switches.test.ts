@@ -95,7 +95,10 @@ const TEMPORAL: TemporalConfig = {
     spatial_smoothing: {enabled: true, min_cutoff: 1, beta: 0.01, d_cutoff: 1},
     velocity_gate_enabled: true, max_velocity_mm_per_s: 50000, reacquisition_timeout_s: 0.3,
     gap_duration_s: 0.3, prediction_duration_s: 0.1, velocity_half_life_s: 0.08,
-    segment_retention_s: 0.3, max_reprojection_error_px: 60, segment_scale_window_frames: 30,
+    segment_retention_s: 0.3, max_reprojection_error_px: 60,
+    adaptive_reprojection_enabled: true, anatomical_length_gate_enabled: true,
+    orientation_smoothing_enabled: true, torso_fallback_enabled: true,
+    segment_scale_window_frames: 300,
 };
 
 test('fill gaps remembers its duration', () => {

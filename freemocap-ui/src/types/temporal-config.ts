@@ -15,6 +15,10 @@ export const TemporalConfigSchema = z.object({
     velocity_half_life_s: z.number().positive(),
     segment_retention_s: z.number().min(0).max(2),
     max_reprojection_error_px: z.number().positive(),
+    adaptive_reprojection_enabled: z.boolean(),
+    anatomical_length_gate_enabled: z.boolean(),
+    orientation_smoothing_enabled: z.boolean(),
+    torso_fallback_enabled: z.boolean(),
     segment_scale_window_frames: z.number().int().positive(),
 });
 export type TemporalConfig = z.infer<typeof TemporalConfigSchema>;

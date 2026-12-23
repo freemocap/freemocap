@@ -2,6 +2,7 @@ import React, {useEffect, useRef} from 'react';
 import {TemporalFilterControls} from '@/components/control-panels/realtime-panel/TemporalFilterControls';
 import {useRealtimePipelineSync} from '@/hooks/useRealtimePipelineSync';
 import SkeletonAnchorSetting from '@/components/mocap-setup/skeleton-anchor-setting';
+import SegmentScaleModeSetting from '@/components/mocap-setup/segment-scale-mode-setting';
 import SettingRow from '@/components/common/settings-layout/setting-row';
 import SettingsGroupHeading from '@/components/common/settings-layout/settings-group-heading';
 import SettingToggleSwitch from '@/components/common/settings-layout/setting-toggle-switch';
@@ -67,6 +68,16 @@ export default function RTPthreeDReconstructionSettings({open, onClose, anchorRe
             </header>
             <div className="realtime-settings-body">
                 <SettingsGroupHeading text="Skeleton" info={SKELETON_GROUP_INFO}/>
+                <SegmentScaleModeSetting
+                    value={aggregatorConfig.segment_scale_mode ?? 'bounded_symmetric'}
+                    onChange={value => applyOrUpdatePipelineConfig({
+                        ...pipelineConfig, aggregator_config: {...aggregatorConfig, segment_scale_mode: value},
+                    })}
+                    anisotropic={aggregatorConfig.anisotropic_segment_scaling ?? true}
+                    onAnisotropicChange={enabled => applyOrUpdatePipelineConfig({
+                        ...pipelineConfig, aggregator_config: {...aggregatorConfig, anisotropic_segment_scaling: enabled},
+                    })}
+                />
                 <SkeletonAnchorSetting value={aggregatorConfig.anchor_segment_name} onChange={value => applyOrUpdatePipelineConfig({
                     ...pipelineConfig, aggregator_config: {...aggregatorConfig, anchor_segment_name: value},
                 })}/>

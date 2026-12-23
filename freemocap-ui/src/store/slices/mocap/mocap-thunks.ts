@@ -25,6 +25,8 @@ function buildPosthocConfig(state: RootState) {
         },
         cameraMatching: config.cameraMatching,
         anchorSegmentName: config.anchorSegmentName,
+        segmentScaleMode: config.segmentScaleMode,
+        anisotropicSegmentScaling: config.anisotropicSegmentScaling,
         exportTallCsv: config.exportTallCsv ?? false,
         exportOptions: {
             formats: config.exportAfterProcessing ? (config.exportFormats ?? []) : [],

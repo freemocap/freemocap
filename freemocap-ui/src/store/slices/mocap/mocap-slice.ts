@@ -97,6 +97,8 @@ export interface MocapConfig {
 
     bodyAlignmentMode: 'auto' | 'calibration' | 'person';
     anchorSegmentName: string;
+    segmentScaleMode: 'bounded_symmetric' | 'proportional' | 'individual';
+    anisotropicSegmentScaling: boolean;
     exportTallCsv: boolean;
     exportFormats: ExportFormat[];
     exportChannels: ExportChannelKind[];
@@ -216,7 +218,9 @@ const DEFAULT_MOCAP_CONFIG: MocapConfig = {
     mediapipeNumHands: 2,
     mediapipeNumFaces: 1,
     bodyAlignmentMode: 'auto',
-    anchorSegmentName: "pelvis",
+    anchorSegmentName: "weighted",
+    segmentScaleMode: "bounded_symmetric",
+    anisotropicSegmentScaling: true,
     exportTallCsv: false,
     exportFormats: [...DEFAULT_EXPORT_FORMATS],
     exportChannels: ['LANDMARKS_3D'],
@@ -297,6 +301,15 @@ export const mocapSlice = createSlice({
         },
         anchorSegmentNameUpdated: (state, action: PayloadAction<string>) => {
             state.config.anchorSegmentName = action.payload;
+        },
+        segmentScaleModeUpdated: (
+            state,
+            action: PayloadAction<'bounded_symmetric' | 'proportional' | 'individual'>,
+        ) => {
+            state.config.segmentScaleMode = action.payload;
+        },
+        anisotropicSegmentScalingUpdated: (state, action: PayloadAction<boolean>) => {
+            state.config.anisotropicSegmentScaling = action.payload;
         },
         /** Row-major 4x4, or null when no additional transformation is defined. */
         referenceTransformUpdated: (state, action: PayloadAction<number[] | null>) => {
@@ -508,6 +521,8 @@ export const selectCanProcessMocapRecording = createSelector(
 export const {
     bodyAlignmentModeUpdated,
     anchorSegmentNameUpdated,
+    segmentScaleModeUpdated,
+    anisotropicSegmentScalingUpdated,
     exportTallCsvUpdated,
     exportSettingsReset,
     exportFormatsUpdated,

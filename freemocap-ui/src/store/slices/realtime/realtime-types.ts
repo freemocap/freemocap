@@ -46,6 +46,8 @@ export interface RealtimeAggregatorNodeConfig {
     triangulation_enabled: boolean;
     realtime_filter_config?: TemporalConfig;
     anchor_segment_name: string;
+    segment_scale_mode: 'bounded_symmetric' | 'proportional' | 'individual';
+    anisotropic_segment_scaling: boolean;
     center_of_mass_enabled: boolean;
     skeleton_fitting_enabled: boolean;
 }
@@ -78,7 +80,9 @@ export const defaultRealtimePipelineConfig: RealtimePipelineConfig = {
         camera_matching: {...defaultCameraMatchingOptions},
         calibration_toml_path: null,
         triangulation_enabled: true,
-        anchor_segment_name: "pelvis",
+        anchor_segment_name: "weighted",
+        segment_scale_mode: "bounded_symmetric",
+        anisotropic_segment_scaling: true,
         center_of_mass_enabled: true,
         skeleton_fitting_enabled: true,
     },

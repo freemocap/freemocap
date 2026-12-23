@@ -104,7 +104,10 @@ export function useProcessingSections(mode: 'recording' | 'playback'): Processin
         stage('filtering', 3, <SettingsSummaryChip>
             {config.posthoc_filter.enabled ? `Butterworth · ${config.posthoc_filter.cutoff} Hz · order ${config.posthoc_filter.order}` : 'Filtering off'}
         </SettingsSummaryChip>, <PosthocFilterSettings/>),
-        stage('scale_fit', 4, <SettingsSummaryChip>{`anchor · ${config.anchorSegmentName}`}</SettingsSummaryChip>, <ScaleFitSettings/>),
+        stage('scale_fit', 4, <>
+            <SettingsSummaryChip>{`scale · ${config.segmentScaleMode}`}</SettingsSummaryChip>
+            <SettingsSummaryChip tone="quiet">{`anchor · ${config.anchorSegmentName}`}</SettingsSummaryChip>
+        </>, <ScaleFitSettings/>),
         stage('reconstruction', 5, null, null),
         {id: 'blender', number: null, title: 'Blender', stage: null,
             summary: <SettingsSummaryChip tone="quiet">{blender.exportConfig.formats.map(format => format.toUpperCase()).join(' · ')}</SettingsSummaryChip>,

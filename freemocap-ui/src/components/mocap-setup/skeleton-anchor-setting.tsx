@@ -2,6 +2,7 @@ import SettingRow from '@/components/common/settings-layout/setting-row';
 import SettingSelectInput from '@/components/common/settings-layout/setting-select-input';
 
 const OPTIONS = [
+    {value: 'weighted', label: 'Reliability-weighted (auto)'},
     {value: 'pelvis', label: 'Pelvis'},
     {value: 'skull', label: 'Head (skull)'},
     {value: 'thoracic', label: 'Chest'},
@@ -11,9 +12,9 @@ const OPTIONS = [
 
 const INFO = {
     title: 'Skeleton anchor',
-    text: <p>Choose the tracked body segment that positions the connected skeleton.
-        Changing the anchor preserves fitted lengths and anatomical joint definitions.
-        The selected segment must be visible.</p>,
+    text: <p>Choose how the connected skeleton is positioned. Reliability-weighted (auto)
+        anchors continuously to the most cleanly tracked segments without hard-pinning one body part.
+        Selecting a specific segment pins the skeleton to that segment when visible.</p>,
 };
 
 export default function SkeletonAnchorSetting({value, onChange, inactive}: {

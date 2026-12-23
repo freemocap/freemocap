@@ -43,6 +43,18 @@ const OUTLIER_INFO: Info = {title: 'Outlier rejection', text: <>
 </>};
 const REPROJECTION_INFO: Info = {title: 'Reprojection error limit',
     text: <p>Triangulated points whose mean reprojection error exceeds this many pixels are rejected.</p>};
+const ADAPTIVE_REPROJECTION_INFO: Info = {title: 'Adaptive reprojection limit',
+    text: <p>Automatically tightens the effective reprojection cutoff below the maximum using the noise floor of
+        anatomically healthy segments, rejecting occluded outliers earlier.</p>};
+const LENGTH_GATE_INFO: Info = {title: 'Reject implausible limb lengths',
+    text: <p>Drops measured segments whose instantaneous length violates fitted anatomy (below 0.35× or above 2.0×
+        reference length), preventing hallucinated under-desk limbs from corrupting the skeleton.</p>};
+const ORIENTATION_SMOOTHING_INFO: Info = {title: 'Smooth segment orientations',
+    text: <p>Applies reliability-weighted One Euro quaternion smoothing to solved segment orientations, calming
+        torso and limb wobble while keeping fast motion responsive.</p>};
+const TORSO_FALLBACK_INFO: Info = {title: 'Upper-body torso fallback',
+    text: <p>When hips drop out of view while shoulders and neck are tracked, estimates the chest and clavicles from
+        the shoulder line and gently relaxes torso pitch toward vertical instead of dropping the ribcage.</p>};
 const VELOCITY_GATE_INFO: Info = {title: 'Velocity rejection',
     text: <p>Holds a 3D point at its last accepted position when it moves faster than the maximum velocity, so a
         single-frame jump does not reach the skeleton.</p>};
@@ -151,6 +163,14 @@ export function TemporalFilterControls() {
             <NumberRow label="Maximum reprojection error" unit="px" info={REPROJECTION_INFO}
                 value={draft.max_reprojection_error_px} applied={applied?.max_reprojection_error_px}
                 min={0.5} max={1000} step={0.5} onChange={value => update({max_reprojection_error_px: value})}/>
+            <SettingRow label={<>Adaptive reprojection limit<AppliedChip draft={draft.adaptive_reprojection_enabled} applied={applied?.adaptive_reprojection_enabled}/></>}
+                info={ADAPTIVE_REPROJECTION_INFO}
+                control={<SettingToggleSwitch label="Adaptive reprojection limit" isToggled={draft.adaptive_reprojection_enabled}
+                    onToggle={enabled => update({adaptive_reprojection_enabled: enabled})}/>}/>
+            <SettingRow label={<>Reject implausible limb lengths<AppliedChip draft={draft.anatomical_length_gate_enabled} applied={applied?.anatomical_length_gate_enabled}/></>}
+                info={LENGTH_GATE_INFO}
+                control={<SettingToggleSwitch label="Reject implausible limb lengths" isToggled={draft.anatomical_length_gate_enabled}
+                    onToggle={enabled => update({anatomical_length_gate_enabled: enabled})}/>}/>
             <SettingRow label={<>Reject excessive velocity<AppliedChip draft={draft.velocity_gate_enabled} applied={applied?.velocity_gate_enabled}/></>}
                 info={VELOCITY_GATE_INFO}
                 control={<SettingToggleSwitch label="Reject excessive velocity" isToggled={draft.velocity_gate_enabled}
@@ -163,6 +183,13 @@ export function TemporalFilterControls() {
             </DependentRowGroup>
 
             {smoothingRows('spatial_smoothing')}
+            <DependentRowGroup>
+                <SettingRow label={<>Smooth segment orientations<AppliedChip draft={draft.orientation_smoothing_enabled} applied={applied?.orientation_smoothing_enabled}/></>}
+                    info={ORIENTATION_SMOOTHING_INFO} inactive={!draft.spatial_smoothing.enabled}
+                    control={<SettingToggleSwitch label="Smooth segment orientations" isToggled={draft.orientation_smoothing_enabled}
+                        disabled={!draft.spatial_smoothing.enabled}
+                        onToggle={enabled => update({orientation_smoothing_enabled: enabled})}/>}/>
+            </DependentRowGroup>
 
             <SettingsGroupHeading text="Gap recovery" info={GAP_INFO}/>
             {durationRow('gap_duration_s', 'Point visibility limit', VISIBILITY_INFO, 0, 2000)}
@@ -173,6 +200,10 @@ export function TemporalFilterControls() {
 
             <SettingsGroupHeading text="Skeleton continuity" info={CONTINUITY_INFO}/>
             {durationRow('segment_retention_s', 'Segment retention limit', RETENTION_INFO, 0, 2000)}
+            <SettingRow label={<>Upper-body torso fallback<AppliedChip draft={draft.torso_fallback_enabled} applied={applied?.torso_fallback_enabled}/></>}
+                info={TORSO_FALLBACK_INFO}
+                control={<SettingToggleSwitch label="Upper-body torso fallback" isToggled={draft.torso_fallback_enabled}
+                    onToggle={enabled => update({torso_fallback_enabled: enabled})}/>}/>
             <NumberRow label="Body scale window" unit="frames" info={SCALE_WINDOW_INFO}
                 value={draft.segment_scale_window_frames} applied={applied?.segment_scale_window_frames}
                 min={1} max={3000} step={1} onChange={value => update({segment_scale_window_frames: value})}/>

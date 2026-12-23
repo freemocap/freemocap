@@ -21,7 +21,6 @@ import {
   useDelayStartToggled,
   useIncrementToggled,
   useTimestampToggled,
-  selectOtherRecordingRuns,
 } from "@/store/slices/recording/recording-slice";
 import { processMocapRecording } from "@/store/slices/mocap/mocap-thunks";
 import { DelayRecordingStartControl } from "./recording-subcomponents/DelayRecordingStartControl";
@@ -39,7 +38,6 @@ import { useRef } from "react";
 export const RecordingInfoPanel: React.FC = () => {
   const dispatch = useAppDispatch();
   const recordingInfo = useAppSelector((state) => state.recording);
-  const otherRecordingRuns = useAppSelector(selectOtherRecordingRuns);
   const { config, pendingOperation, countdown } = recordingInfo;
   const {
     createSubfolder,
@@ -260,8 +258,7 @@ export const RecordingInfoPanel: React.FC = () => {
             onMouseDown={(e) => e.stopPropagation()}
           >
             <StartStopRecordingButton
-              isRecording={recordingInfo.isRecording && !otherRecordingRuns}
-              otherRecordingRuns={otherRecordingRuns}
+              isRecording={recordingInfo.isRecording}
               isPending={pendingOperation !== null}
               countdown={countdown}
               recordingStartTime={recordingStartTime}

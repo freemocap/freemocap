@@ -7,7 +7,8 @@ import {camerasConnectOrUpdate, closeCameras, detectCameras, pauseUnpauseCameras
 import {stopRecording} from '@/store/slices/recording';
 import {selectVideoLoadFolder} from '@/store/slices/videos';
 import {activeRecordingCleared, activeRecordingSet} from '@/store/slices/active-recording';
-import {calibrationConfigUpdated} from '@/store/slices/calibration/calibration-slice';
+import {calibrationConfigUpdated, selectCalibrationIsRecording} from '@/store/slices/calibration/calibration-slice';
+import {stopCalibrationRecording} from '@/store/slices/calibration/calibration-thunks';
 import {pipelineSnackbarShown} from '@/store/slices/pipelines';
 import {isElectron, useElectronIPC} from '@/services/electron-ipc/electron-ipc';
 import {recordingsDirFromBaseFolder} from '@/utils/dataFolder';
@@ -70,6 +71,7 @@ export function useMenuActions({ onToggleSidebar }: UseMenuActionsParams): void 
     const { startTour } = useTutorial();
 
     const isRecording = useAppSelector((state) => state.recording.isRecording);
+    const isCalibrationRecording = useAppSelector(selectCalibrationIsRecording);
 
     // Send translated menu labels + locale list to the main process whenever the language changes
     useEffect(() => {
@@ -156,7 +158,9 @@ export function useMenuActions({ onToggleSidebar }: UseMenuActionsParams): void 
                     }
                     break;
                 case 'stop-recording':
-                    if (isRecording) {
+                    if (isCalibrationRecording) {
+                        dispatch(stopCalibrationRecording());
+                    } else if (isRecording) {
                         dispatch(stopRecording());
                     }
                     break;
@@ -206,5 +210,5 @@ export function useMenuActions({ onToggleSidebar }: UseMenuActionsParams): void 
         });
 
         return cleanup;
-    }, [dispatch, navigate, isRecording, onToggleSidebar, api, startTour]);
+    }, [dispatch, navigate, isRecording, isCalibrationRecording, onToggleSidebar, api, startTour]);
 }

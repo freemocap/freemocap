@@ -373,8 +373,7 @@
   transition: background-color var(--speed-1) ease-in-out;
 }
 
-.record-button:disabled,
-.record-button-idle:disabled {
+.record-button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

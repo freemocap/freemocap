@@ -126,20 +126,22 @@ export const RecordingControlPanel: React.FC = () => {
   return (
     <>
       <div className="record-group bg-middark br-2 p-1 flex flex-col gap-1 br-1 p-2 pb-2 order-4">
-        <div
-          className="flex flex-row flex-1 items-center gap-1 w-full"
-          onClick={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}
-        >
-          <StartStopRecordingButton
-            isRecording={recordingInfo.isRecording && !otherRecordingRuns}
-            otherRecordingRuns={otherRecordingRuns}
-            isPending={pendingOperation !== null}
-            countdown={countdown}
-            recordingStartTime={recordingStartTime}
-            onClick={handleRecordButtonClick}
-          />
-        </div>
+        {/* The panel that started a calibration or mocap recording owns its stop control. */}
+        {!otherRecordingRuns && (
+          <div
+            className="flex flex-row flex-1 items-center gap-1 w-full"
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <StartStopRecordingButton
+              isRecording={recordingInfo.isRecording}
+              isPending={pendingOperation !== null}
+              countdown={countdown}
+              recordingStartTime={recordingStartTime}
+              onClick={handleRecordButtonClick}
+            />
+          </div>
+        )}
         {/* Secondary options start collapsed; Start Recording stays visible. */}
         <details className="settings-disclosure">
           <summary>Recording options</summary>

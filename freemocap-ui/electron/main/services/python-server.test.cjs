@@ -92,3 +92,34 @@ test('Python stderr survives shutdown and an old child cannot overwrite the next
     assert.match(contents, /Process closed: code=1/);
     assert.doesNotMatch(contents, /stale diagnostic|first failure/);
 });
+
+test('early signal termination reports signal name and log path instead of code null', async () => {
+    const module = {exports: {}};
+    const stubs = {
+        child_process: {exec() {
+            const child = Object.assign(new EventEmitter(), {
+                pid: 4242, killed: false, stdout: new EventEmitter(),
+            });
+            setImmediate(() => child.emit('exit', null, 'SIGILL'));
+            return child;
+        }},
+        'node:fs': {existsSync: () => true, statSync: () => ({isFile: () => true}),
+            accessSync() {}, constants: {F_OK: 0, R_OK: 4, X_OK: 1}},
+        './logger': {LifecycleLogger: {
+            logPythonProcess() {},
+            getPythonServerLogPath: () => '/tmp/freemocap/python-server.log',
+        }},
+        '../app-paths': {PYTHON_EXECUTABLE_CANDIDATES: []},
+        '../base-folder': {getBaseDataFolder: () => 'test-data', FREEMOCAP_BASE_FOLDER_ENV_VAR: 'FREEMOCAP_BASE_FOLDER'},
+        'tree-kill': (_pid, callback) => callback(),
+    };
+    vm.runInNewContext(code, {module, exports: module.exports, process, console,
+        setTimeout, clearTimeout, require: name => stubs[name] ?? require(name)});
+    const {PythonServer} = module.exports;
+    await assert.rejects(
+        () => PythonServer.start('test-server.exe'),
+        /exited with signal SIGILL before reporting a port\. See \/tmp\/freemocap\/python-server\.log/,
+    );
+    assert.equal(PythonServer.isRunning(), false);
+    assert.equal(PythonServer.getCurrentExecutablePath(), null);
+});

@@ -37,6 +37,7 @@ export interface AppStateMessage {
 /** Connectedness + server identity, all derived from the websocket. */
 export interface ConnectionState {
     streamError: string | null;
+    serverStartError: string | null;
     isConnected: boolean;
     mediapipeUnavailableReason: string | null;
     /** As the server reads the pipeline files. It stays after a disconnect, so that the menu keeps its labels. */

@@ -68,8 +68,9 @@ export class PythonServer {
                 this.currentExecutablePath = null;
                 this.discoveredPort = null;
             };
-            launchedProcess.on('exit', (code) => {
-                console.log(`Python server exited (code: ${code})`);
+            launchedProcess.on('exit', (code, signal) => {
+                const detail = signal ? `signal: ${signal}` : `code: ${code}`;
+                console.log(`Python server exited (${detail})`);
                 clearOwnedProcess();
             });
 
@@ -83,12 +84,12 @@ export class PythonServer {
             }
 
             LifecycleLogger.logPythonProcess(launchedProcess);
-            console.log(`âœ” Python server started successfully (PID: ${pythonProcess.pid})`);
+            console.log(`OK: Python server started successfully (PID: ${pythonProcess.pid})`);
 
             const port = await this.waitForPort(launchedProcess);
             if (pythonProcess !== launchedProcess) throw new Error('Python server exited during startup');
             this.discoveredPort = port;
-            console.log(`âœ” Python server bound to port ${port}`);
+            console.log(`OK: Python server bound to port ${port}`);
 
             return port;
 
@@ -104,16 +105,24 @@ export class PythonServer {
      */
     private static waitForPort(proc: ReturnType<typeof exec>): Promise<number> {
         return new Promise((resolve, reject) => {
+            const cleanup = () => {
+                clearTimeout(timeout);
+                proc.stdout?.off('data', onData);
+                proc.off('exit', onExit);
+            };
+
             const timeout = setTimeout(() => {
+                cleanup();
                 reject(new Error(
                     `Python server did not report a port within ${PORT_DISCOVERY_TIMEOUT_MS}ms`
                 ));
             }, PORT_DISCOVERY_TIMEOUT_MS);
 
-            const onExit = (code: number | null) => {
-                clearTimeout(timeout);
+            const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+                cleanup();
+                const reason = signal ? `signal ${signal}` : code !== null ? `code ${code}` : 'unknown status';
                 reject(new Error(
-                    `Python server exited with code ${code} before reporting a port. See ${LifecycleLogger.getPythonServerLogPath()}`
+                    `Python server exited with ${reason} before reporting a port. See ${LifecycleLogger.getPythonServerLogPath()}`
                 ));
             };
             proc.once('exit', onExit);
@@ -126,13 +135,11 @@ export class PythonServer {
                         const portStr = trimmed.slice(PORT_SENTINEL.length + 1);
                         const port = parseInt(portStr, 10);
                         if (isNaN(port)) {
-                            clearTimeout(timeout);
+                            cleanup();
                             reject(new Error(`Invalid port in sentinel line: ${trimmed}`));
                             return;
                         }
-                        clearTimeout(timeout);
-                        proc.stdout?.off('data', onData);
-                        proc.off('exit', onExit);
+                        cleanup();
                         resolve(port);
                         return;
                     }
@@ -140,7 +147,7 @@ export class PythonServer {
             };
 
             if (!proc.stdout) {
-                clearTimeout(timeout);
+                cleanup();
                 reject(new Error('Python process has no stdout stream'));
                 return;
             }
@@ -161,12 +168,12 @@ export class PythonServer {
 
         try {
             await treeKillAsync(pythonProcess.pid);
-            console.log('âœ” Python server process tree terminated');
+            console.log('OK: Python server process tree terminated');
         } catch (error) {
             console.error('Error killing process tree:', error);
             try {
                 pythonProcess?.kill('SIGKILL');
-                console.log('âœ” Python server force-killed as fallback');
+                console.log('OK: Python server force-killed as fallback');
             } catch (killError) {
                 console.error('Failed to force-kill Python server:', killError);
             }
@@ -181,7 +188,7 @@ export class PythonServer {
         pythonProcess = null;
         this.currentExecutablePath = null;
         this.discoveredPort = null;
-        console.log('âœ” Python server shutdown complete');
+        console.log('OK: Python server shutdown complete');
     }
 
     /**
@@ -229,7 +236,7 @@ export class PythonServer {
             throw new Error(errorMessage);
         }
 
-        console.log(`âœ” Selected executable: ${validCandidate.name} (${validCandidate.path})`);
+        console.log(`OK: Selected executable: ${validCandidate.name} (${validCandidate.path})`);
         return validCandidate.path;
     }
 
@@ -249,10 +256,10 @@ export class PythonServer {
                     validatedCandidate.resolvedPath = fs.existsSync(candidate.path)
                         ? path.resolve(candidate.path)
                         : candidate.path;
-                    console.log(`  âœ” ${candidate.name}: Valid`);
+                    console.log(`  OK: ${candidate.name}: Valid`);
                 } catch (error) {
                     validatedCandidate.error = error instanceof Error ? error.message : 'Unknown validation error';
-                    console.log(`  âœ— ${candidate.name}: ${validatedCandidate.error}`);
+                    console.log(`  FAIL: ${candidate.name}: ${validatedCandidate.error}`);
                 }
 
                 return validatedCandidate;
@@ -264,7 +271,7 @@ export class PythonServer {
             const pathKey = candidate.resolvedPath || candidate.path;
 
             if (seenPaths.has(pathKey)) {
-                console.log(`  âš  Skipping duplicate: ${candidate.name} (same as another candidate)`);
+                console.log(`  WARN: Skipping duplicate: ${candidate.name} (same as another candidate)`);
                 return false;
             }
 

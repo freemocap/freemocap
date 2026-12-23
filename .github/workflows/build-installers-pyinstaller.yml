@@ -179,10 +179,8 @@ jobs:
             upx-ucl \
             binutils
 
-      # ── macOS UPX for binary compression ──
-      - name: Install UPX (macOS)
-        if: matrix.platform == 'macos'
-        run: brew install upx
+      # PyInstaller disables UPX on non-Windows due to compatibility problems,
+      # and Homebrew compiles UPX from source on Intel macOS (~26 minutes wasted).
 
       # ── Common setup ──
       - name: Setup Node.js
@@ -305,23 +303,55 @@ jobs:
 
 
       # ── macOS code signing (server bundle) ──
-      # An onedir bundle contains many Mach-O files (dylibs/.so under _internal/).
-      # They must be signed inside-out — nested libraries first, then the launcher —
-      # or notarization (and Gatekeeper on the standalone artifact) rejects it.
+      # An onedir bundle contains hundreds of Mach-O files under _internal/.
+      # Sign them once inside-out with entitlements and per-file retry for
+      # transient Apple TSA errors, then skip re-signing them in electron-builder.
       - name: Sign freemocap_server with codesign
         if: matrix.platform == 'macos'
+        shell: bash
         run: |
           SERVER_DIR="./freemocap-ui/freemocap_server"
-          echo "Signing nested Mach-O libraries (inside-out)..."
-          find "$SERVER_DIR" -type f \( -name '*.dylib' -o -name '*.so' \) -print0 \
-            | while IFS= read -r -d '' lib; do
-                codesign --force --options runtime --timestamp \
-                  --sign "Developer ID Application" "$lib"
-              done
+          LAUNCHER="$SERVER_DIR/${{ matrix.server-binary }}"
+          ENTITLEMENTS="./freemocap-ui/entitlements.mac.plist"
+
+          codesign_with_retry() {
+            local target="$1"
+            local max_attempts=5
+            local attempt=1
+            while [ "$attempt" -le "$max_attempts" ]; do
+              if codesign --force --options runtime --timestamp \
+                --entitlements "$ENTITLEMENTS" \
+                --sign "Developer ID Application" "$target"; then
+                return 0
+              fi
+              if [ "$attempt" -eq "$max_attempts" ]; then
+                echo "::error::codesign failed after $max_attempts attempts: $target"
+                return 1
+              fi
+              local delay=$((attempt * 3))
+              echo "codesign transient failure on $target (attempt $attempt/$max_attempts), retrying in ${delay}s..."
+              sleep "$delay"
+              attempt=$((attempt + 1))
+            done
+          }
+
+          echo "Signing nested Mach-O binaries (inside-out)..."
+          signed_count=0
+          while IFS= read -r -d '' candidate; do
+            if [ "$candidate" = "$LAUNCHER" ]; then
+              continue
+            fi
+            file_type="$(file -b "$candidate")"
+            if [[ "$file_type" =~ Mach-O.*(executable|dynamically\ linked\ shared\ library|bundle|universal\ binary) ]]; then
+              codesign_with_retry "$candidate"
+              signed_count=$((signed_count + 1))
+            fi
+          done < <(find "$SERVER_DIR" -depth -type f \( -name '*.dylib' -o -name '*.so' -o -perm +111 \) -print0)
+
+          echo "Signed $signed_count nested Mach-O binaries."
           echo "Signing launcher executable..."
-          codesign --force --options runtime --timestamp \
-            --sign "Developer ID Application" "$SERVER_DIR/${{ matrix.server-binary }}"
-          codesign --verify --verbose "$SERVER_DIR/${{ matrix.server-binary }}"
+          codesign_with_retry "$LAUNCHER"
+          codesign --verify --strict --verbose "$LAUNCHER"
           echo "Server bundle signed and verified successfully"
 
       # ── Upload server-only artifact (the whole onedir bundle) ──
@@ -377,6 +407,7 @@ jobs:
 
       - name: Build UI (macOS)
         if: matrix.platform == 'macos'
+        shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "true"
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -384,14 +415,18 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           cd freemocap-ui
+          npx tsc
+          npx vite build
           for attempt in 1 2 3; do
-            echo "=== Build + notarize attempt $attempt of 3 ==="
-            npm run build -- --${{ matrix.electron-arch }} --publish never && break
+            echo "=== Package, sign, and notarize attempt $attempt of 3 ==="
+            rm -rf release
+            npx electron-builder --${{ matrix.electron-arch }} --publish never \
+              --config.mac.signIgnore='app\.asar\.unpacked/freemocap_server/' && break
             if [ "$attempt" -eq 3 ]; then
               echo "All 3 attempts failed"
               exit 1
             fi
-            echo "Build/notarize failed on attempt $attempt. Retrying in 30s..."
+            echo "Package/sign/notarize failed on attempt $attempt. Retrying in 30s..."
             sleep 30
           done
 

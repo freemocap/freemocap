@@ -77,8 +77,8 @@ freemocap = ["tests/streaming_fixtures/*.bin", "tests/fixtures/*.md", "tests/con
       # Use core's existing utility source declarations throughout the graph. [@uvDependencyOverrides]
       "skellylogs",
       "skellypings",
-      # SkellyCam pins OpenCV 4.12, which requires NumPy <2.3. SkellyTracker pins OpenCV 5.1 and NumPy 2.5.
-      "opencv-contrib-python==5.1.0.95",
+      # SkellyCam pins OpenCV 4.12, which requires NumPy <2.3. SkellyTracker pins OpenCV 5.0 (5.1 needs macOS 15) and NumPy 2.5.
+      "opencv-contrib-python==5.0.0.93",
   ]
 
   # This project uses opencv-contrib-python (a superset of opencv-python); having

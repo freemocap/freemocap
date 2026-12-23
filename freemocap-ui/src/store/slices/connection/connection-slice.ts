@@ -9,6 +9,8 @@ const initialState: ConnectionState = {
     mediapipeUnavailableReason: null,
     cameraGroups: [],
     realtimePipelines: [],
+    cameraLoss: null,
+    dismissedCameraLossId: null,
 };
 
 export const connectionSlice = createSlice({
@@ -41,6 +43,7 @@ export const connectionSlice = createSlice({
             state.mediapipeUnavailableReason = action.payload.mediapipe_unavailable_reason ?? null;
             state.cameraGroups = Object.values(action.payload.state.camera_groups);
             state.realtimePipelines = action.payload.state.realtime_pipelines ?? [];
+            state.cameraLoss = action.payload.state.camera_loss ?? null;
         },
         // WebSocket dropped — clear server-derived state so nothing goes stale.
         serverDisconnected: (state) => {
@@ -49,6 +52,10 @@ export const connectionSlice = createSlice({
             state.mediapipeUnavailableReason = null;
             state.cameraGroups = [];
             state.realtimePipelines = [];
+            state.cameraLoss = null;
+        },
+        cameraLossDismissed: (state) => {
+            state.dismissedCameraLossId = state.cameraLoss?.id ?? null;
         },
     },
 });
@@ -57,6 +64,7 @@ export const {
     wsConnectionChanged,
     serverStateReceived,
     serverDisconnected,
+    cameraLossDismissed,
     streamErrorReceived,
     streamErrorCleared,
     serverStartErrorReceived,

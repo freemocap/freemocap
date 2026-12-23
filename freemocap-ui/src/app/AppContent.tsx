@@ -3,6 +3,7 @@ import { HashRouter } from 'react-router-dom';
 import { BasePanelLayout } from "@/layout/BasePanelLayout";
 import { useAppDispatch } from "@/store";
 import { BaseContentRouter } from "@/layout/content/BaseContentRouter";
+import { CameraLossNotice } from "@/components/camera-views/CameraLossNotice";
 import { UpdateBanner } from "@/components/ui-components/UpdateBanner";
 import PipelineProgressSnackbar from "@/components/pipeline-progress/PipelineProgressSnackbar";
 import { AutoUpdateProvider } from "@/hooks/AutoUpdateContext";
@@ -53,6 +54,7 @@ export const AppContent = function () {
                         <TourController />
                     </PlaybackProvider>
                 </TutorialProvider>
+                <CameraLossNotice />
                 <UpdateBanner />
                 <PipelineProgressSnackbar />
             </AutoUpdateProvider>

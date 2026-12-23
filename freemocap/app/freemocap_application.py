@@ -79,6 +79,7 @@ class FreemocapApplication:
         from freemocap.core.streaming.outputs.source import RuntimeOutputSource
         self.streaming_outputs = StreamingOutputManager(
             source=RuntimeOutputSource(self), protocols=builtin_protocols())
+        self.camera_group_manager.on_groups_changed = self.follow_camera_group_changes
 
     @classmethod
     def create(cls, fastapi_app: FastAPI) -> "FreemocapApplication":
@@ -267,6 +268,42 @@ class FreemocapApplication:
             self._check_startup_stop()
         self.startup_status.pipeline_created(pipeline.id)
         return pipeline
+
+    async def follow_camera_group_changes(self) -> None:
+        """Rebuild each realtime pipeline whose cameras left its group, on those of its cameras that remain."""
+        async with self._realtime_lifecycle_lock:
+            for pipeline in list(self.realtime_pipeline_manager.pipelines.values()):
+                groups = self.camera_group_manager.camera_groups
+                current = groups.get(pipeline.camera_group_id)
+                if current is not None and set(pipeline.camera_ids) <= set(current.configs):
+                    continue
+                candidates = [current] if current is not None else list(groups.values())
+                remaining = {group.id: [camera_id for camera_id in pipeline.camera_ids if camera_id in group.configs]
+                             for group in candidates}
+                logger.warning(f"Realtime pipeline [{pipeline.id}] lost cameras; restarting it on {remaining}")
+                try:
+                    await asyncio.to_thread(self.realtime_pipeline_manager.stop_pipeline, pipeline_id=pipeline.id)
+                except Exception:
+                    logger.exception(f"Realtime pipeline [{pipeline.id}] did not stop cleanly")
+                for group in candidates:
+                    if remaining[group.id]:
+                        await self._restart_pipeline_on(group, pipeline, remaining[group.id])
+
+    async def _restart_pipeline_on(self, group, previous: RealtimePipeline, camera_ids: list[CameraIdString]) -> None:
+        capture = await asyncio.to_thread(CaptureGroup, group, self.global_kill_flag)
+        try:
+            restarted = await asyncio.to_thread(
+                self.realtime_pipeline_manager.create_pipeline,
+                camera_group=capture, pipeline_config=previous.config, realtime_camera_ids=camera_ids,
+            )
+        except Exception as error:
+            await asyncio.to_thread(capture.close_transport)
+            self.startup_status.fail(f"Real-time processing could not continue after a camera was lost: {error}")
+            raise
+        # A calibration recording may be running: its end restores this configuration.
+        restarted._pre_calibration_config = previous._pre_calibration_config
+        self.startup_status.begin()
+        self.startup_status.pipeline_created(restarted.id)
 
     async def create_posthoc_calibration_pipeline(
             self,

@@ -289,3 +289,49 @@ def test_only_matching_delivered_frame_can_mark_ready():
     status.request_stop()
     status.record_frame_delivery("new")
     assert status.snapshot()["status"] == "stopping"
+
+
+@pytest.mark.parametrize("group_replaced", [False, True])
+async def test_realtime_continues_on_the_remaining_cameras(group_replaced):
+    app = application()
+    lost = pipeline()
+    lost.camera_ids = ["a", "b"]
+    lost.camera_group_id = "group"
+    lost.config = RealtimePipelineConfig()
+    lost._pre_calibration_config = object()
+    restarted = pipeline()
+    restarted.id = "restarted"
+    app.realtime_pipeline_manager.pipelines = {lost.id: lost}
+    app.realtime_pipeline_manager.create_pipeline.return_value = restarted
+    group = SimpleNamespace(id="replacement" if group_replaced else "group", configs={"b": object(), "c": object()})
+    app.camera_group_manager.camera_groups = {group.id: group}
+    capture = Mock(spec=CaptureGroup)
+    with patch("freemocap.app.freemocap_application.CaptureGroup", return_value=capture):
+        await app.follow_camera_group_changes()
+    app.realtime_pipeline_manager.stop_pipeline.assert_called_once_with(pipeline_id=lost.id)
+    app.realtime_pipeline_manager.create_pipeline.assert_called_once_with(
+        camera_group=capture, pipeline_config=lost.config, realtime_camera_ids=["b"])
+    assert restarted._pre_calibration_config is lost._pre_calibration_config
+    assert app.startup_status.snapshot()["pipeline_id"] == restarted.id
+
+
+async def test_realtime_is_undisturbed_when_it_never_used_the_lost_camera():
+    app = application()
+    unaffected = pipeline()
+    unaffected.camera_ids = ["b"]
+    unaffected.camera_group_id = "group"
+    app.realtime_pipeline_manager.pipelines = {unaffected.id: unaffected}
+    app.camera_group_manager.camera_groups = {"group": SimpleNamespace(id="group", configs={"b": object()})}
+    await app.follow_camera_group_changes()
+    app.realtime_pipeline_manager.stop_pipeline.assert_not_called()
+
+
+async def test_realtime_stops_when_every_camera_is_gone():
+    app = application()
+    lost = pipeline()
+    lost.camera_group_id = "group"
+    app.realtime_pipeline_manager.pipelines = {lost.id: lost}
+    app.camera_group_manager.camera_groups = {}
+    await app.follow_camera_group_changes()
+    app.realtime_pipeline_manager.stop_pipeline.assert_called_once_with(pipeline_id=lost.id)
+    app.realtime_pipeline_manager.create_pipeline.assert_not_called()

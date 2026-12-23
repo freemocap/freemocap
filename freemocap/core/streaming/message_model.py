@@ -678,6 +678,8 @@ class RealtimePipelineSnapshot:
 class AppStateSnapshot:
     camera_groups: dict[CameraGroupIdString, CameraGroupSnapshot] = field(default_factory=dict)
     realtime_pipelines: tuple[RealtimePipelineSnapshot, ...] = ()
+    # The latest disconnected cameras and what the server did about them; None once cameras were connected again.
+    camera_loss: dict[str, Any] | None = None
 
     @classmethod
     def from_state_dict(cls, state: dict[str, Any]) -> "AppStateSnapshot":
@@ -702,7 +704,8 @@ class AppStateSnapshot:
             )
             for pipeline in state.get("realtime_pipelines", [])
         )
-        return cls(camera_groups=camera_groups, realtime_pipelines=realtime_pipelines)
+        return cls(camera_groups=camera_groups, realtime_pipelines=realtime_pipelines,
+                   camera_loss=state.get("camera_loss"))
 
 
 @dataclass(frozen=True, slots=True)

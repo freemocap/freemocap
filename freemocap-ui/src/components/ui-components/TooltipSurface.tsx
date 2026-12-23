@@ -67,9 +67,11 @@ export default function TooltipSurface({open, onDismiss, className = '', childre
             element.showPopover();
             position();
         };
+        // A mouse click also leaves the button focused, which must not keep its hint on screen.
+        const keyboardFocused = () => anchor.matches(':focus-visible') || anchor.querySelector(':focus-visible') !== null;
         const sync = () => {
             if (interactive) {if (open) show(); else hide();}
-            else if (hovered || anchor.matches(':focus-within')) show();
+            else if (hovered || keyboardFocused()) show();
             else {dismissed = false; hide();}
         };
         const escape = (event: KeyboardEvent) => {

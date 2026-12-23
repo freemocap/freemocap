@@ -1,5 +1,4 @@
 import {serverClient} from '@/services/server/sdk';
-import ButtonSm from "@/components/ui-components/ButtonSm";
 import {useEffect, useState} from 'react';
 import {useAppDispatch, useAppSelector} from '@/store';
 import {serverUrls} from '@/constants/server-urls';
@@ -8,7 +7,7 @@ import {selectMocapRecordingPath} from '@/store/slices/mocap/mocap-slice';
 
 interface CalibrationFileOptions {recording_path: string | null}
 
-export function RecordingCalibrationOptions(): React.ReactElement {
+export function RecordingCalibrationOptions({onSelect}: {onSelect?: () => void} = {}): React.ReactElement {
     const dispatch = useAppDispatch();
     const directory = useAppSelector(selectMocapRecordingPath);
     const [options, setOptions] = useState<CalibrationFileOptions | null>(null);
@@ -41,9 +40,12 @@ export function RecordingCalibrationOptions(): React.ReactElement {
         finally {setBusy(false);}
     };
     return <>
-        <ButtonSm iconClass="tomlfile-icon" text="Use recording calibration" className="full-width"
+        <button type="button" className="calibration-menu-item"
             title={options?.recording_path ?? 'No calibration TOML in this recording'}
-            disabled={busy || !options?.recording_path} onClick={() => void loadSelection(options?.recording_path ?? null)}/>
+            disabled={busy || !options?.recording_path} onClick={() => {onSelect?.(); void loadSelection(options?.recording_path ?? null);}}>
+            <svg aria-hidden="true" width="14" height="14"/>
+            <span>Use recording calibration</span>
+        </button>
         {error && <p role="alert" className="text-error">{error}</p>}
     </>;
 }

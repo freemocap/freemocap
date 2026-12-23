@@ -11,7 +11,7 @@ export default function CalibrationAlignmentSettings({
     const method = useAppSelector(state => state.calibration.config.alignmentMethod);
     const charuco = CalibrationCreationAlignmentMethodSchema.enum.charuco;
     return <SettingRow
-        label="Align to ChArUco ground plane"
+        label="Align to board on the ground"
         info={{
             title: 'ChArUco calibration alignment',
             text: <p>Use the initial board pose to define the reference frame when creating
@@ -19,7 +19,7 @@ export default function CalibrationAlignmentSettings({
                 surface. This setting does not change an already loaded calibration.</p>,
         }}
         control={<SettingToggleSwitch
-            label="Align to ChArUco ground plane"
+            label="Align to board on the ground"
             isToggled={method === charuco}
             disabled={disabled}
             onToggle={enabled => dispatch(calibrationConfigUpdated({

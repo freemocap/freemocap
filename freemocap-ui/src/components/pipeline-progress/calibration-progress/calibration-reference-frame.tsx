@@ -30,7 +30,7 @@ export default function CalibrationReferenceFrame({calibrationPath}: {calibratio
         setEditing(false);
     };
     return <div className="flex flex-col gap-1 p-1" aria-label="Streaming calibration reference frame">
-        <div className="flex flex-row items-center gap-1">
+        <div className="calibration-panel-actions">
             <ButtonSm text="Reference frame…" buttonType="secondary" iconClass="settings-icon" className="streaming-reference-button" disabled={busy} onClick={() => setEditing(true)}/>
             <AnchoredInfo title="Streaming reference frame" text={<>
                 <p>Apply a fixed rotation and translation to the selected calibration's live camera geometry and multicamera reconstruction.</p>
@@ -38,8 +38,8 @@ export default function CalibrationReferenceFrame({calibrationPath}: {calibratio
                 <p>Edits apply at runtime. “Apply to calibration file” saves the current offset into the selected file, records it in history, and resets the runtime offset after saving.</p>
             </>}/>
             {offset && <ButtonSm text="Reset frame" buttonType="secondary" className="streaming-reference-button" disabled={busy} onClick={() => apply(null)}/>}
-        </div>
         <ButtonSm
+            className="streaming-reference-button"
             text={calibration.isSaving ? 'Saving…' : 'Apply to calibration file'}
             buttonType="secondary"
             title={calibration.loadedCalibration?.path}
@@ -48,6 +48,7 @@ export default function CalibrationReferenceFrame({calibrationPath}: {calibratio
                 || aggregatorConfig.calibration_toml_path !== calibrationPath}
             onClick={() => {void dispatch(saveCalibrationTransform());}}
         />
+        </div>
         {offset && <span className="text sm text-gray" role="status">Custom reference offset</span>}
         {offset && <ReferenceTransformSummary
             matrix={transformFromFields(offset.matrix, TransformRepresentation.Matrix)}

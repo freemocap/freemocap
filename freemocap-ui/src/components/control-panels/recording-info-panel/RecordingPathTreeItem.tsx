@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {RecordingControlsSection} from "@/components/control-panels/recording-info-panel/RecordingControlsTreeSection";
 import {getTimestampString} from "@/store/slices/recording/getTimestampString";
 import SubactionHeader from '@/components/ui-components/SubactionHeader';
@@ -51,13 +51,7 @@ export const RecordingPathTreeItem: React.FC<RecordingPathTreeItemProps> = ({
 }) => {
     const dispatch = useAppDispatch();
     const {api, isElectron} = useElectronIPC();
-    const [previewTimestamp, setPreviewTimestamp] = useState<string>(() => getTimestampString());
-
-    useEffect(() => {
-        if (isRecording) return;
-        const id = setInterval(() => setPreviewTimestamp(getTimestampString()), 1000);
-        return () => clearInterval(id);
-    }, [isRecording]);
+    const [previewTimestamp] = useState<string>(() => getTimestampString());
 
     const handleSelectDirectory = async (): Promise<void> => {
         if (!isElectron || !api) return;

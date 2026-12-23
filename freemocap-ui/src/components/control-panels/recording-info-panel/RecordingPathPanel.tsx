@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   baseNameChanged,
-  computeRecordingPath,
   createSubfolderToggled,
   currentIncrementChanged,
   customSubfolderNameChanged,
@@ -11,12 +10,11 @@ import {
   useTimestampToggled,
 } from "@/store/slices/recording/recording-slice";
 import { useAppDispatch, useAppSelector } from "@/store";
-import { getTimestampString } from "@/store/slices/recording/getTimestampString";
+import { recordingLocation } from "@/store/slices/recording/recordingLocation";
 import { RecordingPathModal } from "./RecordingPathModal";
 import TextSelector from "@/components/ui-components/TextSelector";
 import IconButton from "@/components/ui-components/IconButton";
 import { useTranslation } from "react-i18next";
-import { useElectronIPC } from "@/services/electron-ipc/electron-ipc";
 
 export const RecordingPathPanel: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -34,33 +32,13 @@ export const RecordingPathPanel: React.FC = () => {
   const [pathModalOpen, setPathModalOpen] = useState(false);
   const [tagInputVisible, setTagInputVisible] = useState(false);
   const tagInputContainerRef = useRef<HTMLDivElement>(null);
-  const [previewTimestamp, setPreviewTimestamp] = useState(() =>
-    getTimestampString(),
-  );
-
-  const { isElectron, api } = useElectronIPC();
   const { t } = useTranslation();
-
-  useEffect(() => {
-    if (recordingInfo.isRecording) return;
-    const id = setInterval(
-      () => setPreviewTimestamp(getTimestampString()),
-      1000,
-    );
-    return () => clearInterval(id);
-  }, [recordingInfo.isRecording]);
 
   useEffect(() => {
     setTagInputVisible(!!recordingTag);
   }, [recordingTag]);
 
-  // Build display path for the read-only preview
-  const computedPreview = computeRecordingPath(
-    recordingInfo.recordingDirectory,
-    recordingInfo.config,
-    previewTimestamp,
-  );
-  const displayPath = `${computedPreview.fullRecordingPath}/${computedPreview.recordingName}`;
+  const location = recordingLocation(recordingInfo.recordingDirectory, recordingInfo.config);
 
   const modalProps = {
     recordingDirectory: recordingInfo.recordingDirectory,
@@ -92,7 +70,7 @@ export const RecordingPathPanel: React.FC = () => {
     <div className="file-directory-group bg-middark br-2 p-1 flex flex-col gap-1 br-1">
       <div className="file-directory-group justify-content-space-between flex flex-row items-center">
         <p className="text-nowrap text-left bg-md text-darkgray p-1">
-          Set folder directory
+          Save recordings to
         </p>
         
         <IconButton
@@ -124,8 +102,8 @@ export const RecordingPathPanel: React.FC = () => {
           <div  className="gap-1 br-1 flex-1 min-w-0 items-center sm fit-content p-0 flex-inline text-left items-center text-black "
 >
             <span className="icon icon-size-20 subfolder-icon" />
-            <p className="text-gray text-nowrap text md text-align-left flex flex-end">
-              {displayPath || "Set recording path"}
+            <p className="recording-location text-gray text-nowrap text md text-align-left" title={location}>
+              {location.replace(/^\/(Users|home)\/[^/]+/, "~") || "Set recording path"}
             </p>
           </div>
           <span className="icon icon-size-20 settings-icon"></span>

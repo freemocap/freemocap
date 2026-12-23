@@ -32,7 +32,7 @@ export function DownloadBothButton({selection, controls: {setup, download, queue
     const provider = setup?.uses_execution_provider ? installableProvider(setup, selection.execution_provider) : undefined;
     if (!setup?.missing_files.length || !provider || isDownloading(download) || queued) return null;
     const bytes = setup.missing_bytes === null ? null : setup.missing_bytes + provider.download_bytes;
-    return <ButtonSm text={`Download and install both (${megabytes(bytes)})`} className="secondary"
+    return <ButtonSm text={`Download and install both (${provider.download_bytes ? '' : 'more than '}${megabytes(bytes)})`} className="secondary"
         onClick={() => void start(modelFilesDownload(selection.pipeline), providerDownload(provider.key))}/>;
 }
 

@@ -72,6 +72,15 @@ test('a running download replaces the install button with its progress and a can
     assert.match(downloadText({...JOB, state: 'failed', error: 'offline'}, setupWith(), {}), /NVIDIA CUDA failed: offline/);
 });
 
+test('a provider that Windows downloads shows no size of 0 MB and no empty list of licences', () => {
+    const amd = provider('amdgpu', 'AMD GPU (Windows ML)', {usable: false, experimental: true, installed: false});
+    const setup = setupWith({auto: 'cpu', execution_providers: [amd, CPU]});
+    const html = rows(setup, {selection: {execution_provider: 'amdgpu'}});
+    assert.match(html, /AMD GPU \(Windows ML\) is a download by Windows, which gives no size\..*>Install</);
+    assert.doesNotMatch(html, /0 MB|Licences/);
+    assert.equal(downloadText({...JOB, name: 'amdgpu', bytes_done: 0, bytes_total: null}, setup, {}), 'Downloading AMD GPU (Windows ML)…');
+});
+
 test('a provider that failed here stays selected and can be used again', () => {
     const html = rows(setupWith({execution_providers: [{...CUDA, usable: false, blocked: true}, CPU]}), {selection: {execution_provider: 'cuda'}});
     assert.match(html, /<option value="cuda" selected="">NVIDIA CUDA \(stopped after a failure\)/);

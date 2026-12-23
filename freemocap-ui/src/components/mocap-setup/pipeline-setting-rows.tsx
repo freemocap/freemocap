@@ -62,6 +62,8 @@ export function downloadText(download: PipelineDownload, setup: PipelineSetup | 
     if (download.state === 'failed') return `The download of ${name} failed: ${download.error}`;
     if (download.state === 'cancelling') return `Stopping the download of ${name}…`;
     if (download.phase !== null && download.phase !== 'download') return `Installing ${name}…`;
+    // Windows ML gives no bytes for its own download.
+    if (!download.bytes_done && !download.bytes_total) return `Downloading ${name}…`;
     const total = download.bytes_total ? ` of ${megabytes(download.bytes_total)}` : '';
     return `Downloading ${name}: ${megabytes(download.bytes_done)}${total}`;
 }
@@ -140,8 +142,8 @@ export function ProviderNote({chosen, controls, showReady = false}: {
             : install ? <Offer button="Install" onClick={() => void start(providerDownload(install.key))}>
                 {chosen === null
                     ? `Tracking uses ${row(setup?.auto ?? null)?.label}. To use your graphics card, install ${install.label} (${megabytes(install.download_bytes)}).`
-                    : `${install.label} is a download of ${megabytes(install.download_bytes)}. ${install.description}`}
-                {' '}Licences: {install.licences.map((licence, index) => <span key={licence.url}>{index > 0 && ', '}
+                    : `${install.label} is a download${install.download_bytes ? ` of ${megabytes(install.download_bytes)}` : ' by Windows, which gives no size'}. ${install.description}`}
+                {install.licences.length > 0 && ' Licences: '}{install.licences.map((licence, index) => <span key={licence.url}>{index > 0 && ', '}
                     <a href={licence.url} target="_blank" rel="noreferrer">{licence.name}</a></span>)}
             </Offer> : showReady && (shown ?? row(setup?.auto ?? null))?.usable && <Offer>Tracking uses {(shown ?? row(setup?.auto ?? null))?.label}.</Offer>}
         {mine && download.state === 'failed' && <p className="settings-note settings-note-error" role="alert">{downloadText(download, setup, trackingPipelines)}</p>}

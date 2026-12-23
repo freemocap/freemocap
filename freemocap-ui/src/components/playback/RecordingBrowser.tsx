@@ -6,6 +6,7 @@ import {serverClient} from '@/services/server/sdk';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { useTranslation } from "react-i18next";
+import { rejectionMessage } from "./rejection-message";
 import { useElectronIPC } from "@/services";
 import { RecordingStatusPanel } from "@/components/common/RecordingStatusPanel";
 import { useRecordingStatus } from "@/hooks/useRecordingStatus";
@@ -193,15 +194,16 @@ export const RecordingBrowser: React.FC<RecordingBrowserProps> = ({
   const fetchRecordings = useCallback(
     async (directoryOverride?: string) => {
       const targetDirectory = directoryOverride ?? baseDirectory;
+      setError(null);
       try {
         await dispatch(
           fetchAllRecordings({ recordingParentDirectory: targetDirectory }),
         ).unwrap();
       } catch (e) {
-        setError(String(e));
+        setError(rejectionMessage(e, t("failedToFetch")));
       }
     },
-    [dispatch, baseDirectory],
+    [dispatch, baseDirectory, t],
   );
 
   useEffect(() => {
@@ -455,7 +457,7 @@ export const RecordingBrowser: React.FC<RecordingBrowserProps> = ({
       {/* </div> */}
 
       {error && (
-        <p className="pl-2 flex flex-row text md tagtext-error">{error}</p>
+        <p className="pl-2 flex flex-row text md text-error">{error}</p>
       )}
 
       {/* Header + list wrapper */}

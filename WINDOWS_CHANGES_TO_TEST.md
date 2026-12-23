@@ -28,6 +28,8 @@ These also change Windows. They were tested on a Mac only.
 - The calibration file picker opens in the `calibrations` folder of the data folder.
 - Help buttons show a question mark, and the recordings folder is shown without the date and time.
 - Button hints disappear when the mouse leaves after a click.
+- Playback shows why the recordings list could not load, instead of `[object Object]`. Open Playback with the server
+  stopped, then start it and refresh; the message should go away.
 - New refresh and reset icons for cameras, and an `E:A` label for automatic exposure. Display only.
 - Reset changes only the open camera, and only the changed setting is sent.
 - Camera settings requests wait for each other, with a 15 second limit for connected cameras instead of 3.

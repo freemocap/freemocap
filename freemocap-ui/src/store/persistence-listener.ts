@@ -1,6 +1,7 @@
 import {createListenerMiddleware} from '@reduxjs/toolkit';
 import {RootState} from './root-state-types';
 import {saveToStorage} from './persistence';
+import {saveTrackingChoices} from './slices/realtime/tracking-choices';
 
 export const persistenceListenerMiddleware = createListenerMiddleware();
 
@@ -85,6 +86,17 @@ persistenceListenerMiddleware.startListening({
         await api.delay(DEBOUNCE_MS);
         const mocap = (api.getState() as RootState).mocap;
         if (!mocap.exportSettingsError) saveToStorage('mocap.config', mocap.config);
+    },
+});
+
+// ─── realtime.trackingChoices ─────────────────────────────────────────────────
+persistenceListenerMiddleware.startListening({
+    predicate: (_, curr, prev) =>
+        (curr as RootState).realtime.pipelineConfig !== (prev as RootState).realtime.pipelineConfig,
+    effect: async (_, api) => {
+        api.cancelActiveListeners();
+        await api.delay(DEBOUNCE_MS);
+        saveTrackingChoices((api.getState() as RootState).realtime.pipelineConfig);
     },
 });
 

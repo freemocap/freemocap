@@ -17,7 +17,7 @@ const provider = (key: string, more: Partial<PipelineExecutionProvider> = {}): P
     reason: null, download_bytes: 0, licences: [], devices: [], ...more,
 });
 const READY: PipelineSetup = {
-    uses_execution_provider: true, execution_providers: [provider('cuda', {usable: false, installed: false}), provider('cpu')],
+    uses_execution_provider: true, precisions: ['fp32', 'fp16'], execution_providers: [provider('cuda', {usable: false, installed: false}), provider('cpu')],
     auto: 'cpu', auto_install: null, auto_note: null, description_error: null, missing_files: [], missing_bytes: 0,
     missing_hosts: [], download: null,
 };

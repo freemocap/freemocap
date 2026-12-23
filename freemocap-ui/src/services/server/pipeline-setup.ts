@@ -16,6 +16,7 @@ export interface PipelineDownload {
 
 export interface PipelineSetup {
     uses_execution_provider: boolean;
+    precisions: string[];
     execution_providers: PipelineExecutionProvider[];
     auto: string; auto_install: string | null; auto_note: string | null;
     /** Why the pipeline file is absent; the server tries again on each request. */

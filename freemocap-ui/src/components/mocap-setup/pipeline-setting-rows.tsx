@@ -47,6 +47,16 @@ const DEVICE_INFO = {
     text: 'The graphics card that runs the tracking models. Auto selects the one with the most memory.',
 };
 
+const PRECISION_INFO = {
+    title: 'Precision',
+    text: <>
+        <p>The number format of the tracking models.</p>
+        <p><strong>Auto</strong> — FP16 on a graphics card that supports it well, and FP32 on the CPU.</p>
+        <p><strong>FP16</strong> — usually faster on a graphics card, with a very small loss of accuracy.</p>
+        <p><strong>FP32</strong> — full accuracy, and usually slower on a graphics card.</p>
+    </>,
+};
+
 const AUTO = 'auto';
 
 function providerOptionLabel(provider: PipelineExecutionProvider): string {
@@ -176,6 +186,12 @@ export function PipelineRows({selection, onChange, context, controls}: PipelineR
         ...providers.map(provider => option(providerOptionLabel(provider), provider.key))];
     // A saved choice stays visible, also when this server does not have it.
     if (chosen !== null && !row(chosen)) providerOptions.push(option(setup ? `${chosen} (not on this computer)` : chosen, chosen));
+    const precisions = setup?.precisions ?? [];
+    const precisionOptions = [option('Auto', AUTO), ...precisions.map(precision => option(precision.toUpperCase(), precision))];
+    // Saves from before this setting have no precision.
+    const precision = selection.precision ?? null;
+    if (precision !== null && !precisions.includes(precision)) precisionOptions.push(
+        option(setup ? `${precision.toUpperCase()} (not in this pipeline)` : precision.toUpperCase(), precision));
 
     return <>
         <SettingRow promoted={context === 'posthoc'} label="Pipeline" info={pipelineInfo(trackingPipelines)}
@@ -199,6 +215,9 @@ export function PipelineRows({selection, onChange, context, controls}: PipelineR
                         ...selection, device: device === AUTO ? null : device,
                         execution_provider: device === AUTO ? selection.execution_provider : selection.execution_provider ?? setup!.auto,
                     })}/>}/>}
+            <SettingRow label="Precision" info={PRECISION_INFO}
+                control={<SettingSelectInput label="Precision" value={precision ?? AUTO} options={precisionOptions}
+                    onChange={value => onChange({...selection, precision: value === AUTO ? null : value})}/>}/>
             <SettingRow label="Confidence threshold" info={CONFIDENCE_INFO}
                 control={<ValueSelector ariaLabel="Confidence threshold" value={selection.confidence_threshold} min={0} max={1} step={0.05}
                     unit="" onChange={confidence_threshold => onChange({...selection, confidence_threshold})}/>}/>

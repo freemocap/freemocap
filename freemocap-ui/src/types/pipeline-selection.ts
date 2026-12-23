@@ -7,11 +7,13 @@ export interface PipelineSelection {
     execution_provider: string | null;
     /** The key of a GPU; null is Auto. */
     device: string | null;
+    /** A precision of the model files, for example fp16; null is Auto. */
+    precision: string | null;
     confidence_threshold: number;
 }
 
 export const DEFAULT_PIPELINE_SELECTION: PipelineSelection = {
-    pipeline: 'standard', execution_provider: null, device: null, confidence_threshold: 0.5,
+    pipeline: 'standard', execution_provider: null, device: null, precision: null, confidence_threshold: 0.5,
 };
 
 /** What the server says about each pipeline. It is empty until the server has read the pipeline files. */

@@ -53,6 +53,7 @@ class DownloadState(BaseModel):
 
 class PipelineSetup(BaseModel):
     uses_execution_provider: bool = Field(description="False for a pipeline that runs only on the CPU.")
+    precisions: list[str] = Field(description="The precisions that each model of the pipeline has.")
     execution_providers: list[PipelineExecutionProvider] = Field(description="In the order of preference.")
     auto: str = Field(description="The key of the execution provider that Auto selects now.")
     auto_install: str | None = Field(description="The key of a faster execution provider that Auto selects after its install.")
@@ -94,8 +95,10 @@ def get_pipeline_setup(pipeline: PipelineName) -> PipelineSetup:
     status, plan = eps.status(), missing_model_files(pipeline)
     offers = status.performance.offers
     model_licences = dict(plan.licenses) if plan else {}
+    check = None if plan is None else check_pipeline(load_pipeline(PIPELINES[pipeline][0]))
     return PipelineSetup(
-        uses_execution_provider=plan is None or check_pipeline(load_pipeline(PIPELINES[pipeline][0])).needs_execution_provider,
+        uses_execution_provider=check is None or check.needs_execution_provider,
+        precisions=list(check.precisions) if check else [],
         execution_providers=[PipelineExecutionProvider(
             key=row.key, label=row.label, description=row.description, usable=row.usable,
             experimental=row.catalog_status == "field-test", installed=row.installed,

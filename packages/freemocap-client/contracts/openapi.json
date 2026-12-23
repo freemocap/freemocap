@@ -11512,6 +11512,18 @@
             "title": "Device",
             "description": "GPU key of SkellyTracker. None selects the GPU."
           },
+          "precision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precision",
+            "description": "Precision of the model files, for example fp16. None selects the best one."
+          },
           "confidence_threshold": {
             "type": "number",
             "maximum": 1.0,
@@ -11532,6 +11544,14 @@
             "type": "boolean",
             "title": "Uses Execution Provider",
             "description": "False for a pipeline that runs only on the CPU."
+          },
+          "precisions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Precisions",
+            "description": "The precisions that each model of the pipeline has."
           },
           "execution_providers": {
             "items": {
@@ -11579,8 +11599,8 @@
                 "type": "null"
               }
             ],
-            "description": "Why the description of the pipeline is not on this computer: its files are then not known. The next request tries again.",
-            "title": "Description Error"
+            "title": "Description Error",
+            "description": "Why the description of the pipeline is not on this computer: its files are then not known. The next request tries again."
           },
           "missing_files": {
             "items": {
@@ -11621,6 +11641,7 @@
         "type": "object",
         "required": [
           "uses_execution_provider",
+          "precisions",
           "execution_providers",
           "auto",
           "auto_install",

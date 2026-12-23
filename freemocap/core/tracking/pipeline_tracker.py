@@ -52,6 +52,7 @@ class PipelineSelection(BaseModel):
     pipeline: PipelineName = "standard"
     execution_provider: str | None = Field(default=None, description="EP key of SkellyTracker. None selects the best one.")
     device: str | None = Field(default=None, description="GPU key of SkellyTracker. None selects the GPU.")
+    precision: str | None = Field(default=None, description="Precision of the model files, for example fp16. None selects the best one.")
     confidence_threshold: float = Field(
         default=0.5, ge=0, le=1,
         description="An RTMW point with a lower score is missing. The score is calibrated: 0.5 is even odds.")
@@ -78,6 +79,8 @@ class PipelineTracker:
             config = load_pipeline(PIPELINES[selection.pipeline][0])
         except PipelineNotFoundError as error:
             raise RuntimeError(FILES_ARE_MISSING) from error
+        if selection.precision is not None:
+            config = _with_precision(config, selection.precision)
         if timing_sink is not None:
             config = _with_timing_spans(config)
         provider, options, device, note = (_execution(selection) if check_pipeline(config).needs_execution_provider
@@ -147,7 +150,17 @@ def _execution(selection: PipelineSelection) -> tuple[str, dict[str, str] | None
     note = None
     if chosen.ep_key == "cpu" and any(offer.kind == "add-pack" for offer in recommendation.offers):
         note = "Tracking uses the CPU. To use your graphics card, install its support in the 2D tracking settings."
-    return chosen.ep_key, dict(recommendation.options) or None, chosen.device_key, note
+    # The best options of a provider depend on the precision.
+    options = (recommendation.options if selection.precision is None
+               else eps.load_catalog().default_options(chosen.ep_key, selection.precision))
+    return chosen.ep_key, dict(options) or None, chosen.device_key, note
+
+
+def _with_precision(config, precision: str):
+    """The pipeline config with one precision for each model. The start refuses a precision that a model does not have."""
+    nodes = [node.model_copy(update={"params": node.params.model_copy(update={"precision": precision})})
+             if node.type == "onnx_model" else node for node in config.nodes]
+    return config.model_copy(update={"nodes": nodes})
 
 
 def _with_timing_spans(config):

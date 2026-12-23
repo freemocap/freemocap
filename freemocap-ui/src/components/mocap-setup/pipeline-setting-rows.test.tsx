@@ -16,7 +16,7 @@ const provider = (key: string, label: string, more: Partial<PipelineExecutionPro
 const CUDA = provider('cuda', 'NVIDIA CUDA', {installed: true, devices: [{key: 'gpu:0', name: 'RTX 3070'}]});
 const CPU = provider('cpu', 'CPU');
 const setupWith = (more: Partial<PipelineSetup> = {}): PipelineSetup => ({
-    uses_execution_provider: true, execution_providers: [CUDA, CPU], auto: 'cuda', auto_install: null, auto_note: null,
+    uses_execution_provider: true, precisions: ['fp32', 'fp16'], execution_providers: [CUDA, CPU], auto: 'cuda', auto_install: null, auto_note: null,
     description_error: null, missing_files: [], missing_bytes: 0, missing_hosts: [], download: null, ...more,
 });
 const JOB: PipelineDownload = {
@@ -102,8 +102,17 @@ test('a provider that is not installed is saved when it is picked, so a start ca
     assert.deepEqual(saved, [{...DEFAULT_PIPELINE_SELECTION, execution_provider: 'cuda'}]);
 });
 
+test('Precision is Auto by default, offers what the server lists, and keeps a saved choice that the pipeline does not have', () => {
+    const select = (html: string) => html.match(/<select aria-label="Precision".*?<\/select>/)![0];
+    assert.match(select(rows(setupWith())), /value="auto" selected="">Auto<.*>FP32<.*>FP16</);
+    assert.match(select(rows(setupWith({precisions: ['fp32', 'int8']}))), />INT8</);
+    assert.match(select(rows(setupWith(), {selection: {precision: 'int8'}})), /value="int8" selected="">INT8 \(not in this pipeline\)</);
+    // A save from before this setting.
+    assert.match(select(rows(setupWith(), {selection: {precision: undefined}})), /value="auto" selected=""/);
+});
+
 test('a CPU pipeline has no provider rows, and recordings have no hands-only pipeline', () => {
-    assert.doesNotMatch(rows(setupWith({uses_execution_provider: false}), {selection: {pipeline: 'mediapipe'}}), /Execution Provider|Confidence/);
+    assert.doesNotMatch(rows(setupWith({uses_execution_provider: false}), {selection: {pipeline: 'mediapipe'}}), /Execution Provider|Precision|Confidence/);
     assert.match(rows(null), /Hands only/);
     assert.doesNotMatch(rows(null, {context: 'posthoc'}), /Hands only/);
 });

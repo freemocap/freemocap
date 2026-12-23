@@ -5033,6 +5033,11 @@ export interface components {
              */
             device?: string | null;
             /**
+             * Precision
+             * @description Precision of the model files, for example fp16. None selects the best one.
+             */
+            precision?: string | null;
+            /**
              * Confidence Threshold
              * @description An RTMW point with a lower score is missing. The score is calibrated: 0.5 is even odds.
              * @default 0.5
@@ -5046,6 +5051,11 @@ export interface components {
              * @description False for a pipeline that runs only on the CPU.
              */
             uses_execution_provider: boolean;
+            /**
+             * Precisions
+             * @description The precisions that each model of the pipeline has.
+             */
+            precisions: string[];
             /**
              * Execution Providers
              * @description In the order of preference.

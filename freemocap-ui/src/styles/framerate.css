@@ -50,9 +50,31 @@
 
 .tooltip-container.stats-tooltip {
   width: max-content;
-  max-width: 300px;
+  max-width: 320px;
   min-width: 0;
   white-space: normal;
+  text-align: left;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.tooltip-container.stats-tooltip.stats-tooltip-expanded {
+  max-width: 440px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.stats-tooltip-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.7rem;
+  opacity: 0.7;
+  text-align: right;
+}
+
+.stats-tooltip-trigger {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
 }
 
 .stats-table {

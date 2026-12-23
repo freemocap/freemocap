@@ -2,6 +2,7 @@
 import React, {useEffect, useRef, useState} from "react";
 import {DetailedFramerate} from "@/services/server/server-helpers/framerate-store";
 import {backendColor, frontendColor} from "@/components/framerate-viewer/FrameRateViewer";
+import TooltipSurface from "@/components/ui-components/TooltipSurface";
 import {useTranslation} from "react-i18next";
 import {useServer} from "@/services/server/ServerContextProvider";
 
@@ -18,23 +19,58 @@ const formatNumber = (num: number | null, precision = 3): string => {
 type ProgressiveTooltipProps = {
     shortInfo: string;
     longInfo: string;
-    children: React.ReactElement;
+    position?: string;
+    children: React.ReactNode;
 };
 
 export const ProgressiveTooltip = ({
     shortInfo,
     longInfo,
+    position = "pos-top",
     children,
 }: ProgressiveTooltipProps) => {
     const [isExpanded, setIsExpanded] = useState(false);
+    const wrapperRef = useRef<HTMLSpanElement>(null);
+    const {t} = useTranslation();
+
+    useEffect(() => {
+        if (!isExpanded) return;
+        const onPointerDown = (event: PointerEvent) => {
+            if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
+                setIsExpanded(false);
+            }
+        };
+        document.addEventListener("pointerdown", onPointerDown);
+        return () => document.removeEventListener("pointerdown", onPointerDown);
+    }, [isExpanded]);
+
+    const toggle = (event: React.MouseEvent) => {
+        event.stopPropagation();
+        setIsExpanded((v) => !v);
+    };
 
     return (
         <span
-            title={isExpanded ? longInfo : shortInfo}
-            onClick={() => setIsExpanded(v => !v)}
-            style={{cursor: 'help'}}
+            ref={wrapperRef}
+            className="tooltip-wrapper pos-rel"
+            onClick={toggle}
+            onMouseDown={(e) => e.stopPropagation()}
+            style={{cursor: "help"}}
         >
             {children}
+            <TooltipSurface
+                open={isExpanded ? true : undefined}
+                onDismiss={() => setIsExpanded(false)}
+                onClick={toggle}
+                className={`tooltip-container elevated-sharp ${position} p-01 br-2 bg-dark stats-tooltip${isExpanded ? " stats-tooltip-expanded" : ""}`}
+            >
+                <div className="tooltip-inner br-1 pl-2 pr-2 pt-1 pb-1 border-1 border-mid-black border-solid">
+                    <div className="text sm">{isExpanded ? longInfo : shortInfo}</div>
+                    <span className="stats-tooltip-hint">
+                        {isExpanded ? t("clickToShowLess") : t("clickToLearnMore")}
+                    </span>
+                </div>
+            </TooltipSurface>
         </span>
     );
 };
@@ -54,16 +90,11 @@ export const HeaderCellWithTooltip = ({
     style = {},
     align = "center",
 }: HeaderCellWithTooltipProps) => {
-    const [isExpanded, setIsExpanded] = useState(false);
-    const {t} = useTranslation();
-
     return (
-        <th
-            title={isExpanded ? longInfo : shortInfo}
-            style={{...style, textAlign: align, cursor: 'help', userSelect: 'none'}}
-            onClick={() => setIsExpanded(v => !v)}
-        >
-            {label}
+        <th style={{...style, textAlign: align, userSelect: "none"}}>
+            <ProgressiveTooltip shortInfo={shortInfo} longInfo={longInfo} position="pos-bottom">
+                <span className="stats-tooltip-trigger">{label}</span>
+            </ProgressiveTooltip>
         </th>
     );
 };
@@ -161,8 +192,8 @@ export default function FramerateStatisticsView({
         mean: {short: t("statsMeanShort"), long: t("statsMeanLong")},
         median: {short: t("statsMedianShort"), long: t("statsMedianLong")},
         stdDev: {short: t("statsStdDevShort"), long: t("statsStdDevLong")},
-        max: {short: t("statsMaxShort"), long: t("statsMaxLong")},
-        min: {short: t("statsMinShort"), long: t("statsMinLong")},
+        max: {short: t("statsMinShort"), long: t("statsMinLong")},
+        min: {short: t("statsMaxShort"), long: t("statsMaxLong")},
     };
 
     const cellStyle = (metric: string): React.CSSProperties => ({
@@ -186,10 +217,11 @@ export default function FramerateStatisticsView({
     const renderRow = (rowKey: RowKey, sourceColor: string, sourceLabel: string, shortTooltip: string, longTooltip: string) => (
         <tr key={rowKey}>
             <td
-                title={shortTooltip}
-                style={{fontWeight: '800', borderLeft: `4px solid ${sourceColor}`, backgroundColor: `${sourceColor}22`, padding: '1px 4px 1px 8px', color: sourceColor, cursor: 'help'}}
+                style={{fontWeight: '800', borderLeft: `4px solid ${sourceColor}`, backgroundColor: `${sourceColor}22`, padding: '1px 4px 1px 8px', color: sourceColor}}
             >
-                {sourceLabel}
+                <ProgressiveTooltip shortInfo={shortTooltip} longInfo={longTooltip} position="pos-right">
+                    <span className="stats-tooltip-trigger">{sourceLabel}</span>
+                </ProgressiveTooltip>
                 <div style={{color: 'var(--color-text-secondary)'}}>
                     <span ref={setSpanRef(`${rowKey}-samples`)}>--</span>
                 </div>
@@ -220,13 +252,13 @@ export default function FramerateStatisticsView({
                     </tr>
                 </thead>
                 <tbody>
-                    {renderRow("backend", backendColor, t("server"), "Delivered camera-group frames per second", "Counts camera-group frames delivered to this viewer. Skipped capture frames are not counted. This does not measure the cameras' capture or recording rate.")}
+                    {renderRow("backend", backendColor, t("recording"), t("capturesFramesFromCamera"), t("recordingTooltipLong"))}
                     <tr>
                         <td colSpan={7} className="p-0">
                             <div style={{height: 1, backgroundColor: 'var(--color-border-secondary)', margin: '2px 0'}} />
                         </td>
                     </tr>
-                    {renderRow("frontend", frontendColor, "Decoded images", "Completed image batches per second", "Measured in the browser when an image batch finishes decoding. Counts a group once regardless of camera count; does not count monitor refreshes or measure camera capture rate.")}
+                    {renderRow("frontend", frontendColor, t("display"), t("rendersReceivedFrames"), t("displayTooltipLong"))}
                 </tbody>
             </table>
         </div>

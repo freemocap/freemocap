@@ -24,6 +24,7 @@ from queue import Empty
 from types import TracebackType
 
 from fastapi import FastAPI
+from skellycam.api.websocket.websocket_server import ServerFramerateCalculator
 from skellycam.core.recorders.framerate_tracker import FramerateTracker, CurrentFramerate
 from skellycam.core.types.type_overloads import CameraGroupIdString, FrameNumberInt
 from skellycam.core.camera.config.image_rotation_types import RotationTypes
@@ -85,8 +86,7 @@ class WebsocketServer:
         self.ws_tasks: list[asyncio.Task] = []
         self._display_image_sizes: dict[CameraGroupIdString, dict[str, float]] | None = None
 
-        self._frontend_framerate_trackers: dict[CameraGroupIdString, FramerateTracker] = {}
-        self._server_framerate_calculators: dict[CameraGroupIdString, FramerateTracker] = {}
+        self._server_framerate_calculators: dict[CameraGroupIdString, ServerFramerateCalculator] = {}
         self._display_framerate_trackers: dict[CameraGroupIdString, FramerateTracker] = {}
         self._last_framerate_send_time: float = 0.0
         self._camera_frame_cursors: dict[CameraGroupIdString, int] = {}
@@ -425,6 +425,7 @@ class WebsocketServer:
         self._record_framerate(
             camera_group_id=newest.camera_group_id,
             frame_number=newest.frame_number,
+            capture_timestamp_ns=float(mf_timestamp),
         )
         await self._send_framerate_updates()
 
@@ -471,6 +472,7 @@ class WebsocketServer:
         self._record_framerate(
             camera_group_id=group_id,
             frame_number=frame_number,
+            capture_timestamp_ns=float(mf_timestamp),
         )
         await self._send_framerate_updates()
         return FrameContext(
@@ -585,21 +587,26 @@ class WebsocketServer:
         *,
         camera_group_id: CameraGroupIdString,
         frame_number: FrameNumberInt,
+        capture_timestamp_ns: float,
     ) -> None:
-        """Count each delivered camera-group frame once, regardless of capture-ID gaps.
+        """Track true camera capture/recording rate and WebSocket display rate separately.
 
-        Newest-wins delivery deliberately skips capture frames. Dividing elapsed
-        delivery time by those gaps reports an inferred capture rate, not the
-        server's delivered rate. Neither camera count nor frame-ID jumps belong
-        in this calculation.
+        frame_number increments by 1 per hardware camera capture and capture_timestamp_ns
+        is the camera grab timestamp, so ServerFramerateCalculator recovers the true
+        capture/recording rate even when newest-wins delivery skips frames.
         """
         if camera_group_id not in self._server_framerate_calculators:
-            self._server_framerate_calculators[camera_group_id] = FramerateTracker.create(
-                framerate_source="Server delivery")
-        self._server_framerate_calculators[camera_group_id].update(time.perf_counter_ns())
+            self._server_framerate_calculators[camera_group_id] = ServerFramerateCalculator(
+                source_name="Recording"
+            )
+        self._server_framerate_calculators[camera_group_id].update(
+            frame_number=frame_number,
+            capture_timestamp_ns=capture_timestamp_ns,
+        )
         if camera_group_id not in self._display_framerate_trackers:
             self._display_framerate_trackers[camera_group_id] = FramerateTracker.create(
-                framerate_source="Display")
+                framerate_source="Display"
+            )
         self._display_framerate_trackers[camera_group_id].update(time.perf_counter_ns())
 
     async def _send_framerate_updates(self) -> None:
@@ -608,8 +615,6 @@ class WebsocketServer:
             return
         for camera_group_id, server_calc in self._server_framerate_calculators.items():
             if camera_group_id not in self._display_framerate_trackers:
-                continue
-            if not server_calc.has_data:
                 continue
             server_framerate = server_calc.current_framerate
             display_tracker = self._display_framerate_trackers[camera_group_id]
@@ -620,9 +625,9 @@ class WebsocketServer:
                     frontend_framerate=DetailedFramerate.from_current_framerate(display_tracker.current_framerate),
                 )
                 await self._serializer.send_message(encode_message(message))
-                # Keep the preceding timestamp so the interval crossing a
-                # statistics publication (including a stall) is still counted.
-                server_calc.frame_durations_ns.clear()
+                # Keep the preceding observation/timestamp so intervals crossing a
+                # statistics publication (including a stall) are still counted.
+                server_calc._per_frame_durations_ms.clear()
                 display_tracker.frame_durations_ns.clear()
         self._last_framerate_send_time = now
 

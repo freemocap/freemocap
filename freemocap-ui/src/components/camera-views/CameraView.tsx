@@ -1,6 +1,8 @@
 import React, {memo, useEffect, useMemo, useRef} from 'react';
+import {useTranslation} from 'react-i18next';
 import {useServer} from '@/services/server/ServerContextProvider';
 import {backendColor, frontendColor} from '@/components/framerate-viewer/FrameRateViewer';
+import {ProgressiveTooltip} from '@/components/framerate-viewer/FramerateStatisticsView';
 import {useZoomTransform} from '@/hooks/useZoomTransform';
 
 interface CameraViewProps {
@@ -26,6 +28,7 @@ export const CameraView: React.FC<CameraViewProps> = memo(({cameraIndex, cameraI
     const displayFpsRef = useRef<HTMLSpanElement>(null);
     const serverFpsRef = useRef<HTMLSpanElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
+    const { t } = useTranslation();
     const { setCanvasForCamera, getFps, getServerFps } = useServer();
 
     const { zoomWrapperStyle, cursor, containerHandlers } = useZoomTransform(containerRef);
@@ -98,12 +101,16 @@ export const CameraView: React.FC<CameraViewProps> = memo(({cameraIndex, cameraI
             >
                 <div className="camera-stats flex" style={{ fontSize: '10px', marginTop: '2px', gap: '6px', whiteSpace: 'nowrap' }}>
                     <span style={{color:'#aaa'}}>#{cameraIndex} - {cameraId}</span>
-                    <span title="Decoded camera images per second; not the camera capture rate" style={{ color: frontendColor }}>
-                        D:<span ref={displayFpsRef} style={{display: 'inline-block', minWidth: '5ch', textAlign: 'right'}}>--</span>
-                    </span>
-                    <span title="Camera-group frames delivered by the server per second; not the camera capture rate" style={{ color: backendColor }}>
-                        S:<span ref={serverFpsRef} style={{display: 'inline-block', minWidth: '5ch', textAlign: 'right'}}>--</span>
-                    </span>
+                    <ProgressiveTooltip shortInfo={t("rendersReceivedFrames")} longInfo={t("displayTooltipLong")} position="pos-top">
+                        <span style={{ color: frontendColor }}>
+                            D:<span ref={displayFpsRef} style={{display: 'inline-block', minWidth: '5ch', textAlign: 'right'}}>--</span>
+                        </span>
+                    </ProgressiveTooltip>
+                    <ProgressiveTooltip shortInfo={t("capturesFramesFromCamera")} longInfo={t("recordingTooltipLong")} position="pos-top">
+                        <span style={{ color: backendColor }}>
+                            R:<span ref={serverFpsRef} style={{display: 'inline-block', minWidth: '5ch', textAlign: 'right'}}>--</span>
+                        </span>
+                    </ProgressiveTooltip>
                     <span style={{ color: '#aaa' }}>fps</span>
                 </div>
             </div>

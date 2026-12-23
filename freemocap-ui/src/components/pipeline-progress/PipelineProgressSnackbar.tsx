@@ -46,6 +46,8 @@ export default function PipelineProgressSnackbar() {
     const [size, setSize] = React.useState({width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT});
 
     const containerRef = React.useRef<HTMLDivElement>(null);
+    const scrollRef = React.useRef<HTMLDivElement>(null);
+    const autoFollowRef = React.useRef(true);
     const dragRef = React.useRef<{
         startMx: number; startMy: number; startLeft: number; startBottom: number;
     } | null>(null);
@@ -131,6 +133,51 @@ export default function PipelineProgressSnackbar() {
     const visibleGroups = groups.filter(g => !dismissedIds.includes(g.basePipelineId));
     const hasRunningVisible = visibleGroups.some(g => !g.isComplete && !g.isFailed);
 
+    const activeGroupKey = visibleGroups
+        .filter(g => g.isActive)
+        .map(g => g.basePipelineId)
+        .join('|');
+    const activeRunningOpKey = visibleGroups
+        .flatMap(g => (g.aggregator?.operations ?? [])
+            .filter(op => op.status === 'running')
+            .map(op => `${g.basePipelineId}:${op.operation_id}`))
+        .join('|');
+
+    React.useEffect(() => {
+        autoFollowRef.current = true;
+    }, [activeGroupKey]);
+
+    React.useEffect(() => {
+        if (!open || collapsed || !activeRunningOpKey || !autoFollowRef.current) return;
+        const container = scrollRef.current;
+        if (!container) return;
+        const activeRow = container.querySelector<HTMLElement>('[data-status="running"]');
+        if (!activeRow) return;
+        const containerRect = container.getBoundingClientRect();
+        const rowRect = activeRow.getBoundingClientRect();
+        const padding = 24;
+        const above = rowRect.top < containerRect.top + padding;
+        const below = rowRect.bottom > containerRect.bottom - padding;
+        if (!above && !below) return;
+        const rowTopInContent = rowRect.top - containerRect.top + container.scrollTop;
+        const targetScrollTop = Math.max(0, rowTopInContent - Math.max(padding, (container.clientHeight - rowRect.height) / 2));
+        container.scrollTop = targetScrollTop;
+    }, [open, collapsed, activeRunningOpKey]);
+
+    const handleContentScroll = React.useCallback(() => {
+        const container = scrollRef.current;
+        if (!container) return;
+        const activeRow = container.querySelector<HTMLElement>('[data-status="running"]');
+        if (!activeRow) {
+            autoFollowRef.current = true;
+            return;
+        }
+        const containerRect = container.getBoundingClientRect();
+        const rowRect = activeRow.getBoundingClientRect();
+        const isVisible = rowRect.bottom > containerRect.top && rowRect.top < containerRect.bottom;
+        autoFollowRef.current = isVisible;
+    }, []);
+
     const summaryGroup = visibleGroups.find(g => g.isActive) ?? visibleGroups[0] ?? null;
     const summaryProgress = summaryGroup?.aggregator?.progress ?? null;
     const summaryLabel = summaryGroup
@@ -182,9 +229,15 @@ export default function PipelineProgressSnackbar() {
                             {summaryGroup?.isActive && (
                                 <div className="update-progress-track progress-track-sm">
                                     {summaryProgress === null ? (
-                                        <div className="h-full sub-progress-indeterminate" style={{backgroundColor: 'var(--color-info)'}}/>
+                                        <div
+                                            className="h-full sub-progress-indeterminate progress-fill-sm"
+                                            style={{backgroundColor: 'var(--color-info)'}}
+                                        />
                                     ) : (
-                                        <div className="update-progress-fill h-full progress-fill-sm" style={{width: `${summaryProgress}%`}}/>
+                                        <div
+                                            className="update-progress-fill h-full progress-fill-sm"
+                                            style={{width: `${summaryProgress}%`}}
+                                        />
                                     )}
                                 </div>
                             )}
@@ -248,7 +301,11 @@ export default function PipelineProgressSnackbar() {
                 </div>
 
                 {!collapsed && (
-                    <div className="overflow-y-auto flex-1 min-h-0 inner-content">
+                    <div
+                        ref={scrollRef}
+                        onScroll={handleContentScroll}
+                        className="overflow-y flex-1 min-h-0 inner-content"
+                    >
                         {cancellationError && <p role="alert" className="text-error">{cancellationError}</p>}
                         {visibleGroups.length === 0 ? (
                             <div className="flex justify-center py-4">

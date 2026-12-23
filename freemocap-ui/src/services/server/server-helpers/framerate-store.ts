@@ -1,7 +1,12 @@
 // src/services/server/server-helpers/framerate-store.ts
 
 const MAX_DURATION_HISTORY = 1000;
-const CURRENT_DURATION_HISTORY = 60;
+// Match the backend's 250ms framerate publish window so Recording and Display
+// are sampled on the same cadence instead of comparing 250ms backend means
+// against raw single-frame rAF/decode-worker completion deltas.
+const FRONTEND_SAMPLE_WINDOW_MS = 250;
+// Recent Display readout spans ~1 second (4 × 250ms windows).
+const CURRENT_DURATION_HISTORY = 4;
 
 /** Matches the shape sent by the Python backend's CurrentFramerate.model_dump() */
 export type DetailedFramerate = {
@@ -222,6 +227,8 @@ export class FramerateStore {
     private _currentFrontendStats = new WindowedStats(this._currentFrontendDurations, CURRENT_DURATION_HISTORY);
     private _lastFrontendTimestamp: number | null = null;
     private _lastFrontendFrameNumber: number | null = null;
+    private _frontendBucketStartMs: number | null = null;
+    private _frontendBucketFrames: number = 0;
 
     private _writeVersion = 0;
     private _snapshotVersion = -1;
@@ -235,14 +242,23 @@ export class FramerateStore {
         }
     }
 
-    /** One completed image batch, not one camera and not one animation tick. */
+    /** One completed image batch, averaged over 250ms windows to avoid rAF/decode jitter spikes. */
     recordFrontendFrame(frameNumber: number, timestampMs = performance.now()): void {
         if (frameNumber === this._lastFrontendFrameNumber) return;
-        if (this._lastFrontendTimestamp !== null && timestampMs > this._lastFrontendTimestamp) {
-            const duration = timestampMs - this._lastFrontendTimestamp;
-            const timestamp = Date.now();
-            this._recentFrontendDurations.push(timestamp, duration);
-            this._currentFrontendDurations.push(timestamp, duration);
+        if (this._frontendBucketStartMs === null) {
+            this._frontendBucketStartMs = timestampMs;
+            this._frontendBucketFrames = 0;
+        } else if (this._lastFrontendTimestamp !== null && timestampMs > this._lastFrontendTimestamp) {
+            this._frontendBucketFrames++;
+            const elapsedMs = timestampMs - this._frontendBucketStartMs;
+            if (elapsedMs >= FRONTEND_SAMPLE_WINDOW_MS) {
+                const meanDurationMs = elapsedMs / this._frontendBucketFrames;
+                const timestamp = Date.now();
+                this._recentFrontendDurations.push(timestamp, meanDurationMs);
+                this._currentFrontendDurations.push(timestamp, meanDurationMs);
+                this._frontendBucketStartMs = timestampMs;
+                this._frontendBucketFrames = 0;
+            }
         }
         this._lastFrontendTimestamp = timestampMs;
         this._lastFrontendFrameNumber = frameNumber;
@@ -256,12 +272,37 @@ export class FramerateStore {
             return this._cachedSnapshot;
         }
 
-        this.currentFrontendFramerate = this._currentFrontendStats.computeAggregate('Decoded images');
+        let currentFrontend = this._currentFrontendStats.computeAggregate('Display');
+        // Before the first 250ms window closes, surface the in-progress bucket so startup isn't blank.
+        if (
+            currentFrontend === null &&
+            this._frontendBucketStartMs !== null &&
+            this._lastFrontendTimestamp !== null &&
+            this._frontendBucketFrames > 0
+        ) {
+            const elapsedMs = this._lastFrontendTimestamp - this._frontendBucketStartMs;
+            if (elapsedMs > 0) {
+                const mean = elapsedMs / this._frontendBucketFrames;
+                currentFrontend = {
+                    mean_frame_duration_ms: mean,
+                    mean_frames_per_second: 1000 / mean,
+                    frame_duration_mean: mean,
+                    frame_duration_median: mean,
+                    frame_duration_min: mean,
+                    frame_duration_max: mean,
+                    frame_duration_stddev: 0,
+                    frame_duration_coefficient_of_variation: 0,
+                    calculation_window_size: this._frontendBucketFrames,
+                    framerate_source: 'Display',
+                };
+            }
+        }
+        this.currentFrontendFramerate = currentFrontend;
         this._cachedSnapshot = {
             currentBackendFramerate: this.currentBackendFramerate,
             currentFrontendFramerate: this.currentFrontendFramerate,
             aggregateBackendFramerate: this._backendStats.computeAggregate(
-                this.currentBackendFramerate?.framerate_source ?? "Server",
+                this.currentBackendFramerate?.framerate_source ?? "Recording",
             ),
             aggregateFrontendFramerate: this._frontendStats.computeAggregate(
                 this.currentFrontendFramerate?.framerate_source ?? "Display",
@@ -278,6 +319,8 @@ export class FramerateStore {
         this.currentFrontendFramerate = null;
         this._lastFrontendTimestamp = null;
         this._lastFrontendFrameNumber = null;
+        this._frontendBucketStartMs = null;
+        this._frontendBucketFrames = 0;
         this._currentFrontendDurations.clear();
         this._recentFrontendDurations.clear();
         this._recentBackendDurations.clear();

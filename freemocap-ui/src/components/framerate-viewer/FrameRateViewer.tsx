@@ -35,9 +35,9 @@ const FramerateCollapsedView = () => {
         <div className="framerate-collapsed-summary flex items-center h-full gap-2">
             <p className="text bg text-gray">{t("cameraPerformanceMetrics")}</p>
             <p className="text sm text-gray">|</p>
-            <p className="text sm text-gray">{t("server")}: <span ref={serverRef}>--</span> fps</p>
+            <p className="text sm text-gray">{t("recording")}: <span ref={serverRef} style={{color: backendColor}}>--</span> fps</p>
             <p className="text sm text-gray">|</p>
-            <p className="text sm text-gray">Decoded images: <span ref={displayRef}>--</span> fps</p>
+            <p className="text sm text-gray">{t("display")}: <span ref={displayRef} style={{color: frontendColor}}>--</span> fps</p>
         </div>
     )
 }

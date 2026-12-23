@@ -26,6 +26,8 @@ class RecordedModel(BaseModel):
     segment_masses: dict[str, float]
     scale_reference_name: str
     anchor_segment_name: str | None = None
+    segment_scale_mode: str = "individual"
+    anisotropic_segment_scaling: bool = False
     tracker_connections: tuple[tuple[str, str], ...] = ()
     object_geometry: RigidObjectGeometry | None = None
     tracker_stage_path: tuple[str, ...] | None = None
@@ -47,6 +49,10 @@ class RecordedModel(BaseModel):
             result.pop("tracker_stage_path", None)
         if not self.tracker_connections:
             result.pop("tracker_connections", None)
+        if self.segment_scale_mode == "individual":
+            result.pop("segment_scale_mode", None)
+        if not self.anisotropic_segment_scaling:
+            result.pop("anisotropic_segment_scaling", None)
         skeleton = result.get("skeleton", {})
         if skeleton.get("presentation") is None:
             skeleton.pop("presentation", None)
@@ -99,6 +105,8 @@ class RecordedModel(BaseModel):
             segment_masses=dict(bundle.segment_masses),
             scale_reference_name=bundle.scale_reference_name,
             anchor_segment_name=bundle.anchor_segment_name,
+            segment_scale_mode=bundle.segment_scale_mode,
+            anisotropic_segment_scaling=bundle.anisotropic_segment_scaling,
         )
 
     def to_bundle(self) -> TrackedSkeletonBundle:
@@ -120,4 +128,6 @@ class RecordedModel(BaseModel):
             segment_masses=dict(self.segment_masses),
             scale_reference_name=self.scale_reference_name,
             anchor_segment_name=self.anchor_segment_name,
+            segment_scale_mode=self.segment_scale_mode,
+            anisotropic_segment_scaling=self.anisotropic_segment_scaling,
         )

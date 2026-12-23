@@ -25,7 +25,11 @@ from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBund
 
 
 def build_tracked_skeletons(
-    *, camera_node_config: CameraNodeConfig, anchor_segment_name: str | None = None
+    *,
+    camera_node_config: CameraNodeConfig,
+    anchor_segment_name: str | None = None,
+    segment_scale_mode: str = "bounded_symmetric",
+    anisotropic_segment_scaling: bool = True,
 ) -> tuple[TrackedSkeletonBundle, ...]:
     """Every skeleton this configuration tracks, in wire order.
 
@@ -47,6 +51,8 @@ def build_tracked_skeletons(
             build_standard_human_bundle(
                 detector_type=camera_node_config.detector_type,
                 anchor_segment_name=anchor_segment_name,
+                segment_scale_mode=segment_scale_mode,
+                anisotropic_segment_scaling=anisotropic_segment_scaling,
             )
         )
     if camera_node_config.skeleton_tracking_enabled and camera_node_config.detector_type == "mediapipe_hands":
@@ -94,6 +100,8 @@ def build_tracked_skeleton_set(
     camera_node_config: CameraNodeConfig,
     scale_source_for: Callable[[TrackedSkeletonBundle], ModelScaleSource],
     anchor_segment_name: str | None = None,
+    segment_scale_mode: str = "bounded_symmetric",
+    anisotropic_segment_scaling: bool = True,
 ) -> TrackedSkeletonSet:
     """Every skeleton this configuration tracks, with a fresh state for each.
 
@@ -103,7 +111,12 @@ def build_tracked_skeleton_set(
             stream, a whole-recording fit for a batch one. The only thing the two pipelines
             change about reconstruction.
     """
-    bundles = build_tracked_skeletons(camera_node_config=camera_node_config, anchor_segment_name=anchor_segment_name)
+    bundles = build_tracked_skeletons(
+        camera_node_config=camera_node_config,
+        anchor_segment_name=anchor_segment_name,
+        segment_scale_mode=segment_scale_mode,
+        anisotropic_segment_scaling=anisotropic_segment_scaling,
+    )
     return TrackedSkeletonSet(
         bundles=bundles,
         states=build_reconstruction_states(

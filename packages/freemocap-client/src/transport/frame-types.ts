@@ -47,6 +47,8 @@ export interface SegmentLengthsFrame {
     names: readonly string[];
     /** one fitted length_mm per segment — length names.length. */
     data: Float32Array;
+    /** optional per-axis (x, y, z) scale factors per segment — length names.length * 3. */
+    scalesXyz?: Float32Array;
     /** this model's fitted size (mm) in the unit it names, or null if unmeasured. */
     fittedScaleMm: number | null;
 }

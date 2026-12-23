@@ -109,19 +109,25 @@ export function ModelConnectionRenderer() {
         const positions = position.data.array as Float32Array, colors = color.data.array as Float32Array;
         let drawn = 0, colorsChanged = false;
         for (const batch of batchesRef.current) {
-            const points = frames[batch.frameIndex][batch.source]; const data = points?.data; const stride = points?.stride ?? 3, coordinates = points?.coordinateOffsets ?? XYZ_OFFSETS;
+            const points = frames[batch.frameIndex][batch.source]; const data = points?.data; const status = points?.sampleStatus;
+            const stride = points?.stride ?? 3, coordinates = points?.coordinateOffsets ?? XYZ_OFFSETS;
             for (let i = 0; i < batch.rows.length / 2; i++) {
                 const edge = batch.baseEdge + i, base = edge * 6;
-                const a = batch.rows[i * 2] * stride, b = batch.rows[i * 2 + 1] * stride;
+                const rowA = batch.rows[i * 2], rowB = batch.rows[i * 2 + 1];
+                const a = rowA * stride, b = rowB * stride;
                 const visible = finitePoint(data, a, coordinates) && finitePoint(data, b, coordinates);
                 if (visible) {
                     positions[base] = data![a + coordinates[0]]; positions[base + 1] = data![a + coordinates[1]]; positions[base + 2] = data![a + coordinates[2]];
                     positions[base + 3] = data![b + coordinates[0]]; positions[base + 4] = data![b + coordinates[1]]; positions[base + 5] = data![b + coordinates[2]];
                     drawn++;
                 } else positions.fill(HIDDEN_COORDINATE, base, base + 6);
-                if (visibleRef.current[edge] !== +visible) {
-                    for (let c = 0; c < 8; c++) colors[edge * 8 + c] = visible ? batch.colors[i * 8 + c] : 0;
-                    visibleRef.current[edge] = +visible; colorsChanged = true;
+                const state = !visible ? 0 : Math.max(status?.[rowA] ?? 1, status?.[rowB] ?? 1);
+                if (visibleRef.current[edge] !== state) {
+                    const alphaScale = state === 3 ? 0.35 : state === 2 ? 0.55 : 1.0;
+                    for (let c = 0; c < 8; c++) {
+                        colors[edge * 8 + c] = !visible ? 0 : (c % 4 === 3 ? batch.colors[i * 8 + c] * alphaScale : batch.colors[i * 8 + c]);
+                    }
+                    visibleRef.current[edge] = state; colorsChanged = true;
                 }
             }
         }

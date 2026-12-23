@@ -46,7 +46,14 @@ class ModelScaleSource(Protocol):
     offers that same fit to every frame of it.
     """
 
-    def observe_tensor(self, *, poses: PoseTensor) -> None:
+    def observe_tensor(
+        self,
+        *,
+        poses: PoseTensor,
+        landmark_names: tuple[str, ...] = (),
+        landmark_positions: np.ndarray | None = None,
+        landmark_present: np.ndarray | None = None,
+    ) -> None:
         ...
 
     def current_tensor(self) -> ScaleTensor:
@@ -82,16 +89,29 @@ class FrozenModelScale:
     def __post_init__(self):
         fit = self.fit
         names = tuple(fit.segment_scales) if fit else ()
+        xyz = (
+            np.asarray([fit.segment_scales_xyz[name] for name in names], np.float64)
+            if fit and fit.segment_scales_xyz is not None
+            else None
+        )
         tensor = ScaleTensor(names, fit.fitted_scale,
             np.asarray(tuple(fit.segment_scales.values()), np.float64),
             np.asarray([fit.segment_lengths[name] for name in names], np.float64),
             np.asarray([name in fit.measured_segment_names for name in names], bool),
-            np.asarray([name in fit.voting_segment_names for name in names], bool)) if fit else None
+            np.asarray([name in fit.voting_segment_names for name in names], bool),
+            xyz) if fit else None
         object.__setattr__(self, '_tensor', tensor)
 
     _tensor: ScaleTensor | None = None
 
-    def observe_tensor(self, *, poses: PoseTensor) -> None:
+    def observe_tensor(
+        self,
+        *,
+        poses: PoseTensor,
+        landmark_names: tuple[str, ...] = (),
+        landmark_positions: np.ndarray | None = None,
+        landmark_present: np.ndarray | None = None,
+    ) -> None:
         return None
 
     def current_tensor(self) -> ScaleTensor:
@@ -143,21 +163,63 @@ class SkeletonReconstructionState:
     prepared_mapping: PreparedTrackerMapping | None = None
     mapping_bundle: TrackedSkeletonBundle | None = None
     pose_continuity: object | None = None
+    reliability_tracker: object | None = None
+    torso_fallback: object | None = None
+    orientation_smoother: object | None = None
 
-    def map_frame(self, *, bundle: TrackedSkeletonBundle, points) -> ChannelValues:
-        """Use one authored mapping and dense values across coordinate changes/occlusion."""
+    def _ensure_prepared(self, *, bundle: TrackedSkeletonBundle) -> None:
         from skellyforge.core.skeleton.pose.hydration_batch import LandmarkPoseGeometry
+        from freemocap.core.skeletons.pose_smoothing import QuaternionPoseSmoother
+        from freemocap.core.skeletons.segment_reliability import SegmentReliabilityTracker
+        from freemocap.core.skeletons.upper_body_fallback import UpperBodyTorsoFallback
         if self.mapping_bundle is not bundle:
             self.prepared_mapping = PreparedTrackerMapping.prepare(
                 bundle.landmark_mapping, tracker_names=bundle.tracker_keypoint_names)
             self.pose_geometry = LandmarkPoseGeometry.from_skeleton(
                 skeleton=bundle.skeleton, landmark_names=self.prepared_mapping.landmark_names)
+            measured = frozenset(scale_voting_segment_names(
+                skeleton=bundle.skeleton,
+                measured_landmark_names=bundle.landmark_mapping.directly_measured_landmark_names,
+            ))
+            self.reliability_tracker = SegmentReliabilityTracker.from_skeleton(
+                skeleton=bundle.skeleton,
+                landmark_names=self.prepared_mapping.landmark_names,
+                measured_segment_names=measured,
+            )
+            self.torso_fallback = (
+                UpperBodyTorsoFallback.from_skeleton(
+                    skeleton=bundle.skeleton,
+                    landmark_names=self.prepared_mapping.landmark_names,
+                )
+                if bundle.model_id == "standard_human"
+                else None
+            )
+            self.orientation_smoother = QuaternionPoseSmoother()
             self.mapping_bundle = bundle
             self.pose_outputs = None
+
+    def map_frame(self, *, bundle: TrackedSkeletonBundle, points) -> ChannelValues:
+        """Use one authored mapping and dense values across coordinate changes/occlusion."""
+        self._ensure_prepared(bundle=bundle)
         values = ChannelValues.from_mapping(points, component_names=SPATIAL_COMPONENTS).aligned(self.prepared_mapping.tracker_names)
         mapped = self.prepared_mapping.apply(tracker_names=self.prepared_mapping.tracker_names, positions=values[None])
         return ChannelValues(mapped.landmark_names, mapped.positions[0], mapped.present[0], component_names=SPATIAL_COMPONENTS)
 
+    def map_frame_with_quality(
+        self, *, bundle: TrackedSkeletonBundle, points, keypoint_quality: np.ndarray
+    ) -> tuple[ChannelValues, np.ndarray]:
+        """Map one frame and propagate per-keypoint quality scores to landmarks."""
+        self._ensure_prepared(bundle=bundle)
+        values = ChannelValues.from_mapping(points, component_names=SPATIAL_COMPONENTS).aligned(self.prepared_mapping.tracker_names)
+        mapped = self.prepared_mapping.apply_with_quality(
+            tracker_names=self.prepared_mapping.tracker_names,
+            positions=values[None],
+            quality=keypoint_quality[None],
+        )
+        return (
+            ChannelValues(mapped.landmark_names, mapped.positions[0], mapped.present[0], component_names=SPATIAL_COMPONENTS),
+            mapped.quality[0],
+        )
 
     def reset(self) -> None:
         """Forget everything measured so far.
@@ -170,6 +232,12 @@ class SkeletonReconstructionState:
             self.scale_source.reset()
         if self.roll_resolver is not None:
             self.roll_resolver.reset()
+        if self.reliability_tracker is not None:
+            self.reliability_tracker.reset()
+        if self.torso_fallback is not None:
+            self.torso_fallback.reset()
+        if self.orientation_smoother is not None:
+            self.orientation_smoother.reset()
         self.previous_center_of_mass = None
         self.diagnostic_reference_fit = None
         self.pose_continuity = None
@@ -197,6 +265,8 @@ def streaming_model_scale_source(
                 measured_landmark_names=bundle.landmark_mapping.directly_measured_landmark_names,
             ),
             window_frames=window_frames,
+            scale_mode=bundle.segment_scale_mode,
+            anisotropic_scaling=bundle.anisotropic_segment_scaling,
         )
 
     return build

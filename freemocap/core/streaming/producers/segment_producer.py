@@ -30,6 +30,7 @@ class SegmentProducer(ChannelProducer):
         segment_names = tuple(skeleton.skeleton.segments)
         origin_positions = reconstruction.segment_origins if reconstruction else {}
         lengths = reconstruction.segment_lengths if reconstruction else {}
+        scales_xyz = reconstruction.segment_scales_xyz if reconstruction else {}
         status = reconstruction.segment_status if reconstruction else None
         if status is not None and reconstruction.generated_support:
             # Weighted placement couples segment translations. Conservatively flag
@@ -67,5 +68,10 @@ class SegmentProducer(ChannelProducer):
                 kind=ChannelKind.SEGMENT_LENGTHS,
                 columns=("length_mm",),
                 data=assemble_channel_bytes(names=segment_names, positions=lengths, columns=("length_mm",)),
+            ),
+            ChannelBlock(
+                kind=ChannelKind.SEGMENT_SCALES,
+                columns=("x", "y", "z"),
+                data=assemble_channel_bytes(names=segment_names, positions=scales_xyz, columns=("x", "y", "z")),
             ),
         ]

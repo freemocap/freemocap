@@ -49,6 +49,11 @@ from skellycam.core.types.type_overloads import (
 from skellyforge.core.skeleton.skeleton_definition import SkeletonDefinition
 from freemocap.core.pipeline.realtime.hand_observations import HandAssociation
 from freemocap.core.skeletons.reconstruct_skeleton import reconstruct_skeleton
+from freemocap.core.skeletons.segment_reliability import (
+    AdaptiveReprojectionGate,
+    observe_healthy_frame_errors,
+    resolve_anchor_segment_name,
+)
 from freemocap.core.skeletons.skeleton_reconstruction import SkeletonReconstruction
 from skellyforge.core.skeleton.pose.model_scale_fitting import (
     scale_voting_segment_names,
@@ -406,6 +411,7 @@ class RealtimeAggregatorNode(AggregatorNode):
         hand_association = HandAssociation()
         hand_states = {}
         temporal_pipeline = TemporalPipeline(filter_config)
+        adaptive_reproj_gate = AdaptiveReprojectionGate()
 
         detector_type = pipeline_config.camera_node_config.detector_type
         # Every skeleton this run tracks, each bundled with what reconstructs it. Built
@@ -415,10 +421,14 @@ class RealtimeAggregatorNode(AggregatorNode):
         skeleton_set: TrackedSkeletonSet = build_tracked_skeleton_set(
             camera_node_config=pipeline_config.camera_node_config,
             anchor_segment_name=aggregator_config.anchor_segment_name,
+            segment_scale_mode=aggregator_config.segment_scale_mode,
+            anisotropic_segment_scaling=aggregator_config.anisotropic_segment_scaling,
             scale_source_for=streaming_model_scale_source(
                 window_frames=filter_config.segment_scale_window_frames
             ),
         )
+        current_scale_mode = aggregator_config.segment_scale_mode
+        current_anisotropic_scaling = aggregator_config.anisotropic_segment_scaling
 
         skeleton_fitting_enabled: bool = aggregator_config.skeleton_fitting_enabled
 
@@ -514,6 +524,7 @@ class RealtimeAggregatorNode(AggregatorNode):
                     temporal_pipeline.configure(filter_config)
                     if calibration.set_reference_transform(reference_transform=aggregator_config.reference_transform):
                         temporal_pipeline.reset()
+                        adaptive_reproj_gate.reset()
                         skeleton_set.reset()
                         hand_states.clear()
                         skeleton_observability_logged.clear()
@@ -526,6 +537,7 @@ class RealtimeAggregatorNode(AggregatorNode):
                         Path(_updated_calib_path) if _updated_calib_path else None
                     ):
                         temporal_pipeline.reset()
+                        adaptive_reproj_gate.reset()
                         skeleton_set.reset()
                         hand_states.clear()
                         skeleton_observability_logged.clear()
@@ -543,10 +555,21 @@ class RealtimeAggregatorNode(AggregatorNode):
                     detector_type_changed = new_detector_type != detector_type
                     detector_type = new_detector_type
 
-                    if detector_type_changed or previous_filter_config.segment_scale_window_frames != filter_config.segment_scale_window_frames:
+                    scale_mode_changed = (
+                        aggregator_config.segment_scale_mode != current_scale_mode
+                        or aggregator_config.anisotropic_segment_scaling != current_anisotropic_scaling
+                    )
+                    current_scale_mode = aggregator_config.segment_scale_mode
+                    current_anisotropic_scaling = aggregator_config.anisotropic_segment_scaling
+                    if (
+                        detector_type_changed
+                        or scale_mode_changed
+                        or previous_filter_config.segment_scale_window_frames != filter_config.segment_scale_window_frames
+                    ):
                         hand_states.clear()
                         if detector_type_changed:
                             temporal_pipeline.reset()
+                            adaptive_reproj_gate.reset()
                         # A different detector measures different landmarks, so which
                         # segments may set a skeleton's scale changes with it. Rebuilding
                         # also drops the old detector's readings, which is right: they
@@ -556,6 +579,8 @@ class RealtimeAggregatorNode(AggregatorNode):
                         skeleton_set = build_tracked_skeleton_set(
                             camera_node_config=pipeline_config.camera_node_config,
                             anchor_segment_name=aggregator_config.anchor_segment_name,
+                            segment_scale_mode=aggregator_config.segment_scale_mode,
+                            anisotropic_segment_scaling=aggregator_config.anisotropic_segment_scaling,
                             scale_source_for=streaming_model_scale_source(
                                 window_frames=filter_config.segment_scale_window_frames
                             ),
@@ -567,8 +592,9 @@ class RealtimeAggregatorNode(AggregatorNode):
 
                     # Anchor changes preserve scale windows and roll history, so the
                     # user can compare placement without restarting dimension fitting.
+                    resolved_anchor = resolve_anchor_segment_name(aggregator_config.anchor_segment_name)
                     skeleton_set = replace(skeleton_set, bundles=tuple(
-                        replace(bundle, anchor_segment_name=aggregator_config.anchor_segment_name)
+                        replace(bundle, anchor_segment_name=resolved_anchor)
                         if bundle.model_id == "standard_human" else bundle
                         for bundle in skeleton_set.bundles
                     ))
@@ -591,6 +617,7 @@ class RealtimeAggregatorNode(AggregatorNode):
                     logger.info(
                         f"RealtimeAggregationNode [{camera_group_id}] skeleton fit reset"
                     )
+                    adaptive_reproj_gate.reset()
                     skeleton_set.reset()
                     hand_states.clear()
                     skeleton_observability_logged.clear()
@@ -611,6 +638,7 @@ class RealtimeAggregatorNode(AggregatorNode):
                         # tracking, and the body scale with them: every reading in the
                         # fitter's windows was measured in the old frame's units.
                         temporal_pipeline.reset()
+                        adaptive_reproj_gate.reset()
                         skeleton_set.reset()
                         hand_states.clear()
                         skeleton_observability_logged.clear()
@@ -885,11 +913,18 @@ class RealtimeAggregatorNode(AggregatorNode):
                     }
                     if skeleton_observations_by_camera and detector_type != "mediapipe_hands":
                         t0 = time.perf_counter() if timer is not None else 0.0
+                        effective_max_reproj = (
+                            adaptive_reproj_gate.effective_cutoff_px(
+                                ceiling_px=filter_config.max_reprojection_error_px,
+                            )
+                            if filter_config.adaptive_reprojection_enabled
+                            else filter_config.max_reprojection_error_px
+                        )
                         _merge_angulation(
                             angulation=calibration.try_angulate(
                                 frame_number=last_received_frame,
                                 frame_observations_by_camera=skeleton_observations_by_camera,
-                                max_reprojection_error_px=filter_config.max_reprojection_error_px,
+                                max_reprojection_error_px=effective_max_reproj,
                                 triangulation_config=aggregator_config.triangulation_config,
                             ),
                             into_points=point_channels,
@@ -975,9 +1010,31 @@ class RealtimeAggregatorNode(AggregatorNode):
                                 observed_keypoints=result.observed_positions,
                                 timestamp_s=frame_time,
                                 segment_retention_s=filter_config.segment_retention_s,
+                                reprojection_diagnostics=reprojection_diagnostics if hand is None else (),
+                                reprojection_noise_scale_px=adaptive_reproj_gate.noise_scale_px,
+                                enable_length_gate=filter_config.anatomical_length_gate_enabled,
+                                enable_torso_fallback=filter_config.torso_fallback_enabled,
+                                enable_orientation_smoothing=(
+                                    filter_config.spatial_smoothing.enabled
+                                    and filter_config.orientation_smoothing_enabled
+                                ),
                             )
                             if reconstruction is None:
                                 continue
+                            if (
+                                bundle.model_id == "standard_human"
+                                and hand is None
+                                and reprojection_diagnostics
+                                and hasattr(reconstruction.rigid_body_residuals, "channel_values")
+                            ):
+                                res_data = reconstruction.rigid_body_residuals.channel_values.data_values
+                                observe_healthy_frame_errors(
+                                    gate=adaptive_reproj_gate,
+                                    residual=res_data[:, 2],
+                                    reference=res_data[:, 1],
+                                    point_names=bundle.tracker_keypoint_names,
+                                    diagnostics=reprojection_diagnostics,
+                                )
                             _fill_extrapolated_center_of_mass(
                                 reconstruction=reconstruction,
                                 state=state,

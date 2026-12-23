@@ -58,6 +58,7 @@ class SkeletonReconstruction:
     segment_rotations_world: Mapping[str, np.ndarray] = field(default_factory=dict)
     segment_rotations_local: Mapping[str, np.ndarray] = field(default_factory=dict)
     segment_lengths: Mapping[str, float] = field(default_factory=dict)
+    segment_scales_xyz: Mapping[str, np.ndarray] = field(default_factory=dict)
     fitted_scale_mm: float | None = None
     joint_angles: Mapping[str, tuple[float, ...] | np.ndarray] | None = None
     reprojected_segment_origins: dict[str, Mapping[str, tuple[float, float] | np.ndarray]] = field(
@@ -71,7 +72,9 @@ class SkeletonReconstruction:
             ('mapped_keypoints', SPATIAL_COMPONENTS), ('landmarks', SPATIAL_COMPONENTS),
             ('segment_origins', SPATIAL_COMPONENTS),
             ('segment_rotations_world', ('w', 'x', 'y', 'z')),
-            ('segment_rotations_local', ('w', 'x', 'y', 'z')), ('segment_lengths', ())):
+            ('segment_rotations_local', ('w', 'x', 'y', 'z')),
+            ('segment_lengths', ()),
+            ('segment_scales_xyz', SPATIAL_COMPONENTS)):
             setattr(self, field_name, ChannelValues.from_mapping(getattr(self, field_name), component_names=components))
 
 

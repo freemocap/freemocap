@@ -19,7 +19,11 @@ from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoard
 
 
 class PosthocMocapPipelineConfig(BaseModel):
-    anchor_segment_name: str = Field(default="pelvis", min_length=1, alias="anchorSegmentName")
+    anchor_segment_name: str = Field(default="weighted", min_length=1, alias="anchorSegmentName")
+    segment_scale_mode: Literal["bounded_symmetric", "proportional", "individual"] = Field(
+        default="bounded_symmetric", alias="segmentScaleMode"
+    )
+    anisotropic_segment_scaling: bool = Field(default=True, alias="anisotropicSegmentScaling")
     model_config = ConfigDict(populate_by_name=True)
 
     @model_validator(mode='before')

@@ -82,14 +82,24 @@ export function prepareSkellyRows(asset: SkellyAsset, frame: ResolvedModelFrame)
 export function updateSkellyPose(mesh: SkinnedMesh, asset: SkellyAsset, rows: SkellyRows, frame: ResolvedModelFrame): void {
     const origins = frame.segmentOrigins?.data, quaternions = frame.rotations?.worldQuaternions;
     const stride = frame.segmentOrigins?.stride ?? 3, coordinates = frame.segmentOrigins?.coordinateOffsets ?? XYZ_OFFSETS;
+    const scalesXyz = frame.segmentLengths?.scalesXyz;
     for (let i = 0; i < asset.parts.length; i++) {
         const bone = mesh.skeleton.bones[i], o = rows.origins[i] * stride, q = rows.rotations[i] * 4;
-        const length = frame.segmentLengths?.data[rows.lengths[i]];
+        const lengthRow = rows.lengths[i];
+        const length = frame.segmentLengths?.data[lengthRow];
         const scale = length !== undefined ? length / asset.parts[i].authoredLength : frame.segmentLengths?.fittedScaleMm ?? frame.fittedScaleMm;
         if (!finitePoint(origins, o, coordinates) || !finitePoint(quaternions, q) || !Number.isFinite(quaternions?.[q + 3])
             || scale == null || !Number.isFinite(scale) || scale <= 0) {bone.scale.setScalar(0); continue;}
         bone.position.set(origins![o + coordinates[0]], origins![o + coordinates[1]], origins![o + coordinates[2]]);
         bone.quaternion.set(quaternions![q + 1], quaternions![q + 2], quaternions![q + 3], quaternions![q]);
+        if (scalesXyz && lengthRow >= 0) {
+            const sOff = lengthRow * 3;
+            const sx = scalesXyz[sOff], sy = scalesXyz[sOff + 1], sz = scalesXyz[sOff + 2];
+            if (Number.isFinite(sx) && sx > 0 && Number.isFinite(sy) && sy > 0 && Number.isFinite(sz) && sz > 0) {
+                bone.scale.set(sx, sy, sz);
+                continue;
+            }
+        }
         bone.scale.setScalar(scale);
     }
 }

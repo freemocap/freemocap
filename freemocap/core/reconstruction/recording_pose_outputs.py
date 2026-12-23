@@ -71,7 +71,7 @@ class RecordingPoseOutputs:
         # solver serves live frames and recording batches, including changing fits.
         self.weighted_attachments = (WeightedAttachmentGeometry.from_skeleton(
             skeleton=bundle.skeleton,
-            anchor_segment_name=self.base_positions.segment_names[self.base_positions.anchor_index],
+            anchor_segment_name=bundle.anchor_segment_name,
             strength=HUMAN_ATTACHMENT_STRENGTH,
         ) if bundle.model_id == "standard_human" else None)
         self.positions = None
@@ -98,20 +98,26 @@ class RecordingPoseOutputs:
         if fit is None:
             self.positions = None
         else:
-            scales = (fit.segment_scales if isinstance(fit, ScaleTensor)
-                      else np.asarray([fit.segment_scales[name] for name in self.names]))
-            if isinstance(fit, ScaleTensor) and fit.segment_names != self.names:
-                raise ValueError("Fitted segment axis must match the prepared skeleton")
+            if isinstance(fit, ScaleTensor):
+                if fit.segment_names != self.names:
+                    raise ValueError("Fitted segment axis must match the prepared skeleton")
+                scales_xyz = fit.segment_scales_xyz
+            elif fit.segment_scales_xyz is not None:
+                scales_xyz = np.asarray([fit.segment_scales_xyz[name] for name in self.names], dtype=np.float64)
+            else:
+                scales = np.asarray([fit.segment_scales[name] for name in self.names], dtype=np.float64)
+                scales_xyz = np.repeat(scales[:, None], 3, axis=1)
             self.positions = replace(self.base_positions,
-                attachment_vectors=self.base_positions.attachment_vectors * scales[self.base_positions.attachment_owners, None],
-                landmark_vectors=self.base_positions.landmark_vectors * scales[self.base_positions.landmark_owners, None])
+                attachment_vectors=self.base_positions.attachment_vectors * scales_xyz[self.base_positions.attachment_owners],
+                landmark_vectors=self.base_positions.landmark_vectors * scales_xyz[self.base_positions.landmark_owners])
         references = (reference_fit.segment_lengths if isinstance(reference_fit, ScaleTensor)
                       else np.asarray([reference_fit.segment_lengths[name] for name in self.names]) if reference_fit
                       else np.full(len(self.names), np.nan))
         self.residuals = replace(self.residuals, reference_lengths=references, reference_kind=reference_kind)
 
     def calculate(self, *, poses: PoseTensor, landmark_names: tuple[str, ...],
-                  landmark_positions: np.ndarray, landmark_present: np.ndarray, start_position: int) -> tuple[DataTensor, ...]:
+                  landmark_positions: np.ndarray, landmark_present: np.ndarray, start_position: int,
+                  observation_weights: np.ndarray | None = None) -> tuple[DataTensor, ...]:
         """Calculate entire chunks; no per-frame result objects or numerical dictionaries."""
         rotations, origins, scales = poses.orientations, poses.origins, poses.scale_estimates
         present = poses.segment_present
@@ -127,7 +133,8 @@ class RecordingPoseOutputs:
                 # whenever the pelvis or an intermediate segment is missing.
                 selected = present.copy()
                 position_result = self.weighted_attachments.positions(geometry=self.positions,
-                    world_orientations=rotations, segment_present=selected, observed_origins=origins)
+                    world_orientations=rotations, segment_present=selected, observed_origins=origins,
+                    observation_weights=observation_weights)
             else:
                 selected[:, self.positions.anchor_index] = present[:, self.positions.anchor_index]
                 # Rigid placement requires an unbroken path from its anchor.

@@ -102,6 +102,8 @@ class TrackedSkeletonBundle:
     segment_masses: dict[str, float]
     scale_reference_name: str
     anchor_segment_name: str | None = None
+    segment_scale_mode: str = "individual"
+    anisotropic_segment_scaling: bool = False
     tracker_connections: tuple[tuple[str, str], ...] = ()
     object_geometry: RigidObjectGeometry | None = None
     tracker_stage_path: tuple[str, ...] | None = None

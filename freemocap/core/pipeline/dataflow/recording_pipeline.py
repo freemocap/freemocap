@@ -94,7 +94,12 @@ def build_recording_pipeline(*, sources: RecordingVideoSources, recording: Recor
     performance = performance if performance is not None else PerformanceReport()
     tracker_config = config.tracker_config.model_copy(deep=True)
     bundles = (() if config.detector_type == "dlc" else
-               (build_standard_human_bundle(detector_type=config.detector_type, anchor_segment_name=config.anchor_segment_name),))
+               (build_standard_human_bundle(
+                   detector_type=config.detector_type,
+                   anchor_segment_name=config.anchor_segment_name,
+                   segment_scale_mode=config.segment_scale_mode,
+                   anisotropic_segment_scaling=config.anisotropic_segment_scaling,
+               ),))
     if config.detector_type == "dlc" and config.dlc_geometry_path:
         from freemocap.core.skeletons.dlc_object_skeleton import build_dlc_object_bundle
         bundles = (build_dlc_object_bundle(sidecar_path=config.dlc_model_path, geometry_path=config.dlc_geometry_path),)

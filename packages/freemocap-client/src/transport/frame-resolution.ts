@@ -33,6 +33,7 @@ const DERIVED_POINTS = "DERIVED_POINTS";
 const OVERLAY_2D = "OVERLAY_2D";
 const BOXES_2D = "BOXES_2D";
 const SEGMENT_LENGTHS = "SEGMENT_LENGTHS";
+const SEGMENT_SCALES = "SEGMENT_SCALES";
 const OVERLAY_REPROJECTIONS = "OVERLAY_REPROJECTIONS";
 
 function channelByKind(channels: ChannelBlock[], kind: string): ChannelBlock | undefined {
@@ -190,8 +191,10 @@ function resolveModelFrame(
     // The fitted scale rides WITH the lengths: both come from the same fit, so travelling
     // together is what stops them disagreeing about which frame they came from.
     const sl = channelByKind(channels, SEGMENT_LENGTHS);
+    const ss = channelByKind(channels, SEGMENT_SCALES);
+    const scalesXyz = ss && ss.columns.length === 3 ? float32(ss.data) : undefined;
     const segmentLengths: SegmentLengthsFrame | null = sl
-        ? { names: segmentNames, data: float32(sl.data), fittedScaleMm }
+        ? { names: segmentNames, data: float32(sl.data), ...(scalesXyz ? { scalesXyz } : {}), fittedScaleMm }
         : null;
 
     return {

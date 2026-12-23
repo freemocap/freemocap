@@ -6,7 +6,7 @@ import { registerPickingMesh, unregisterPickingMesh } from "./PickingRegistry";
 import type { ResolvedModelFrame } from "@/services/server/transport/frame-types";
 import { createBoneMeshGeometry } from "./RigidBodyBoneGeometry";
 import { prepareModels, preparedModelsMatch, type PreparedModel } from "./prepared-models";
-import { prepareBones, writeBoneMatrices, type PreparedBones } from "./prepared-bones";
+import { prepareBones, writeBoneColors, writeBoneMatrices, type PreparedBones } from "./prepared-bones";
 import { ensureInstanceBuffers } from "./instance-buffers";
 
 import type {InspectionTarget} from "../helpers/viewport3d-types";
@@ -56,8 +56,15 @@ export function RigidBodyBoneRenderer() {
         }
         if (!dirtyRef.current) return;
         const matrices = mesh.instanceMatrix.array as Float32Array;
-        for (const bones of bonesRef.current) writeBoneMatrices(bones, frames[bones.model.frameIndex], matrices, rotation);
+        const colors = mesh.instanceColor!.array as Float32Array;
+        let colorsChanged = false;
+        for (const bones of bonesRef.current) {
+            const frame = frames[bones.model.frameIndex];
+            writeBoneMatrices(bones, frame, matrices, rotation);
+            if (writeBoneColors(bones, frame, colors)) colorsChanged = true;
+        }
         mesh.instanceMatrix.needsUpdate = true;
+        if (colorsChanged) mesh.instanceColor!.needsUpdate = true;
         dirtyRef.current = false;
     });
     return <instancedMesh ref={meshRef} args={[geometry, material, INITIAL_BONES]} frustumCulled={false}/>;

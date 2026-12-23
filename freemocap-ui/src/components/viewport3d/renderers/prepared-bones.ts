@@ -38,6 +38,23 @@ export function writeRotation(target: Float64Array, w: number, x: number, y: num
     target[6] = 2 * (x * z - w * y); target[7] = 2 * (y * z + w * x); target[8] = 1 - 2 * (x * x + y * y);
 }
 
+export function writeBoneColors(prepared: PreparedBones, frame: ResolvedModelFrame, target: Float32Array): boolean {
+    const status = frame.segmentOrigins?.sampleStatus;
+    if (!status) return false;
+    const {model, baseSlot, colors} = prepared;
+    let changed = false;
+    for (let row = 0; row < prepared.proportions.length; row++) {
+        const s = status[model.originRows[row]] ?? 1;
+        const factor = s === 3 ? 0.45 : s === 2 ? 0.65 : 1.0;
+        const dst = (baseSlot + row) * 3, src = row * 3;
+        for (let c = 0; c < 3; c++) {
+            const next = colors[src + c] * factor;
+            if (target[dst + c] !== next) {target[dst + c] = next; changed = true;}
+        }
+    }
+    return changed;
+}
+
 export function writeBoneMatrices(prepared: PreparedBones, frame: ResolvedModelFrame, target: Float32Array, rotation: Float64Array): void {
     const {model, baseSlot, proportions, radii, axisMatrices} = prepared;
     const origins = frame.segmentOrigins?.data, quats = frame.rotations?.worldQuaternions;

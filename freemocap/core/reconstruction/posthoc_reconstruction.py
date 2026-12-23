@@ -165,12 +165,15 @@ def fit_skeletons_for_recording(request: RecordingReconstructionInput) -> dict[s
     from skellyforge.core.skeleton.pose.model_scale_fitting import (
         fit_model_scale_arrays, scale_voting_segment_names,
     )
+    from skellyforge.core.skeleton.pose.scale_tensor import measure_segment_axis_scales
     fits = {}
     for bundle in request.bundles:
         mapping = PreparedTrackerMapping.prepare(bundle.landmark_mapping, tracker_names=request.keypoint_names)
         geometry = LandmarkPoseGeometry.from_skeleton(skeleton=bundle.skeleton, landmark_names=mapping.landmark_names)
         scales = np.empty((request.frame_count, len(geometry.segment_names)), np.float64)
         presence = np.empty(scales.shape, bool)
+        axis_scales = np.full((*scales.shape, 3), np.nan, np.float64) if bundle.anisotropic_segment_scaling else None
+        axis_presence = np.zeros((*scales.shape, 3), bool) if bundle.anisotropic_segment_scaling else None
         for start in range(0, request.frame_count, 256):
             stop = min(start + 256, request.frame_count)
             points = request.keypoints_3d[start:stop]
@@ -180,12 +183,27 @@ def fit_skeletons_for_recording(request: RecordingReconstructionInput) -> dict[s
             poses = geometry.recover_tensor(positions=mapped.positions, landmark_present=mapped.present)
             scales[start:stop] = poses.scale_estimates
             presence[start:stop] = poses.segment_present
+            if axis_scales is not None and axis_presence is not None:
+                a_s, a_p = measure_segment_axis_scales(
+                    skeleton=bundle.skeleton,
+                    segment_names=geometry.segment_names,
+                    origins=poses.origins,
+                    orientations=poses.orientations,
+                    segment_present=poses.segment_present,
+                    landmark_names=mapped.landmark_names,
+                    landmark_positions=mapped.positions,
+                    landmark_present=mapped.present,
+                )
+                axis_scales[start:stop] = a_s
+                axis_presence[start:stop] = a_p
         voters = scale_voting_segment_names(skeleton=bundle.skeleton,
             measured_landmark_names=bundle.landmark_mapping.directly_measured_landmark_names)
         voting_columns = [column for column, name in enumerate(geometry.segment_names) if name in voters]
         fit = fit_model_scale_arrays(skeleton=bundle.skeleton, segment_names=geometry.segment_names,
             scales=scales, segment_present=presence,
-            voting_segment_names=voters) if presence[:, voting_columns].any() else None
+            voting_segment_names=voters, scale_mode=bundle.segment_scale_mode,
+            anisotropic_scaling=bundle.anisotropic_segment_scaling,
+            axis_scales=axis_scales, axis_present=axis_presence) if presence[:, voting_columns].any() else None
         fits[bundle.model_id] = FittedRecordingScale(inputs=fit_inputs[bundle.model_id], fit=fit)
     request.timing.record("fit_recording_scale", time.perf_counter() - t0)
     return fits

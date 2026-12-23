@@ -12,6 +12,7 @@ interface ModelLayout {
     modelId: string; instanceId: number; scalarOffset: number;
     origins: ArrayLayout | null; landmarks: ArrayLayout | null; mapped: ArrayLayout | null;
     lengths: ArrayLayout | null;
+    scalesXyz: ArrayLayout | null;
     rotations: {names: readonly string[]; worldOffset: number; localOffset: number; worldLength: number; localLength: number} | null;
 }
 export interface FrameLayout {
@@ -78,6 +79,7 @@ export function frameLayoutMatches(layout: FrameLayout, type: NumericalStream, f
         return planned.modelId === model.modelId && planned.instanceId === model.instanceId &&
             samePoints(planned.origins, model.segmentOrigins) && samePoints(planned.landmarks, model.landmarks) &&
             samePoints(planned.mapped, model.mappedKeypoints) && (samePoints(planned.lengths, model.segmentLengths, 1) && (!model.segmentLengths || model.segmentLengths.data.length === model.segmentLengths.names.length)) &&
+            (planned.scalesXyz === null ? !model.segmentLengths?.scalesXyz : Boolean(model.segmentLengths?.scalesXyz) && planned.scalesXyz.length === model.segmentLengths!.scalesXyz!.length && sameNames(planned.scalesXyz.names, model.segmentLengths!.names)) &&
             (planned.rotations === null ? rotation === null : rotation !== null &&
                 planned.rotations.worldLength === rotation.worldQuaternions.length && planned.rotations.localLength === rotation.localQuaternions.length &&
                 sameNames(planned.rotations.names, rotation.boneNames));
@@ -127,6 +129,9 @@ export function prepareFrameLayout(type: NumericalStream, frame: NumericalFrame)
         };
         const origins = pointLayout(model.segmentOrigins), landmarks = pointLayout(model.landmarks), mapped = pointLayout(model.mappedKeypoints);
         const lengths = model.segmentLengths ? arrayLayout(model.segmentLengths.names, model.segmentLengths.data, 1) : null;
+        const scalesXyz = model.segmentLengths?.scalesXyz
+            ? arrayLayout(model.segmentLengths.names, model.segmentLengths.scalesXyz, POSITION_COMPONENTS)
+            : null;
         let rotations: ModelLayout['rotations'] = null;
         if (model.rotations) {
             const worldData = model.rotations.worldQuaternions, localData = model.rotations.localQuaternions;
@@ -135,7 +140,7 @@ export function prepareFrameLayout(type: NumericalStream, frame: NumericalFrame)
             rotations = {names: model.rotations.boneNames, worldOffset: world.offset, localOffset: local.offset,
                 worldLength: world.length, localLength: local.length};
         }
-        return {modelId: model.modelId, instanceId: model.instanceId, scalarOffset, origins, landmarks, mapped, lengths, rotations};
+        return {modelId: model.modelId, instanceId: model.instanceId, scalarOffset, origins, landmarks, mapped, lengths, scalesXyz, rotations};
     });
     return {points: null, models, byteLength};
 }
@@ -194,6 +199,7 @@ export function writeFrameBuffer(buffer: ArrayBuffer, layout: FrameLayout, type:
         scalars[FrameScalar.Presence] = presence;
         copyPoints(target.origins, model.segmentOrigins); copyPoints(target.landmarks, model.landmarks);
         copyPoints(target.mapped, model.mappedKeypoints); copy(target.lengths, model.segmentLengths?.data);
+        copy(target.scalesXyz, model.segmentLengths?.scalesXyz);
         if ((target.rotations === null) !== (model.rotations === null)) throw new Error('Viewport rotation presence does not match declared layout');
         if (target.rotations && model.rotations) {
             if (target.rotations.worldLength !== model.rotations.worldQuaternions.length || target.rotations.localLength !== model.rotations.localQuaternions.length)
@@ -221,9 +227,10 @@ export function readFrameBuffer(buffer: ArrayBuffer, layout: FrameLayout, type: 
         const presence = scalars[FrameScalar.Presence];
         const fittedScaleMm = presence & ScalarPresence.FittedScale ? scalars[FrameScalar.FittedScale] : null;
         const lengths = points(model.lengths);
+        const scalesXyz = model.scalesXyz ? new Float32Array(buffer, model.scalesXyz.offset, model.scalesXyz.length) : undefined;
         return {modelId: model.modelId, instanceId: model.instanceId, fittedScaleMm,
             segmentOrigins: points(model.origins), landmarks: points(model.landmarks), mappedKeypoints: points(model.mapped),
-            segmentLengths: lengths ? {...lengths, fittedScaleMm: presence & ScalarPresence.LengthScale ? scalars[FrameScalar.LengthScale] : null} : null,
+            segmentLengths: lengths ? {...lengths, ...(scalesXyz ? {scalesXyz} : {}), fittedScaleMm: presence & ScalarPresence.LengthScale ? scalars[FrameScalar.LengthScale] : null} : null,
             rotations: model.rotations ? {boneNames: model.rotations.names,
                 worldQuaternions: new Float32Array(buffer, model.rotations.worldOffset, model.rotations.worldLength),
                 localQuaternions: new Float32Array(buffer, model.rotations.localOffset, model.rotations.localLength)} : null,
@@ -251,7 +258,10 @@ export function referencedFrameBuffers(points: KeypointsFrame | null, models: Re
         if (model.segmentOrigins) buffers.add(model.segmentOrigins.data.buffer);
         if (model.landmarks) buffers.add(model.landmarks.data.buffer);
         if (model.mappedKeypoints) buffers.add(model.mappedKeypoints.data.buffer);
-        if (model.segmentLengths) buffers.add(model.segmentLengths.data.buffer);
+        if (model.segmentLengths) {
+            buffers.add(model.segmentLengths.data.buffer);
+            if (model.segmentLengths.scalesXyz) buffers.add(model.segmentLengths.scalesXyz.buffer);
+        }
         if (model.rotations) {buffers.add(model.rotations.worldQuaternions.buffer); buffers.add(model.rotations.localQuaternions.buffer);}
     }
     return buffers;

@@ -32,7 +32,13 @@ Only the RATIOS between segment masses affect the centre of mass, so this cancel
 the CoM entirely; it matters for inertia, which is why it is named rather than inlined."""
 
 
-def build_standard_human_bundle(*, detector_type: str, anchor_segment_name: str | None = None) -> TrackedSkeletonBundle:
+def build_standard_human_bundle(
+    *,
+    detector_type: str,
+    anchor_segment_name: str | None = None,
+    segment_scale_mode: str = "bounded_symmetric",
+    anisotropic_segment_scaling: bool = True,
+) -> TrackedSkeletonBundle:
     """The human this run is tracking, wired to the detector that feeds it.
 
     Rebuilt when the detector changes: a different detector measures different landmarks,
@@ -52,6 +58,7 @@ def build_standard_human_bundle(*, detector_type: str, anchor_segment_name: str 
         for full_name, _side in definition.side_entries:
             segment_masses[full_name] = mass
 
+    from freemocap.core.skeletons.segment_reliability import resolve_anchor_segment_name
     return TrackedSkeletonBundle(
         model_id=STANDARD_HUMAN_MODEL_ID,
         detector_type=detector_type,
@@ -63,7 +70,9 @@ def build_standard_human_bundle(*, detector_type: str, anchor_segment_name: str 
         center_of_mass_definitions=com_definitions,
         segment_masses=segment_masses,
         scale_reference_name=BODY_HEIGHT_SCALE_REFERENCE,
-        anchor_segment_name=anchor_segment_name,
+        anchor_segment_name=resolve_anchor_segment_name(anchor_segment_name),
+        segment_scale_mode=segment_scale_mode,
+        anisotropic_segment_scaling=anisotropic_segment_scaling,
     )
 
 

@@ -13135,6 +13135,10 @@
       "description": "Advertised execution providers and loaded inference-session diagnostics."
     },
     {
+      "name": "Tracker catalog",
+      "description": "Node types, pipelines and detectors of SkellyTracker, for the pipeline editor."
+    },
+    {
       "name": "DeepLabCut",
       "description": "Inspect converted keypoint models and manage optional model conversion."
     },

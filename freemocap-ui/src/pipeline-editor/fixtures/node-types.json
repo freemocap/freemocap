@@ -988,6 +988,16 @@
     "set_during_run": true,
     "description": "The score threshold of the mode `score_above`.",
     "source": "ADR-7NY2 item 6; ADR-88WQ item 6"
+   },
+   {
+    "name": "points",
+    "type": "list[str] | None",
+    "range": "length >= 1",
+    "default": null,
+    "required": false,
+    "set_during_run": false,
+    "description": "score_above on a keypoints `condition`: the points whose scores count. Empty: each point of the row.",
+    "source": "ADR-HB6X"
    }
   ],
   "params_schema": {
@@ -1022,6 +1032,25 @@
      "set_during_run": true,
      "source": "ADR-7NY2 item 6; ADR-88WQ item 6",
      "title": "Threshold"
+    },
+    "points": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "minItems": 1,
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "score_above on a keypoints `condition`: the points whose scores count. Empty: each point of the row.",
+     "set_during_run": false,
+     "source": "ADR-HB6X",
+     "title": "Points"
     }
    },
    "required": [
@@ -1198,6 +1227,197 @@
   }
  },
  {
+  "type": "associate",
+  "section": "node.associate",
+  "inputs": [
+   {
+    "name": "keypoints",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": true
+   }
+  ],
+  "outputs": [
+   {
+    "name": "keypoints",
+    "direction": "output",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [],
+  "timing_spans": [
+   "run"
+  ],
+  "params": [
+   {
+    "name": "iou_weight",
+    "type": "float",
+    "range": ">= 0.0",
+    "default": 0.5,
+    "required": false,
+    "set_during_run": false,
+    "description": "The weight of the box cost in the match cost.",
+    "source": "upstream `MultiPersonTrackingConfig.iou_weight`"
+   },
+   {
+    "name": "keypoint_weight",
+    "type": "float",
+    "range": ">= 0.0",
+    "default": 0.5,
+    "required": false,
+    "set_during_run": false,
+    "description": "The weight of the point cost in the match cost.",
+    "source": "upstream `MultiPersonTrackingConfig.keypoint_weight`"
+   },
+   {
+    "name": "max_match_cost",
+    "type": "float",
+    "range": ">= 0.0, <= 1.0",
+    "default": 0.8,
+    "required": false,
+    "set_during_run": false,
+    "description": "A pair with a higher cost does not match.",
+    "source": "upstream `MultiPersonTrackingConfig.max_match_cost`"
+   },
+   {
+    "name": "max_age",
+    "type": "int",
+    "range": ">= 0",
+    "default": 10,
+    "required": false,
+    "set_during_run": false,
+    "description": "A track with no match on more than this many frames in a row ends.",
+    "source": "upstream `MultiPersonTrackingConfig.max_age`"
+   },
+   {
+    "name": "keypoint_min_score",
+    "type": "float",
+    "range": ">= 0.0, <= 1.0",
+    "default": 0.3,
+    "required": false,
+    "set_during_run": false,
+    "description": "The point cost uses a point only when its score is at least this value in the track and in the row.",
+    "source": "upstream `keypoint_distance_cost_matrix(confidence_threshold=0.3)`"
+   },
+   {
+    "name": "keypoint_distance_px",
+    "type": "float",
+    "range": "> 0.0",
+    "default": 200.0,
+    "required": false,
+    "set_during_run": false,
+    "description": "The mean point distance, in pixels, that gives the point cost 1.",
+    "source": "upstream `keypoint_distance_cost_matrix(normalization_px=200.0)`"
+   },
+   {
+    "name": "predict_max_gap_ms",
+    "type": "float",
+    "range": ">= 0.0",
+    "default": 500.0,
+    "required": false,
+    "set_during_run": false,
+    "description": "The node predicts the position of a track only when its last match is at most this many milliseconds old.",
+    "source": "upstream `HandTrack.predicted`"
+   },
+   {
+    "name": "side_vote_frames",
+    "type": "int",
+    "range": ">= 1",
+    "default": 5,
+    "required": false,
+    "set_during_run": false,
+    "description": "The side of a track is the most common side of its last this-many matches. 1: the side of the frame.",
+    "source": "upstream `HandTrack.sides` (`deque(maxlen=5)`)"
+   }
+  ],
+  "params_schema": {
+   "additionalProperties": false,
+   "properties": {
+    "iou_weight": {
+     "default": 0.5,
+     "description": "The weight of the box cost in the match cost.",
+     "minimum": 0.0,
+     "set_during_run": false,
+     "source": "upstream `MultiPersonTrackingConfig.iou_weight`",
+     "title": "Iou Weight",
+     "type": "number"
+    },
+    "keypoint_weight": {
+     "default": 0.5,
+     "description": "The weight of the point cost in the match cost.",
+     "minimum": 0.0,
+     "set_during_run": false,
+     "source": "upstream `MultiPersonTrackingConfig.keypoint_weight`",
+     "title": "Keypoint Weight",
+     "type": "number"
+    },
+    "max_match_cost": {
+     "default": 0.8,
+     "description": "A pair with a higher cost does not match.",
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "set_during_run": false,
+     "source": "upstream `MultiPersonTrackingConfig.max_match_cost`",
+     "title": "Max Match Cost",
+     "type": "number"
+    },
+    "max_age": {
+     "default": 10,
+     "description": "A track with no match on more than this many frames in a row ends.",
+     "minimum": 0,
+     "set_during_run": false,
+     "source": "upstream `MultiPersonTrackingConfig.max_age`",
+     "title": "Max Age",
+     "type": "integer"
+    },
+    "keypoint_min_score": {
+     "default": 0.3,
+     "description": "The point cost uses a point only when its score is at least this value in the track and in the row.",
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "set_during_run": false,
+     "source": "upstream `keypoint_distance_cost_matrix(confidence_threshold=0.3)`",
+     "title": "Keypoint Min Score",
+     "type": "number"
+    },
+    "keypoint_distance_px": {
+     "default": 200.0,
+     "description": "The mean point distance, in pixels, that gives the point cost 1.",
+     "exclusiveMinimum": 0.0,
+     "set_during_run": false,
+     "source": "upstream `keypoint_distance_cost_matrix(normalization_px=200.0)`",
+     "title": "Keypoint Distance Px",
+     "type": "number"
+    },
+    "predict_max_gap_ms": {
+     "default": 500.0,
+     "description": "The node predicts the position of a track only when its last match is at most this many milliseconds old.",
+     "minimum": 0.0,
+     "set_during_run": false,
+     "source": "upstream `HandTrack.predicted`",
+     "title": "Predict Max Gap Ms",
+     "type": "number"
+    },
+    "side_vote_frames": {
+     "default": 5,
+     "description": "The side of a track is the most common side of its last this-many matches. 1: the side of the frame.",
+     "minimum": 1,
+     "set_during_run": false,
+     "source": "upstream `HandTrack.sides` (`deque(maxlen=5)`)",
+     "title": "Side Vote Frames",
+     "type": "integer"
+    }
+   },
+   "title": "AssociateParams",
+   "type": "object"
+  }
+ },
+ {
   "type": "merge",
   "section": "node.merge",
   "inputs": [
@@ -1350,6 +1570,16 @@
     "set_during_run": true,
     "description": "The score threshold of the mode `score_above`.",
     "source": "ADR-9HTX item 8"
+   },
+   {
+    "name": "points",
+    "type": "list[str] | None",
+    "range": "length >= 1",
+    "default": null,
+    "required": false,
+    "set_during_run": false,
+    "description": "score_above on a keypoints `value`: the points whose scores count. Empty: each point of the row.",
+    "source": "ADR-HB6X"
    }
   ],
   "params_schema": {
@@ -1382,6 +1612,25 @@
      "set_during_run": true,
      "source": "ADR-9HTX item 8",
      "title": "Threshold"
+    },
+    "points": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "minItems": 1,
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "score_above on a keypoints `value`: the points whose scores count. Empty: each point of the row.",
+     "set_during_run": false,
+     "source": "ADR-HB6X",
+     "title": "Points"
     }
    },
    "required": [
@@ -1421,16 +1670,31 @@
   "params": [
    {
     "name": "filter",
-    "type": "Literal['one_euro', 'kalman']",
+    "type": "OneEuroKeypointFilter | KalmanKeypointFilter",
     "range": "",
-    "default": "one_euro",
+    "default": {
+     "method": "one_euro",
+     "min_cutoff": 1.0,
+     "beta": 0.0,
+     "d_cutoff": 1.0
+    },
     "required": false,
-    "set_during_run": false,
-    "description": "The filter.",
-    "source": "KeypointSmoothingConfig.kind"
+    "set_during_run": true,
+    "description": "The filter: its `method` and the params of that method.",
+    "source": "ADR-HB6X"
    },
    {
-    "name": "min_cutoff",
+    "name": "filter.method",
+    "type": "Literal['one_euro'] | Literal['kalman']",
+    "range": "",
+    "default": null,
+    "required": true,
+    "set_during_run": false,
+    "description": "The filter method.",
+    "source": "KeypointSmoothingConfig.kind; ADR-HB6X"
+   },
+   {
+    "name": "filter.min_cutoff",
     "type": "float",
     "range": "> 0.0",
     "default": 1.0,
@@ -1440,7 +1704,7 @@
     "source": "KeypointSmoothingConfig"
    },
    {
-    "name": "beta",
+    "name": "filter.beta",
     "type": "float",
     "range": ">= 0.0",
     "default": 0.0,
@@ -1450,7 +1714,7 @@
     "source": "KeypointSmoothingConfig"
    },
    {
-    "name": "d_cutoff",
+    "name": "filter.d_cutoff",
     "type": "float",
     "range": "> 0.0",
     "default": 1.0,
@@ -1460,7 +1724,7 @@
     "source": "KeypointSmoothingConfig"
    },
    {
-    "name": "process_noise_pos",
+    "name": "filter.process_noise_pos",
     "type": "float",
     "range": "> 0.0",
     "default": 30.0,
@@ -1470,7 +1734,7 @@
     "source": "KalmanKeypointSmoothingConfig (1 px\u00b2 per frame at 30 fps)"
    },
    {
-    "name": "process_noise_vel",
+    "name": "filter.process_noise_vel",
     "type": "float",
     "range": "> 0.0",
     "default": 2700.0,
@@ -1480,7 +1744,7 @@
     "source": "KalmanKeypointSmoothingConfig (0.1 (px/frame)\u00b2 per frame at 30 fps)"
    },
    {
-    "name": "measurement_noise",
+    "name": "filter.measurement_noise",
     "type": "float",
     "range": "> 0.0",
     "default": 10.0,
@@ -1521,73 +1785,120 @@
    }
   ],
   "params_schema": {
+   "$defs": {
+    "KalmanKeypointFilter": {
+     "additionalProperties": false,
+     "properties": {
+      "method": {
+       "const": "kalman",
+       "description": "The filter method.",
+       "set_during_run": false,
+       "source": "KeypointSmoothingConfig.kind; ADR-HB6X",
+       "title": "Method",
+       "type": "string"
+      },
+      "process_noise_pos": {
+       "default": 30.0,
+       "description": "kalman: the process noise of the position, in px\u00b2 per second.",
+       "exclusiveMinimum": 0.0,
+       "set_during_run": true,
+       "source": "KalmanKeypointSmoothingConfig (1 px\u00b2 per frame at 30 fps)",
+       "title": "Process Noise Pos",
+       "type": "number"
+      },
+      "process_noise_vel": {
+       "default": 2700.0,
+       "description": "kalman: the process noise of the velocity, in (px/s)\u00b2 per second.",
+       "exclusiveMinimum": 0.0,
+       "set_during_run": true,
+       "source": "KalmanKeypointSmoothingConfig (0.1 (px/frame)\u00b2 per frame at 30 fps)",
+       "title": "Process Noise Vel",
+       "type": "number"
+      },
+      "measurement_noise": {
+       "default": 10.0,
+       "description": "kalman: the measurement noise, in px\u00b2.",
+       "exclusiveMinimum": 0.0,
+       "set_during_run": true,
+       "source": "KalmanKeypointSmoothingConfig",
+       "title": "Measurement Noise",
+       "type": "number"
+      }
+     },
+     "required": [
+      "method"
+     ],
+     "title": "KalmanKeypointFilter",
+     "type": "object"
+    },
+    "OneEuroKeypointFilter": {
+     "additionalProperties": false,
+     "properties": {
+      "method": {
+       "const": "one_euro",
+       "description": "The filter method.",
+       "set_during_run": false,
+       "source": "KeypointSmoothingConfig.kind; ADR-HB6X",
+       "title": "Method",
+       "type": "string"
+      },
+      "min_cutoff": {
+       "default": 1.0,
+       "description": "one_euro: the minimum cutoff frequency, in Hz.",
+       "exclusiveMinimum": 0.0,
+       "set_during_run": true,
+       "source": "KeypointSmoothingConfig",
+       "title": "Min Cutoff",
+       "type": "number"
+      },
+      "beta": {
+       "default": 0.0,
+       "description": "one_euro: the speed coefficient, in Hz per px/s.",
+       "minimum": 0.0,
+       "set_during_run": true,
+       "source": "KeypointSmoothingConfig",
+       "title": "Beta",
+       "type": "number"
+      },
+      "d_cutoff": {
+       "default": 1.0,
+       "description": "one_euro: the cutoff frequency of the derivative, in Hz.",
+       "exclusiveMinimum": 0.0,
+       "set_during_run": true,
+       "source": "KeypointSmoothingConfig",
+       "title": "D Cutoff",
+       "type": "number"
+      }
+     },
+     "required": [
+      "method"
+     ],
+     "title": "OneEuroKeypointFilter",
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
     "filter": {
-     "default": "one_euro",
-     "description": "The filter.",
-     "enum": [
-      "one_euro",
-      "kalman"
+     "description": "The filter: its `method` and the params of that method.",
+     "discriminator": {
+      "mapping": {
+       "kalman": "#/$defs/KalmanKeypointFilter",
+       "one_euro": "#/$defs/OneEuroKeypointFilter"
+      },
+      "propertyName": "method"
+     },
+     "oneOf": [
+      {
+       "$ref": "#/$defs/OneEuroKeypointFilter"
+      },
+      {
+       "$ref": "#/$defs/KalmanKeypointFilter"
+      }
      ],
-     "set_during_run": false,
-     "source": "KeypointSmoothingConfig.kind",
-     "title": "Filter",
-     "type": "string"
-    },
-    "min_cutoff": {
-     "default": 1.0,
-     "description": "one_euro: the minimum cutoff frequency, in Hz.",
-     "exclusiveMinimum": 0.0,
      "set_during_run": true,
-     "source": "KeypointSmoothingConfig",
-     "title": "Min Cutoff",
-     "type": "number"
-    },
-    "beta": {
-     "default": 0.0,
-     "description": "one_euro: the speed coefficient, in Hz per px/s.",
-     "minimum": 0.0,
-     "set_during_run": true,
-     "source": "KeypointSmoothingConfig",
-     "title": "Beta",
-     "type": "number"
-    },
-    "d_cutoff": {
-     "default": 1.0,
-     "description": "one_euro: the cutoff frequency of the derivative, in Hz.",
-     "exclusiveMinimum": 0.0,
-     "set_during_run": true,
-     "source": "KeypointSmoothingConfig",
-     "title": "D Cutoff",
-     "type": "number"
-    },
-    "process_noise_pos": {
-     "default": 30.0,
-     "description": "kalman: the process noise of the position, in px\u00b2 per second.",
-     "exclusiveMinimum": 0.0,
-     "set_during_run": true,
-     "source": "KalmanKeypointSmoothingConfig (1 px\u00b2 per frame at 30 fps)",
-     "title": "Process Noise Pos",
-     "type": "number"
-    },
-    "process_noise_vel": {
-     "default": 2700.0,
-     "description": "kalman: the process noise of the velocity, in (px/s)\u00b2 per second.",
-     "exclusiveMinimum": 0.0,
-     "set_during_run": true,
-     "source": "KalmanKeypointSmoothingConfig (0.1 (px/frame)\u00b2 per frame at 30 fps)",
-     "title": "Process Noise Vel",
-     "type": "number"
-    },
-    "measurement_noise": {
-     "default": 10.0,
-     "description": "kalman: the measurement noise, in px\u00b2.",
-     "exclusiveMinimum": 0.0,
-     "set_during_run": true,
-     "source": "KalmanKeypointSmoothingConfig",
-     "title": "Measurement Noise",
-     "type": "number"
+     "source": "ADR-HB6X",
+     "title": "Filter"
     },
     "max_gap_ms": {
      "anyOf": [
@@ -1672,26 +1983,31 @@
   "params": [
    {
     "name": "filter",
-    "type": "Literal['ema', 'one_euro']",
+    "type": "OneEuroBoxFilter",
     "range": "",
-    "default": "ema",
-    "required": false,
-    "set_during_run": false,
-    "description": "The filter.",
-    "source": "ADR-RA0E item 5"
-   },
-   {
-    "name": "previous_weight",
-    "type": "float",
-    "range": ">= 0.0, <= 1.0",
-    "default": 0.5,
+    "default": {
+     "method": "one_euro",
+     "min_cutoff": 3.0,
+     "beta": 0.02,
+     "d_cutoff": 1.0
+    },
     "required": false,
     "set_during_run": true,
-    "description": "ema: the weight of the previous box: new = previous_weight \u00d7 previous + (1 \u2212 previous_weight) \u00d7 input.",
-    "source": "BBoxSmoothingConfig.alpha; ADR-88WQ item 4"
+    "description": "The filter: its `method` and the params of that method.",
+    "source": "ADR-HB6X"
    },
    {
-    "name": "min_cutoff",
+    "name": "filter.method",
+    "type": "Literal['one_euro']",
+    "range": "",
+    "default": null,
+    "required": true,
+    "set_during_run": false,
+    "description": "The filter method.",
+    "source": "ADR-RA0E item 5; ADR-HB6X"
+   },
+   {
+    "name": "filter.min_cutoff",
     "type": "float",
     "range": "> 0.0",
     "default": 3.0,
@@ -1701,7 +2017,7 @@
     "source": "BBoxSmoothingConfig.min_cutoff of the branch sfn26; ADR-RA0E item 5"
    },
    {
-    "name": "beta",
+    "name": "filter.beta",
     "type": "float",
     "range": ">= 0.0",
     "default": 0.02,
@@ -1711,7 +2027,7 @@
     "source": "BBoxSmoothingConfig.beta of the branch sfn26; ADR-RA0E item 5"
    },
    {
-    "name": "d_cutoff",
+    "name": "filter.d_cutoff",
     "type": "float",
     "range": "> 0.0",
     "default": 1.0,
@@ -1727,65 +2043,69 @@
     "default": 500.0,
     "required": false,
     "set_during_run": false,
-    "description": "one_euro: start the filter again when the time since the last box of the row is more than this many milliseconds.",
+    "description": "Start the filter again when the time since the last box of the row is more than this many milliseconds.",
     "source": "BBoxSmoothingConfig.reset_after_seconds of the branch sfn26; ADR-RA0E item 5"
    }
   ],
   "params_schema": {
+   "$defs": {
+    "OneEuroBoxFilter": {
+     "additionalProperties": false,
+     "properties": {
+      "method": {
+       "const": "one_euro",
+       "description": "The filter method.",
+       "set_during_run": false,
+       "source": "ADR-RA0E item 5; ADR-HB6X",
+       "title": "Method",
+       "type": "string"
+      },
+      "min_cutoff": {
+       "default": 3.0,
+       "description": "one_euro: the minimum cutoff frequency, in Hz.",
+       "exclusiveMinimum": 0.0,
+       "set_during_run": true,
+       "source": "BBoxSmoothingConfig.min_cutoff of the branch sfn26; ADR-RA0E item 5",
+       "title": "Min Cutoff",
+       "type": "number"
+      },
+      "beta": {
+       "default": 0.02,
+       "description": "one_euro: the speed coefficient, in Hz per px/s.",
+       "minimum": 0.0,
+       "set_during_run": true,
+       "source": "BBoxSmoothingConfig.beta of the branch sfn26; ADR-RA0E item 5",
+       "title": "Beta",
+       "type": "number"
+      },
+      "d_cutoff": {
+       "default": 1.0,
+       "description": "one_euro: the cutoff frequency of the derivative, in Hz.",
+       "exclusiveMinimum": 0.0,
+       "set_during_run": true,
+       "source": "BBoxSmoothingConfig.d_cutoff of the branch sfn26; ADR-RA0E item 5",
+       "title": "D Cutoff",
+       "type": "number"
+      }
+     },
+     "required": [
+      "method"
+     ],
+     "title": "OneEuroBoxFilter",
+     "type": "object"
+    }
+   },
    "additionalProperties": false,
    "properties": {
     "filter": {
-     "default": "ema",
-     "description": "The filter.",
-     "enum": [
-      "ema",
-      "one_euro"
-     ],
-     "set_during_run": false,
-     "source": "ADR-RA0E item 5",
-     "title": "Filter",
-     "type": "string"
-    },
-    "previous_weight": {
-     "default": 0.5,
-     "description": "ema: the weight of the previous box: new = previous_weight \u00d7 previous + (1 \u2212 previous_weight) \u00d7 input.",
-     "maximum": 1.0,
-     "minimum": 0.0,
+     "$ref": "#/$defs/OneEuroBoxFilter",
+     "description": "The filter: its `method` and the params of that method.",
      "set_during_run": true,
-     "source": "BBoxSmoothingConfig.alpha; ADR-88WQ item 4",
-     "title": "Previous Weight",
-     "type": "number"
-    },
-    "min_cutoff": {
-     "default": 3.0,
-     "description": "one_euro: the minimum cutoff frequency, in Hz.",
-     "exclusiveMinimum": 0.0,
-     "set_during_run": true,
-     "source": "BBoxSmoothingConfig.min_cutoff of the branch sfn26; ADR-RA0E item 5",
-     "title": "Min Cutoff",
-     "type": "number"
-    },
-    "beta": {
-     "default": 0.02,
-     "description": "one_euro: the speed coefficient, in Hz per px/s.",
-     "minimum": 0.0,
-     "set_during_run": true,
-     "source": "BBoxSmoothingConfig.beta of the branch sfn26; ADR-RA0E item 5",
-     "title": "Beta",
-     "type": "number"
-    },
-    "d_cutoff": {
-     "default": 1.0,
-     "description": "one_euro: the cutoff frequency of the derivative, in Hz.",
-     "exclusiveMinimum": 0.0,
-     "set_during_run": true,
-     "source": "BBoxSmoothingConfig.d_cutoff of the branch sfn26; ADR-RA0E item 5",
-     "title": "D Cutoff",
-     "type": "number"
+     "source": "ADR-HB6X"
     },
     "reset_after_ms": {
      "default": 500.0,
-     "description": "one_euro: start the filter again when the time since the last box of the row is more than this many milliseconds.",
+     "description": "Start the filter again when the time since the last box of the row is more than this many milliseconds.",
      "exclusiveMinimum": 0.0,
      "set_during_run": false,
      "source": "BBoxSmoothingConfig.reset_after_seconds of the branch sfn26; ADR-RA0E item 5",
@@ -1834,14 +2154,14 @@
   ],
   "params": [
    {
-    "name": "redetect_interval",
+    "name": "max_frames_without_redetect",
     "type": "int",
     "range": ">= 1",
-    "default": 1,
-    "required": false,
+    "default": null,
+    "required": true,
     "set_during_run": true,
-    "description": "Ask for a new detection at least each this many frames.",
-    "source": "BBoxPolicyConfig.redetect_interval"
+    "description": "The maximum number of frames from one detection request to the next. A fitness check can ask earlier. 1: ask on each frame.",
+    "source": "BBoxPolicyConfig.redetect_interval; ADR-HB6X"
    },
    {
     "name": "fitness_checks",
@@ -1864,7 +2184,6 @@
        "enum": [
         "min_keypoint_score",
         "keypoints_within_bbox_ratio",
-        "max_frames_without_redetect",
         "bbox_area_collapse",
         "box_missing"
        ],
@@ -1884,20 +2203,6 @@
        "default": null,
        "description": "min_keypoint_score (0.3) or keypoints_within_bbox_ratio (0.5).",
        "title": "Threshold"
-      },
-      "n_frames": {
-       "anyOf": [
-        {
-         "minimum": 1,
-         "type": "integer"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null,
-       "description": "max_frames_without_redetect (30).",
-       "title": "N Frames"
       },
       "min_area_ratio": {
        "anyOf": [
@@ -1951,13 +2256,12 @@
    },
    "additionalProperties": false,
    "properties": {
-    "redetect_interval": {
-     "default": 1,
-     "description": "Ask for a new detection at least each this many frames.",
+    "max_frames_without_redetect": {
+     "description": "The maximum number of frames from one detection request to the next. A fitness check can ask earlier. 1: ask on each frame.",
      "minimum": 1,
      "set_during_run": true,
-     "source": "BBoxPolicyConfig.redetect_interval",
-     "title": "Redetect Interval",
+     "source": "BBoxPolicyConfig.redetect_interval; ADR-HB6X",
+     "title": "Max Frames Without Redetect",
      "type": "integer"
     },
     "fitness_checks": {
@@ -1971,6 +2275,9 @@
      "type": "array"
     }
    },
+   "required": [
+    "max_frames_without_redetect"
+   ],
    "title": "RedetectTriggerParams",
    "type": "object"
   }

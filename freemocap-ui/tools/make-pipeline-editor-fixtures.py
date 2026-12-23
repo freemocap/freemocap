@@ -5,8 +5,10 @@ broken variants of one built-in with the rule ID Tracker's load raises. The TS t
 editor's general graph checks with those rule IDs, so a drift from Tracker fails a test.
 
 Run in an environment where skellytracker imports, for example:
-    uv run --project ../skellytracker python freemocap-ui/tools/make-pipeline-editor-fixtures.py \
-        ../skellytracker freemocap-ui/src/pipeline-editor/fixtures
+    uv run python freemocap-ui/tools/make-pipeline-editor-fixtures.py \
+        ../skellyspecs freemocap-ui/src/pipeline-editor/fixtures
+
+The first argument is a checkout of https://github.com/domisjustanumber/skellyspecs, which holds the example pipelines.
 """
 import copy
 import dataclasses
@@ -16,6 +18,7 @@ import sys
 from pathlib import Path
 
 from skellytracker.core.pipelines import export_pipeline, list_node_types, load_pipeline
+from skellytracker.core.pipelines.catalog import PACKAGE_PIPELINE_ROOT
 
 BUILT_IN = "yolox-rtmw-wholebody@skellytracker"
 RULE_ID = re.compile(r"V-[a-z_.]+-\d+")
@@ -60,12 +63,12 @@ def rule_of(config: dict) -> str:
     raise SystemExit("a broken variant loaded")
 
 
-def main(skellytracker: Path, out: Path) -> None:
+def main(skellyspecs: Path, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     nodes = [dataclasses.asdict(info) for info in list_node_types()]
     (out / "node-types.json").write_text(json.dumps(nodes, indent=1) + "\n", encoding="utf-8")
-    files = sorted((skellytracker / "specs/pipeline/examples").glob("*.pipeline.yaml"))
-    files += sorted((skellytracker / "skellytracker/core/model_zoo/pipelines").glob("*.pipeline.yaml"))
+    files = sorted((skellyspecs / "tracker-pipelines/examples").glob("*.pipeline.yaml"))
+    files += sorted(PACKAGE_PIPELINE_ROOT.glob("*.pipeline.yaml"))
     examples = {}
     for path in files:
         name = f"{path.parent.name}/{path.name}"

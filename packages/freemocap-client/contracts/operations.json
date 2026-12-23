@@ -1710,7 +1710,7 @@
   "pipeline_editor_delta": {
     "date": "2026-11-16",
     "operations": 5,
-    "total": 73,
-    "verification": "Read-only GETs; focused router tests in freemocap/tests/http/test_tracker_router.py against skellytracker pipeline-gui."
+    "total": 84,
+    "verification": "Read-only; focused router tests in freemocap/tests/http/test_tracker_router.py against skellytracker dom/sidecars-pipelines."
   }
 }

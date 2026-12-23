@@ -7,7 +7,7 @@ import {NODE_WIDTH} from './graph-layout';
 
 function PortRow({port, side}: {port: CardPort; side: 'in' | 'out'}) {
     return <div className={clsx('pg-port', side)} style={{height: ROWS.port}}>
-        <span className="pg-port-name">
+        <span className="pg-port-name" style={side === 'out' ? {color: portColour(port.portType)} : undefined}>
             {port.name}
             <small>{port.portType}{port.required ? '' : side === 'in' ? ' · optional' : ''}</small>
         </span>
@@ -22,11 +22,12 @@ function NodeCard({data, selected}: NodeProps<CardNode>) {
     return <div className={clsx('pg-node pe-node', failed && 'failed', selected && 'focused')} style={{width: NODE_WIDTH}}
         title={[...data.problems.map(problem => problem.message), data.description].filter(Boolean).join('\n\n') || undefined}>
         <div className={clsx('pg-node-head', data.kind)} style={{height: ROWS.head}}>
-            <span className="pg-node-title">{data.title}<small>{data.broken ? `${data.subtitle} · unknown type` : data.subtitle}</small></span>
-            {data.live && <span className="pe-live" title="Some params of this node can change during a run">⏱</span>}
+            <span className="pg-node-title">{data.title}<small>{data.subtitle}</small></span>
+            {data.broken && <span className="pg-pill failed">unknown type</span>}
+            {data.live && <span title="Some params of this node can change during a run">⏱</span>}
         </div>
         {data.detail && <div className="pe-detail" style={{height: ROWS.port}} title={data.detail}>{data.detail}</div>}
-        <div style={{padding: `${ROWS.portsPad}px 0`}}>
+        <div className="pg-ports" style={{padding: `${ROWS.portsPad}px 0`}}>
             {data.outputs.map(port => <PortRow key={port.name} port={port} side="out"/>)}
             {data.inputs.map(port => <PortRow key={port.name} port={port} side="in"/>)}
         </div>

@@ -7,7 +7,7 @@ export const nodeHeight = (ports: number) => ROWS.head + ports * ROWS.port + 2 *
 /** Left-to-right positions of every node [@reactFlowLayouting]. Pass only same-frame edges: `@prev` edges point backwards. */
 export function layoutGraph(nodes: {id: string; ports: number}[], edges: {source: string; target: string}[]) {
     const graph = new dagre.graphlib.Graph();
-    graph.setGraph({rankdir: 'LR', nodesep: 36, ranksep: 90, marginx: 40, marginy: 40});
+    graph.setGraph({rankdir: 'LR', nodesep: 36, ranksep: 64, marginx: 40, marginy: 40});
     graph.setDefaultEdgeLabel(() => ({}));
     for (const node of nodes) graph.setNode(node.id, {width: NODE_WIDTH, height: nodeHeight(node.ports)});
     for (const edge of edges) if (graph.hasNode(edge.source) && graph.hasNode(edge.target)) graph.setEdge(edge.source, edge.target);

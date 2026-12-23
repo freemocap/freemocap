@@ -19,12 +19,14 @@ export interface PipelineNode {
 export interface PipelineConfig {
     schema_version: string;
     pipeline_id: string;
+    /** The name for people, on one line. */
+    name?: string;
     source: {name: string; version: string};
     description?: string;
     nodes: PipelineNode[];
     /** The delivered outputs: the keys of `OUTPUT_TYPES`, one or more. */
     outputs: Record<string, string>;
-    instrumentation?: {timing_spans?: string[]; taps?: {name: string; port: string}[]};
+    instrumentation?: {timing_spans?: string[]; taps?: {action: string; name: string; port: string}[]};
     [key: string]: unknown;
 }
 
@@ -43,13 +45,13 @@ export const FRAME_PORT = 'image';
 export const VARIADIC = '*';
 const RESERVED_IDS = ['pipeline', FRAME];
 /** The keys of the `outputs` block and the port type each takes. */
-export const OUTPUT_TYPES: Record<string, string> = {wholebody: 'keypoints', holistic: 'keypoints', boxes: 'boxes'};
+export const OUTPUT_TYPES: Record<string, string> = {wholebody: 'keypoints', holistic: 'keypoints', hands: 'keypoints', boxes: 'boxes'};
 /** The port types an `@prev` reference can name. */
 export const PREV_TYPES = ['boxes', 'keypoints'];
 const PORT_REF = /^([a-z][a-z0-9_-]*)\.([a-z][a-z0-9_]*)(@prev)?$/;
 export const NAME = /^[a-z][a-z0-9_-]*$/;
-/** shortcut: the one version Tracker implements; read it from Tracker when a second one exists. */
-const SCHEMA_VERSION = '2.0.0';
+/** shortcut: a copy of the version of Tracker's built-in pipelines, which a test compares; read it from Tracker when the catalog gives it. */
+const SCHEMA_VERSION = '2.0.0-alpha.2';
 
 export interface PortRef {node: string; port: string; prev: boolean}
 
@@ -286,14 +288,64 @@ export function setParam(config: PipelineConfig, id: string, name: string, value
     });
 }
 
-/** Set the description of a pipeline or a node. Empty text removes the key, so a file that had none stays without one. */
-export function withDescription<T extends {description?: string}>(item: T, text: string): T {
-    const {description: _, ...rest} = item;
-    return text ? {...item, description: text} : rest as T;
+/** The JSON Schema of a param, as far as the editor reads it. */
+export interface ParamSchema {
+    type?: string;
+    const?: unknown;
+    enum?: unknown[];
+    anyOf?: ParamSchema[];
+    oneOf?: ParamSchema[];
+    $ref?: string;
+    properties?: Record<string, ParamSchema>;
+}
+
+export interface ParamRow {
+    param: NodeType['params'][number];
+    schema: ParamSchema | undefined;
+    value: unknown;
+    /** The top-level param this row changes, and its value after the row gets `value`. */
+    target: string;
+    next: (value: unknown) => unknown;
+}
+
+/** One row for each param of a node. A param group, for example `filter`, gives no row of its own: its fields
+ *  follow it in the catalog as `filter.<field>`. Of these, only the fields of the group's current form get a row. */
+// shortcut: one level of groups; walk the whole path when Tracker nests a group in a group.
+export function paramRows(type: NodeType, node: PipelineNode): ParamRow[] {
+    const {properties = {}, $defs = {}} = type.params_schema as {properties?: Record<string, ParamSchema>; $defs?: Record<string, ParamSchema>};
+    const forms = (name: string) => (properties[name]?.oneOf ?? [properties[name] ?? {}])
+        .map(form => form.$ref ? $defs[form.$ref.split('/').pop()!] ?? {} : form).filter(form => form.properties).map(form => form.properties!);
+    return type.params.flatMap((param): ParamRow[] => {
+        const [group, field] = param.name.split('.');
+        const all = forms(group);
+        if (!field) return all.length ? [] : [{param, schema: properties[group], value: node.params?.[group], target: group, next: value => value}];
+        // The field that names the form is the constant one, for example `method`.
+        const tag = Object.keys(all[0] ?? {}).find(name => all[0][name].const !== undefined);
+        const fallback = type.params.find(item => item.name === group)?.default as Record<string, unknown> | null | undefined;
+        const given = node.params?.[group];
+        const current = given && typeof given === 'object' ? given as Record<string, unknown> : undefined;
+        if (field === tag) return [{param: {...param, required: false, default: fallback?.[tag] ?? null},
+            schema: {enum: all.map(form => form[tag].const)}, value: current ? current[tag] : given, target: group,
+            // Another form has other fields, so a new choice starts from its defaults.
+            next: value => value === undefined ? undefined : {[tag]: value}}];
+        const chosen = tag && (current ?? fallback)?.[tag];
+        const form = tag ? all.find(item => item[tag].const === chosen) : all[0];
+        if (!form?.[field]) return [];
+        return [{param, schema: form[field], value: current?.[field], target: group, next: value => {
+            const {[field]: _, ...rest} = {...(tag ? {[tag]: chosen} : {}), ...current};
+            return value === undefined ? rest : {...rest, [field]: value};
+        }}];
+    });
+}
+
+/** Set the name or the description of a pipeline or a node. Empty text removes the key, so a file that had none stays without one. */
+export function withText<T extends object>(item: T, key: 'name' | 'description', text: string): T {
+    const {[key]: _, ...rest} = item as T & Record<string, unknown>;
+    return text ? {...item, [key]: text} : rest as T;
 }
 
 export const setNodeDescription = (config: PipelineConfig, id: string, text: string) =>
-    mapNode(config, id, node => withDescription(node, text));
+    mapNode(config, id, node => withText(node, 'description', text));
 
 /** Set an output; `undefined` removes it. */
 export function setOutput(config: PipelineConfig, name: string, ref: string | undefined): PipelineConfig {

@@ -1,6 +1,7 @@
 # Pipeline editor (checkpoint)
 
-Status: **v1 implemented on `pipeline-gui`; not pushed** (owner approved every decision below on 2026-11-16).
+Status: **v1 implemented on `dom/sidecars-pipelines`** (owner approved every decision below on 2026-11-16).
+The sections below keep the history of the work on `pipeline-gui`; [Update of December 2026](#update-of-december-2026) tells what changed since.
 
 ## Objective
 
@@ -52,7 +53,7 @@ environment cannot sync. Python tests of the tracker router run in a temporary u
     render as broken nodes.
 19. Tests: `node:test` with fixtures recorded by `tools/make-pipeline-editor-fixtures.py`; pytest for
     the router and for `params_schema`. No Playwright in v1.
-20. Nodes reuse the `processing-graph.css` card look.
+20. Cards, wires and the zoom toolbar reuse `processing-graph.css`; the window frame reuses `mocap-processing.css`.
 
 ## Reading list
 
@@ -114,6 +115,20 @@ The owner settled the redesign in the skellytracker session; its design file is
   box), come from Tracker's check endpoint.
 - `merge` (inputs body, left_hand, right_hand, face; param `format`), `assign_keypoints` (the old
   `merge`), `flag_when` and the `run_if` inputs need no editor code: they come from the catalogue.
+
+## Update of December 2026
+
+The editor moved from `pipeline-gui` to `dom/sidecars-pipelines` and follows skellytracker @ `06a1817a`:
+
+- A param group (`filter`) is one object in the file. The catalogue lists its fields as `filter.<field>`; `paramRows` in
+  `pipeline-model.ts` shows the fields of the chosen `method` and writes the nested object. A new `method` starts from its defaults.
+- `associate` needs no editor code. The output `hands` and the optional pipeline `name` are new; new files have the format `2.0.0-alpha.2`.
+- "Open from Tracker" shows pipeline names and opens `<key>==<version>`: Tracker opens an experimental pipeline only by a version pin.
+- The pipeline examples moved to the `tracker-pipelines/` folder of https://github.com/domisjustanumber/skellyspecs, so the
+  fixture tool takes that checkout as its first argument.
+- Checked in Electron from the Data menu: each of the five catalogue pipelines opens, takes an edit and saves a file that
+  `load_pipeline` accepts; an unedited save equals `export_pipeline`; the page recovers from a server restart; the
+  page loads from the packaged `app.asar`.
 
 ## Progress
 

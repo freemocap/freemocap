@@ -4,15 +4,14 @@ import SettingRow from '@/components/common/settings-layout/setting-row';
 import SettingSelectInput from '@/components/common/settings-layout/setting-select-input';
 import SettingToggleSwitch from '@/components/common/settings-layout/setting-toggle-switch';
 import FloatInput from '@/components/ui-components/FloatInput';
-import type {NodeType} from './pipeline-model';
+import type {NodeType, ParamSchema} from './pipeline-model';
 
 type Param = NodeType['params'][number];
-interface Schema {type?: string; enum?: unknown[]; anyOf?: Schema[]; $ref?: string; items?: Schema}
 
 const DEFAULT = '__default';
 
 /** The schema without its `null` branch; a nullable param can also be left unset. */
-function unwrap(schema: Schema | undefined): Schema {
+function unwrap(schema: ParamSchema | undefined): ParamSchema {
     const branches = schema?.anyOf?.filter(branch => branch.type !== 'null');
     return branches?.length === 1 ? branches[0] : schema ?? {};
 }
@@ -24,7 +23,7 @@ function JsonInput({label, value, onChange}: {label: string; value: unknown; onC
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {setText(value === undefined ? '' : JSON.stringify(value)); setError(null);}, [value]);
     return <span className="pe-json-input">
-        <textarea aria-label={label} className="input-field text md br-1" rows={Math.min(6, Math.max(1, text.length / 32))}
+        <textarea aria-label={label} className="setting-text-input" rows={Math.min(6, Math.max(1, text.length / 32))}
             value={text} onChange={event => setText(event.target.value)}
             onBlur={() => {
                 if (!text.trim()) {onChange(undefined); return;}
@@ -36,7 +35,7 @@ function JsonInput({label, value, onChange}: {label: string; value: unknown; onC
 
 interface ParamFieldProps {
     param: Param;
-    schema: Schema | undefined;
+    schema: ParamSchema | undefined;
     value: unknown;
     onChange: (value: unknown) => void;
     /** Choices to offer for a free-text param, for example the detector keys of this machine. */
@@ -70,7 +69,7 @@ export default function ParamField({param, schema, value, onChange, suggestions}
     } else if (inner.type === 'string') {
         const listId = suggestions ? `pe-suggest-${param.name}` : undefined;
         control = <>
-            <input aria-label={param.name} className="input-field text md br-1" list={listId} placeholder={fallback}
+            <input aria-label={param.name} className="setting-text-input" list={listId} placeholder={fallback}
                 value={shown(value)} onChange={event => onChange(event.target.value === '' ? undefined : event.target.value)}/>
             {suggestions && <datalist id={listId}>{suggestions.map(item => <option key={item} value={item}/>)}</datalist>}
         </>;

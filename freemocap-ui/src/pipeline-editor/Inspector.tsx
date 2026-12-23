@@ -7,8 +7,8 @@ import {useEditor} from './editor-store';
 import {OUTPUTS_ID} from './flow-graph';
 import ParamField from './ParamField';
 import {
-    disconnect, FRAME, inputItems, NAME, type NodeType, type PipelineConfig, removeNode, renameNode, setNodeDescription, setOutput, setParam,
-    setPrev, withDescription,
+    disconnect, FRAME, inputItems, NAME, type NodeType, paramRows, type PipelineConfig, removeNode, renameNode, setNodeDescription, setOutput, setParam,
+    setPrev, withText,
 } from './pipeline-model';
 import type {Catalog} from './tracker-service';
 
@@ -19,7 +19,7 @@ function CommitInput({label, value, valid = () => null, onCommit, multiline = fa
     useEffect(() => setText(value), [value]);
     const error = text === value ? null : valid(text);
     const commit = () => {if (text !== value && !error) onCommit(text); else setText(value);};
-    const props = {'aria-label': label, className: 'input-field text md br-1', value: text, onBlur: commit};
+    const props = {'aria-label': label, className: 'setting-text-input', value: text, onBlur: commit};
     return <span className="pe-json-input">
         {multiline ? <textarea {...props} rows={Math.min(6, Math.max(2, text.split('\n').length))} onChange={event => setText(event.target.value)}
             onKeyDown={event => {if (event.key === 'Escape') setText(value);}}/>
@@ -35,7 +35,6 @@ function NodeInspector({config, id, type, catalog}: {config: PipelineConfig; id:
     const edit = useEditor(state => state.edit);
     const select = useEditor(state => state.select);
     const node = config.nodes.find(item => item.id === id)!;
-    const schemas = (type?.params_schema as {properties?: Record<string, object>} | undefined)?.properties ?? {};
     // shortcut: the catalog does not mark which param takes a detector key; mark it in Tracker when a second node type takes one.
     const keySuggestions = node.type === 'onnx_model' ? catalog?.detectors.filter(entry => entry.available).map(entry => entry.key) : undefined;
     return <>
@@ -56,10 +55,10 @@ function NodeInspector({config, id, type, catalog}: {config: PipelineConfig; id:
                 <button type="button" className="pe-reset" aria-label={`Disconnect ${input}`} title="Disconnect"
                     onClick={() => edit(current => disconnect(current, id, input, index))}>×</button>
             </span>}/>)}
-        {type?.params.map(param => <ParamField key={param.name} param={param} schema={schemas[param.name]} value={node.params?.[param.name]}
+        {type && paramRows(type, node).map(({param, schema, value, target, next}) => <ParamField key={param.name} param={param} schema={schema} value={value}
             suggestions={param.name === 'key' ? keySuggestions : undefined}
-            onChange={value => edit(current => setParam(current, id, param.name, value))}/>)}
-        <button type="button" className="pe-button pe-danger" onClick={() => {edit(current => removeNode(current, id)); select(null);}}>
+            onChange={changed => edit(current => setParam(current, id, target, next(changed)))}/>)}
+        <button type="button" className="mp-small-button btn-danger pe-danger" onClick={() => {edit(current => removeNode(current, id)); select(null);}}>
             Delete node
         </button>
     </>;
@@ -76,10 +75,11 @@ function PipelineInspector({config}: {config: PipelineConfig}) {
         <SettingsGroupHeading text="Pipeline" info={{title: 'Pipeline', text: 'Select a node or a wire to edit it.'}}/>
         {hadComments && <p className="pe-note">This file has comments. Saving writes Tracker's form of the config, without them.</p>}
         {field('pipeline_id', config.pipeline_id, (current, text) => ({...current, pipeline_id: text}), nameError)}
-        {field('description', config.description ?? '', withDescription, undefined, true)}
+        {field('name', config.name ?? '', (current, text) => withText(current, 'name', text))}
+        {field('description', config.description ?? '', (current, text) => withText(current, 'description', text), undefined, true)}
         {field('source name', config.source.name, (current, text) => ({...current, source: {...current.source, name: text}}))}
         {field('source version', config.source.version, (current, text) => ({...current, source: {...current.source, version: text}}))}
-        <SettingsGroupHeading text="Outputs" info={{title: 'Outputs', text: 'What the pipeline delivers: wholebody and holistic take a keypoints port, boxes takes a boxes port. Wire a port into the outputs card to set one. A pipeline needs one or more.'}}/>
+        <SettingsGroupHeading text="Outputs" info={{title: 'Outputs', text: 'What the pipeline delivers: wholebody, holistic and hands take a keypoints port, boxes takes a boxes port. Wire a port into the outputs card to set one. A pipeline needs one or more.'}}/>
         {Object.entries(config.outputs).map(([name, ref]) => <SettingRow key={name} label={`${name} ← ${ref}`}
             info={{title: name, text: 'A delivered output of the pipeline result.'}}
             control={<span className="pe-param-control">
@@ -103,12 +103,12 @@ export default function Inspector({types, catalog}: {types: Map<string, NodeType
         const [target, input, index] = selection.id.split('|');
         body = target === OUTPUTS_ID ? <PipelineInspector config={config}/> : <>
             <SettingsGroupHeading text={`${target}.${input}`} info={{title: 'Wire', text: 'A reference from an output port to an input.'}}/>
-            <button type="button" className="pe-button pe-danger" onClick={() => edit(current => disconnect(current, target, input, Number(index)))}>
+            <button type="button" className="mp-small-button btn-danger pe-danger" onClick={() => edit(current => disconnect(current, target, input, Number(index)))}>
                 Disconnect
             </button>
         </>;
     } else {
         body = <PipelineInspector config={config}/>;
     }
-    return <aside className="pe-inspector settings-layout">{body}</aside>;
+    return <aside className="pe-inspector pg-node-settings settings-layout">{body}</aside>;
 }

@@ -1,4 +1,6 @@
-/* Pipeline editor: the processing-graph cards on a React Flow canvas, a palette and an inspector. */
+/* Pipeline editor: the frame of the Mocap processing window (`mp-*`, mocap-processing.css) around the cards, wires and
+   zoom toolbar of the processing graph (`pg-*`, processing-graph.css). This file holds only what those two do not have:
+   the inspector, the problems strip and the fit of the graph styles on React Flow's elements. */
 
 #root, html, body {
   height: 100%;
@@ -9,173 +11,104 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
-  font-family: var(--font-sans);
   font-size: 13px;
   color: var(--color-text-primary);
-  background: var(--color-bg-primary);
+  background: var(--color-surface-ground);
 }
 
-/* ---------- toolbar ---------- */
-.pe-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--color-border-hairline);
-  background: var(--color-bg-secondary);
-}
-
-.pe-title {
+/* ---------- title bar and controls ---------- */
+.pe-app .mp-title > :not(.pe-description) {
   flex: none;
-  white-space: nowrap;
-  font-weight: 650;
-  margin-right: 6px;
-}
-
-.pe-file {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--color-text-muted);
-  margin-right: 10px;
 }
 
 .pe-description {
   min-width: 0;
-  max-width: 48ch;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 12px;
-  color: var(--color-text-muted);
-  margin-right: 10px;
 }
 
-.pe-button {
-  flex: none;
-  white-space: nowrap;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid var(--color-border-control);
-  background: var(--color-surface-control);
-  color: var(--color-text-primary);
-  font: inherit;
-  cursor: pointer;
-}
-
-/* A select is as wide as its longest option; the open list still shows whole keys. */
-select.pe-button {
-  max-width: 20ch;
-}
-
-.pe-button:hover:not(:disabled) {
-  background: var(--color-surface-hover);
-}
-
-.pe-button:disabled {
+.mp-small-button:disabled {
   color: var(--color-text-disabled);
   cursor: default;
 }
 
-.pe-button.pe-danger {
-  margin-top: 12px;
-  color: var(--color-danger-text);
-  border-color: var(--color-danger-muted);
-}
-
-.pe-divider {
-  width: 1px;
-  height: 20px;
-  margin: 0 4px;
-  background: var(--color-border-hairline);
-}
-
-.pe-spacer {
-  flex: 1;
+/* A select is as wide as its longest option; the open list still shows whole names. */
+select.mp-small-button {
+  max-width: 24ch;
 }
 
 .pe-status {
-  max-width: 46ch;
+  min-width: 0;
+  max-width: 60ch;
+  margin-left: auto;
+}
+
+.pe-status > i {
+  flex: none;
+}
+
+.pe-status > span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  background: var(--color-surface-raised);
 }
 
-.pe-status.waiting { color: var(--color-text-muted); }
-.pe-status.ok { color: var(--graph-ok); }
-.pe-status.caution { color: var(--color-warning-text); }
-.pe-status.bad { color: var(--graph-bad); }
+.pe-status.caution > i {
+  background: var(--color-warning-text);
+}
 
 .pe-message {
   margin: 0;
-  padding: 6px 12px;
+  padding: 6px 16px;
   color: var(--color-danger-text);
   background: var(--color-danger-surface);
 }
 
-/* ---------- panels ---------- */
-.pe-body {
-  flex: 1;
-  display: grid;
-  grid-template-columns: 220px 1fr 340px;
-  min-height: 0;
-}
-
-.pe-palette,
-.pe-inspector {
-  overflow-y: auto;
-  padding: 10px;
-  background: var(--color-bg-secondary);
-}
-
-.pe-palette {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  border-right: 1px solid var(--color-border-hairline);
-}
-
-.pe-palette input {
-  margin-bottom: 6px;
+/* ---------- palette: the outline's links, on two lines ---------- */
+.mp-outline > .setting-text-input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 8px;
 }
 
 .pe-palette-item {
-  display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  padding: 6px 8px;
+  width: 100%;
+  padding: 6px 10px;
   border-radius: 6px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--color-text-primary);
-  font: inherit;
-  text-align: left;
+  white-space: normal;
   cursor: grab;
 }
 
 .pe-palette-item:hover {
-  border-color: var(--color-border-hairline);
-  background: var(--color-surface-hover);
+  background: var(--color-bg-tertiary);
 }
 
 .pe-palette-item small {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font: 400 10.5px ui-monospace, Menlo, Consolas, monospace;
   color: var(--color-text-help);
 }
 
+/* ---------- inspector ---------- */
 .pe-inspector {
-  border-left: 1px solid var(--color-border-hairline);
-  --settings-control-column: 170px;
+  flex: 0 0 340px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 14px 10px;
+  border-top: 0;
+  border-left: 1px solid var(--color-border-hairline-strong);
+}
+
+/* A long param name, for example filter.process_noise_pos, wraps and leaves room for its info button. */
+.pe-inspector .setting-row-label {
+  overflow-wrap: anywhere;
+}
+
+.pe-danger {
+  margin-top: 12px;
 }
 
 .pe-note {
@@ -190,7 +123,7 @@ select.pe-button {
   width: 100%;
 }
 
-.pe-param-control > :first-child {
+.pe-param-control > :first-child:not(.setting-toggle-switch) {
   flex: 1;
   min-width: 0;
 }
@@ -232,19 +165,9 @@ select.pe-button {
 }
 
 /* ---------- canvas ---------- */
-.pe-canvas.pg-canvas {
-  position: relative;
-  inset: auto;
-  cursor: default;
-}
-
 .pe-canvas .react-flow {
   --xy-background-color: transparent;
   --xy-edge-stroke-width: 3;
-  --xy-controls-button-background-color: var(--color-surface-control);
-  --xy-controls-button-background-color-hover: var(--color-surface-hover);
-  --xy-controls-button-color: var(--color-text-primary);
-  --xy-controls-button-border-color: var(--color-border-hairline);
 }
 
 /* The house reset caps svg at its parent's width; React Flow's edge layer has none, which hides every wire. */
@@ -257,20 +180,11 @@ select.pe-button {
   position: relative;
 }
 
+/* The id and the type take two lines: a pipeline is up to ten cards wide, so a card is narrower than a stage card. */
 .pe-node .pg-node-title {
   display: flex;
   flex-direction: column;
-  min-width: 0;
   line-height: 1.2;
-}
-
-.pe-node .pg-node-title small {
-  font: 400 10.5px var(--font-mono);
-  color: var(--color-text-help);
-}
-
-.pe-live {
-  margin-left: auto;
 }
 
 .pe-detail {
@@ -281,15 +195,17 @@ select.pe-button {
   white-space: nowrap;
   text-overflow: ellipsis;
   border-bottom: 1px solid var(--color-border-hairline);
-  font: 400 11.5px var(--font-mono);
-  color: var(--color-text-secondary);
+  font: 10.5px ui-monospace, Menlo, Consolas, monospace;
+  color: var(--color-text-help);
 }
 
+/* React Flow's own handle rules replace the size and the place of a socket; these put them back. */
 .pe-socket.react-flow__handle {
   width: 13px;
   height: 13px;
   min-width: 0;
   min-height: 0;
+  margin-top: 0;
   border: 2px solid var(--color-bg-primary);
 }
 
@@ -298,21 +214,18 @@ select.pe-button {
 
 .pe-wire .react-flow__edge-path {
   stroke: inherit;
-  opacity: 0.85;
-}
-
-.react-flow__edge.pe-wire path.react-flow__edge-path {
-  stroke-width: 3;
 }
 
 /* A wire that reads the previous frame's value. */
-.react-flow__edge.pe-wire.prev path.react-flow__edge-path {
+.pe-wire.prev .react-flow__edge-path {
   stroke-dasharray: 7 6;
-  opacity: 0.7;
 }
 
-.react-flow__edge.selected path.react-flow__edge-path {
+.react-flow__edge.pe-wire.selected {
   opacity: 1;
+}
+
+.react-flow__edge.pe-wire.selected .react-flow__edge-path {
   stroke-width: 4.5;
 }
 
@@ -323,9 +236,8 @@ select.pe-button {
   gap: 2px;
   max-height: 120px;
   overflow-y: auto;
-  padding: 6px 12px;
-  border-top: 1px solid var(--color-border-hairline);
-  background: var(--color-bg-secondary);
+  padding: 6px 16px;
+  border-top: 1px solid var(--color-border-hairline-strong);
 }
 
 .pe-problem {
@@ -341,5 +253,5 @@ select.pe-button {
 .pe-problem code {
   margin-right: 6px;
   color: var(--graph-bad);
-  font-family: var(--font-mono);
+  font: 12px ui-monospace, Menlo, Consolas, monospace;
 }

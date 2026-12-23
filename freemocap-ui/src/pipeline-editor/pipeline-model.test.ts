@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import yaml from 'js-yaml';
 import {
-    addNode, checkGraph, connect, disconnect, type NodeType, parsePipelineYaml, type PipelineConfig, refType, refusalLine, removeNode,
-    renameNode, setNodeDescription, setParam, setPrev, toPipelineYaml, typesByName, wouldCycle,
+    addNode, checkGraph, connect, disconnect, newPipeline, type NodeType, paramRows, parsePipelineYaml, type PipelineConfig, refType, refusalLine, removeNode,
+    renameNode, setNodeDescription, setParam, setPrev, toPipelineYaml, typesByName, withText, wouldCycle,
 } from './pipeline-model';
 import nodeTypes from './fixtures/node-types.json';
 import examples from './fixtures/examples.json';
@@ -87,6 +87,39 @@ test('a node description is set, survives a rename, and empty text removes the k
     assert.deepEqual(setNodeDescription(bare, 'crop', ''), bare);
 });
 
+test('a param group shows the fields of its method, and an edit writes the nested object', () => {
+    const type = types.get('smooth_keypoints')!;
+    const start: PipelineConfig = addNode(newPipeline(), type, 'smooth');
+    const rows = (config: PipelineConfig) => paramRows(type, config.nodes[0]);
+    const change = (config: PipelineConfig, name: string, value: unknown) => {
+        const row = rows(config).find(item => item.param.name === name)!;
+        return setParam(config, 'smooth', row.target, row.next(value));
+    };
+    const names = (config: PipelineConfig) => rows(config).map(row => row.param.name).filter(name => name.startsWith('filter'));
+    const oneEuro = ['filter.method', 'filter.min_cutoff', 'filter.beta', 'filter.d_cutoff'];
+    assert.deepEqual(names(start), oneEuro);
+    assert.equal(rows(start)[0].param.default, 'one_euro');
+    assert.deepEqual(rows(start)[0].schema!.enum, ['one_euro', 'kalman']);
+    let config = change(start, 'filter.beta', 0.5);
+    assert.deepEqual(config.nodes[0].params, {filter: {method: 'one_euro', beta: 0.5}});
+    assert.deepEqual(change(config, 'filter.beta', undefined).nodes[0].params, {filter: {method: 'one_euro'}});
+    config = change(config, 'filter.method', 'kalman');
+    assert.deepEqual(config.nodes[0].params, {filter: {method: 'kalman'}});
+    assert.deepEqual(names(config), ['filter.method', 'filter.process_noise_pos', 'filter.process_noise_vel', 'filter.measurement_noise']);
+    assert.deepEqual(change(config, 'filter.method', undefined).nodes[0].params, {});
+    // The flat form of an older file still shows, so that it can be corrected.
+    assert.equal(rows(setParam(start, 'smooth', 'filter', 'one_euro'))[0].value, 'one_euro');
+});
+
+test('a new pipeline has the format version of the built-in pipelines', () => {
+    assert.equal(newPipeline().schema_version, builtIn.schema_version);
+});
+
+test('the optional pipeline name is set, and empty text removes the key', () => {
+    assert.equal(withText(newPipeline(), 'name', 'My pipeline').name, 'My pipeline');
+    assert.equal('name' in withText(builtIn, 'name', ''), false);
+});
+
 test('building a pipeline from nothing gives a config the checks accept', () => {
     const empty: PipelineConfig = {schema_version: '2.0.0', pipeline_id: 'built', source: {name: 'user', version: '0.1.0'}, nodes: [], outputs: {}};
     let config = addNode(empty, types.get('smooth_boxes')!);
@@ -101,7 +134,7 @@ test('building a pipeline from nothing gives a config the checks accept', () => 
     assert.ok(rules(config).includes('V-pipeline.graph-4'));
     config = disconnect(setPrev(config, 'first_of', '*', 0, true), 'first_of', '*', 0);
     assert.deepEqual(config.nodes[1].inputs, []);
-    config = setParam(config, 'smooth_boxes', 'filter', 'one_euro');
-    assert.deepEqual(config.nodes[0].params, {filter: 'one_euro'});
-    assert.deepEqual(setParam(config, 'smooth_boxes', 'filter', undefined).nodes[0].params, {});
+    config = setParam(config, 'smooth_boxes', 'reset_after_ms', 250);
+    assert.deepEqual(config.nodes[0].params, {reset_after_ms: 250});
+    assert.deepEqual(setParam(config, 'smooth_boxes', 'reset_after_ms', undefined).nodes[0].params, {});
 });

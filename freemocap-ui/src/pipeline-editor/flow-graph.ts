@@ -83,7 +83,7 @@ export function toFlow(config: PipelineConfig, types: Map<string, NodeType>, pro
         const parsed = parseRef(ref);
         if (!parsed) return [];
         return [{id, source: parsed.node, sourceHandle: parsed.port, target, targetHandle, data,
-            className: parsed.prev ? 'pe-wire prev' : 'pe-wire',
+            className: parsed.prev ? 'pg-wire pe-wire prev' : 'pg-wire pe-wire',
             style: {stroke: portColour(refType(config, types, ref))}}];
     };
     const edges: Wire[] = [

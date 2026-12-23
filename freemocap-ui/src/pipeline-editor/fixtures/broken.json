@@ -2,24 +2,25 @@
  "duplicate_id": {
   "rule": "V-pipeline.graph-1",
   "config": {
-   "schema_version": "2.0.0",
+   "schema_version": "2.0.0-alpha.2",
    "pipeline_id": "yolox-rtmw-wholebody",
+   "name": "YOLOX+RTMW",
    "source": {
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. RTMW is the size l-256: the large model\nwith an input of 256 x 192 pixels. The detector runs on the first frame, then\non the frame after a lost person, and at the latest after 150 frames. On each other frame, the box\ncomes from the points of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
-     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
+     "description": "Ask for a detection after a frame with no box, after a frame with no point of score 0.4 or more or with points on one line, and at the latest after 150 frames.",
      "inputs": {
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
-      "redetect_interval": 150,
+      "max_frames_without_redetect": 150,
       "fitness_checks": [
        {
         "check": "box_missing"
@@ -41,7 +42,7 @@
      "type": "onnx_model",
      "params": {
       "key": "yolox-person@openmmlab-exporter",
-      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "sidecar_sha256": "1cec19833205d98d11c1740de5287e5c10803e1992c2d4a7acfc7261fdd6f734",
       "size": "m",
       "object_decode": {
        "nms": {
@@ -104,10 +105,12 @@
      },
      "type": "smooth_boxes",
      "params": {
-      "filter": "one_euro",
-      "min_cutoff": 3.0,
-      "beta": 0.02,
-      "d_cutoff": 1.0,
+      "filter": {
+       "method": "one_euro",
+       "min_cutoff": 3.0,
+       "beta": 0.02,
+       "d_cutoff": 1.0
+      },
       "reset_after_ms": 500.0
      }
     },
@@ -120,8 +123,8 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
-      "size": "m"
+      "sidecar_sha256": "bb25f169279871b3cd93473e3300eb4f2e7952edc77acf46b89dfa6daea4cb6c",
+      "size": "l-256"
      }
     }
    ],
@@ -134,24 +137,25 @@
  "reserved_id": {
   "rule": "V-pipeline.graph-1",
   "config": {
-   "schema_version": "2.0.0",
+   "schema_version": "2.0.0-alpha.2",
    "pipeline_id": "yolox-rtmw-wholebody",
+   "name": "YOLOX+RTMW",
    "source": {
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. RTMW is the size l-256: the large model\nwith an input of 256 x 192 pixels. The detector runs on the first frame, then\non the frame after a lost person, and at the latest after 150 frames. On each other frame, the box\ncomes from the points of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
-     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
+     "description": "Ask for a detection after a frame with no box, after a frame with no point of score 0.4 or more or with points on one line, and at the latest after 150 frames.",
      "inputs": {
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
-      "redetect_interval": 150,
+      "max_frames_without_redetect": 150,
       "fitness_checks": [
        {
         "check": "box_missing"
@@ -173,7 +177,7 @@
      "type": "onnx_model",
      "params": {
       "key": "yolox-person@openmmlab-exporter",
-      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "sidecar_sha256": "1cec19833205d98d11c1740de5287e5c10803e1992c2d4a7acfc7261fdd6f734",
       "size": "m",
       "object_decode": {
        "nms": {
@@ -236,10 +240,12 @@
      },
      "type": "smooth_boxes",
      "params": {
-      "filter": "one_euro",
-      "min_cutoff": 3.0,
-      "beta": 0.02,
-      "d_cutoff": 1.0,
+      "filter": {
+       "method": "one_euro",
+       "min_cutoff": 3.0,
+       "beta": 0.02,
+       "d_cutoff": 1.0
+      },
       "reset_after_ms": 500.0
      }
     },
@@ -252,8 +258,8 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
-      "size": "m"
+      "sidecar_sha256": "bb25f169279871b3cd93473e3300eb4f2e7952edc77acf46b89dfa6daea4cb6c",
+      "size": "l-256"
      }
     },
     {
@@ -273,24 +279,25 @@
  "reference_names_no_node": {
   "rule": "V-pipeline.graph-2",
   "config": {
-   "schema_version": "2.0.0",
+   "schema_version": "2.0.0-alpha.2",
    "pipeline_id": "yolox-rtmw-wholebody",
+   "name": "YOLOX+RTMW",
    "source": {
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. RTMW is the size l-256: the large model\nwith an input of 256 x 192 pixels. The detector runs on the first frame, then\non the frame after a lost person, and at the latest after 150 frames. On each other frame, the box\ncomes from the points of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
-     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
+     "description": "Ask for a detection after a frame with no box, after a frame with no point of score 0.4 or more or with points on one line, and at the latest after 150 frames.",
      "inputs": {
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
-      "redetect_interval": 150,
+      "max_frames_without_redetect": 150,
       "fitness_checks": [
        {
         "check": "box_missing"
@@ -312,7 +319,7 @@
      "type": "onnx_model",
      "params": {
       "key": "yolox-person@openmmlab-exporter",
-      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "sidecar_sha256": "1cec19833205d98d11c1740de5287e5c10803e1992c2d4a7acfc7261fdd6f734",
       "size": "m",
       "object_decode": {
        "nms": {
@@ -375,10 +382,12 @@
      },
      "type": "smooth_boxes",
      "params": {
-      "filter": "one_euro",
-      "min_cutoff": 3.0,
-      "beta": 0.02,
-      "d_cutoff": 1.0,
+      "filter": {
+       "method": "one_euro",
+       "min_cutoff": 3.0,
+       "beta": 0.02,
+       "d_cutoff": 1.0
+      },
       "reset_after_ms": 500.0
      }
     },
@@ -391,8 +400,8 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
-      "size": "m"
+      "sidecar_sha256": "bb25f169279871b3cd93473e3300eb4f2e7952edc77acf46b89dfa6daea4cb6c",
+      "size": "l-256"
      }
     }
    ],
@@ -405,24 +414,25 @@
  "reference_names_no_port": {
   "rule": "V-pipeline.graph-2",
   "config": {
-   "schema_version": "2.0.0",
+   "schema_version": "2.0.0-alpha.2",
    "pipeline_id": "yolox-rtmw-wholebody",
+   "name": "YOLOX+RTMW",
    "source": {
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. RTMW is the size l-256: the large model\nwith an input of 256 x 192 pixels. The detector runs on the first frame, then\non the frame after a lost person, and at the latest after 150 frames. On each other frame, the box\ncomes from the points of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
-     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
+     "description": "Ask for a detection after a frame with no box, after a frame with no point of score 0.4 or more or with points on one line, and at the latest after 150 frames.",
      "inputs": {
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
-      "redetect_interval": 150,
+      "max_frames_without_redetect": 150,
       "fitness_checks": [
        {
         "check": "box_missing"
@@ -444,7 +454,7 @@
      "type": "onnx_model",
      "params": {
       "key": "yolox-person@openmmlab-exporter",
-      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "sidecar_sha256": "1cec19833205d98d11c1740de5287e5c10803e1992c2d4a7acfc7261fdd6f734",
       "size": "m",
       "object_decode": {
        "nms": {
@@ -507,10 +517,12 @@
      },
      "type": "smooth_boxes",
      "params": {
-      "filter": "one_euro",
-      "min_cutoff": 3.0,
-      "beta": 0.02,
-      "d_cutoff": 1.0,
+      "filter": {
+       "method": "one_euro",
+       "min_cutoff": 3.0,
+       "beta": 0.02,
+       "d_cutoff": 1.0
+      },
       "reset_after_ms": 500.0
      }
     },
@@ -523,8 +535,8 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
-      "size": "m"
+      "sidecar_sha256": "bb25f169279871b3cd93473e3300eb4f2e7952edc77acf46b89dfa6daea4cb6c",
+      "size": "l-256"
      }
     }
    ],
@@ -537,24 +549,25 @@
  "unknown_input": {
   "rule": "V-pipeline.graph-5",
   "config": {
-   "schema_version": "2.0.0",
+   "schema_version": "2.0.0-alpha.2",
    "pipeline_id": "yolox-rtmw-wholebody",
+   "name": "YOLOX+RTMW",
    "source": {
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. RTMW is the size l-256: the large model\nwith an input of 256 x 192 pixels. The detector runs on the first frame, then\non the frame after a lost person, and at the latest after 150 frames. On each other frame, the box\ncomes from the points of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
-     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
+     "description": "Ask for a detection after a frame with no box, after a frame with no point of score 0.4 or more or with points on one line, and at the latest after 150 frames.",
      "inputs": {
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
-      "redetect_interval": 150,
+      "max_frames_without_redetect": 150,
       "fitness_checks": [
        {
         "check": "box_missing"
@@ -576,7 +589,7 @@
      "type": "onnx_model",
      "params": {
       "key": "yolox-person@openmmlab-exporter",
-      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "sidecar_sha256": "1cec19833205d98d11c1740de5287e5c10803e1992c2d4a7acfc7261fdd6f734",
       "size": "m",
       "object_decode": {
        "nms": {
@@ -640,10 +653,12 @@
      },
      "type": "smooth_boxes",
      "params": {
-      "filter": "one_euro",
-      "min_cutoff": 3.0,
-      "beta": 0.02,
-      "d_cutoff": 1.0,
+      "filter": {
+       "method": "one_euro",
+       "min_cutoff": 3.0,
+       "beta": 0.02,
+       "d_cutoff": 1.0
+      },
       "reset_after_ms": 500.0
      }
     },
@@ -656,8 +671,8 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
-      "size": "m"
+      "sidecar_sha256": "bb25f169279871b3cd93473e3300eb4f2e7952edc77acf46b89dfa6daea4cb6c",
+      "size": "l-256"
      }
     }
    ],
@@ -670,24 +685,25 @@
  "missing_input": {
   "rule": "V-pipeline.graph-6",
   "config": {
-   "schema_version": "2.0.0",
+   "schema_version": "2.0.0-alpha.2",
    "pipeline_id": "yolox-rtmw-wholebody",
+   "name": "YOLOX+RTMW",
    "source": {
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. RTMW is the size l-256: the large model\nwith an input of 256 x 192 pixels. The detector runs on the first frame, then\non the frame after a lost person, and at the latest after 150 frames. On each other frame, the box\ncomes from the points of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
-     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
+     "description": "Ask for a detection after a frame with no box, after a frame with no point of score 0.4 or more or with points on one line, and at the latest after 150 frames.",
      "inputs": {
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
-      "redetect_interval": 150,
+      "max_frames_without_redetect": 150,
       "fitness_checks": [
        {
         "check": "box_missing"
@@ -709,7 +725,7 @@
      "type": "onnx_model",
      "params": {
       "key": "yolox-person@openmmlab-exporter",
-      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "sidecar_sha256": "1cec19833205d98d11c1740de5287e5c10803e1992c2d4a7acfc7261fdd6f734",
       "size": "m",
       "object_decode": {
        "nms": {
@@ -770,10 +786,12 @@
      "inputs": {},
      "type": "smooth_boxes",
      "params": {
-      "filter": "one_euro",
-      "min_cutoff": 3.0,
-      "beta": 0.02,
-      "d_cutoff": 1.0,
+      "filter": {
+       "method": "one_euro",
+       "min_cutoff": 3.0,
+       "beta": 0.02,
+       "d_cutoff": 1.0
+      },
       "reset_after_ms": 500.0
      }
     },
@@ -786,8 +804,8 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
-      "size": "m"
+      "sidecar_sha256": "bb25f169279871b3cd93473e3300eb4f2e7952edc77acf46b89dfa6daea4cb6c",
+      "size": "l-256"
      }
     }
    ],
@@ -800,24 +818,25 @@
  "same_frame_cycle": {
   "rule": "V-pipeline.graph-4",
   "config": {
-   "schema_version": "2.0.0",
+   "schema_version": "2.0.0-alpha.2",
    "pipeline_id": "yolox-rtmw-wholebody",
+   "name": "YOLOX+RTMW",
    "source": {
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. RTMW is the size l-256: the large model\nwith an input of 256 x 192 pixels. The detector runs on the first frame, then\non the frame after a lost person, and at the latest after 150 frames. On each other frame, the box\ncomes from the points of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
-     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
+     "description": "Ask for a detection after a frame with no box, after a frame with no point of score 0.4 or more or with points on one line, and at the latest after 150 frames.",
      "inputs": {
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
-      "redetect_interval": 150,
+      "max_frames_without_redetect": 150,
       "fitness_checks": [
        {
         "check": "box_missing"
@@ -839,7 +858,7 @@
      "type": "onnx_model",
      "params": {
       "key": "yolox-person@openmmlab-exporter",
-      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "sidecar_sha256": "1cec19833205d98d11c1740de5287e5c10803e1992c2d4a7acfc7261fdd6f734",
       "size": "m",
       "object_decode": {
        "nms": {
@@ -902,10 +921,12 @@
      },
      "type": "smooth_boxes",
      "params": {
-      "filter": "one_euro",
-      "min_cutoff": 3.0,
-      "beta": 0.02,
-      "d_cutoff": 1.0,
+      "filter": {
+       "method": "one_euro",
+       "min_cutoff": 3.0,
+       "beta": 0.02,
+       "d_cutoff": 1.0
+      },
       "reset_after_ms": 500.0
      }
     },
@@ -918,8 +939,8 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
-      "size": "m"
+      "sidecar_sha256": "bb25f169279871b3cd93473e3300eb4f2e7952edc77acf46b89dfa6daea4cb6c",
+      "size": "l-256"
      }
     }
    ],
@@ -932,24 +953,25 @@
  "port_type_mismatch": {
   "rule": "V-pipeline.graph-3",
   "config": {
-   "schema_version": "2.0.0",
+   "schema_version": "2.0.0-alpha.2",
    "pipeline_id": "yolox-rtmw-wholebody",
+   "name": "YOLOX+RTMW",
    "source": {
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. RTMW is the size l-256: the large model\nwith an input of 256 x 192 pixels. The detector runs on the first frame, then\non the frame after a lost person, and at the latest after 150 frames. On each other frame, the box\ncomes from the points of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
-     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
+     "description": "Ask for a detection after a frame with no box, after a frame with no point of score 0.4 or more or with points on one line, and at the latest after 150 frames.",
      "inputs": {
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
-      "redetect_interval": 150,
+      "max_frames_without_redetect": 150,
       "fitness_checks": [
        {
         "check": "box_missing"
@@ -971,7 +993,7 @@
      "type": "onnx_model",
      "params": {
       "key": "yolox-person@openmmlab-exporter",
-      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "sidecar_sha256": "1cec19833205d98d11c1740de5287e5c10803e1992c2d4a7acfc7261fdd6f734",
       "size": "m",
       "object_decode": {
        "nms": {
@@ -1034,10 +1056,12 @@
      },
      "type": "smooth_boxes",
      "params": {
-      "filter": "one_euro",
-      "min_cutoff": 3.0,
-      "beta": 0.02,
-      "d_cutoff": 1.0,
+      "filter": {
+       "method": "one_euro",
+       "min_cutoff": 3.0,
+       "beta": 0.02,
+       "d_cutoff": 1.0
+      },
       "reset_after_ms": 500.0
      }
     },
@@ -1050,8 +1074,8 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
-      "size": "m"
+      "sidecar_sha256": "bb25f169279871b3cd93473e3300eb4f2e7952edc77acf46b89dfa6daea4cb6c",
+      "size": "l-256"
      }
     }
    ],
@@ -1064,24 +1088,25 @@
  "any_from_only_prev": {
   "rule": "V-pipeline.graph-9",
   "config": {
-   "schema_version": "2.0.0",
+   "schema_version": "2.0.0-alpha.2",
    "pipeline_id": "yolox-rtmw-wholebody",
+   "name": "YOLOX+RTMW",
    "source": {
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. RTMW is the size l-256: the large model\nwith an input of 256 x 192 pixels. The detector runs on the first frame, then\non the frame after a lost person, and at the latest after 150 frames. On each other frame, the box\ncomes from the points of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
-     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
+     "description": "Ask for a detection after a frame with no box, after a frame with no point of score 0.4 or more or with points on one line, and at the latest after 150 frames.",
      "inputs": {
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
-      "redetect_interval": 150,
+      "max_frames_without_redetect": 150,
       "fitness_checks": [
        {
         "check": "box_missing"
@@ -1103,7 +1128,7 @@
      "type": "onnx_model",
      "params": {
       "key": "yolox-person@openmmlab-exporter",
-      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "sidecar_sha256": "1cec19833205d98d11c1740de5287e5c10803e1992c2d4a7acfc7261fdd6f734",
       "size": "m",
       "object_decode": {
        "nms": {
@@ -1166,10 +1191,12 @@
      },
      "type": "smooth_boxes",
      "params": {
-      "filter": "one_euro",
-      "min_cutoff": 3.0,
-      "beta": 0.02,
-      "d_cutoff": 1.0,
+      "filter": {
+       "method": "one_euro",
+       "min_cutoff": 3.0,
+       "beta": 0.02,
+       "d_cutoff": 1.0
+      },
       "reset_after_ms": 500.0
      }
     },
@@ -1182,8 +1209,8 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
-      "size": "m"
+      "sidecar_sha256": "bb25f169279871b3cd93473e3300eb4f2e7952edc77acf46b89dfa6daea4cb6c",
+      "size": "l-256"
      }
     }
    ],
@@ -1196,24 +1223,25 @@
  "prev_on_flag": {
   "rule": "V-pipeline.graph-12",
   "config": {
-   "schema_version": "2.0.0",
+   "schema_version": "2.0.0-alpha.2",
    "pipeline_id": "yolox-rtmw-wholebody",
+   "name": "YOLOX+RTMW",
    "source": {
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. RTMW is the size l-256: the large model\nwith an input of 256 x 192 pixels. The detector runs on the first frame, then\non the frame after a lost person, and at the latest after 150 frames. On each other frame, the box\ncomes from the points of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
-     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
+     "description": "Ask for a detection after a frame with no box, after a frame with no point of score 0.4 or more or with points on one line, and at the latest after 150 frames.",
      "inputs": {
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
-      "redetect_interval": 150,
+      "max_frames_without_redetect": 150,
       "fitness_checks": [
        {
         "check": "box_missing"
@@ -1235,7 +1263,7 @@
      "type": "onnx_model",
      "params": {
       "key": "yolox-person@openmmlab-exporter",
-      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "sidecar_sha256": "1cec19833205d98d11c1740de5287e5c10803e1992c2d4a7acfc7261fdd6f734",
       "size": "m",
       "object_decode": {
        "nms": {
@@ -1298,10 +1326,12 @@
      },
      "type": "smooth_boxes",
      "params": {
-      "filter": "one_euro",
-      "min_cutoff": 3.0,
-      "beta": 0.02,
-      "d_cutoff": 1.0,
+      "filter": {
+       "method": "one_euro",
+       "min_cutoff": 3.0,
+       "beta": 0.02,
+       "d_cutoff": 1.0
+      },
       "reset_after_ms": 500.0
      }
     },
@@ -1314,8 +1344,8 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
-      "size": "m"
+      "sidecar_sha256": "bb25f169279871b3cd93473e3300eb4f2e7952edc77acf46b89dfa6daea4cb6c",
+      "size": "l-256"
      }
     }
    ],
@@ -1328,24 +1358,25 @@
  "output_is_prev": {
   "rule": "V-pipeline.outputs-1",
   "config": {
-   "schema_version": "2.0.0",
+   "schema_version": "2.0.0-alpha.2",
    "pipeline_id": "yolox-rtmw-wholebody",
+   "name": "YOLOX+RTMW",
    "source": {
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. RTMW is the size l-256: the large model\nwith an input of 256 x 192 pixels. The detector runs on the first frame, then\non the frame after a lost person, and at the latest after 150 frames. On each other frame, the box\ncomes from the points of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
-     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
+     "description": "Ask for a detection after a frame with no box, after a frame with no point of score 0.4 or more or with points on one line, and at the latest after 150 frames.",
      "inputs": {
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
-      "redetect_interval": 150,
+      "max_frames_without_redetect": 150,
       "fitness_checks": [
        {
         "check": "box_missing"
@@ -1367,7 +1398,7 @@
      "type": "onnx_model",
      "params": {
       "key": "yolox-person@openmmlab-exporter",
-      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "sidecar_sha256": "1cec19833205d98d11c1740de5287e5c10803e1992c2d4a7acfc7261fdd6f734",
       "size": "m",
       "object_decode": {
        "nms": {
@@ -1430,10 +1461,12 @@
      },
      "type": "smooth_boxes",
      "params": {
-      "filter": "one_euro",
-      "min_cutoff": 3.0,
-      "beta": 0.02,
-      "d_cutoff": 1.0,
+      "filter": {
+       "method": "one_euro",
+       "min_cutoff": 3.0,
+       "beta": 0.02,
+       "d_cutoff": 1.0
+      },
       "reset_after_ms": 500.0
      }
     },
@@ -1446,8 +1479,8 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
-      "size": "m"
+      "sidecar_sha256": "bb25f169279871b3cd93473e3300eb4f2e7952edc77acf46b89dfa6daea4cb6c",
+      "size": "l-256"
      }
     }
    ],
@@ -1460,24 +1493,25 @@
  "output_key_unknown": {
   "rule": "V-pipeline.outputs-1",
   "config": {
-   "schema_version": "2.0.0",
+   "schema_version": "2.0.0-alpha.2",
    "pipeline_id": "yolox-rtmw-wholebody",
+   "name": "YOLOX+RTMW",
    "source": {
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. RTMW is the size l-256: the large model\nwith an input of 256 x 192 pixels. The detector runs on the first frame, then\non the frame after a lost person, and at the latest after 150 frames. On each other frame, the box\ncomes from the points of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
-     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
+     "description": "Ask for a detection after a frame with no box, after a frame with no point of score 0.4 or more or with points on one line, and at the latest after 150 frames.",
      "inputs": {
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
-      "redetect_interval": 150,
+      "max_frames_without_redetect": 150,
       "fitness_checks": [
        {
         "check": "box_missing"
@@ -1499,7 +1533,7 @@
      "type": "onnx_model",
      "params": {
       "key": "yolox-person@openmmlab-exporter",
-      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "sidecar_sha256": "1cec19833205d98d11c1740de5287e5c10803e1992c2d4a7acfc7261fdd6f734",
       "size": "m",
       "object_decode": {
        "nms": {
@@ -1562,10 +1596,12 @@
      },
      "type": "smooth_boxes",
      "params": {
-      "filter": "one_euro",
-      "min_cutoff": 3.0,
-      "beta": 0.02,
-      "d_cutoff": 1.0,
+      "filter": {
+       "method": "one_euro",
+       "min_cutoff": 3.0,
+       "beta": 0.02,
+       "d_cutoff": 1.0
+      },
       "reset_after_ms": 500.0
      }
     },
@@ -1578,8 +1614,8 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
-      "size": "m"
+      "sidecar_sha256": "bb25f169279871b3cd93473e3300eb4f2e7952edc77acf46b89dfa6daea4cb6c",
+      "size": "l-256"
      }
     }
    ],
@@ -1593,24 +1629,25 @@
  "output_port_type": {
   "rule": "V-pipeline.outputs-4",
   "config": {
-   "schema_version": "2.0.0",
+   "schema_version": "2.0.0-alpha.2",
    "pipeline_id": "yolox-rtmw-wholebody",
+   "name": "YOLOX+RTMW",
    "source": {
     "name": "skellytracker",
     "version": "2.0.0"
    },
-   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. The detector runs on the first frame, then\neach 150 frames, and on the frame after a lost person. On each other frame, the box comes from the\npoints of the previous frame. A One Euro filter smooths the box on each frame.",
+   "description": "YOLOX person detector, then RTMW whole-body keypoints (133 points) for one person.\n\nBuilt-in pipeline of v2.0.0. A YOLOX person detector keeps the best person (post_nms_top_k: 1),\nand RTMW finds 133 whole-body points in the person box. RTMW is the size l-256: the large model\nwith an input of 256 x 192 pixels. The detector runs on the first frame, then\non the frame after a lost person, and at the latest after 150 frames. On each other frame, the box\ncomes from the points of the previous frame. A One Euro filter smooths the box on each frame.",
    "nodes": [
     {
      "id": "trigger",
-     "description": "Ask for a detection each 150 frames, after a frame with no box, and after a frame with no point of score 0.4 or more, or with points on one line.",
+     "description": "Ask for a detection after a frame with no box, after a frame with no point of score 0.4 or more or with points on one line, and at the latest after 150 frames.",
      "inputs": {
       "previous_keypoints": "wholebody.keypoints@prev",
       "previous_boxes": "crop.boxes@prev"
      },
      "type": "redetect_trigger",
      "params": {
-      "redetect_interval": 150,
+      "max_frames_without_redetect": 150,
       "fitness_checks": [
        {
         "check": "box_missing"
@@ -1632,7 +1669,7 @@
      "type": "onnx_model",
      "params": {
       "key": "yolox-person@openmmlab-exporter",
-      "sidecar_sha256": "e46f16004703c65151ee6c11a70ea686d5479cfbc90a3cbe35f4e9575721356b",
+      "sidecar_sha256": "1cec19833205d98d11c1740de5287e5c10803e1992c2d4a7acfc7261fdd6f734",
       "size": "m",
       "object_decode": {
        "nms": {
@@ -1695,10 +1732,12 @@
      },
      "type": "smooth_boxes",
      "params": {
-      "filter": "one_euro",
-      "min_cutoff": 3.0,
-      "beta": 0.02,
-      "d_cutoff": 1.0,
+      "filter": {
+       "method": "one_euro",
+       "min_cutoff": 3.0,
+       "beta": 0.02,
+       "d_cutoff": 1.0
+      },
       "reset_after_ms": 500.0
      }
     },
@@ -1711,8 +1750,8 @@
      "type": "onnx_model",
      "params": {
       "key": "rtmw-wholebody133@openmmlab-exporter",
-      "sidecar_sha256": "cd62463de40f6f6fa20606eaff9f87f22bc5b86cd2b2f982f15eaa09477c2964",
-      "size": "m"
+      "sidecar_sha256": "bb25f169279871b3cd93473e3300eb4f2e7952edc77acf46b89dfa6daea4cb6c",
+      "size": "l-256"
      }
     }
    ],

@@ -1,11 +1,12 @@
-import {type DragEvent, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {type DragEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import clsx from 'clsx';
 import {
-    Background, type Connection, Controls, type IsValidConnection, type OnDelete, type OnEdgesChange, type OnNodesChange, ReactFlow,
-    ReactFlowProvider, useReactFlow,
+    type Connection, type IsValidConnection, type OnDelete, type OnEdgesChange, type OnNodesChange, ReactFlow,
+    ReactFlowProvider, useReactFlow, useViewport,
 } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
 import '@/components/processing-graph/processing-graph.css';
+import '@/components/mocap-setup/mocap-processing.css';
 import './pipeline-editor.css';
 import {useEditor} from './editor-store';
 import {type CardNode, layoutEdges, OUTPUTS_ID, toFlow, type Wire} from './flow-graph';
@@ -50,11 +51,12 @@ function useUndoKeys() {
 function Palette({types, onAdd}: {types: NodeType[]; onAdd: (type: NodeType) => void}) {
     const [filter, setFilter] = useState('');
     const shown = types.filter(type => type.type.includes(filter.trim().toLowerCase()));
-    return <nav className="pe-palette" aria-label="Node types">
-        <input className="input-field text md br-1" placeholder="Search node types" aria-label="Search node types"
+    return <nav className="mp-outline" aria-label="Node types">
+        <span className="mp-outline-heading">Node types</span>
+        <input className="setting-text-input" placeholder="Search node types" aria-label="Search node types"
             value={filter} onChange={event => setFilter(event.target.value)}/>
         {!types.length && <p className="pe-note">Waiting for the node types from the FreeMoCap server…</p>}
-        {shown.map(type => <button key={type.type} type="button" className="pe-palette-item" draggable
+        {shown.map(type => <button key={type.type} type="button" className="mp-outline-link pe-palette-item" draggable
             title="Click to add, or drag onto the canvas"
             onDragStart={event => event.dataTransfer.setData(DRAG_TYPE, type.type)} onClick={() => onAdd(type)}>
             <strong>{type.type}</strong>
@@ -144,23 +146,39 @@ function Canvas({types, problems, catalogReady}: {types: Map<string, NodeType>; 
     return <div className="pe-canvas pg-canvas" onDragOver={event => event.preventDefault()} onDrop={onDrop}>
         <ReactFlow nodes={shownNodes} edges={shownEdges} nodeTypes={NODE_TYPES} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
             onDelete={onDelete} onConnect={onConnect} isValidConnection={isValidConnection} onPaneClick={() => select(null)}
-            deleteKeyCode={['Backspace', 'Delete']} minZoom={0.2} fitView colorMode="dark">
-            <Background gap={24} size={1} color="var(--graph-canvas-dot)"/>
-            <Controls showInteractive={false}/>
+            deleteKeyCode={['Backspace', 'Delete']} minZoom={0.2} connectionRadius={60} fitView colorMode="dark">
         </ReactFlow>
+        <ZoomToolbar/>
     </div>;
 }
 
+/** The zoom toolbar of the processing graph, for this canvas. */
+function ZoomToolbar() {
+    const flow = useReactFlow();
+    const {zoom} = useViewport();
+    return <div className="pg-zoom" role="toolbar" aria-label="Zoom">
+        <button type="button" aria-label="Zoom out" onClick={() => flow.zoomOut()}>−</button>
+        <span>{Math.round(zoom * 100)}%</span>
+        <button type="button" aria-label="Zoom in" onClick={() => flow.zoomIn()}>+</button>
+        <button type="button" onClick={() => flow.fitView()}>Fit all</button>
+    </div>;
+}
+
+/** The state pill of the Mocap processing window. */
+function Status({state = '', title, children}: {state?: string; title?: string; children: ReactNode}) {
+    return <span className={clsx('mp-status pe-status', state)} title={title}><i/><span>{children}</span></span>;
+}
+
 function CheckStatus({catalog, check, problems}: {catalog: Catalog | null; check: CheckState; problems: Problem[]}) {
-    if (!catalog) return <span className="pe-status waiting">Waiting for the FreeMoCap server…</span>;
-    if (check.status === 'unreachable') return <span className="pe-status waiting">Tracker check: server not reachable, retrying</span>;
-    if (check.status === 'waiting') return <span className="pe-status waiting">Checking…</span>;
-    if (check.result.error) return <span className="pe-status bad" title={check.result.error}>Tracker refuses: {refusalLine(check.result.error)}</span>;
+    if (!catalog) return <Status>Waiting for the FreeMoCap server…</Status>;
+    if (check.status === 'unreachable') return <Status>Tracker check: server not reachable, retrying</Status>;
+    if (check.status === 'waiting') return <Status state="running">Checking…</Status>;
+    if (check.result.error) return <Status state="failed" title={check.result.error}>Tracker refuses: {refusalLine(check.result.error)}</Status>;
     const warnings = check.result.check?.warnings ?? [];
-    return <span className={clsx('pe-status', problems.length || warnings.length ? 'caution' : 'ok')}
+    return <Status state={problems.length || warnings.length ? 'caution' : 'complete'}
         title={warnings.map(warning => `${warning.code}: ${warning.message}`).join('\n') || undefined}>
         Tracker accepts this config{warnings.length ? ` · ${warnings.length} warning${warnings.length > 1 ? 's' : ''}` : ''}
-    </span>;
+    </Status>;
 }
 
 function Editor() {
@@ -267,39 +285,40 @@ function Editor() {
     };
 
     return <div className="pe-app" onDragOver={event => event.preventDefault()} onDrop={onFileDrop}>
-        <header className="pe-toolbar">
-            <strong className="pe-title">Pipeline editor</strong>
-            <span className="pe-file">{fileName ?? pipelineFileName(config)}</span>
-            {config.description && <span className="pe-description" title={config.description}>{config.description}</span>}
-            <button type="button" className="pe-button" onClick={() => {open(newPipeline()); setMessage(null);}}>New</button>
-            <button type="button" className="pe-button" onClick={openFile}>Open…</button>
-            <select className="pe-button" aria-label="Open a Tracker pipeline" value=""
+        <header className="mp-title">
+            <h1>Pipeline editor</h1>
+            <span className="mp-recording">{fileName ?? pipelineFileName(config)}</span>
+            {config.description && <span className="mp-inventory pe-description" title={config.description}>{config.description}</span>}
+        </header>
+        <div className="mp-head" role="toolbar" aria-label="Pipeline file">
+            <button type="button" className="mp-small-button" onClick={() => {open(newPipeline()); setMessage(null);}}>New</button>
+            <button type="button" className="mp-small-button" onClick={openFile}>Open…</button>
+            <select className="mp-small-button" aria-label="Open a Tracker pipeline" value=""
                 onChange={event => event.target.value && openFromTracker(event.target.value)}>
                 <option value="">Open from Tracker…</option>
-                {catalog?.pipelines.map(entry => <option key={`${entry.key}==${entry.version}`} value={entry.key}
-                    title={entry.description ?? undefined}>{entry.key}</option>)}
+                {/* Tracker opens an experimental pipeline only by a version pin. */}
+                {catalog?.pipelines.filter(entry => !entry.superseded).map(entry => <option key={`${entry.key}==${entry.version}`} value={`${entry.key}==${entry.version}`}
+                    title={[entry.key, entry.description].filter(Boolean).join('\n')}>{entry.name || entry.key}</option>)}
             </select>
-            <button type="button" className="pe-button" onClick={() => save(false)}>Save</button>
-            <button type="button" className="pe-button" onClick={() => save(true)}>Save as…</button>
-            <span className="pe-divider"/>
-            <button type="button" className="pe-button" disabled={!history.pastStates.length} onClick={() => history.undo()}
+            <button type="button" className="mp-small-button" onClick={() => save(false)}>Save</button>
+            <button type="button" className="mp-small-button" onClick={() => save(true)}>Save as…</button>
+            <button type="button" className="mp-small-button" disabled={!history.pastStates.length} onClick={() => history.undo()}
                 title="Undo (Ctrl+Z)">Undo</button>
-            <button type="button" className="pe-button" disabled={!history.futureStates.length} onClick={() => history.redo()}
+            <button type="button" className="mp-small-button" disabled={!history.futureStates.length} onClick={() => history.redo()}
                 title="Redo (Ctrl+Shift+Z)">Redo</button>
-            <button type="button" className="pe-button" title="Lay out every node again"
+            <button type="button" className="mp-small-button" title="Lay out every node again"
                 onClick={() => {useEditor.setState({positions: {}}); requestAnimationFrame(() => flow.fitView());}}>Tidy layout</button>
-            <span className="pe-spacer"/>
             <CheckStatus catalog={catalog} check={check} problems={problems}/>
             <input ref={fileInput} type="file" accept=".yaml,.yml,.json" hidden onChange={event => {
                 const file = event.target.files?.[0];
                 if (file) file.text().then(text => openText(text, file.name, null));
                 event.target.value = '';
             }}/>
-        </header>
+        </div>
         {message && <p className="pe-message" role="alert">{message}</p>}
-        <main className="pe-body">
+        <main className="mp-body">
             <Palette types={catalog?.types ?? []} onAdd={addAtCentre}/>
-            <Canvas types={types} problems={problems} catalogReady={!!catalog}/>
+            <div className="mp-main"><Canvas types={types} problems={problems} catalogReady={!!catalog}/></div>
             <Inspector types={types} catalog={catalog}/>
         </main>
         <footer className="pe-problems" aria-label="Problems">

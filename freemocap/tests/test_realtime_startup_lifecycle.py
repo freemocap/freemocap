@@ -16,7 +16,7 @@ from freemocap.core.pipeline.realtime.capture_group import CaptureGroup
 from freemocap.core.pipeline.realtime.realtime_pipeline import RealtimePipeline
 from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
 from freemocap.core.pipeline.realtime.realtime_pipeline_manager import RealtimePipelineManager
-from freemocap.core.pipeline.realtime.startup_status import RealtimeStartupStatus
+from freemocap.core.pipeline.realtime.startup_status import RealtimeStartupStatus, realtime_startup_snapshot
 
 
 def application():
@@ -289,3 +289,21 @@ def test_only_matching_delivered_frame_can_mark_ready():
     status.request_stop()
     status.record_frame_delivery("new")
     assert status.snapshot()["status"] == "stopping"
+
+
+def test_a_stop_before_the_first_frame_ends_the_startup():
+    """The stop of all pipelines does not know the startup; else the UI shows the start animation forever."""
+    status = RealtimeStartupStatus()
+    manager = SimpleNamespace(pipelines={"p1": SimpleNamespace(alive=True)})
+    inference = SimpleNamespace(startup_status=lambda pipeline_id: None)
+    app = SimpleNamespace(startup_status=status, realtime_pipeline_manager=manager, inference_service=inference)
+    status.begin()
+    assert realtime_startup_snapshot(app)["status"] == "running"  # no pipeline yet: the start goes on
+    status.pipeline_created("p1")
+    assert realtime_startup_snapshot(app)["status"] == "running"
+    manager.pipelines.clear()
+    assert realtime_startup_snapshot(app)["status"] == "stopped"
+    [task] = status.tasks_snapshot()[1]
+    assert task.status == "cancelled"
+    status.begin()
+    assert realtime_startup_snapshot(app)["status"] == "running"  # the next start is a new one

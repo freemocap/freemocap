@@ -45,6 +45,8 @@ import type {
 } from "@/services/server/transport/message-contract";
 import {appendOverlay, type SkeletonObservation} from "@/services/server/server-helpers/image-overlay";
 
+const MAX_PENDING_OVERLAY_FRAMES = 6;
+
 // Compare two already-sorted string arrays without allocating
 function sortedArraysEqual(a: string[], b: string[]): boolean {
     if (a.length !== b.length) return false;
@@ -141,7 +143,18 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
                 ? modelsRef.current?.find((model) => model.model_id === overlay.modelId) : undefined;
             appendOverlay(observation, overlay, overlayModel?.connections);
             frameOverlays.set(overlay.cameraId, observation);
-            pendingOverlaysRef.current.set(overlay.frameNumber, frameOverlays);
+            const pendingOverlays = pendingOverlaysRef.current;
+            if (!pendingOverlays.has(overlay.frameNumber)) {
+                pendingOverlays.set(overlay.frameNumber, frameOverlays);
+                // Bound here as well as in dispatchFrames: requestAnimationFrame pauses
+                // when the window is hidden or screen-locked, while WebSocket messages
+                // keep arriving. Without an ingress cap, this map grows until V8 OOMs.
+                while (pendingOverlays.size > MAX_PENDING_OVERLAY_FRAMES) {
+                    const oldestKey = pendingOverlays.keys().next().value;
+                    if (oldestKey === undefined) break;
+                    pendingOverlays.delete(oldestKey);
+                }
+            }
         }));
         // Static-model + kind subscribers → Redux (change-detected on the transport).
         subs.push(transport.subscribeToModels((models) => {

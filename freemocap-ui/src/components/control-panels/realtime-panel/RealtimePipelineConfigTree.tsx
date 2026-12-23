@@ -270,7 +270,7 @@ export const RealtimePipelineConfigTree: React.FC<PipelineConfigTreeProps> = ({
                         )}
                         {(activeDetectorType === "rtmpose" || activeDetectorType === "rtmw_mediapipe_hands" || activeDetectorType === "rtmw_onnx_hands") && (
                             <div className="flex flex-row gap-1 items-center justify-content-space-between flex-wrap pos-rel z-10">
-                                <span className="text-sm">Execution provider</span>
+                                <span className="text-sm">Execution Provider</span>
                                 <NameDropdownSelector
                                     key={activeExecutionProvider ?? "auto"}
                                     DropdownclassName="z-111"

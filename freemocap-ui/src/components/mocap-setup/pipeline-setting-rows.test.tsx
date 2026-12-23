@@ -87,14 +87,14 @@ test('a provider that is not installed is saved when it is picked, so a start ca
         if (Array.isArray(node)) return node.map(find).find(Boolean);
         const element = node as ReactElement<any> | null;
         if (!element?.props) return undefined;
-        return element.props.label === 'Execution provider' ? element.props.control : find(element.props.children);
+        return element.props.label === 'Execution Provider' ? element.props.control : find(element.props.children);
     };
     find(tree)!.props.onChange('cuda');
     assert.deepEqual(saved, [{...DEFAULT_PIPELINE_SELECTION, execution_provider: 'cuda'}]);
 });
 
 test('a CPU pipeline has no provider rows, and recordings have no hands-only pipeline', () => {
-    assert.doesNotMatch(rows(setupWith({uses_execution_provider: false}), {selection: {pipeline: 'mediapipe'}}), /Execution provider|Confidence/);
+    assert.doesNotMatch(rows(setupWith({uses_execution_provider: false}), {selection: {pipeline: 'mediapipe'}}), /Execution Provider|Confidence/);
     assert.match(rows(null), /Hands only/);
     assert.doesNotMatch(rows(null, {context: 'posthoc'}), /Hands only/);
 });

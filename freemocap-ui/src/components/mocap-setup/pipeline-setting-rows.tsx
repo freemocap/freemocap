@@ -35,7 +35,7 @@ const pipelineInfo = (pipelines: TrackingPipelines) => ({
 });
 
 const PROVIDER_INFO = {
-    title: 'Execution provider',
+    title: 'Execution Provider',
     text: <>
         <p>The software that runs the tracking models on your graphics card or CPU.</p>
         <p><strong>Auto</strong> selects the fastest one that is installed.</p>
@@ -135,7 +135,7 @@ export function ProviderNote({chosen, controls, showReady = false}: {
     const running = mine && isDownloading(download);
     const waiting = queued === 'execution_provider';
     return <>
-        {setup && chosen !== null && !shown && <p className="settings-note settings-note-error">{chosen} is not on this computer. Select another execution provider in the 2D tracking settings.</p>}
+        {setup && chosen !== null && !shown && <p className="settings-note settings-note-error">{chosen} is not on this computer. Select another Execution Provider in the 2D tracking settings.</p>}
         {running || waiting ? <DownloadNote controls={controls} running={running} waiting={waiting}/>
             : install ? <Offer button="Install" onClick={() => void start(providerDownload(install.key))}>
                 {chosen === null
@@ -184,8 +184,8 @@ export function PipelineRows({selection, onChange, context, controls}: PipelineR
         <ModelFilesNote pipeline={selection.pipeline} controls={controls}/>
 
         {(setup?.uses_execution_provider ?? !['mediapipe', 'hands'].includes(selection.pipeline)) && <>
-            <SettingRow label="Execution provider" info={PROVIDER_INFO}
-                control={<SettingSelectInput label="Execution provider" value={chosen ?? AUTO} options={providerOptions}
+            <SettingRow label="Execution Provider" info={PROVIDER_INFO}
+                control={<SettingSelectInput label="Execution Provider" value={chosen ?? AUTO} options={providerOptions}
                     // Also one that is not installed: the start then asks for it.
                     onChange={key => onChange({...selection, execution_provider: key === AUTO ? null : key, device: null})}/>}/>
             <ProviderNote chosen={chosen} controls={controls}/>

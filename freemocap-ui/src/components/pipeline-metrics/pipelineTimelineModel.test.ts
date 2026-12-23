@@ -25,7 +25,7 @@ test('the timeline keeps the newest five frames, nests rows under their parent s
     assert.equal(model.windowDurationMs, (1000 / 30) * 5, 'five frame times, while the frames fit');
 
     const person = model.rows.find(row => row.taskId === 'p1:7:batch:skeleton_inference:person.inference')!;
-    assert.deepEqual([person.description, person.indentLevel, person.parentSpanStartMs, person.parentSpanEndMs], ['Runs this model on the execution provider.', 2, 7 * 33 + 3, 7 * 33 + 19]);
+    assert.deepEqual([person.description, person.indentLevel, person.parentSpanStartMs, person.parentSpanEndMs], ['Runs this model on the Execution Provider.', 2, 7 * 33 + 3, 7 * 33 + 19]);
     const edgeTo = (taskId: string) => model.edges.filter(edge => edge.toTaskId === taskId).map(edge => edge.fromTaskId);
     assert.deepEqual(edgeTo('p1:7:batch:skeleton_inference:pipeline.run'), ['7:batch:skeleton_inference:predict_batch']);
 });

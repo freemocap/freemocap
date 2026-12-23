@@ -14,7 +14,7 @@ const STAGES: Record<string, string> = {
 /** Each node of a pipeline has these spans; the node names differ for each pipeline. */
 const SPANS: Record<string, string> = {
     preprocess: 'Prepares the input of this model: resize, crop and batch.',
-    inference: 'Runs this model on the execution provider.',
+    inference: 'Runs this model on the Execution Provider.',
     postprocess: 'Turns the output of this model into boxes or keypoints.',
     run: 'One run of this step, for example box choice or smoothing. For MediaPipe it is the full model call.',
 };

@@ -26,7 +26,7 @@ export const DETECTOR_INFO = {
 };
 
 export const EXECUTION_PROVIDER_INFO = {
-    title: 'Execution provider',
+    title: 'Execution Provider',
     text: 'Auto retains the pipeline default. Choices are advertised by the server runtime; session startup verifies the selected provider can load.',
 };
 
@@ -110,7 +110,7 @@ const REALTIME_DETECTOR_NOTES = {
     mediapipe_hands: 'Tracks up to two hands with MediaPipe on CPU, with 21 keypoints per hand.',
     rtmpose: '133 keypoints (body, hands, face) via YOLOX + RTMW. Uses GPU batched inference when available.',
     mediapipe: 'Body + hands + face via MediaPipe. CPU-only; runs per-camera without GPU batching.',
-    rtmw_mediapipe_hands: 'RTMW body and face with cropped MediaPipe hands. The execution provider applies to RTMW; MediaPipe hands run on CPU.',
+    rtmw_mediapipe_hands: 'RTMW body and face with cropped MediaPipe hands. The Execution Provider applies to RTMW; MediaPipe hands run on CPU.',
     rtmw_onnx_hands: 'Experimental RTMW body and face with ONNX palm and hand models. Uses CUDA; CPU is also supported. Compare hand quality with the MediaPipe hands option.',
 } satisfies Partial<Record<RealtimeDetectorType, string>>;
 /** And what it said above the confidences of the two presets that add hand detectors to RTMW. */
@@ -176,8 +176,8 @@ export function DetectorSettingRows({value, onChange, detectors, providerOptions
                 onChange={(selected: RealtimeDetectorType) =>
                     onChange(selected === 'rtmw_onnx_hands' ? {detector: selected, provider: 'cuda'} : {detector: selected})}/>}/>
 
-        {all && rtmw && <SettingRow inactive={inactive} label="Execution provider" info={providerInfo}
-            control={<SettingSelectInput label="Execution provider" value={value.provider ?? 'auto'}
+        {all && rtmw && <SettingRow inactive={inactive} label="Execution Provider" info={providerInfo}
+            control={<SettingSelectInput label="Execution Provider" value={value.provider ?? 'auto'}
                 options={providers.map(option => ({...option, value: option.value ?? 'auto' as const}))}
                 onChange={(provider: ExecutionProviderName | 'auto') => onChange({provider: provider === 'auto' ? null : provider})}/>}/>}
 

@@ -234,7 +234,7 @@ export function StageTable({run, info}: {run: RunTimingSnapshot; info: SystemInf
             </table>}
             <p className="text sm pipeline-metrics-help">
                 FPS is 1000 ÷ the stage's mean ms/frame: the rate that stage alone would allow, not the pipeline's frame rate.
-                EP is the execution provider of a model's inference stage.
+                EP is the Execution Provider of a model's inference stage.
             </p>
         </div>
     );

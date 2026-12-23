@@ -41,12 +41,12 @@ const DETECTOR_INFO = {
 };
 
 const PROVIDER_NOTE: Partial<Record<RealtimeDetectorType, string>> = {
-    rtmw_mediapipe_hands: 'The execution provider applies to RTMW; MediaPipe hands run on CPU.',
+    rtmw_mediapipe_hands: 'The Execution Provider applies to RTMW; MediaPipe hands run on CPU.',
     rtmw_onnx_hands: 'RTMW and the ONNX hand models run on CUDA; CPU is also supported.',
 };
 
 const providerInfo = (detector: RealtimeDetectorType) => ({
-    title: 'Execution provider',
+    title: 'Execution Provider',
     text: <>
         <p>Auto retains the pipeline default. Choices are advertised by the server runtime; session startup
             verifies the selected provider can load.</p>
@@ -104,8 +104,8 @@ const RTPSkeletonSetup: React.FC<RTPSkeletonSetupProps> = ({ open, onClose }) =>
                         onChange={(value: RealtimeDetectorType) => handleCameraNodeUpdate({ detector_type: value })}/>}/>
 
                 {RTMW_DETECTORS.includes(detectorType) && <>
-                    <SettingRow label="Execution provider" info={providerInfo(detectorType)}
-                        control={<SettingSelectInput label="Execution provider" value={executionProvider ?? 'auto'}
+                    <SettingRow label="Execution Provider" info={providerInfo(detectorType)}
+                        control={<SettingSelectInput label="Execution Provider" value={executionProvider ?? 'auto'}
                             options={executionProviderOptions.map(option => ({...option, value: option.value ?? 'auto' as const}))}
                             onChange={(value: ExecutionProviderName | 'auto') => handleExecutionProviderChange(value === 'auto' ? null : value)}/>}/>
                     <SettingRow label="Model" info={MODEL_INFO}

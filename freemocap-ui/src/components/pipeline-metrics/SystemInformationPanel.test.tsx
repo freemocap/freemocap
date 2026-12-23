@@ -50,7 +50,7 @@ const panel = (props: Partial<Parameters<typeof SystemInformationPanel>[0]> = {}
 
 test('the panel renders the six groups from the endpoint and the message', () => {
     const html = panel();
-    for (const group of ['Host', 'GPUs', 'Runtime &amp; libraries', 'Execution providers', 'Models of this run', 'Live load']) {
+    for (const group of ['Host', 'GPUs', 'Runtime &amp; libraries', 'Execution Providers', 'Models of this run', 'Live load']) {
         assert.match(html, new RegExp(`<summary>${group}`), group);
     }
     assert.match(html, /3\.42 GHz/);

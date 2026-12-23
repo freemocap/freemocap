@@ -96,7 +96,7 @@ function ExecutionProviderGroup({eps, gpus}: {eps: SystemInformation['execution_
     const {recommendation} = eps;
     const gpuName = (key: string | null) => key == null ? null : gpus.find(gpu => gpu.device_key === key)?.name ?? key;
     const chosenDevice = gpuName(recommendation.chosen.device_key);
-    return <Group title="Execution providers" summary={`recommended: ${recommendation.chosen.ep_key}`} open={false}>
+    return <Group title="Execution Providers" summary={`recommended: ${recommendation.chosen.ep_key}`} open={false}>
         <Table head={['EP', 'State', 'Usable', 'Devices', 'Install']} rows={eps.providers.map(row => [
             `${row.label} (${row.key})`, row.state, shown(row.usable),
             row.devices.length ? row.devices.map(device => shown(device.name ?? device.key)).join(', ') : MISSING, shown(row.install_hint)])}/>

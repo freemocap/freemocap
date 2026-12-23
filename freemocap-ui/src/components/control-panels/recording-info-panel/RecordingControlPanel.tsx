@@ -12,6 +12,7 @@ import {
 import { useAppDispatch, useAppSelector } from "@/store";
 import { startRecording, stopRecording } from "@/store";
 import { processMocapRecording } from "@/store/slices/mocap/mocap-thunks";
+import { selectCalibrationIsRecording } from "@/store/slices/calibration/calibration-slice";
 import { DelayRecordingStartControl } from "./recording-subcomponents/DelayRecordingStartControl";
 import { MicrophoneSelector } from "@/components/control-panels/recording-info-panel/recording-subcomponents/MicrophoneSelector";
 import { StartStopRecordingButton } from "./recording-subcomponents/StartStopRecordingButton";
@@ -22,6 +23,7 @@ import "@/components/common/settings-layout/settings-layout.css";
 export const RecordingControlPanel: React.FC = () => {
   const dispatch = useAppDispatch();
   const recordingInfo = useAppSelector((state) => state.recording);
+  const isCalibrationRecording = useAppSelector(selectCalibrationIsRecording);
   const { config, pendingOperation, countdown } = recordingInfo;
   const {
     useDelayStart,
@@ -124,19 +126,22 @@ export const RecordingControlPanel: React.FC = () => {
   return (
     <>
       <div className="record-group bg-middark br-2 p-1 flex flex-col gap-1 br-1 p-2 pb-2 order-4">
-        <div
-          className="flex flex-row flex-1 items-center gap-1 w-full"
-          onClick={(e) => e.stopPropagation()}
-          onMouseDown={(e) => e.stopPropagation()}
-        >
-          <StartStopRecordingButton
-            isRecording={recordingInfo.isRecording}
-            isPending={pendingOperation !== null}
-            countdown={countdown}
-            recordingStartTime={recordingStartTime}
-            onClick={handleRecordButtonClick}
-          />
-        </div>
+        {/* The calibration panel owns the stop control for a calibration recording. */}
+        {!isCalibrationRecording && (
+          <div
+            className="flex flex-row flex-1 items-center gap-1 w-full"
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <StartStopRecordingButton
+              isRecording={recordingInfo.isRecording}
+              isPending={pendingOperation !== null}
+              countdown={countdown}
+              recordingStartTime={recordingStartTime}
+              onClick={handleRecordButtonClick}
+            />
+          </div>
+        )}
         {/* Secondary options start collapsed; Start Recording stays visible. */}
         <details className="settings-disclosure">
           <summary>Recording options</summary>

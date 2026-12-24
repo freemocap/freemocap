@@ -37,6 +37,7 @@
   "availableCameras": "Available Cameras",
   "noCamerasConnected": "No cameras connected",
   "detectCameras": "Detect available cameras",
+  "refreshCameras": "Refresh and reconnect cameras",
   "clearCameraSettings": "Clear saved camera settings from memory",
   "copySettingsToAll": "Copy settings to all cameras",
   "recordingTag": "Recording Tag",

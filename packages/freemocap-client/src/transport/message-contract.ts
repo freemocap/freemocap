@@ -278,6 +278,17 @@ export const FramerateMessageSchema = z.object({
   frontend_framerate: DetailedFramerateSchema,
 });
 
+export const CameraLossSchema = z.object({
+  id: z.string(),
+  lost_cameras: z.record(z.string(), z.string()),
+  remaining_camera_ids: z.array(z.string()),
+  recording_continues: z.boolean(),
+  saved_recording_path: z.string().nullable(),
+  recording_error: z.string().nullable(),
+  restart_error: z.string().nullable(),
+});
+export type CameraLoss = z.infer<typeof CameraLossSchema>;
+
 export const AppStateMessageSchema = z.object({
   kind: z.literal("app_state"),
   ...ENVELOPE,
@@ -304,6 +315,7 @@ export const AppStateMessageSchema = z.object({
         alive: z.boolean(),
       }),
     ),
+    camera_loss: CameraLossSchema.nullable().optional(),
   }),
 });
 

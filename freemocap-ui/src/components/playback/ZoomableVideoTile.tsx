@@ -2,6 +2,7 @@ import React, {useCallback, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useZoomTransform} from '@/hooks/useZoomTransform';
 import type {PlaybackController} from './usePlaybackController';
+import {IS_MAC} from '@/utils/platform';
 
 interface ZoomableVideoTileProps {
     videoId: string;
@@ -10,6 +11,8 @@ interface ZoomableVideoTileProps {
     showOverlays: boolean;
     hasError: boolean;
     setVideoRef: PlaybackController['setVideoRef'];
+    /** Reports the width / height of the picture once it is known. */
+    onAspect?: (videoId: string, aspect: number) => void;
     setFrameOverlayRef: PlaybackController['setFrameOverlayRef'];
 }
 
@@ -20,6 +23,7 @@ export const ZoomableVideoTile: React.FC<ZoomableVideoTileProps> = ({
     showOverlays,
     hasError,
     setVideoRef,
+    onAspect,
     setFrameOverlayRef,
 }) => {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -28,6 +32,9 @@ export const ZoomableVideoTile: React.FC<ZoomableVideoTileProps> = ({
     }, [videoId, setVideoRef]);
     const { zoomWrapperStyle, cursor, containerHandlers } = useZoomTransform(containerRef);
     const { t } = useTranslation();
+    const reportAspect = ({currentTarget: {videoWidth, videoHeight}}: React.SyntheticEvent<HTMLVideoElement>): void => {
+        if (videoWidth && videoHeight) onAspect?.(videoId, videoWidth / videoHeight);
+    };
 
     return (
         <div
@@ -36,12 +43,15 @@ export const ZoomableVideoTile: React.FC<ZoomableVideoTileProps> = ({
             style={{
                 backgroundColor: '#000',
                 cursor,
+                ...(IS_MAC && {containerType: 'size'}),
             }}
             {...containerHandlers}
         >
             <div style={zoomWrapperStyle}>
                 <video playsInline muted
                     ref={registerVideo}
+                    onLoadedMetadata={reportAspect}
+                    onResize={reportAspect}
                     className="w-full h-full block"
                     style={{ objectFit: 'contain' }}
                 />
@@ -61,15 +71,16 @@ export const ZoomableVideoTile: React.FC<ZoomableVideoTileProps> = ({
                 <>
                     <canvas width={210} height={18}
                         ref={(el) => setFrameOverlayRef(videoId, el)}
-                        className="pos-abs top-6 right-6 z-10"
+                        className={`pos-abs top-6 right-6 z-10${IS_MAC ? ' tile-frame-number' : ''}`}
                         style={{
                             backgroundColor: 'rgba(0, 0, 0, 0.75)',
                             borderRadius: '3px',
+                            ...(IS_MAC && {maxWidth: 'calc(100% - 12px)', height: 'auto'}),
                             userSelect: 'none', pointerEvents: 'none',
                         }}
                     />
 
-                    <div title={filename} className="pos-abs bottom-6 left-6 z-10" style={{
+                    <div title={filename} className={`pos-abs bottom-6 left-6 z-10${IS_MAC ? ' tile-label' : ''}`} style={{
                         maxWidth: 'calc(100% - 12px)', boxSizing: 'border-box',
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                         backgroundColor: 'rgba(0, 0, 0, 0.75)',

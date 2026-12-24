@@ -1,3 +1,4 @@
+import {IS_MAC} from '@/utils/platform';
 // cameras-types.ts
 import {z} from 'zod';
 
@@ -88,6 +89,7 @@ export interface Camera {
         vendorId?: string;
         productId?: string;
         supportedModes?: CaptureMode[];  // Empty or absent when detection reported no modes
+        manualExposure?: boolean | null;  // false: the camera is always in automatic exposure; null when unknown
         usbVersion?: string | null;  // 'USB 3', 'USB 2' or 'USB 1' as the system reports it; null when unknown
     };
 
@@ -99,6 +101,13 @@ export interface Camera {
     };
 }
 
+export const EXPOSURE_MIN = -13;
+export const EXPOSURE_MAX = IS_MAC ? -4 : -5;
+/** Exposures from here up blur motion and lower the frame rate noticeably. */
+export const HIGH_EXPOSURE = -4;
+
+export const AUTOMATIC_EXPOSURE_ONLY = 'This camera only supports automatic exposure.';
+
 // ==================== Store State ====================
 export type CameraBackend = 'python' | 'rust';
 
@@ -109,6 +118,8 @@ export interface CamerasState {
     isLoading: boolean;
     autoApply: boolean;
     filterVirtualCameras: boolean;
+    /** Settings changed since the last request was sent, by camera ID; its response must not replace them. */
+    unsentEdits: Record<string, Partial<CameraConfig>>;
     error: string | null;
 }
 
@@ -126,6 +137,7 @@ export interface DetectCamerasResponse {
         product_id?: string;
         supported_modes?: CaptureMode[];
         usb_version?: string | null;
+        manual_exposure?: boolean | null;
     }>;
 }
 

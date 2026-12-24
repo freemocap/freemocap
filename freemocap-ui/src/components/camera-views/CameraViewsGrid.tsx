@@ -9,6 +9,7 @@ import {useAppSelector} from "@/store/hooks";
 import {selectAutoApply, selectCameras, selectIsLoading} from "@/store/slices/cameras/cameras-selectors";
 import {selectIsAnyRecording} from "@/store/slices/recording/recording-slice";
 import {useGridLayout} from "@/hooks/useGridLayout";
+import {IS_MAC} from "@/utils/platform";
 import CameraEmptyState from "@/components/ui-components/camerasEmptyState";
 
 interface CameraViewsGridProps {
@@ -17,7 +18,7 @@ interface CameraViewsGridProps {
 }
 
 export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns, resetKey }) => {
-    const { connectedCameraIds } = useServer();
+    const { connectedCameraIds, pictureAspects } = useServer();
     const { t } = useTranslation();
     const isRecording = useAppSelector(selectIsAnyRecording);
     const isLoading = useAppSelector(selectIsLoading);
@@ -55,6 +56,8 @@ export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns,
         itemIds: sortedCameraIds,
         margin: [4, 4],
         manualColumns,
+        aspects: IS_MAC && sortedCameraIds.every(id => pictureAspects[id])
+            ? sortedCameraIds.map(id => pictureAspects[id]) : IS_MAC ? null : undefined,
         resetKey,
         measureParent: true,
         extraResetDeps: [configFingerprint],
@@ -84,7 +87,7 @@ export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns,
                 width={width}
                 layout={layout}
                 gridConfig={gridConfig}
-                dragConfig={{ enabled: true }}
+                dragConfig={{ enabled: true, cancel: IS_MAC ? '.camera-settings-container' : undefined }}
                 resizeConfig={{ enabled: true }}
                 compactor={noCompactor}
                 {...gridHandlers}

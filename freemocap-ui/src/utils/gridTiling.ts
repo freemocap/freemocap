@@ -82,6 +82,63 @@ export function computeOptimalTiling(
     return {cols: bestCols, rows: Math.ceil(n / bestCols)};
 }
 
+/** With more videos than this, they simply go in a square grid. */
+const MAX_SHAPED_VIDEOS = 12;
+/** Average picture size another column count must gain before it replaces the usual one. */
+const CLEARLY_LARGER = 1.05;
+/** How much a grid of nothing but empty tiles would lose, so that full rows win when sizes are about equal. */
+const EMPTY_TILES_PENALTY = 0.3;
+
+/** Grid units that divide evenly over any number of columns: 12 where possible, otherwise the nearest multiple. */
+export function gridUnitsFor(cols: number): number {
+    return cols * Math.max(1, Math.round(12 / cols));
+}
+
+/** Gaps between many small tiles must not use up the space of the tiles themselves. */
+export function marginThatFits(
+    {cols, rows}: Tiling,
+    containerWidth: number,
+    containerHeight: number,
+    margin: [number, number],
+): [number, number] {
+    return [Math.min(margin[0], containerWidth / cols / 4), Math.min(margin[1], containerHeight / rows / 4)];
+}
+
+/**
+ * The usual tiling, unless the shapes of the videos make another column count show them clearly larger.
+ * More than MAX_SHAPED_VIDEOS get as many columns as rows, or one more.
+ *
+ * @param aspects Width / height of each video
+ */
+export function computeTilingForShapes(
+    aspects: number[],
+    containerWidth: number,
+    containerHeight: number,
+    margin: [number, number],
+): Tiling {
+    const n = aspects.length;
+    if (n > MAX_SHAPED_VIDEOS) return tilingFromColumns(n, Math.ceil(Math.sqrt(n)));
+    const usual = computeOptimalTiling(n, containerWidth, containerHeight, margin);
+    const score = ({cols, rows}: Tiling): number => {
+        const [marginX, marginY] = marginThatFits({cols, rows}, containerWidth, containerHeight, margin);
+        const cellW = (containerWidth - marginX * (cols - 1)) / cols;
+        const cellH = (containerHeight - marginY * (rows - 1)) / rows;
+        const size = aspects.reduce((sum, aspect) => sum + Math.min(cellW, cellH * aspect) / Math.sqrt(aspect), 0);
+        return size * (1 - EMPTY_TILES_PENALTY * (cols * rows - n) / (cols * rows));
+    };
+    let best = usual;
+    let bestScore = score(usual) * CLEARLY_LARGER;
+    for (let cols = 1; cols <= n; cols++) {
+        const tiling = tilingFromColumns(n, cols);
+        const candidate = score(tiling);
+        if (candidate > bestScore) {
+            best = tiling;
+            bestScore = candidate;
+        }
+    }
+    return best;
+}
+
 /**
  * Build a tiling from a manual column count.
  */

@@ -2,6 +2,7 @@
 import {createSlice, PayloadAction} from '@reduxjs/toolkit';
 import {
     areConfigsEqual,
+    Camera,
     CameraConfig,
     CameraBackend,
     CamerasState,
@@ -9,23 +10,37 @@ import {
     extractConfigSettings,
     reconcileDetectedCameras,
 } from './cameras-types';
-import {camerasConnectOrUpdate, closeCameras, detectCameras, pauseUnpauseCameras, recommendExposureSent,} from './cameras-thunks';
+import {camerasConnectOrUpdate, cameraSettingsSent, closeCameras, detectCameras, pauseUnpauseCameras, recommendExposureSent,} from './cameras-thunks';
 import {serverStateReceived, serverDisconnected} from '../connection/connection-slice';
 import {
     buildPersistedEntry,
     clearPersistedCameraSettings,
+    loadPersistedCameraSettings,
     PersistedCameraSettingsMap,
     savePersistedCameraSettings,
 } from './camera-settings-storage';
 import {loadFromStorage, saveToStorage} from '../../persistence';
+import {IS_MAC} from '@/utils/platform';
 
 // Persist all current camera desired configs + selection to localStorage
 function persistAllCameraSettings(state: CamerasState): void {
-    const settingsMap: PersistedCameraSettingsMap = {};
+    // On macOS, cameras that are unplugged right now keep their saved settings.
+    let settingsMap: PersistedCameraSettingsMap = {};
+    try {
+        if (IS_MAC) settingsMap = {...loadPersistedCameraSettings()};
+    } catch {
+        // Corrupt storage was cleared; the current cameras are saved again below.
+    }
     for (const camera of state.cameras) {
         settingsMap[camera.id] = buildPersistedEntry(camera.desiredConfig, camera.selected, camera.realtimeEnabled);
     }
     savePersistedCameraSettings(settingsMap);
+}
+
+function editDesiredConfig(state: CamerasState, camera: Camera, edit: Partial<CameraConfig>): void {
+    camera.desiredConfig = {...camera.desiredConfig, ...edit};
+    camera.hasConfigMismatch = !areConfigsEqual(camera.actualConfig, camera.desiredConfig);
+    state.unsentEdits[camera.id] = {...state.unsentEdits[camera.id], ...edit};
 }
 
 const initialState: CamerasState = {
@@ -35,6 +50,7 @@ const initialState: CamerasState = {
     isLoading: false,
     autoApply: true,
     filterVirtualCameras: loadFromStorage('cameras.filterVirtualCameras', true),
+    unsentEdits: {},
     error: null,
 };
 
@@ -85,9 +101,7 @@ export const cameraSlice = createSlice({
                 cam => cam.id === action.payload.cameraId
             );
             if (camera) {
-                camera.desiredConfig = { ...camera.desiredConfig, ...action.payload.config };
-                // Check if there's now a mismatch
-                camera.hasConfigMismatch = !areConfigsEqual(camera.actualConfig, camera.desiredConfig);
+                editDesiredConfig(state, camera, action.payload.config);
             }
             persistAllCameraSettings(state);
         },
@@ -102,11 +116,7 @@ export const cameraSlice = createSlice({
 
             state.cameras.forEach(camera => {
                 if (camera.id !== action.payload) {
-                    camera.desiredConfig = {
-                        ...camera.desiredConfig,
-                        ...settings
-                    };
-                    camera.hasConfigMismatch = !areConfigsEqual(camera.actualConfig, camera.desiredConfig);
+                    editDesiredConfig(state, camera, settings);
                 }
             });
             persistAllCameraSettings(state);
@@ -114,8 +124,8 @@ export const cameraSlice = createSlice({
 
         recommendExposureForAll: (state) => {
             state.cameras.forEach(camera => {
-                camera.desiredConfig = { ...camera.desiredConfig, exposure_mode: 'RECOMMEND' };
-                camera.hasConfigMismatch = !areConfigsEqual(camera.actualConfig, camera.desiredConfig);
+                if (camera.deviceInfo.manualExposure === false) return;
+                editDesiredConfig(state, camera, {exposure_mode: 'RECOMMEND'});
             });
             persistAllCameraSettings(state);
         },
@@ -136,6 +146,7 @@ export const cameraSlice = createSlice({
                     camera.index,
                     camera.name,
                 );
+                editDesiredConfig(state, camera, extractConfigSettings(defaultConfig));
                 camera.desiredConfig = defaultConfig;
                 camera.selected = true;
                 camera.realtimeEnabled = true;
@@ -174,6 +185,9 @@ export const cameraSlice = createSlice({
             })
 
             // ========== Connect Cameras ==========
+            .addCase(cameraSettingsSent, (state) => {
+                state.unsentEdits = {};
+            })
             .addCase(camerasConnectOrUpdate.pending, (state) => {
                 state.isLoading = true;
                 state.error = null;
@@ -186,8 +200,8 @@ export const cameraSlice = createSlice({
                         const camera = state.cameras.find(cam => cam.id === cameraId);
                         if (camera) {
                             camera.actualConfig = config as CameraConfig;
-                            camera.desiredConfig = { ...config as CameraConfig };
-                            camera.hasConfigMismatch = false;
+                            camera.desiredConfig = { ...config as CameraConfig, ...state.unsentEdits[cameraId] };
+                            camera.hasConfigMismatch = !areConfigsEqual(camera.actualConfig, camera.desiredConfig);
                             camera.connectionStatus = 'connected';
                         }
                     }
@@ -196,7 +210,8 @@ export const cameraSlice = createSlice({
             })
             .addCase(camerasConnectOrUpdate.rejected, (state, action) => {
                 state.isLoading = false;
-                state.error = action.error.message || 'Failed to connect to cameras';
+                // Rejected with a value: the cameras were closed while this waited, so nothing was sent.
+                if (!action.meta.rejectedWithValue) state.error = action.error.message || 'Failed to connect to cameras';
             })
 
 

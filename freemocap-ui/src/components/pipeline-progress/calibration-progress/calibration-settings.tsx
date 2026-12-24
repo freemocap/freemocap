@@ -139,7 +139,7 @@ const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
               className="flex flex-row pos-rel gap-1 items-center"
             >
               <IconButton
-                icon="explainer-icon"
+                icon="help-icon"
                 className="button sm"
                 onClick={toggleTooltip}
                 tooltip

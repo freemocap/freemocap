@@ -21,6 +21,7 @@ interface PromptTooltipProps {
   buttonType?: string;
   buttonIcon?: string;
   onButtonClick?: () => void;
+  secondButton?: {text: string; onClick: () => void};
   onClose?: () => void;
   __floatingOnboardingUnmount?: () => void;
   position?: TooltipPosition;
@@ -43,6 +44,7 @@ const PromptTooltip: React.FC<PromptTooltipProps> = ({
   buttonType = "",
   buttonIcon = "",
   onButtonClick = () => {},
+  secondButton,
   onClose = () => {},
   __floatingOnboardingUnmount = () => {},
   position = "pos-right",
@@ -129,6 +131,15 @@ const PromptTooltip: React.FC<PromptTooltipProps> = ({
               iconClass={buttonIcon}
               buttonType={buttonType}
               onClick={onButtonClick}
+              className="flex-1 bg-primary externallink tertiary full-width flex-inline text-left items-center full-width justify-center"
+            />
+          </div>
+        )}
+        {secondButton && (
+          <div className="tooltip-button-holder flex flex-row flex-1 items-center gap-1 fit-content w-full min-w-full">
+            <ButtonSm
+              text={secondButton.text}
+              onClick={secondButton.onClick}
               className="flex-1 bg-primary externallink tertiary full-width flex-inline text-left items-center full-width justify-center"
             />
           </div>

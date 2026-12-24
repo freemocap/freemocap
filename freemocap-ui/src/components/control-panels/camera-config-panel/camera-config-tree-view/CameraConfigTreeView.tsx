@@ -1,8 +1,9 @@
-import React, {useEffect} from "react";
+import React, {useEffect, useRef} from "react";
 
 import {CameraTreeItem} from "./CameraTreeItem";
 import {NoCamerasPlaceholder} from "./NoCamerasPlaceholder";
 import {CameraHeaderActions} from "./CameraHeaderActions";
+import {subscribeToCameraDeviceChanges} from "./camera-device-change";
 import {
     Camera,
     detectCameras,
@@ -14,8 +15,10 @@ import {
     useAppDispatch,
     useAppSelector
 } from "@/store";
+import {selectIsAnyRecording} from "@/store/slices/recording/recording-slice";
 import {useServer} from "@/services/server/ServerContextProvider";
 import {useTranslation} from 'react-i18next';
+import {IS_MAC} from '@/utils/platform';
 import {cameraBackendSelected} from '@/store/slices/cameras/cameras-slice';
 import {CameraBackend} from '@/store/slices/cameras/cameras-types';
 
@@ -29,14 +32,47 @@ export const CameraConfigTreeView: React.FC = () => {
     const cameras = useAppSelector(selectCameras);
     const isLoading = useAppSelector(selectIsLoading);
     const connectedCameras = useAppSelector(selectConnectedCameras);
+    const isRecording = useAppSelector(selectIsAnyRecording);
     const isPaused = useAppSelector(selectIsPaused);
+    const cameraLossId = useAppSelector(state => state.connection.cameraLoss?.id ?? null);
     const filterVirtualCameras = useAppSelector(selectFilterVirtualCameras);
+
+    const autoDetectStateRef = useRef({
+        isConnected,
+        isRecording,
+        isLoading,
+        filterVirtualCameras,
+    });
+    autoDetectStateRef.current = {
+        isConnected,
+        isRecording,
+        isLoading,
+        filterVirtualCameras,
+    };
 
     useEffect(() => {
         if (isConnected && cameras.length === 0) {
             dispatch(detectCameras({filterVirtual: filterVirtualCameras}));
         }
     }, [isConnected, cameras.length, dispatch, filterVirtualCameras]);
+
+    // The server can notice a lost camera that macOS never reports as unplugged.
+    useEffect(() => {
+        if (cameraLossId !== null && !isRecording) {
+            dispatch(detectCameras({filterVirtual: autoDetectStateRef.current.filterVirtualCameras}));
+        }
+    }, [cameraLossId, isRecording, dispatch]);
+
+    useEffect(() => subscribeToCameraDeviceChanges({
+        target: IS_MAC ? navigator.mediaDevices : undefined,
+        canAutoDetect: () => {
+            const state = autoDetectStateRef.current;
+            return state.isConnected && !state.isRecording && !state.isLoading;
+        },
+        onDetect: () => {
+            dispatch(detectCameras({filterVirtual: autoDetectStateRef.current.filterVirtualCameras}));
+        },
+    }), [dispatch]);
 
     return (
         <div data-onboarding="camera:camera-panel" className="camera-config-sidebar-panel flex flex-col flex-1 bg-middark br-2 p-1 min-h-0 order-1">

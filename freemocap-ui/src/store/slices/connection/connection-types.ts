@@ -17,10 +17,22 @@ export interface RealtimePipelineSnapshot {
     alive: boolean;
 }
 
+/** What the server did about disconnected cameras; cleared once cameras are connected again. */
+export interface CameraLoss {
+    id: string;
+    lost_cameras: Record<string, string>;
+    remaining_camera_ids: string[];
+    recording_continues: boolean;
+    saved_recording_path: string | null;
+    recording_error: string | null;
+    restart_error: string | null;
+}
+
 /** The `state` payload of an APP_STATE message. */
 export interface AppStateSnapshot {
     camera_groups: Record<string, CameraGroupSnapshot>;
     realtime_pipelines: RealtimePipelineSnapshot[];
+    camera_loss?: CameraLoss | null;
 }
 
 /** Full APP_STATE websocket message: the server's authoritative observed state,
@@ -40,4 +52,6 @@ export interface ConnectionState {
     serverPid: number | null;
     cameraGroups: CameraGroupSnapshot[];
     realtimePipelines: RealtimePipelineSnapshot[];
+    cameraLoss: CameraLoss | null;
+    dismissedCameraLossId: string | null;
 }

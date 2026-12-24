@@ -1,12 +1,149 @@
 /* CALIBRATION PROGRESS COLUMNS */
-.dropdown-container.calibration-source-menu {
-  left: auto;
-  right: 0;
-  width: 320px;
-  max-width: min(360px, 80vw);
-  background: var(--color-surface-raised);
-  border-color: var(--color-border-control);
+.calibration-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.calibration-panel-header,
+.calibration-panel-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 4px;
+}
+
+.calibration-panel-header {
+  flex-wrap: wrap;
+}
+
+.calibration-panel-header > :last-child,
+.calibration-panel-row > :last-child {
+  margin-left: auto;
+}
+
+.calibration-panel-title {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.calibration-panel-muted {
+  color: var(--color-text-help);
+}
+
+.calibration-panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border-hairline);
+}
+
+.calibration-panel-section > .calibration-panel-muted {
+  padding: 0 4px;
+}
+
+.calibration-panel .setting-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  padding: 0 4px;
+}
+
+.calibration-panel-actions {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.calibration-panel-actions > .button {
+  flex: 1 1 110px;
+  max-width: none;
+  justify-content: center;
+}
+
+.button.sm.calibration-panel-button {
+  border: 1px solid var(--color-border-control);
+  cursor: pointer;
+}
+
+.calibration-picker {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 4px;
+}
+
+.calibration-picker-current {
+  display: flex;
+  flex: 1 1 130px;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.calibration-picker-name {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calibration-menu {
+  position: absolute;
   z-index: 111;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  padding: 4px;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-control);
+  border-radius: 6px;
+}
+
+.calibration-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.calibration-menu-item > svg {
+  flex: none;
+}
+
+.calibration-menu-item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.calibration-menu-item:not(:disabled):hover,
+.calibration-menu-item:focus-visible {
+  background: var(--color-bg-elevated);
+}
+
+.calibration-menu-item:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
 }
 
 .calibration-progress-columns {
@@ -64,4 +201,10 @@
 
 .calibration-header-shimmer {
   animation: shimmer-text 9s ease-in-out infinite;
+}
+
+.recording-location {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

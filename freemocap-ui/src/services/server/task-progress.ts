@@ -53,7 +53,9 @@ export function applyTaskSnapshot(
         if (task.task_type === PipelineType.MOCAP) {
             dispatch({type: 'mocap/posthocProgressReceived', payload: task.progress});
         } else {
-            dispatch({type: 'calibration/calibrationPipelineProgressReceived', payload: task.progress});
+            // The server gives a stopped task the phase 'failed'; stopping is not an error.
+            dispatch({type: 'calibration/calibrationPipelineProgressReceived',
+                payload: task.status === 'cancelled' ? {...task.progress, phase: 'cancelled'} : task.progress});
         }
     }
 }

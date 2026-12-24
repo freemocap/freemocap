@@ -9,9 +9,10 @@ interface AnchoredInfoProps {
     text: ReactNode;
     imageSrc?: string;
     link?: {label: string; url: string};
+    secondLink?: {label: string; url: string};
 }
 
-export default function AnchoredInfo({title, text, imageSrc, link}: AnchoredInfoProps) {
+export default function AnchoredInfo({title, text, imageSrc, link, secondLink}: AnchoredInfoProps) {
     const id = useId();
     const trigger = useRef<HTMLSpanElement>(null);
     const popupClass = 'anchored-info-' + id.replace(/[^a-zA-Z0-9]/g, '');
@@ -34,10 +35,11 @@ export default function AnchoredInfo({title, text, imageSrc, link}: AnchoredInfo
     const enter = () => {if(timer.current) clearTimeout(timer.current); timer.current = null; setHovered(true);};
 
     return <span ref={trigger} id={id} className="pos-rel flex" style={{flexShrink: 0}} onMouseEnter={enter}>
-        <IconButton icon="explainer-icon" ariaLabel={title} className={`icon-size-25 ${pinned ? 'activated' : ''}`} onClick={() => setPinned(true)}/>
+        <IconButton icon="help-icon" ariaLabel={title} className={`icon-size-25 ${pinned ? 'activated' : ''}`} onClick={() => setPinned(true)}/>
         {(hovered || pinned) && <FloatingOnboarding zIndex={10000} target={`[id="${id}"]`}>
                 <PromptTooltip show onClick={() => setPinned(true)} onMouseEnter={enter} title={title} text={text} image={!!imageSrc} imageSrc={imageSrc}
                     position="pos-right" className={popupClass} button={!!link} buttonText={link?.label} onButtonClick={() => {if(link) window.open(link.url, '_blank');}}
+                    secondButton={secondLink && {text: secondLink.label, onClick: () => window.open(secondLink.url, '_blank')}}
                     onClose={() => {setPinned(false); setHovered(false);}}/>
         </FloatingOnboarding>}
     </span>;

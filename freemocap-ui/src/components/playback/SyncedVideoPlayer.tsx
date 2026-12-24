@@ -1,4 +1,4 @@
-import React, {useMemo} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import ReactGridLayout, {noCompactor} from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
@@ -6,6 +6,8 @@ import {useTranslation} from 'react-i18next';
 import type {PlaybackController} from './usePlaybackController';
 import {ZoomableVideoTile} from './ZoomableVideoTile';
 import {useGridLayout} from '@/hooks/useGridLayout';
+import {IS_MAC} from '@/utils/platform';
+import {sortByCamera} from '@/utils/cameraOrder';
 
 interface VideoEntry {
     videoId: string;
@@ -42,7 +44,17 @@ export const SyncedVideoPlayer: React.FC<SyncedVideoPlayerProps> = ({
         setFrameOverlayRef,
     } = controller;
 
-    const videoIds = useMemo(() => videos.map(v => v.videoId), [videos]);
+    const videoIds = useMemo(() => {
+        const ids = videos.map(v => v.videoId);
+        return IS_MAC ? sortByCamera(ids) : ids;
+    }, [videos]);
+
+    const [aspects, setAspects] = useState<Record<string, number>>({});
+    const handleAspect = useCallback((videoId: string, aspect: number): void => {
+        setAspects(known => known[videoId] === aspect ? known : {...known, [videoId]: aspect});
+    }, []);
+    // Videos open one after another: wait for all of them instead of rearranging for each.
+    const shapesKnown = videoIds.some(id => aspects[id]) && videoIds.every(id => aspects[id] || erroredVideos.has(id));
 
     const {
         containerRef,
@@ -54,6 +66,7 @@ export const SyncedVideoPlayer: React.FC<SyncedVideoPlayerProps> = ({
         itemIds: videoIds,
         margin: [2, 2],
         manualColumns,
+        aspects: shapesKnown ? videoIds.map(id => aspects[id] ?? 16 / 9) : IS_MAC ? null : undefined,
         resetKey,
         measureParent: true,
     });
@@ -98,6 +111,7 @@ export const SyncedVideoPlayer: React.FC<SyncedVideoPlayerProps> = ({
                             showOverlays={settings.showOverlays}
                             hasError={erroredVideos.has(video.videoId)}
                             setVideoRef={setVideoRef}
+                            onAspect={IS_MAC ? handleAspect : undefined}
                             setFrameOverlayRef={setFrameOverlayRef}
                         />
                     </div>

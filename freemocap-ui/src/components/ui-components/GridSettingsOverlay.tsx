@@ -10,6 +10,7 @@ import ValueSelector from "@/components/ui-components/ValueSelector";
 import IconButton from "@/components/ui-components/IconButton";
 import SegmentedControl from "@/components/ui-components/SegmentedControl";
 import { Row } from "@/components/ui-components/Row";
+import {IS_MAC} from "@/utils/platform";
 
 interface GridSettingsOverlayProps {
   settings: CameraSettings;
@@ -110,7 +111,7 @@ export const GridSettingsOverlay: React.FC<GridSettingsOverlayProps> = ({
                   <p className="text bg">{t("gridColumns")}</p>
                   <p className="text sm text-gray">
                     {isAuto
-                      ? `Auto: ${autoColumns} Columns`
+                      ? IS_MAC ? "Auto: fits the videos" : `Auto: ${autoColumns} Columns`
                       : "Enter any positive number"}
                   </p>
                 </div>

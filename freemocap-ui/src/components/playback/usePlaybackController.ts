@@ -1,4 +1,6 @@
 import {BrowserVideo, type VideoEntry} from '@/services/recording/browser-video';
+import {spreadConnections} from '@/services/recording/video-connections';
+import {IS_MAC} from '@/utils/platform';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {PlaybackSettings} from './SyncedVideoPlayer';
 import {PlaybackLabel} from '@/services/recording/playback-label';
@@ -54,10 +56,10 @@ export function usePlaybackController({videos, recordingId, recordingParentDirec
         if (source && !source[1].valid) {fail(new Error('Video group has incompatible frame counts. See recording resource errors.')); return;}
         if (videosRef.current.some(video => !elements.current.has(video.videoId))) return;
         let active = true;
-        const opened = videosRef.current.map(video => {
+        const opened = videosRef.current.map((video, index) => {
             const element = elements.current.get(video.videoId);
             if (!element) throw new Error(`Missing video element: ${video.filename}`);
-            return new BrowserVideo(element, video.streamUrl, duration, fail);
+            return new BrowserVideo(element, IS_MAC ? spreadConnections(video.streamUrl, index) : video.streamUrl, duration, fail);
         });
         players.current = opened;
         const start = currentFrameRef.current / fps;

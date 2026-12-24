@@ -193,12 +193,14 @@ export const RecordingBrowser: React.FC<RecordingBrowserProps> = ({
   const fetchRecordings = useCallback(
     async (directoryOverride?: string) => {
       const targetDirectory = directoryOverride ?? baseDirectory;
+      setError(null);
       try {
         await dispatch(
           fetchAllRecordings({ recordingParentDirectory: targetDirectory }),
         ).unwrap();
       } catch (e) {
-        setError(String(e));
+        // Redux passes errors on as plain objects.
+        setError(`Could not load recordings: ${(e as {message?: string}).message ?? e}`);
       }
     },
     [dispatch, baseDirectory],
@@ -455,7 +457,7 @@ export const RecordingBrowser: React.FC<RecordingBrowserProps> = ({
       {/* </div> */}
 
       {error && (
-        <p className="pl-2 flex flex-row text md tagtext-error">{error}</p>
+        <p className="pl-2 flex flex-row text md text-error">{error}</p>
       )}
 
       {/* Header + list wrapper */}

@@ -11,6 +11,8 @@ import type {PlaywrightTestConfig} from "@playwright/test";
  */
 const config: PlaywrightTestConfig = {
     testDir: "./e2e",
+    // These need a running app and their own screenshot settings: npm run test:harness.
+    testIgnore: ["**/ui-refactor-*.spec.ts"],
     /* Maximum time one test can run for. */
     timeout: 30 * 1000,
     expect: {

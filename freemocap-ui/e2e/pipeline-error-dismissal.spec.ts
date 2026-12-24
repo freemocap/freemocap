@@ -69,6 +69,14 @@ test('dismissed calibration error does not reappear when another pipeline starts
             applyTaskSnapshot({server_instance_id: server, revision: 4, recording_owners: [], tasks: [failedCal, failedCal2]}, beforeRehydrate, store.dispatch);
             assert(store.getState().calibration.error === null, 'Dismissed failure reappeared after rehydration');
 
+            // 7. Stopping a calibration is not an error.
+            const stoppable = {...runningCal, task_id: 'cal-3'};
+            applyTaskSnapshot({server_instance_id: server, revision: 5, recording_owners: [], tasks: [stoppable]}, store.getState().pipelines, store.dispatch);
+            applyTaskSnapshot({server_instance_id: server, revision: 6, recording_owners: [], tasks: [{...stoppable, status: 'cancelled' as const,
+                progress: {phase: 'failed', progress_fraction: null, detail: 'Stopped by user'}}]}, store.getState().pipelines, store.dispatch);
+            assert(store.getState().calibration.error === null, 'Stopping a calibration showed an error');
+            assert(!store.getState().calibration.isLoading, 'A stopped calibration still counts as loading');
+
             document.getElementById('result')!.textContent = 'passed';
         `},
         bundle: true, write: false, format: 'esm', alias: {'@': path.resolve('src')}, loader: {'.yaml': 'text'},

@@ -61,6 +61,13 @@ export function getBaseDataFolder(): string {
     return getDefaultBaseDataFolder();
 }
 
+/** Where file pickers for calibrations open: the server saves a copy of every successful calibration here. */
+export function getCalibrationPickerFolder(): string {
+    const base = getBaseDataFolder();
+    const calibrations = path.join(base, 'calibrations');
+    return fs.existsSync(calibrations) ? calibrations : base;
+}
+
 /** Persist the user's chosen base data folder. */
 export function setBaseDataFolder(dir: string): void {
     if (typeof dir !== 'string' || dir.trim().length === 0) {

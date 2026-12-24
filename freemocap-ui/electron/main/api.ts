@@ -11,7 +11,7 @@ import pkg from 'electron-updater';
 import path from 'node:path';
 import fs from 'node:fs';
 import {APP_PATHS} from './app-paths';
-import {getBaseDataFolder, setBaseDataFolder, resetBaseDataFolder} from './base-folder';
+import {getBaseDataFolder, getCalibrationPickerFolder, setBaseDataFolder, resetBaseDataFolder} from './base-folder';
 
 const { autoUpdater } = pkg;
 
@@ -272,6 +272,7 @@ export const api = t.router({
         selectTomlFile: t.procedure
             .mutation(async () => {
                 const result = await dialog.showOpenDialog({
+                    defaultPath: getCalibrationPickerFolder(),
                     properties: ['openFile'],
                     filters: [
                         { name: 'TOML Files', extensions: ['toml'] },

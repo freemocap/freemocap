@@ -22,6 +22,10 @@ test.beforeEach(async ({page}) => {
                 <div id="edge" style={{position:'absolute',right:8,top:8}}>
                     <AnchoredInfo title="Setup help" text={<><p>{'Long setup instructions. '.repeat(35)}</p><button>Help action</button></>}/>
                 </div>
+                <div style={{position:'absolute',left:20,top:20}}>
+                    <AnchoredInfo title="Two links" text="Help" link={{label: 'Download', url: 'https://links.test/download'}}
+                        secondLink={{label: 'Purchase', url: 'https://links.test/purchase'}}/>
+                </div>
                 <div id="cover" style={{position:'absolute',left:80,top:240,width:500,height:180,background:'red',zIndex:2147483647}}/>
             </React.StrictMode>);
         `}});
@@ -106,4 +110,24 @@ test('help opened inside a modal paints above the modal and follows its anchor',
     const initial = await tip.boundingBox();
     await page.locator('#clip').evaluate(el => {el.style.top = '100px';});
     await expect.poll(async () => (await tip.boundingBox())!.y).toBeLessThan(initial!.y - 50);
+});
+
+test('a hint leaves with the mouse after its button was clicked', async ({page}) => {
+    const button = page.getByRole('button', {name: 'Hover me'});
+    const tip = page.locator('.tooltip-container').filter({hasText: 'Button help outside'});
+    await button.click();
+    await expect(button).toBeFocused();
+    await expect(tip).toBeVisible();
+    await page.mouse.move(20, 20);
+    await expect(tip).toBeHidden();
+});
+
+test('a second link sits below the first and opens its own page', async ({page}) => {
+    await page.evaluate(() => {window.open = url => {(window as unknown as {opened: unknown}).opened = url; return null;};});
+    await page.getByRole('button', {name: 'Two links'}).click();
+    const first = page.getByRole('button', {name: 'Download'});
+    const second = page.getByRole('button', {name: 'Purchase'});
+    expect((await second.boundingBox())!.y).toBeGreaterThan((await first.boundingBox())!.y);
+    await second.click();
+    expect(await page.evaluate(() => (window as unknown as {opened: unknown}).opened)).toBe('https://links.test/purchase');
 });

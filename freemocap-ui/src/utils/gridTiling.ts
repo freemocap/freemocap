@@ -82,6 +82,47 @@ export function computeOptimalTiling(
     return {cols: bestCols, rows: Math.ceil(n / bestCols)};
 }
 
+/** Column counts that divide the 12 units of the grid without leaving an empty strip. */
+const FULL_WIDTH_COLUMNS = [1, 2, 3, 4, 6, 12];
+/** Average picture size another column count must gain before it replaces the usual one. */
+const CLEARLY_LARGER = 1.05;
+/** How much a grid of nothing but empty tiles would lose, so that full rows win when sizes are about equal. */
+const EMPTY_TILES_PENALTY = 0.3;
+
+/**
+ * The usual tiling, unless the shapes of the videos make another column count show them clearly larger.
+ *
+ * @param aspects Width / height of each video
+ */
+export function computeTilingForShapes(
+    aspects: number[],
+    containerWidth: number,
+    containerHeight: number,
+    margin: [number, number],
+): Tiling {
+    const n = aspects.length;
+    const usual = computeOptimalTiling(n, containerWidth, containerHeight, margin);
+    const score = ({cols, rows}: Tiling): number => {
+        const cellW = (containerWidth - margin[0] * (cols - 1)) / cols;
+        const cellH = (containerHeight - margin[1] * (rows - 1)) / rows;
+        if (cellW < 80 || cellH < 60) return 0;
+        const size = aspects.reduce((sum, aspect) => sum + Math.min(cellW, cellH * aspect) / Math.sqrt(aspect), 0);
+        return size * (1 - EMPTY_TILES_PENALTY * (cols * rows - n) / (cols * rows));
+    };
+    let best = usual;
+    let bestScore = score(usual) * CLEARLY_LARGER;
+    for (const cols of FULL_WIDTH_COLUMNS) {
+        if (cols > n) break;
+        const tiling = tilingFromColumns(n, cols);
+        const candidate = score(tiling);
+        if (candidate > bestScore) {
+            best = tiling;
+            bestScore = candidate;
+        }
+    }
+    return best;
+}
+
 /**
  * Build a tiling from a manual column count.
  */

@@ -34,10 +34,9 @@ test.beforeAll(async () => {
             return <ServerContext.Provider value={server}><StreamingViewPage/></ServerContext.Provider>;
         }
         function Playback() {
-            const [resetKey, setResetKey] = useState(0); window.resetPlayback = () => setResetKey(resetKey + 1);
             const videos = Object.keys(window.cameras).map(id => ({videoId: id, filename: id + '_a_rather_long_recording_name.mp4', streamUrl: ''}));
             const controller = {settings: {showOverlays: true}, allReady: true, videosReady: videos.length, erroredVideos: new Set(window.broken ?? []), setVideoRef: none, setFrameOverlayRef: none};
-            return <div style={{width: '100%', height: '100%'}}><SyncedVideoPlayer videos={videos} manualColumns={null} resetKey={resetKey} rearrangeKey={0} controller={controller}/></div>;
+            return <div style={{width: '100%', height: '100%'}}><SyncedVideoPlayer videos={videos} manualColumns={null} resetKey={0} controller={controller}/></div>;
         }
         createRoot(document.getElementById('root')).render(<Provider store={store}>
             <main style={{display: 'flex', height: '100vh', paddingTop: 40, boxSizing: 'border-box'}}>{window.screen_ === 'playback' ? <Playback/> : <Streaming/>}</main></Provider>);
@@ -84,30 +83,21 @@ const tiles = (page: Page) => page.evaluate(() => [...document.querySelectorAll(
     const {x, y, width: w, height: h} = tile.getBoundingClientRect(); return {x, y, w, h};
 }));
 
-async function expectTidy(page: Page, aspects: number[], frame = 4): Promise<void> {
+/** Equal tiles in straight columns that fill the space, cameras in order from top left to bottom right. */
+async function expectGrid(page: Page, columns?: number): Promise<void> {
     await settle(page);
-    const boxes = await tiles(page);
-    expect(boxes).toHaveLength(aspects.length);
+    const boxes = await tiles(page), [first] = boxes;
     const space = (await page.locator('.react-grid-layout').locator('..').boundingBox())!;
+    const found = boxes.filter(box => Math.abs(box.y - first.y) < 1).length;
+    if (columns) expect(found).toBe(columns);
     boxes.forEach((box, index) => {
-        // Whole pixels leave at most a hairline beside a picture.
-        expect(Math.abs((box.h - frame) * aspects[index] - (box.w - frame)), `video ${index} fills its tile`).toBeLessThan(3);
-        expect(box.x).toBeGreaterThan(space.x - 1); expect(box.y).toBeGreaterThan(space.y - 1);
-        expect(box.x + box.w).toBeLessThan(space.x + space.width + 1); expect(box.y + box.h).toBeLessThan(space.y + space.height + 1);
-        for (const other of boxes.slice(index + 1)) {
-            expect(box.x + box.w <= other.x + 1 || other.x + other.w <= box.x + 1 || box.y + box.h <= other.y + 1 || other.y + other.h <= box.y + 1, 'videos do not overlap').toBe(true);
-        }
+        expect(Math.abs(box.w - first.w) < 2 && Math.abs(box.h - first.h) < 2, `tile ${index} has the same size`).toBe(true);
+        expect(Math.abs(box.x - boxes[index % found].x)).toBeLessThan(2);
+        expect(Math.abs(box.y - first.y - Math.floor(index / found) * (first.h + (boxes[found] ? boxes[found].y - first.y - first.h : 0)))).toBeLessThan(4);
+        if (index % found) expect(box.x).toBeGreaterThanOrEqual(boxes[index - 1].x + first.w - 1);
     });
-}
-
-/** Cameras read left to right, then top to bottom, and are close in size. */
-async function expectOrdered(page: Page): Promise<void> {
-    const boxes = await tiles(page), areas = boxes.map(({w, h}) => (w - 4) * (h - 4));
-    boxes.slice(1).forEach((next, index) => {
-        const box = boxes[index];
-        expect(next.y >= box.y + box.h - 1 || next.x >= box.x + box.w - 1, `camera ${index + 1} follows ${index}`).toBe(true);
-    });
-    expect(Math.max(...areas) / Math.min(...areas)).toBeLessThan(1.55);
+    expect(first.w * found).toBeGreaterThan(space.width * 0.95);
+    expect(first.h * Math.ceil(boxes.length / found)).toBeGreaterThan(space.height * 0.95);
 }
 
 async function drag(page: Page, from: {x: number; y: number}, to: {x: number; y: number}): Promise<void> {
@@ -117,77 +107,30 @@ async function drag(page: Page, from: {x: number; y: number}, to: {x: number; y:
 }
 const middle = (box: {x: number; y: number; w: number; h: number}) => ({x: box.x + box.w / 2, y: box.y + box.h / 2});
 
-test('rotating, unplugging and adding cameras keeps every video whole, in view and on the same canvas', async ({page}) => {
+test('rotating, unplugging and adding cameras keeps an even grid and the same canvases', async ({page}) => {
     await open(page, {a: L, b: L, c: L});
-    await expectTidy(page, [L, L, L]);
+    await expectGrid(page, 1);
     await page.evaluate(() => document.querySelectorAll('canvas').forEach((canvas, index) => {canvas.dataset.original = String(index);}));
     for (const aspects of [[P, L, L], [P, P, L], [P, P, P], [L, P, P], [P, L, P], [L, L, L]]) {
         await page.evaluate(([a, b, c]) => (window as any).setCameras({a, b, c}), aspects);
-        await expectTidy(page, aspects);
-        await expectOrdered(page);
+        await expectGrid(page, aspects.every(aspect => aspect === P) ? 3 : undefined);
     }
     // A replaced canvas would restart the camera's picture.
     expect(await page.locator('canvas[data-original]').count()).toBe(3);
     await page.evaluate(([P]) => (window as any).setCameras({a: P, c: P}), [P]);
-    await expectTidy(page, [P, P]);
+    await expectGrid(page, 2);
     await page.evaluate(([L, P]) => (window as any).setCameras({a: P, b: L, c: P, d: L, e: 4 / 3}), [L, P]);
-    await expectTidy(page, [P, L, P, L, 4 / 3]);
+    await expectGrid(page);
     await page.setViewportSize({width: 1000, height: 700});
-    await expectTidy(page, [P, L, P, L, 4 / 3]);
+    await expectGrid(page);
 });
 
-test('dropping a video on another swaps them, survives rotation, and Reset undoes it', async ({page}) => {
+test('dropping a video on another swaps them', async ({page}) => {
     await open(page, {a: P, b: P, c: P});
     const before = await tiles(page);
     await drag(page, middle(before[0]), middle(before[2]));
     const swapped = await tiles(page);
     expect(swapped[0]).toEqual(before[2]); expect(swapped[2]).toEqual(before[0]); expect(swapped[1]).toEqual(before[1]);
-    await page.evaluate(([L, P]) => (window as any).setCameras({a: L, b: P, c: P}), [L, P]);
-    await expectTidy(page, [L, P, P]);
-    await page.evaluate(([P]) => (window as any).setCameras({a: P, b: P, c: P}), [P]);
-    await settle(page);
-    const [a, , c] = await tiles(page);
-    expect([a.x, a.y] > [c.x, c.y] || a.y > c.y || a.x > c.x).toBe(true);
-    await page.getByTitle('Grid settings').first().click();
-    await page.getByRole('button', {name: 'Reset', exact: true}).click();
-    await settle(page);
-    expect(await tiles(page)).toEqual(before);
-});
-
-test('Rearrange steps through other arrangements and comes back to the first', async ({page}) => {
-    await open(page, {a: P, b: P, c: P});
-    const first = JSON.stringify(await tiles(page)), seen = [first];
-    await page.getByTitle('Grid settings').first().click();
-    for (let step = 0; step < 6; step++) {
-        await page.getByRole('button', {name: 'Rearrange videos'}).click();
-        await expectTidy(page, [P, P, P]);
-        await expectOrdered(page);
-        const now = JSON.stringify(await tiles(page));
-        if (now === first) break;
-        expect(seen).not.toContain(now);
-        seen.push(now);
-    }
-    expect(seen.length).toBeGreaterThan(1);
-    expect(JSON.stringify(await tiles(page))).toBe(first);
-    // A chosen arrangement gives way when a camera is rotated.
-    await page.getByRole('button', {name: 'Rearrange videos'}).click();
-    await page.evaluate(([L, P]) => (window as any).setCameras({a: L, b: P, c: P}), [L, P]);
-    await expectTidy(page, [L, P, P]);
-});
-
-test('a small nudge puts the video back, and resizing keeps all videos in view', async ({page}) => {
-    await open(page, {a: L, b: P, c: P, d: L});
-    const before = await tiles(page), start = middle(before[1]);
-    await drag(page, start, {x: start.x + 12, y: start.y + 9});
-    expect(await tiles(page)).toEqual(before);
-    const handle = (await page.locator('.react-grid-item').first().locator('.react-resizable-handle').boundingBox())!;
-    const grip = {x: handle.x + handle.width / 2, y: handle.y + handle.height / 2};
-    await drag(page, grip, {x: grip.x + 120, y: grip.y + 90});
-    const resized = await tiles(page), space = (await page.locator('.react-grid-layout').locator('..').boundingBox())!;
-    expect(resized).not.toEqual(before);
-    for (const box of resized) expect(box.x + box.w <= space.x + space.width + 1 && box.y + box.h <= space.y + space.height + 1).toBe(true);
-    await page.evaluate(([L, P]) => (window as any).setCameras({a: P, b: P, c: P, d: L}), [L, P]);
-    await expectTidy(page, [P, P, P, L]);
 });
 
 test('camera settings open whole from a narrow tile', async ({page}) => {
@@ -222,7 +165,8 @@ test('playback follows the shape of the videos once all are open, even if one is
     await report(0, 720, 1280); await report(1, 1280, 720); await settle(page);
     expect(await tiles(page)).toEqual(waiting);
     await report(2, 720, 1280);
-    await expectTidy(page, [P, L, P, L], 0);
+    await expectGrid(page);
+    await report(1, 720, 1280); await expectGrid(page);
 });
 
 test('playback puts camera 10 after camera 2', async ({page}) => {
@@ -232,12 +176,10 @@ test('playback puts camera 10 after camera 2', async ({page}) => {
     expect(two.y < ten.y || two.x < ten.x).toBe(true);
 });
 
-test('other systems keep the original grid', async ({page}) => {
+test('other systems ignore the shapes of the videos', async ({page}) => {
     await open(page, {a: P, b: P, c: P}, {platform: 'Win32'});
-    const boxes = await tiles(page);
-    expect(new Set(boxes.map(box => `${Math.round(box.w)}x${Math.round(box.h)}`)).size).toBe(1);
-    // Equal cells, whatever shape the videos have.
-    expect(Math.abs(boxes[0].w / boxes[0].h - P)).toBeGreaterThan(0.1);
-    await page.getByTitle('Grid settings').first().click();
-    await expect(page.getByRole('button', {name: 'Rearrange videos'})).toHaveCount(0);
+    const before = await tiles(page);
+    await page.evaluate(([L]) => (window as any).setCameras({a: L, b: L, c: L}), [L]);
+    await settle(page);
+    expect(await tiles(page)).toEqual(before);
 });

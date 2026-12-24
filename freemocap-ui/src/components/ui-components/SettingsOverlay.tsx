@@ -12,7 +12,6 @@ import IconButton from "@/components/ui-components/IconButton";
 import ValueSelector from "@/components/ui-components/ValueSelector";
 import SegmentedControl from "@/components/ui-components/SegmentedControl";
 import { Row } from "@/components/ui-components/Row";
-import {RearrangeVideosButtons} from "@/components/ui-components/RearrangeVideosButtons";
 import {IS_MAC} from "@/utils/platform";
 import { useRealtimePipelineSync } from "@/hooks/useRealtimePipelineSync";
 
@@ -21,14 +20,12 @@ interface SettingsOverlayProps {
   settings: CameraSettings;
   onSettingsChange: (partial: Partial<CameraSettings>) => void;
   onResetLayout: () => void;
-  onRearrange: () => void;
 }
 
 export const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
   settings,
   onSettingsChange,
   onResetLayout,
-  onRearrange,
 }) => {
   const { connectedCameraIds } = useServer();
   const { t } = useTranslation();
@@ -156,11 +153,6 @@ export const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
               max={12}
               onChange={handleColumnsChange}
             />
-
-            {IS_MAC && <RearrangeVideosButtons
-              onRearrange={() => {if (!isAuto) handleAutoChange(true); else onRearrange();}}
-              onReset={() => {if (!isAuto) handleAutoChange(true); onResetLayout();}}
-            />}
 
           
           </div>

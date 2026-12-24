@@ -6,10 +6,7 @@ import {useTranslation} from 'react-i18next';
 import type {PlaybackController} from './usePlaybackController';
 import {ZoomableVideoTile} from './ZoomableVideoTile';
 import {useGridLayout} from '@/hooks/useGridLayout';
-import {useVideoTiles} from '@/hooks/useVideoTiles';
 import {IS_MAC} from '@/utils/platform';
-
-const NO_ASPECTS: Record<string, number> = {};
 
 interface VideoEntry {
     videoId: string;
@@ -26,7 +23,6 @@ interface SyncedVideoPlayerProps {
     videos: VideoEntry[];
     manualColumns: number | null;
     resetKey: number;
-    rearrangeKey: number;
     controller: PlaybackController;
 }
 
@@ -34,7 +30,6 @@ export const SyncedVideoPlayer: React.FC<SyncedVideoPlayerProps> = ({
     videos,
     manualColumns,
     resetKey,
-    rearrangeKey,
     controller,
 }) => {
     const {t} = useTranslation();
@@ -54,36 +49,27 @@ export const SyncedVideoPlayer: React.FC<SyncedVideoPlayerProps> = ({
         return IS_MAC ? ids.sort((a, b) => a.localeCompare(b, undefined, {numeric: true})) : ids;
     }, [videos]);
 
-    const [aspects, setAspects] = useState(NO_ASPECTS);
+    const [aspects, setAspects] = useState<Record<string, number>>({});
     const handleAspect = useCallback((videoId: string, aspect: number): void => {
         setAspects(known => known[videoId] === aspect ? known : {...known, [videoId]: aspect});
     }, []);
     // Videos open one after another: wait for all of them instead of rearranging for each.
-    const shapesKnown = videoIds.every(id => aspects[id] || erroredVideos.has(id));
+    const shapesKnown = videoIds.some(id => aspects[id]) && videoIds.every(id => aspects[id] || erroredVideos.has(id));
 
-    // IS_MAC never changes, so the same hook runs on every render.
     const {
         containerRef,
         width,
         layout,
         gridHandlers,
         gridConfig,
-        compactor,
-    } = IS_MAC ? useVideoTiles({
-        itemIds: videoIds,
-        aspects: shapesKnown ? aspects : NO_ASPECTS,
-        gap: 2,
-        frame: 0,
-        manualColumns,
-        resetKey,
-        rearrangeKey,
-    }) : {compactor: noCompactor, ...useGridLayout({
+    } = useGridLayout({
         itemIds: videoIds,
         margin: [2, 2],
         manualColumns,
+        aspects: shapesKnown ? videoIds.map(id => aspects[id] ?? 16 / 9) : undefined,
         resetKey,
         measureParent: true,
-    })};
+    });
 
     if (videos.length === 0) {
         return (
@@ -109,7 +95,7 @@ export const SyncedVideoPlayer: React.FC<SyncedVideoPlayerProps> = ({
                 gridConfig={gridConfig}
                 dragConfig={{enabled: true}}
                 resizeConfig={{enabled: true}}
-                compactor={compactor}
+                compactor={noCompactor}
                 {...gridHandlers}
             >
                 {videos.map((video) => (

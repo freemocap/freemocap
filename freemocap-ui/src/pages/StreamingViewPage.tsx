@@ -23,7 +23,6 @@ export interface CameraSettings {
 export const StreamingViewPage = () => {
   const calibration = useAppSelector(selectLoadedCalibration);
   const [resetKey, setResetKey] = useState<number>(0);
-  const [rearrangeKey, setRearrangeKey] = useState<number>(0);
   const [settings, setSettings] = useState<CameraSettings>({
     columns: null,
     show3dView: true,
@@ -50,13 +49,12 @@ export const StreamingViewPage = () => {
           settings={settings}
           onSettingsChange={handleSettingsChange}
           onResetLayout={handleResetLayout}
-          onRearrange={() => setRearrangeKey((v) => v + 1)}
         />
 
         <div className="flex-1 overflow-hidden">
           {settings.show3dView ? (
             <PanelGroup
-              key={`main-panels-${settings.layoutDirection}`}
+              key={`main-panels-${resetKey}-${settings.layoutDirection}`}
               direction={settings.layoutDirection}
             >
               <Panel defaultSize={60} minSize={CAMERA_GRID_MIN_PCT}>
@@ -65,7 +63,6 @@ export const StreamingViewPage = () => {
                     <CameraViewsGrid
                       manualColumns={settings.columns}
                       resetKey={resetKey}
-                      rearrangeKey={rearrangeKey}
                     />
                   </ErrorBoundary>
                 </div>
@@ -92,7 +89,6 @@ export const StreamingViewPage = () => {
                 <CameraViewsGrid
                   manualColumns={settings.columns}
                   resetKey={resetKey}
-                  rearrangeKey={rearrangeKey}
                 />
               </ErrorBoundary>
             </div>

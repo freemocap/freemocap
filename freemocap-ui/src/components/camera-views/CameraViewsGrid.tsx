@@ -9,17 +9,15 @@ import {useAppSelector} from "@/store/hooks";
 import {selectAutoApply, selectCameras, selectIsLoading} from "@/store/slices/cameras/cameras-selectors";
 import {selectIsAnyRecording} from "@/store/slices/recording/recording-slice";
 import {useGridLayout} from "@/hooks/useGridLayout";
-import {useVideoTiles} from "@/hooks/useVideoTiles";
 import {IS_MAC} from "@/utils/platform";
 import CameraEmptyState from "@/components/ui-components/camerasEmptyState";
 
 interface CameraViewsGridProps {
     manualColumns: number | null;
     resetKey: number;
-    rearrangeKey: number;
 }
 
-export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns, resetKey, rearrangeKey }) => {
+export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns, resetKey }) => {
     const { connectedCameraIds, pictureAspects } = useServer();
     const { t } = useTranslation();
     const isRecording = useAppSelector(selectIsAnyRecording);
@@ -48,30 +46,22 @@ export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns,
             .join("|");
     }, [cameras]);
 
-    // IS_MAC never changes, so the same hook runs on every render.
     const {
         containerRef,
         width,
         layout,
         gridHandlers,
         gridConfig,
-        compactor,
-    } = IS_MAC ? useVideoTiles({
-        itemIds: sortedCameraIds,
-        aspects: pictureAspects,
-        gap: 4,
-        frame: 4,
-        manualColumns,
-        resetKey,
-        rearrangeKey,
-    }) : {compactor: noCompactor, ...useGridLayout({
+    } = useGridLayout({
         itemIds: sortedCameraIds,
         margin: [4, 4],
         manualColumns,
+        aspects: IS_MAC && sortedCameraIds.every(id => pictureAspects[id])
+            ? sortedCameraIds.map(id => pictureAspects[id]) : undefined,
         resetKey,
         measureParent: true,
         extraResetDeps: [configFingerprint],
-    })};
+    });
 
     if (sortedCameraIds.length === 0) {
         return (
@@ -99,7 +89,7 @@ export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns,
                 gridConfig={gridConfig}
                 dragConfig={{ enabled: true, cancel: IS_MAC ? '.camera-settings-container' : undefined }}
                 resizeConfig={{ enabled: true }}
-                compactor={compactor}
+                compactor={noCompactor}
                 {...gridHandlers}
             >
                 {sortedCameraIds.map((cameraId) => {

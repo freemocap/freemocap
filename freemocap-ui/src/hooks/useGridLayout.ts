@@ -3,6 +3,7 @@ import type {Layout, LayoutItem} from 'react-grid-layout';
 import {
     type Tiling,
     computeOptimalTiling,
+    computeTilingForShapes,
     tilingFromColumns,
     buildLayout,
 } from '@/utils/gridTiling';
@@ -26,6 +27,8 @@ export interface UseGridLayoutOptions {
     margin?: [number, number];
     /** null = auto-optimize tiling, number = force N columns. Default: null */
     manualColumns?: number | null;
+    /** Width / height of each item, in order. When given, auto-optimizing takes the shapes into account. */
+    aspects?: number[];
     /** Increment to force a full layout reset. Default: 0 */
     resetKey?: number;
     /** If true, observe the PARENT of containerRef (avoids ResizeObserver feedback
@@ -71,6 +74,7 @@ export function useGridLayout(options: UseGridLayoutOptions): UseGridLayoutResul
         gridCols = DEFAULT_GRID_COLS,
         margin = DEFAULT_MARGIN,
         manualColumns = null,
+        aspects,
         resetKey = 0,
         measureParent = true,
         minRowHeight = DEFAULT_MIN_ROW_HEIGHT,
@@ -102,18 +106,21 @@ export function useGridLayout(options: UseGridLayoutOptions): UseGridLayoutResul
 
     // ── Tiling computation ──────────────────────────────────────────────────
 
+    const shapes = aspects && JSON.stringify(aspects);
     const prevTilingRef = useRef<Tiling>({cols: 1, rows: 1});
     const tiling = useMemo(() => {
         const candidate = manualColumns !== null
             ? tilingFromColumns(itemIds.length, manualColumns)
-            : computeOptimalTiling(itemIds.length, width, height, margin);
+            : shapes
+                ? computeTilingForShapes(JSON.parse(shapes), width, height, margin)
+                : computeOptimalTiling(itemIds.length, width, height, margin);
         const prev = prevTilingRef.current;
         if (candidate.cols === prev.cols && candidate.rows === prev.rows) {
             return prev;
         }
         prevTilingRef.current = candidate;
         return candidate;
-    }, [itemIds.length, width, height, manualColumns, margin]);
+    }, [itemIds.length, width, height, manualColumns, margin, shapes]);
 
     // ── Layout state ────────────────────────────────────────────────────────
 

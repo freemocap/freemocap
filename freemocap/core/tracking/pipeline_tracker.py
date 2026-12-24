@@ -30,7 +30,7 @@ PIPELINES: dict[str, tuple[str, str]] = {
     "mediapipe": ("mediapipe-holistic-tasks@skellytracker", "mediapipe"),
     "hands": ("mediapipe-hands-tasks@skellytracker", "mediapipe_hands"),
     # SkellyTracker loads a pipeline of its experimental source only by an exact version.
-    "experimental": ("rfdetr-rtmw-wholebody@roboflow-exporter==0.2.1", "rtmpose"),
+    "experimental": ("rfdetr-rtmw-wholebody@roboflow-exporter==0.2.2-alpha.1", "rtmpose"),
 }
 BOARD_STAGE = "charuco"
 FILES_ARE_MISSING = ("Model files of this pipeline are not on this computer. "

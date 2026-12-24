@@ -54,7 +54,8 @@ class PipelineSelection(BaseModel):
 
     def resolved(self) -> "PipelineSelection":
         """The selection with the pipeline as it is now on this computer. Raise ValueError with the reason when it cannot track."""
-        if self.used is not None:
+        # A client can send back the contents of the pipeline that ran before, together with a new choice.
+        if self.used is not None and self.used.key == self.pipeline:
             return self
         from skellytracker.core.pipelines import export_pipeline, load_offered_pipeline, pipeline_layout
         try:

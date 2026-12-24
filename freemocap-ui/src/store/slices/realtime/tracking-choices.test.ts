@@ -30,6 +30,11 @@ test('the choices of live tracking are back after the app loads again', async ()
     assert.deepEqual(pipeline.camera_node_config.tracking_pipeline, choice);
     assert.equal(pipeline.aggregator_config.calibration_toml_path, null, 'The settings of a session are not saved');
 
+    const {acceptedRealtimeSettings} = await import('./realtime-settings');
+    const answer = {...defaults, camera_node_config: {...defaults.camera_node_config, tracking_pipeline: {...choice, used: {key: 'mine@user'}}}};
+    assert.deepEqual(acceptedRealtimeSettings(answer, defaults).camera_node_config.tracking_pipeline, choice,
+        'The contents that the server ran are not part of the choice');
+
     const old = await reload({...choice, pipeline: 'high_res'}, null);
     assert.deepEqual(old.camera_node_config.tracking_pipeline, {...choice, pipeline: null}, 'A name from before the keys returns to the default');
 

@@ -15,10 +15,16 @@ export const DEFAULT_PIPELINE_SELECTION: PipelineSelection = {
     pipeline: null, execution_provider: null, device: null, precision: null, confidence_threshold: 0.5,
 };
 
+/** Only the choice of the user. The server adds the contents of the pipeline that it ran (`used`); sending them
+ * back would run them again in place of a new choice, or of a newer version of the file.
+ */
+export const pipelineChoice = ({pipeline, execution_provider, device, precision, confidence_threshold}: PipelineSelection): PipelineSelection =>
+    ({pipeline, execution_provider, device, precision, confidence_threshold});
+
 /** A saved choice. A name from before the server gave the pipelines has no `@`: it returns to the default. */
-export const savedPipelineSelection = (saved: PipelineSelection | null): PipelineSelection | null => saved && {
+export const savedPipelineSelection = (saved: PipelineSelection | null): PipelineSelection | null => saved && pipelineChoice({
     ...DEFAULT_PIPELINE_SELECTION, ...saved, pipeline: saved.pipeline?.includes('@') ? saved.pipeline : null,
-};
+});
 
 /** One pipeline that the server offers, with its texts. */
 export interface TrackingPipeline {

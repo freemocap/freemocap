@@ -55,6 +55,12 @@ def test_a_pipeline_that_is_gone_is_refused_and_nothing_takes_its_place():
         CameraNodeConfig(tracking_pipeline=PipelineSelection(pipeline="mine@user"))
 
 
+def test_a_new_choice_replaces_the_contents_of_the_pipeline_that_ran_before():
+    ran = PipelineSelection().resolved()
+    hands = key_with("mediapipe_hands")
+    assert PipelineSelection(**{**ran.model_dump(), "pipeline": hands}).resolved().used.key == hands
+
+
 def test_a_save_of_the_running_pipeline_waits_for_the_next_start():
     config = open_pipeline_for_edit(key_with("rtmpose")).config
     first = save_pipeline(config)

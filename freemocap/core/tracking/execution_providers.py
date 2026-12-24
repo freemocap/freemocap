@@ -44,7 +44,8 @@ class ModelProviderStatus:
     requested_provider: str | None
     applied_providers: tuple[str, ...]
     note: str | None = None
-    """Why Auto did not use the provider that it chose first."""
+    """Why Auto did not use the provider that it chose first, or a warning about the provider in use."""
+    note_dismissible: bool = True
 
 
 def inspect_onnx_session(session, config) -> tuple[ModelProviderStatus, ...]:

@@ -390,6 +390,11 @@ export const operationDefinitions = {
     "path": "/freemocap/onnx/pipelines/allow",
     "asset": false
   },
+  "stop_pipeline_execution_provider_freemocap_onnx_pipelines_allow_delete": {
+    "method": "DELETE",
+    "path": "/freemocap/onnx/pipelines/allow",
+    "asset": false
+  },
   "get_system_information_freemocap_onnx_system_information_get": {
     "method": "GET",
     "path": "/freemocap/onnx/system_information",
@@ -418,6 +423,11 @@ export const operationDefinitions = {
   "tracker_list_detectors": {
     "method": "GET",
     "path": "/freemocap/tracker/detectors",
+    "asset": false
+  },
+  "check_pipeline_execution_provider_freemocap_onnx_pipelines_check_post": {
+    "method": "POST",
+    "path": "/freemocap/onnx/pipelines/check",
     "asset": false
   }
 } as const;

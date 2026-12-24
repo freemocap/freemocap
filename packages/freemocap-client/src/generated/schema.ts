@@ -1283,7 +1283,7 @@ export interface paths {
         };
         /**
          * Get Pipeline Setup
-         * @description The execution providers of this computer, and the model files that the pipeline still needs. It uses no network.
+         * @description The execution providers of this computer, and the model files that the pipeline still needs. It gets an absent description from the network.
          */
         get: operations["get_pipeline_setup_freemocap_onnx_pipelines_setup_get"];
         put?: never;
@@ -1363,7 +1363,11 @@ export interface paths {
          * @description The user chose an experimental execution provider, or one that failed on this computer before.
          */
         post: operations["allow_pipeline_execution_provider_freemocap_onnx_pipelines_allow_post"];
-        delete?: never;
+        /**
+         * Stop Pipeline Execution Provider
+         * @description Stop an execution provider again that the user allowed after a failed test.
+         */
+        delete: operations["stop_pipeline_execution_provider_freemocap_onnx_pipelines_allow_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1485,6 +1489,26 @@ export interface paths {
         get: operations["tracker_list_detectors"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/onnx/pipelines/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Pipeline Execution Provider
+         * @description Test again an execution provider that failed a test. It reports its progress as a download does.
+         */
+        post: operations["check_pipeline_execution_provider_freemocap_onnx_pipelines_check_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5022,7 +5046,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "execution_provider" | "model_files";
+            kind: "execution_provider" | "model_files" | "execution_provider_check";
             /** Name */
             name: string;
             /**
@@ -5069,11 +5093,6 @@ export interface components {
              */
             installed: boolean | null;
             /**
-             * Blocked
-             * @description It failed on this computer. `allow` lets it run again.
-             */
-            blocked: boolean;
-            /**
              * Reason
              * @description Why it is not usable.
              */
@@ -5084,6 +5103,21 @@ export interface components {
             licences: components["schemas"]["PipelineLicence"][];
             /** Devices */
             devices: components["schemas"]["PipelineDevice"][];
+            /**
+             * Stopped
+             * @description Why it is stopped after a failure on this computer. `allow` lets it run again.
+             */
+            stopped: string | null;
+            /**
+             * Warning
+             * @description It failed a test, and the user allowed it. `DELETE allow` stops it again.
+             */
+            warning: string | null;
+            /**
+             * Can Check
+             * @description A new test can end the stop or the warning.
+             */
+            can_check: boolean;
         };
         /** PipelineKey */
         PipelineKey: {
@@ -5188,6 +5222,16 @@ export interface components {
             /** Missing Hosts */
             missing_hosts: string[];
             download: components["schemas"]["DownloadState"] | null;
+            /**
+             * Auto Stopped
+             * @description The key of the execution provider that Auto would select if a failure did not stop it.
+             */
+            auto_stopped: string | null;
+            /**
+             * Auto Instead
+             * @description What Auto uses now, as a sentence for the user.
+             */
+            auto_instead: string;
         };
         /** SystemInformationResponse */
         SystemInformationResponse: {
@@ -5319,6 +5363,8 @@ export interface components {
             install_hint: string | null;
             /** Devices */
             devices: components["schemas"]["SystemEpDevice"][];
+            /** Failed Test */
+            failed_test: string | null;
         };
         /**
          * SystemGpu
@@ -8304,6 +8350,35 @@ export interface operations {
             };
         };
     };
+    stop_pipeline_execution_provider_freemocap_onnx_pipelines_allow_delete: {
+        parameters: {
+            query: {
+                execution_provider: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_system_information_freemocap_onnx_system_information_get: {
         parameters: {
             query?: never;
@@ -8448,6 +8523,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DetectorEntry"][];
+                };
+            };
+        };
+    };
+    check_pipeline_execution_provider_freemocap_onnx_pipelines_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecutionProviderKey"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -10,6 +10,7 @@ import threading
 from typing import Literal
 
 from freemocap.core.tracking.pipeline_tracker import PIPELINES, PipelineName, pipeline_name
+from freemocap.core.tracking.provider_stops import can_check_again, provider_row, stop_message
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +23,7 @@ class DownloadRefusedError(RuntimeError):
 
 @dataclass(frozen=True)
 class DownloadJob:
-    kind: Literal["execution_provider", "model_files"]
+    kind: Literal["execution_provider", "model_files", "execution_provider_check"]
     name: str
     """The EP key or the pipeline."""
     state: Literal["running", "cancelling", "done", "cancelled", "failed"] = "running"
@@ -99,7 +100,7 @@ class TrackingDownloads:
     def install_execution_provider(self, key: str) -> DownloadJob:
         from skellytracker.core import eps
         from skellytracker.core.errors import EpRequestError, EpUnavailableError
-        row = next((row for row in eps.status().eps if row.key == key), None)
+        row = provider_row(key)
         if row is None or row.state == "unsupported" or row.installed is None:
             raise DownloadRefusedError(f"{row.label if row else key} has no download for this computer.")
         if row.installed:
@@ -118,9 +119,28 @@ class TrackingDownloads:
                 return {"state": "done"}
             if key in result.cancelled:
                 return {"state": "cancelled"}
+            if [code for _, code, _ in result.failed] == ["verify-failed"] and stop_message(provider_row(key)):
+                return {"state": "done"}  # the files are installed, and the settings show why the provider is stopped
             return {"state": "failed", "error": "; ".join(message for _, _, message in result.failed) or "The install failed."}
 
         return self._start(DownloadJob("execution_provider", key, bytes_total=row.download_bytes or None), work)
+
+    def check_execution_provider(self, key: str) -> DownloadJob:
+        """Test again an EP that a failed test stopped. A passed test ends the stop."""
+        from skellytracker.core import eps
+        row = provider_row(key)
+        if row is None or not can_check_again(row):
+            raise DownloadRefusedError(f"{row.label if row else key} has no failed test to repeat.")
+
+        def work(cancel: threading.Event) -> dict:
+            verdict = eps.verify([key], force=True, cancel=cancel)[0]
+            if verdict.reason_code == "cancelled":
+                return {"state": "cancelled"}
+            if verdict.ok or verdict.reason_code == "cpu-nodes":
+                return {"state": "done"}
+            return {"state": "failed", "error": verdict.reason}
+
+        return self._start(DownloadJob("execution_provider_check", key, phase="verify"), work)
 
     def download_model_files(self, pipeline: PipelineName) -> DownloadJob:
         plan = missing_model_files(pipeline)

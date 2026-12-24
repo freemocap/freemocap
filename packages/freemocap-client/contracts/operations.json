@@ -792,6 +792,32 @@
       ]
     },
     {
+      "method": "DELETE",
+      "path": "/freemocap/onnx/pipelines/allow",
+      "operation_id": "stop_pipeline_execution_provider_freemocap_onnx_pipelines_allow_delete",
+      "handler": "stop_pipeline_execution_provider",
+      "source": "freemocap/api/http/onnx/pipeline_setup_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path/query/body serialization matches declared aliases and optionality",
+        "response and error bodies retain contract distinctions",
+        "network failure and request abort surfaced without blind mutation retry"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/freemocap/onnx/pipelines/check",
+      "operation_id": "check_pipeline_execution_provider_freemocap_onnx_pipelines_check_post",
+      "handler": "check_pipeline_execution_provider",
+      "source": "freemocap/api/http/onnx/pipeline_setup_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path/query/body serialization matches declared aliases and optionality",
+        "response and error bodies retain contract distinctions",
+        "network failure and request abort surfaced without blind mutation retry"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/freemocap/telemetry/track",
       "operation_id": "track_telemetry_event_freemocap_telemetry_track_post",

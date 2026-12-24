@@ -199,7 +199,9 @@ class InferenceService:
         try:
             return PipelineTracker(selection=registration.pipeline, camera_ids=registration.camera_ids,
                                    live=registration.mode == InferenceMode.REALTIME, board=lease,
-                                   timing_sink=registration.timing_sink)
+                                   timing_sink=registration.timing_sink,
+                                   progress=lambda message: self._record_startup(client, "loading_models", message),
+                                   stopped=lambda: bool(client._closed or registration.shutdown_flag.value or self._shutdown.value))
         except Exception:
             if lease is not None:
                 lease.close()

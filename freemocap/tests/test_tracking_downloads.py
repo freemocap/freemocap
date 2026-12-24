@@ -131,6 +131,21 @@ def test_an_install_ends_with_the_result_of_skellytracker(monkeypatch, result, s
     assert (job.state, job.error) == (state, error)
 
 
+@pytest.mark.parametrize(("code", "state"), [("wrong-results", "done"), (None, "failed")])
+def test_an_install_whose_test_failed_ends_well_only_when_the_provider_is_stopped(monkeypatch, code, state):
+    """The files are then installed, and the settings show the stop. Another failure of the check is a failed install."""
+    from skellytracker.core import eps
+    from skellytracker.core.eps import InstallResult
+    row = SimpleNamespace(key="cuda", label="CUDA", state="not_installed", installed=False, usable=False, catalog_status="ready", download_bytes=9,
+                          checks=[SimpleNamespace(device_key="gpu:0", name="Card", reason_code=code, usable=False)])
+    monkeypatch.setattr(eps, "status", lambda: SimpleNamespace(eps=(row,)))
+    monkeypatch.setattr(eps, "plan_install", lambda keys, **_: keys)
+    monkeypatch.setattr(eps, "install", lambda plan, **_: InstallResult(failed=(("cuda", "verify-failed", "difference 3"),)))
+    downloads = TrackingDownloads()
+    downloads.install_execution_provider("cuda")
+    assert finish(downloads).state == state
+
+
 def test_a_request_right_after_startup_cannot_meet_a_half_loaded_skellytracker():
     code = (
         "import sys, threading\n"

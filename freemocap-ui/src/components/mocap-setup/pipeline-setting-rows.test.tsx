@@ -10,13 +10,13 @@ import {DEFAULT_PIPELINE_SELECTION, type PipelineSelection} from '@/types/pipeli
 import {downloadText, PipelineRows} from './pipeline-setting-rows';
 
 const provider = (key: string, label: string, more: Partial<PipelineExecutionProvider> = {}): PipelineExecutionProvider => ({
-    key, label, description: `About ${label}.`, usable: true, experimental: false, installed: null, blocked: false, reason: null,
+    key, label, description: `About ${label}.`, usable: true, experimental: false, installed: null, stopped: null, warning: null, can_check: false, reason: null,
     download_bytes: 0, licences: [], devices: [], ...more,
 });
 const CUDA = provider('cuda', 'NVIDIA CUDA', {installed: true, devices: [{key: 'gpu:0', name: 'RTX 3070'}]});
 const CPU = provider('cpu', 'CPU');
 const setupWith = (more: Partial<PipelineSetup> = {}): PipelineSetup => ({
-    uses_execution_provider: true, precisions: ['fp32', 'fp16'], execution_providers: [CUDA, CPU], auto: 'cuda', auto_install: null, auto_note: null,
+    uses_execution_provider: true, precisions: ['fp32', 'fp16'], execution_providers: [CUDA, CPU], auto: 'cuda', auto_stopped: null, auto_instead: 'Tracking uses NVIDIA CUDA.', auto_install: null, auto_note: null,
     description_error: null, missing_files: [], missing_bytes: 0, missing_hosts: [], download: null, ...more,
 });
 const JOB: PipelineDownload = {
@@ -81,10 +81,30 @@ test('a provider that Windows downloads shows no size of 0 MB and no empty list 
     assert.equal(downloadText({...JOB, name: 'amdgpu', bytes_done: 0, bytes_total: null}, setup, {}), 'Downloading AMD GPU (Windows ML)…');
 });
 
-test('a provider that failed here stays selected and can be used again', () => {
-    const html = rows(setupWith({execution_providers: [{...CUDA, usable: false, blocked: true}, CPU]}), {selection: {execution_provider: 'cuda'}});
+const STOPPED = {...CUDA, usable: false, stopped: 'NVIDIA CUDA gave wrong results in a test on this computer, so it is stopped.', can_check: true};
+
+test('a provider that failed a test stays selected, and can be tested again or used anyway', () => {
+    const html = rows(setupWith({execution_providers: [STOPPED, CPU]}), {selection: {execution_provider: 'cuda'}});
     assert.match(html, /<option value="cuda" selected="">NVIDIA CUDA \(stopped after a failure\)/);
-    assert.match(html, />Use it</);
+    assert.match(html, /gave wrong results in a test.*>Use it anyway<.*>Check again</);
+    // Two crashes of the app: a passed test keeps this stop.
+    assert.doesNotMatch(rows(setupWith({execution_providers: [{...STOPPED, can_check: false}, CPU]}), {selection: {execution_provider: 'cuda'}}), />Check again</);
+});
+
+test('Auto says which provider is stopped and what it uses in its place, and hides the buttons during a new test', () => {
+    const setup = setupWith({auto: 'cpu', auto_stopped: 'cuda', auto_instead: 'Tracking uses the CPU, which is slower but accurate.', execution_providers: [STOPPED, CPU]});
+    assert.match(rows(setup), /so it is stopped\. Tracking uses the CPU, which is slower but accurate\..*>Use it anyway<.*>Check again</);
+    const check: PipelineDownload = {...JOB, kind: 'execution_provider_check', phase: 'verify'};
+    assert.match(rows(setup, {download: check}), /Testing NVIDIA CUDA on this computer….*>Cancel</);
+    assert.doesNotMatch(rows(setup, {download: check}), />Use it anyway<|>Check again</);
+    assert.match(rows(setup, {download: {...check, state: 'failed', error: 'difference 3'}}), /failed the test again: difference 3.*>Check again</);
+});
+
+test('a provider that the user allowed after a failed test keeps its warning, also on Auto', () => {
+    const allowed = {...CUDA, warning: 'Tracking results may be wrong.', can_check: true};
+    for (const execution_provider of [null, 'cuda'])
+        assert.match(rows(setupWith({execution_providers: [allowed, CPU]}), {selection: {execution_provider}}),
+            /Tracking results may be wrong\..*>Stop using it<.*>Check again</);
 });
 
 test('a provider that is not installed is saved when it is picked, so a start cannot use another one unseen', () => {

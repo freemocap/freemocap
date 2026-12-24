@@ -7,7 +7,8 @@ import ButtonSm from '@/components/ui-components/ButtonSm';
 import ValueSelector from '@/components/ui-components/ValueSelector';
 import {usePipelineSetup, type QueuedDownload} from '@/hooks/usePipelineSetup';
 import {
-    allowExecutionProvider, cancelPipelineDownload, downloadModelFiles, installExecutionProvider, isDownloading, megabytes,
+    allowExecutionProvider, cancelPipelineDownload, checkExecutionProvider, downloadModelFiles, installExecutionProvider, isDownloading, megabytes,
+    stopExecutionProvider,
     type PipelineDownload, type PipelineExecutionProvider, type PipelineSetup,
 } from '@/services/server/pipeline-setup';
 import {forgetDeclinedOffer} from '@/services/server/pipeline-start';
@@ -60,7 +61,7 @@ const PRECISION_INFO = {
 const AUTO = 'auto';
 
 function providerOptionLabel(provider: PipelineExecutionProvider): string {
-    const note = provider.installed === false ? 'not installed' : provider.blocked ? 'stopped after a failure'
+    const note = provider.installed === false ? 'not installed' : provider.stopped ? 'stopped after a failure' : provider.warning ? 'failed a test'
         : provider.experimental ? 'experimental' : !provider.usable ? 'not available' : '';
     return note ? `${provider.label} (${note})` : provider.label;
 }
@@ -69,6 +70,8 @@ function providerOptionLabel(provider: PipelineExecutionProvider): string {
 export function downloadText(download: PipelineDownload, setup: PipelineSetup | null, pipelines: TrackingPipelines): string {
     const name = download.kind === 'model_files' ? `the ${pipelineLabel(download.name as PipelineName, pipelines)} model files`
         : setup?.execution_providers.find(row => row.key === download.name)?.label ?? download.name;
+    if (download.kind === 'execution_provider_check') return download.state === 'failed' ? `${name} failed the test again: ${download.error}`
+        : download.state === 'cancelling' ? `Stopping the test of ${name}…` : `Testing ${name} on this computer…`;
     if (download.state === 'failed') return `The download of ${name} failed: ${download.error}`;
     if (download.state === 'cancelling') return `Stopping the download of ${name}…`;
     if (download.phase !== null && download.phase !== 'download') return `Installing ${name}…`;
@@ -95,10 +98,11 @@ export function installableProvider(setup: PipelineSetup | null, chosen: string 
     return setup?.execution_providers.find(provider => provider.key === key && provider.installed === false);
 }
 
-function Offer({children, button, onClick}: {children: ReactNode; button?: string; onClick?: () => void}) {
+function Offer({children, button, onClick, more}: {children: ReactNode; button?: string; onClick?: () => void; more?: ReactNode}) {
     return <div className="settings-note settings-note-dismissable settings-note-offer" role="status">
         <span>{children}</span>
         {button && <ButtonSm text={button} className="setting-action-button" onClick={onClick}/>}
+        {more}
     </div>;
 }
 
@@ -135,6 +139,17 @@ export function ModelFilesNote({pipeline, controls, showReady = false}: {
     </>;
 }
 
+/** An execution provider that failed on this computer: it is stopped, or the user allowed it. */
+function FailedProviderNote({provider, instead, run}: {provider: PipelineExecutionProvider; instead: string | null; run: DownloadControls['run']}) {
+    const check = provider.can_check && <ButtonSm text="Check again" className="setting-action-button"
+        onClick={() => void run(() => checkExecutionProvider(provider.key))}/>;
+    return provider.stopped
+        ? <Offer button="Use it anyway" onClick={() => void run(() => allowExecutionProvider(provider.key))} more={check}>
+            {provider.stopped} {instead}
+        </Offer>
+        : <Offer button="Stop using it" onClick={() => void run(() => stopExecutionProvider(provider.key))} more={check}>{provider.warning}</Offer>;
+}
+
 /** What the chosen execution provider needs before it runs. `null` is Auto. */
 export function ProviderNote({chosen, controls, showReady = false}: {
     chosen: string | null; controls: DownloadControls; showReady?: boolean;
@@ -143,7 +158,9 @@ export function ProviderNote({chosen, controls, showReady = false}: {
     const row = (key: string | null) => setup?.execution_providers.find(provider => provider.key === key);
     const shown = row(chosen);
     const install = installableProvider(setup, chosen);
-    const mine = download?.kind === 'execution_provider';
+    const mine = download != null && download.kind !== 'model_files';
+    const failed = [shown, chosen === null ? row(setup?.auto_stopped ?? null) : undefined, chosen === null ? row(setup?.auto ?? null) : undefined]
+        .find(provider => provider?.stopped || provider?.warning);
     const running = mine && isDownloading(download);
     const waiting = queued === 'execution_provider';
     return <>
@@ -158,10 +175,10 @@ export function ProviderNote({chosen, controls, showReady = false}: {
             </Offer> : showReady && (shown ?? row(setup?.auto ?? null))?.usable && <Offer>Tracking uses {(shown ?? row(setup?.auto ?? null))?.label}.</Offer>}
         {mine && download.state === 'failed' && <p className="settings-note settings-note-error" role="alert">{downloadText(download, setup, trackingPipelines)}</p>}
         {chosen === null && setup?.auto_note && <p className="settings-note">{setup.auto_note}</p>}
-        {shown && !shown.usable && shown.installed !== false && (shown.blocked || shown.experimental
+        {failed && !running && <FailedProviderNote provider={failed} instead={chosen === null ? setup!.auto_instead : failed.usable ? `Tracking uses it on ${failed.devices[0]?.name}.` : null} run={run}/>}
+        {shown && !failed && !shown.usable && shown.installed !== false && (shown.experimental
             ? <Offer button="Use it" onClick={() => void run(() => allowExecutionProvider(shown.key))}>
-                {shown.blocked ? `${shown.label} failed on this computer, so it is stopped.`
-                    : `${shown.label} is experimental. ${shown.description}`}
+                {`${shown.label} is experimental. ${shown.description}`}
             </Offer> : <p className="settings-note settings-note-error">{shown.reason}</p>)}
     </>;
 }

@@ -5,6 +5,8 @@ recordings are the same for both engines.
 """
 import logging
 from collections.abc import Callable
+from concurrent.futures import CancelledError
+from types import SimpleNamespace
 from typing import Any, Literal
 
 import numpy as np
@@ -15,6 +17,7 @@ from skellytracker.core.data_primitives.observation import Observation
 from skellytracker.core.io.pipeline_observations import stages_from_result
 
 from freemocap.core.tracking.execution_providers import ModelProviderStatus
+from freemocap.core.tracking.provider_stops import allowed_message, can_check_again, instead_message, provider_row, stop_message, stopped_before
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +69,9 @@ class PipelineTracker:
     """A pipeline run in the place of a `TrackerLease`. The board detector stays a legacy tracker stage on the CPU."""
 
     def __init__(self, *, selection: PipelineSelection, camera_ids: tuple[str, ...], live: bool, board: Any = None,
-                 timing_sink: Callable[[dict], None] | None = None) -> None:
+                 timing_sink: Callable[[dict], None] | None = None, progress: Callable[[str], None] = lambda _: None,
+                 stopped: Callable[[], bool] = lambda: False) -> None:
+        """`progress` gets a text for the user. `stopped` tells a long start that the user stopped it."""
         from skellytracker.core.errors import EpUnavailableError, SessionCreationError, VRAMExhaustionError
         from skellytracker.core.pipelines import (
             PipelineNotFoundError, check_pipeline, load_pipeline, plan_pipeline_download, start_pipeline)
@@ -83,8 +88,12 @@ class PipelineTracker:
             config = _with_precision(config, selection.precision)
         if timing_sink is not None:
             config = _with_timing_spans(config)
-        provider, options, device, note = (_execution(selection) if check_pipeline(config).needs_execution_provider
-                                           else (None, None, None, None))
+        provider, options, device, note, warning = None, None, None, None, None
+        if check_pipeline(config).needs_execution_provider:
+            _test_before_first_use(selection, progress, stopped)
+            provider, options, device, note = _execution(selection)
+            row = provider_row(provider)
+            warning = allowed_message(row) if row else None
 
         def start(provider, options, device):
             return start_pipeline(config, camera_ids=list(camera_ids), running_mode="live" if live else "video",
@@ -102,8 +111,10 @@ class PipelineTracker:
             note = f"{provider} could not start, so tracking uses the CPU: {error}"
             logger.warning(note)
             self._run = start("cpu", None, None)
+            warning = None
         self.provider_status = tuple(
-            ModelProviderStatus(node, selection.execution_provider, (str(model["execution_provider"]),), note)
+            ModelProviderStatus(node, selection.execution_provider, (str(model["execution_provider"]),), warning or note,
+                                note_dismissible=warning is None)
             for node, model in self._run.models.items() if model.get("execution_provider"))
 
     @property
@@ -140,15 +151,47 @@ class PipelineTracker:
             self._board.close()
 
 
+_CORRECT_BUT_SLOW: set[str] = set()
+"""SkellyTracker repeats a test whose results were correct but partly from the CPU. One test for each app start is enough."""
+
+
+def _test_before_first_use(selection: PipelineSelection, progress: Callable[[str], None], stopped: Callable[[], bool]) -> None:
+    """Test an EP that needs no install, such as DirectML and Core ML: SkellyTracker tests the others at their install.
+
+    SkellyTracker keeps a passed test until the graphics driver changes, so a later start does not wait.
+    """
+    from skellytracker.core import eps
+    row = provider_row(selection.execution_provider or eps.recommend("performance").chosen.ep_key)
+    if row is None or row.key == "cpu" or row.installed is not None or not row.usable or row.key in _CORRECT_BUT_SLOW:
+        return
+    device = selection.device or (row.devices[0].device_key if row.devices else None)
+    # The user allowed it after a failed test, and only the user starts a new one.
+    if row.failed_trial is not None and device in (None, row.checks[0].device_key):
+        return
+    progress(f"Testing {row.label} on this computer")
+    verdict = eps.verify([row.key], device_key=device, cancel=SimpleNamespace(is_set=stopped))[0]
+    if verdict.reason_code == "cancelled":
+        raise CancelledError("Pipeline stopped")
+    if verdict.reason_code == "cpu-nodes":
+        _CORRECT_BUT_SLOW.add(row.key)
+    if selection.execution_provider is not None and (message := stop_message(provider_row(row.key), device)):
+        raise RuntimeError(f"{message} Select another Execution Provider in the 2D tracking settings, or check it again there.")
+
+
 def _execution(selection: PipelineSelection) -> tuple[str, dict[str, str] | None, str | None, str | None]:
     """The provider, its options, the GPU, and a note for the user."""
     if selection.execution_provider is not None:
-        return selection.execution_provider, None, selection.device, None
+        row = provider_row(selection.execution_provider)
+        moved = selection.device is None and row is not None and row.usable and stop_message(row)
+        return selection.execution_provider, None, selection.device, f"{moved} Tracking uses it on {row.devices[0].name}." if moved else None
     from skellytracker.core import eps
     recommendation = eps.recommend("performance")
     chosen = recommendation.chosen
     note = None
-    if chosen.ep_key == "cpu" and any(offer.kind == "add-pack" for offer in recommendation.offers):
+    if (key := stopped_before(recommendation)) and (message := stop_message(row := provider_row(key))):
+        note = (f"{message} {instead_message(provider_row(chosen.ep_key))} "
+                f"You can {'check it' if can_check_again(row) else 'use it'} again in the 2D tracking settings.")
+    elif chosen.ep_key == "cpu" and any(offer.kind == "add-pack" for offer in recommendation.offers):
         note = "Tracking uses the CPU. To use your graphics card, install its support in the 2D tracking settings."
     # The best options of a provider depend on the precision.
     options = (recommendation.options if selection.precision is None

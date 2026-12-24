@@ -1,14 +1,14 @@
 import {useEffect, useState} from 'react';
 import IconButton from '@/components/ui-components/IconButton';
-import {requestTrackingNote} from '@/services/server/pipeline-setup';
+import {requestTrackingNote, type TrackingNoteText} from '@/services/server/pipeline-setup';
 import {useAppSelector} from '@/store/hooks';
 
 const POLL_MS = 2000;
 
-/** Tells the user when the running real-time tracking could not use the graphics card. */
+/** Tells the user when the running real-time tracking could not use the graphics card, or uses software that failed a test. */
 export function TrackingNote() {
     const pipelineId = useAppSelector(state => state.realtime.isConnected ? state.realtime.pipelineId : null);
-    const [note, setNote] = useState<string | null>(null);
+    const [note, setNote] = useState<TrackingNoteText | null>(null);
     useEffect(() => {
         setNote(null);
         if (!pipelineId) return;
@@ -22,11 +22,11 @@ export function TrackingNote() {
         return () => {clearInterval(timer); controller.abort();};
     }, [pipelineId]);
     const [dismissed, setDismissed] = useState<string | null>(null);
-    if (!note || note === dismissed) return null;
+    if (!note || (note.dismissible && note.text === dismissed)) return null;
     return <div className="toast-notification" role="status">
         <div className="flex flex-row items-center justify-content-space-between gap-1">
-            <p className="text sm">{note}</p>
-            <IconButton icon="clear-icon" iconSize="icon-size-12" onClick={() => setDismissed(note)} title="Dismiss"/>
+            <p className="text sm">{note.text}</p>
+            {note.dismissible && <IconButton icon="clear-icon" iconSize="icon-size-12" onClick={() => setDismissed(note.text)} title="Dismiss"/>}
         </div>
     </div>;
 }

@@ -13,12 +13,12 @@ import type {DownloadControls} from './pipeline-setting-rows';
 import {DownloadBothButton, PipelineStartBody} from './pipeline-start-dialog';
 
 const provider = (key: string, more: Partial<PipelineExecutionProvider> = {}): PipelineExecutionProvider => ({
-    key, label: key.toUpperCase(), description: '', usable: true, experimental: false, installed: null, blocked: false,
+    key, label: key.toUpperCase(), description: '', usable: true, experimental: false, installed: null, stopped: null, warning: null, can_check: false,
     reason: null, download_bytes: 0, licences: [], devices: [], ...more,
 });
 const READY: PipelineSetup = {
     uses_execution_provider: true, precisions: ['fp32', 'fp16'], execution_providers: [provider('cuda', {usable: false, installed: false}), provider('cpu')],
-    auto: 'cpu', auto_install: null, auto_note: null, description_error: null, missing_files: [], missing_bytes: 0,
+    auto: 'cpu', auto_stopped: null, auto_instead: 'Tracking uses the CPU, which is slower but accurate.', auto_install: null, auto_note: null, description_error: null, missing_files: [], missing_bytes: 0,
     missing_hosts: [], download: null,
 };
 const NO_MODELS: PipelineSetup = {...READY, missing_bytes: 4.96e8, missing_hosts: ['huggingface.co'],
@@ -110,6 +110,13 @@ test('the dialog says what is needed and offers the download', () => {
     assert.match(body(NO_MODELS), /Standard pipeline needs its downloads.*496 MB.*>Download</s);
     assert.match(body({...READY, auto_install: 'cuda'}), /ready to start.*>Install</s);
     assert.match(body(READY), /Everything is ready/);
+});
+
+test('after an install whose test failed, the dialog shows why and still lets tracking start', () => {
+    const setup = {...READY, auto_stopped: 'cuda', execution_providers: [
+        provider('cuda', {usable: false, installed: true, stopped: 'CUDA crashed in a test on this computer, so it is stopped.', can_check: true}), provider('cpu')]};
+    assert.match(body(setup), /Everything is ready.*CUDA crashed in a test.*>Use it anyway<.*>Check again</s);
+    assert.equal(pipelineNeeds(setup, AUTO).required, false);
 });
 
 test('both sections stay on the screen while one of them works, waits or is done', () => {

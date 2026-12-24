@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from freemocap.core.tracking.pipeline_tracker import PipelineName
+from freemocap.core.tracking.provider_stops import allowed_message, can_check_again, instead_message, stop_message, stopped_before
 
 pipeline_setup_router = APIRouter(prefix="/onnx/pipelines", tags=["ONNX"])
 
@@ -27,7 +28,9 @@ class PipelineExecutionProvider(BaseModel):
     usable: bool
     experimental: bool
     installed: bool | None = Field(description="Null for an execution provider that needs no download.")
-    blocked: bool = Field(description="It failed on this computer. `allow` lets it run again.")
+    stopped: str | None = Field(description="Why it is stopped after a failure on this computer. `allow` lets it run again.")
+    warning: str | None = Field(description="It failed a test, and the user allowed it. `DELETE allow` stops it again.")
+    can_check: bool = Field(description="A new test can end the stop or the warning.")
     reason: str | None = Field(description="Why it is not usable.")
     download_bytes: int
     licences: list[PipelineLicence]
@@ -42,7 +45,7 @@ class PipelineModelFile(BaseModel):
 
 
 class DownloadState(BaseModel):
-    kind: Literal["execution_provider", "model_files"]
+    kind: Literal["execution_provider", "model_files", "execution_provider_check"]
     name: str
     state: Literal["running", "cancelling", "done", "cancelled", "failed"]
     phase: str | None
@@ -56,6 +59,8 @@ class PipelineSetup(BaseModel):
     precisions: list[str] = Field(description="The precisions that each model of the pipeline has.")
     execution_providers: list[PipelineExecutionProvider] = Field(description="In the order of preference.")
     auto: str = Field(description="The key of the execution provider that Auto selects now.")
+    auto_stopped: str | None = Field(description="The key of the execution provider that Auto would select if a failure did not stop it.")
+    auto_instead: str = Field(description="What Auto uses now, as a sentence for the user.")
     auto_install: str | None = Field(description="The key of a faster execution provider that Auto selects after its install.")
     auto_note: str | None = Field(description="What else can make Auto faster, for example a driver update.")
     description_error: str | None = Field(
@@ -102,11 +107,13 @@ def get_pipeline_setup(pipeline: PipelineName) -> PipelineSetup:
         execution_providers=[PipelineExecutionProvider(
             key=row.key, label=row.label, description=row.description, usable=row.usable,
             experimental=row.catalog_status == "field-test", installed=row.installed,
-            blocked=row.reason_code in ("unclean-exits", "quick-check-failed"), reason=row.reason,
+            stopped=stop_message(row), warning=allowed_message(row), can_check=can_check_again(row), reason=row.reason,
             download_bytes=row.download_bytes, licences=[PipelineLicence(name=name, url=url) for name, url in row.licences],
             devices=[PipelineDevice(key=device.device_key, name=device.name) for device in row.devices],
         ) for row in status.eps if row.state != "unsupported"],
         auto=status.performance.chosen.ep_key,
+        auto_stopped=stopped_before(status.performance),
+        auto_instead=instead_message(next(row for row in status.eps if row.key == status.performance.chosen.ep_key)),
         auto_install=next((offer.ep_key for offer in offers if offer.kind == "add-pack"), None),
         auto_note=next((offer.note for offer in offers if offer.kind != "add-pack" and offer.note), None),
         description_error=description_error,
@@ -142,6 +149,32 @@ def download_pipeline_execution_provider(request: ExecutionProviderKey) -> Downl
         return _state(_downloads().install_execution_provider(request.execution_provider))
     except DownloadRefusedError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
+
+
+@pipeline_setup_router.post("/check", status_code=202)
+def check_pipeline_execution_provider(request: ExecutionProviderKey) -> DownloadState:
+    """Test again an execution provider that failed a test. It reports its progress as a download does."""
+    from freemocap.api.http.onnx.system_information_router import posthoc_runs
+    from freemocap.app.freemocap_application import get_freemocap_app
+    from freemocap.core.tracking.tracking_downloads import DownloadRefusedError
+    app = get_freemocap_app()
+    if app.inference_service.run_models() or posthoc_runs(app.posthoc_pipeline_manager.pipelines):
+        raise HTTPException(status_code=409, detail="Stop tracking first, then check again.")
+    try:
+        return _state(app.tracking_downloads.check_execution_provider(request.execution_provider))
+    except DownloadRefusedError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+
+@pipeline_setup_router.delete("/allow", status_code=204)
+def stop_pipeline_execution_provider(execution_provider: str) -> None:
+    """Stop an execution provider again that the user allowed after a failed test."""
+    from skellytracker.core import eps
+    from skellytracker.core.errors import EpRequestError
+    try:
+        eps.end_local_permission(execution_provider)
+    except EpRequestError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
 
 
 @pipeline_setup_router.post("/allow", status_code=204)

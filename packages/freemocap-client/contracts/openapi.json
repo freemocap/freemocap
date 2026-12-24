@@ -3540,7 +3540,7 @@
           "ONNX"
         ],
         "summary": "Get Pipeline Setup",
-        "description": "The execution providers of this computer, and the model files that the pipeline still needs. It uses no network.",
+        "description": "The execution providers of this computer, and the model files that the pipeline still needs. It gets an absent description from the network.",
         "operationId": "get_pipeline_setup_freemocap_onnx_pipelines_setup_get",
         "parameters": [
           {
@@ -3756,6 +3756,40 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Stop Pipeline Execution Provider",
+        "description": "Stop an execution provider again that the user allowed after a failed test.",
+        "operationId": "stop_pipeline_execution_provider_freemocap_onnx_pipelines_allow_delete",
+        "parameters": [
+          {
+            "name": "execution_provider",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Execution Provider"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/freemocap/onnx/system_information": {
@@ -3940,6 +3974,48 @@
                   },
                   "type": "array",
                   "title": "Response Tracker List Detectors"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/onnx/pipelines/check": {
+      "post": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Check Pipeline Execution Provider",
+        "description": "Test again an execution provider that failed a test. It reports its progress as a download does.",
+        "operationId": "check_pipeline_execution_provider_freemocap_onnx_pipelines_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecutionProviderKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -11368,7 +11444,8 @@
             "type": "string",
             "enum": [
               "execution_provider",
-              "model_files"
+              "model_files",
+              "execution_provider_check"
             ],
             "title": "Kind"
           },
@@ -11509,11 +11586,6 @@
             "title": "Installed",
             "description": "Null for an execution provider that needs no download."
           },
-          "blocked": {
-            "type": "boolean",
-            "title": "Blocked",
-            "description": "It failed on this computer. `allow` lets it run again."
-          },
           "reason": {
             "anyOf": [
               {
@@ -11543,6 +11615,35 @@
             },
             "type": "array",
             "title": "Devices"
+          },
+          "stopped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopped",
+            "description": "Why it is stopped after a failure on this computer. `allow` lets it run again."
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning",
+            "description": "It failed a test, and the user allowed it. `DELETE allow` stops it again."
+          },
+          "can_check": {
+            "type": "boolean",
+            "title": "Can Check",
+            "description": "A new test can end the stop or the warning."
           }
         },
         "type": "object",
@@ -11553,7 +11654,9 @@
           "usable",
           "experimental",
           "installed",
-          "blocked",
+          "stopped",
+          "warning",
+          "can_check",
           "reason",
           "download_bytes",
           "licences",
@@ -11803,6 +11906,23 @@
                 "type": "null"
               }
             ]
+          },
+          "auto_stopped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Stopped",
+            "description": "The key of the execution provider that Auto would select if a failure did not stop it."
+          },
+          "auto_instead": {
+            "type": "string",
+            "title": "Auto Instead",
+            "description": "What Auto uses now, as a sentence for the user."
           }
         },
         "type": "object",
@@ -11811,6 +11931,8 @@
           "precisions",
           "execution_providers",
           "auto",
+          "auto_stopped",
+          "auto_instead",
           "auto_install",
           "auto_note",
           "description_error",
@@ -12301,6 +12423,17 @@
             },
             "type": "array",
             "title": "Devices"
+          },
+          "failed_test": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Test"
           }
         },
         "type": "object",
@@ -12310,6 +12443,7 @@
           "state",
           "usable",
           "install_hint",
+          "failed_test",
           "devices"
         ],
         "title": "SystemEpRow"

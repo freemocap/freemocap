@@ -4,12 +4,17 @@ import {serverClient} from './sdk';
 
 export interface PipelineExecutionProvider {
     key: string; label: string; description: string; usable: boolean; experimental: boolean;
-    installed: boolean | null; blocked: boolean; reason: string | null; download_bytes: number;
+    installed: boolean | null; reason: string | null; download_bytes: number;
+    /** Why it is stopped after a failure on this computer; null when it is not. */
+    stopped: string | null;
+    /** It failed a test, and the user allowed it. */
+    warning: string | null;
+    can_check: boolean;
     licences: {name: string; url: string}[]; devices: {key: string; name: string | null}[];
 }
 
 export interface PipelineDownload {
-    kind: 'execution_provider' | 'model_files'; name: string;
+    kind: 'execution_provider' | 'model_files' | 'execution_provider_check'; name: string;
     state: 'running' | 'cancelling' | 'done' | 'cancelled' | 'failed';
     phase: string | null; bytes_done: number; bytes_total: number | null; error: string | null;
 }
@@ -18,6 +23,8 @@ export interface PipelineSetup {
     uses_execution_provider: boolean;
     precisions: string[];
     execution_providers: PipelineExecutionProvider[];
+    /** What Auto would select if a failure did not stop it, and what it uses in its place. */
+    auto_stopped: string | null; auto_instead: string;
     auto: string; auto_install: string | null; auto_note: string | null;
     /** Why the pipeline file is absent; the server tries again on each request. */
     description_error: string | null;
@@ -58,11 +65,24 @@ export const allowExecutionProvider = (key: string) => read<void>(
     serverClient().responses.allow_pipeline_execution_provider_freemocap_onnx_pipelines_allow_post(
         {headers: JSON_HEADERS, body: {execution_provider: key}}));
 
-/** Why a live run does not use the provider that Auto selects; null when it does. */
-export const requestTrackingNote = async (signal?: AbortSignal): Promise<string | null> => {
-    const runs = await read<{models: {note?: string | null}[]}[]>(
+/** Test again an execution provider that failed a test. Its progress is that of a download. */
+export const checkExecutionProvider = (key: string) => read<PipelineDownload>(
+    serverClient().responses.check_pipeline_execution_provider_freemocap_onnx_pipelines_check_post(
+        {headers: JSON_HEADERS, body: {execution_provider: key}}));
+
+/** Stop an execution provider again that the user allowed after a failed test. */
+export const stopExecutionProvider = (key: string) => read<void>(
+    serverClient().responses.stop_pipeline_execution_provider_freemocap_onnx_pipelines_allow_delete(
+        {query: {execution_provider: key}}));
+
+export interface TrackingNoteText {text: string; dismissible: boolean}
+
+/** Why a live run does not use the provider that Auto selects, or a warning about the one in use. */
+export const requestTrackingNote = async (signal?: AbortSignal): Promise<TrackingNoteText | null> => {
+    const runs = await read<{models: {note?: string | null; note_dismissible?: boolean}[]}[]>(
         serverClient().responses.get_session_providers_freemocap_onnx_session_providers_get({signal}));
-    return runs.flatMap(run => run.models).find(model => model.note)?.note ?? null;
+    const model = runs.flatMap(run => run.models).find(item => item.note);
+    return model ? {text: model.note!, dismissible: model.note_dismissible ?? true} : null;
 };
 
 export const isDownloading = (download: PipelineDownload | null): download is PipelineDownload =>

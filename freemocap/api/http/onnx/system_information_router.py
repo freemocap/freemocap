@@ -71,6 +71,8 @@ class SystemEpRow(BaseModel):
     state: str
     usable: bool
     install_hint: str | None
+    failed_test: str | None
+    """The technical text of the last failed test, with the measured difference and the limit."""
     devices: list[SystemEpDevice]
 
 
@@ -182,7 +184,7 @@ def system_information(live_runs: list[dict]) -> SystemInformationResponse:
         execution_providers=SystemEpStatus(
             ort_version=eps.ort_version, core_matches_pin=eps.core_matches_pin,
             providers=[SystemEpRow(
-                key=row.key, label=row.label, state=str(row.state), usable=row.usable, install_hint=row.install_hint,
+                key=row.key, label=row.label, state=str(row.state), usable=row.usable, install_hint=row.install_hint, failed_test=row.failed_trial_detail,
                 devices=[SystemEpDevice(key=device.device_key, name=device.name) for device in row.devices]) for row in eps.eps],
             recommendation=SystemRecommendation(
                 hardware_class=performance.hardware_class, chosen=_candidate(performance.chosen), precision=performance.precision,

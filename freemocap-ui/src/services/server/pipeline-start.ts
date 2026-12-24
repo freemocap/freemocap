@@ -9,7 +9,7 @@ export interface PipelineNeeds {
     required: boolean;
     /** A faster execution provider that the user can install, or start without. */
     offer: PipelineExecutionProvider | null;
-    /** The execution provider for this choice is being installed now. */
+    /** The execution provider for this choice is being installed or tested now. */
     installing: boolean;
 }
 
@@ -20,7 +20,7 @@ export function pipelineNeeds(setup: PipelineSetup, {execution_provider: chosen}
     return {
         required: setup.description_error !== null || setup.missing_files.length > 0 || (provider && !row(chosen)?.usable),
         offer: setup.uses_execution_provider && chosen === null ? row(setup.auto_install) ?? null : null,
-        installing: setup.uses_execution_provider && isDownloading(download) && download?.kind === 'execution_provider'
+        installing: setup.uses_execution_provider && isDownloading(download) && download?.kind !== 'model_files'
             && (chosen === null || chosen === download.name),
     };
 }

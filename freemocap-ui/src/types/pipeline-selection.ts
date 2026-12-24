@@ -1,8 +1,7 @@
 /** The choice of a SkellyTracker pipeline, as the server takes it. `null` in a config selects the legacy tracker. */
-export type PipelineName = 'standard' | 'high_res' | 'mediapipe' | 'hands' | 'experimental';
-
 export interface PipelineSelection {
-    pipeline: PipelineName;
+    /** The key of a pipeline; null is the default of the server. */
+    pipeline: string | null;
     /** The key of an execution provider; null is Auto. */
     execution_provider: string | null;
     /** The key of a GPU; null is Auto. */
@@ -13,21 +12,48 @@ export interface PipelineSelection {
 }
 
 export const DEFAULT_PIPELINE_SELECTION: PipelineSelection = {
-    pipeline: 'standard', execution_provider: null, device: null, precision: null, confidence_threshold: 0.5,
+    pipeline: null, execution_provider: null, device: null, precision: null, confidence_threshold: 0.5,
 };
 
-/** What the server says about each pipeline. It is empty until the server has read the pipeline files. */
-export type TrackingPipelines = Partial<Record<string, {name: string; needs_download: boolean}>>;
-
-export interface PipelineOption {value: PipelineName; label: string; needsDownload: boolean; experimental: boolean}
-
-// The labels until the server gives the names of the pipeline files.
-const LABELS: Record<PipelineName, string> = {
-    standard: 'Standard', high_res: 'High-res', mediapipe: 'MediaPipe', hands: 'Hands only', experimental: 'rfdetr-rtmw-wholebody',
+/** A saved choice. A name from before the server gave the pipelines has no `@`: it returns to the default. */
+export const savedPipelineSelection = (saved: PipelineSelection | null): PipelineSelection | null => saved && {
+    ...DEFAULT_PIPELINE_SELECTION, ...saved, pipeline: saved.pipeline?.includes('@') ? saved.pipeline : null,
 };
 
-export const pipelineLabel = (name: PipelineName, pipelines: TrackingPipelines): string => pipelines[name]?.name ?? LABELS[name] ?? name;
+/** One pipeline that the server offers, with its texts. */
+export interface TrackingPipeline {
+    key: string; name: string; description: string; version: string;
+    is_default: boolean; experimental: boolean; made_by_user: boolean;
+    /** Why it cannot track; null when it can. */
+    problem: string | null;
+    /** Why a recording cannot use it; null when it can. */
+    recording_problem: string | null;
+    needs_download: boolean; needs_execution_provider: boolean;
+}
 
-export const pipelineOptions = (pipelines: TrackingPipelines): PipelineOption[] => (Object.keys(LABELS) as PipelineName[]).map(value => ({
-    value, label: pipelineLabel(value, pipelines), needsDownload: pipelines[value]?.needs_download ?? false, experimental: value === 'experimental',
-}));
+/** The offers in the order of the menu. It is empty until the server has read the pipeline files. */
+export type TrackingPipelines = TrackingPipeline[];
+
+export interface PipelineOption {
+    value: string; label: string; needsDownload: boolean; experimental: boolean; madeByUser: boolean;
+    /** Why the user cannot choose it. */
+    problem: string | null;
+}
+
+export const findPipeline = (key: string | null, pipelines: TrackingPipelines) =>
+    pipelines.find(pipeline => key === null ? pipeline.is_default : pipeline.key === key);
+
+export const pipelineLabel = (key: string | null, pipelines: TrackingPipelines): string =>
+    findPipeline(key, pipelines)?.name ?? key ?? 'default';
+
+export function pipelineOptions(pipelines: TrackingPipelines, selected: string | null, context: 'posthoc' | 'realtime'): PipelineOption[] {
+    const options = pipelines.map(pipeline => ({
+        value: pipeline.key, label: pipeline.name, needsDownload: pipeline.needs_download, experimental: pipeline.experimental,
+        madeByUser: pipeline.made_by_user, problem: pipeline.problem ?? (context === 'posthoc' ? pipeline.recording_problem : null),
+    }));
+    // A saved choice stays visible, also when its file is gone: another pipeline would change the results.
+    if (selected !== null && pipelines.length && !findPipeline(selected, pipelines)) options.push({
+        value: selected, label: `${selected} (not on this computer)`, needsDownload: false, experimental: false, madeByUser: false,
+        problem: 'Its file is not on this computer.'});
+    return options;
+}

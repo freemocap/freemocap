@@ -12,7 +12,7 @@ import {
     type PipelineDownload, type PipelineExecutionProvider, type PipelineSetup,
 } from '@/services/server/pipeline-setup';
 import {forgetDeclinedOffer} from '@/services/server/pipeline-start';
-import {DEFAULT_PIPELINE_SELECTION, pipelineLabel, pipelineOptions, type PipelineName, type PipelineSelection, type TrackingPipelines} from '@/types/pipeline-selection';
+import {DEFAULT_PIPELINE_SELECTION, findPipeline, pipelineLabel, pipelineOptions, type PipelineSelection, type TrackingPipelines} from '@/types/pipeline-selection';
 import {CONFIDENCE_INFO} from './detector-setting-rows';
 import PipelineSelect from './pipeline-select';
 
@@ -26,13 +26,8 @@ const LEGACY_INFO = {
 
 const pipelineInfo = (pipelines: TrackingPipelines) => ({
     title: 'Pipeline',
-    text: <>
-        <p><strong>{pipelineLabel('standard', pipelines)}</strong> — body, hands and face. The best choice for most recordings.</p>
-        <p><strong>{pipelineLabel('high_res', pipelines)}</strong> — the same points from a larger image of the person: more accurate, and slower.</p>
-        <p><strong>{pipelineLabel('mediapipe', pipelines)}</strong> — body, hands and face with the models of Google. It runs on the CPU.</p>
-        <p><strong>{pipelineLabel('hands', pipelines)}</strong> — up to two hands, in real-time processing only. It runs on the CPU.</p>
-        <p><strong>{pipelineLabel('experimental', pipelines)}</strong> — an experiment: the first pipeline, with RF-DETR of Roboflow to find the person. For tests, not for recordings that matter.</p>
-    </>,
+    text: pipelines.length ? pipelines.map(({key, name, description}) =>
+        <p key={key}><strong>{name}</strong>{description && ` — ${description}`}</p>) : 'What finds the points of the person in each image.',
 });
 
 const PROVIDER_INFO = {
@@ -48,15 +43,13 @@ const DEVICE_INFO = {
     text: 'The graphics card that runs the tracking models. Auto selects the one with the most memory.',
 };
 
-const PRECISION_INFO = {
+const precisionInfo = (precisions: PipelineSetup['precisions']) => ({
     title: 'Precision',
     text: <>
         <p>The number format of the tracking models.</p>
-        <p><strong>Auto</strong> — FP16 on a graphics card that supports it well, and FP32 on the CPU.</p>
-        <p><strong>FP16</strong> — usually faster on a graphics card, with a very small loss of accuracy.</p>
-        <p><strong>FP32</strong> — full accuracy, and usually slower on a graphics card.</p>
+        {precisions.map(({key, label, description}) => <p key={key}><strong>{label}</strong>{description && ` — ${description}`}</p>)}
     </>,
-};
+});
 
 const AUTO = 'auto';
 
@@ -68,7 +61,7 @@ function providerOptionLabel(provider: PipelineExecutionProvider): string {
 
 /** What the download is doing, for the user. */
 export function downloadText(download: PipelineDownload, setup: PipelineSetup | null, pipelines: TrackingPipelines): string {
-    const name = download.kind === 'model_files' ? `the ${pipelineLabel(download.name as PipelineName, pipelines)} model files`
+    const name = download.kind === 'model_files' ? `the ${pipelineLabel(download.name || null, pipelines)} model files`
         : setup?.execution_providers.find(row => row.key === download.name)?.label ?? download.name;
     if (download.kind === 'execution_provider_check') return download.state === 'failed' ? `${name} failed the test again: ${download.error}`
         : download.state === 'cancelling' ? `Stopping the test of ${name}…` : `Testing ${name} on this computer…`;
@@ -84,7 +77,7 @@ export function downloadText(download: PipelineDownload, setup: PipelineSetup | 
 /** The state of the downloads, and the commands that change it. */
 export type DownloadControls = Pick<ReturnType<typeof usePipelineSetup>, 'setup' | 'download' | 'error' | 'run' | 'start' | 'queued' | 'unqueue' | 'trackingPipelines'>;
 
-export const modelFilesDownload = (pipeline: PipelineName): QueuedDownload =>
+export const modelFilesDownload = (pipeline: string | null): QueuedDownload =>
     ({kind: 'model_files', command: () => downloadModelFiles(pipeline)});
 export const providerDownload = (key: string): QueuedDownload =>
     ({kind: 'execution_provider', command: () => {
@@ -117,7 +110,7 @@ function DownloadNote({controls: {setup, download, run, unqueue, trackingPipelin
 
 /** The model files that a pipeline still needs. `showReady` keeps a line when nothing is missing. */
 export function ModelFilesNote({pipeline, controls, showReady = false}: {
-    pipeline: PipelineName; controls: DownloadControls; showReady?: boolean;
+    pipeline: string | null; controls: DownloadControls; showReady?: boolean;
 }) {
     const {setup, download, error, start, queued, trackingPipelines} = controls;
     // A pipeline with no provider section shows each download here.
@@ -128,7 +121,7 @@ export function ModelFilesNote({pipeline, controls, showReady = false}: {
     return <>
         {running || waiting ? <DownloadNote controls={controls} running={running} waiting={waiting}/>
             : setup?.description_error ? <p className="settings-note settings-note-error" role="alert">
-                Could not get the description of this pipeline from huggingface.co ({setup.description_error}). FreeMoCap tries again when you select it or start it.
+                {setup.description_error} FreeMoCap tries again when you select this pipeline or start it.
             </p> : setup && setup.missing_files.length > 0 ? <Offer button="Download" onClick={get}>
                 This pipeline needs {setup.missing_files.length} model files
                 ({megabytes(setup.missing_bytes)}) from {setup.missing_hosts.join(', ')}.
@@ -193,7 +186,7 @@ interface PipelineRowsProps {
 /** The rows of the new pipelines. Everything arrives through props. */
 export function PipelineRows({selection, onChange, context, controls}: PipelineRowsProps) {
     const {setup, trackingPipelines} = controls;
-    const pipelines = pipelineOptions(trackingPipelines);
+    const offer = findPipeline(selection.pipeline, trackingPipelines);
     const providers = setup?.execution_providers ?? [];
     const row = (key: string | null) => providers.find(provider => provider.key === key);
     const chosen = selection.execution_provider;
@@ -204,21 +197,21 @@ export function PipelineRows({selection, onChange, context, controls}: PipelineR
     // A saved choice stays visible, also when this server does not have it.
     if (chosen !== null && !row(chosen)) providerOptions.push(option(setup ? `${chosen} (not on this computer)` : chosen, chosen));
     const precisions = setup?.precisions ?? [];
-    const precisionOptions = [option('Auto', AUTO), ...precisions.map(precision => option(precision.toUpperCase(), precision))];
+    const precisionOptions = precisions.length ? precisions.map(({key, label}) => option(label, key)) : [option('Auto', AUTO)];
     // Saves from before this setting have no precision.
     const precision = selection.precision ?? null;
-    if (precision !== null && !precisions.includes(precision)) precisionOptions.push(
+    if (precision !== null && !precisions.some(({key}) => key === precision)) precisionOptions.push(
         option(setup ? `${precision.toUpperCase()} (not in this pipeline)` : precision.toUpperCase(), precision));
 
     return <>
         <SettingRow promoted={context === 'posthoc'} label="Pipeline" info={pipelineInfo(trackingPipelines)}
-            control={<PipelineSelect value={selection.pipeline}
-                options={context === 'posthoc' ? pipelines.filter(item => item.value !== 'hands') : pipelines}
-                onChange={(pipeline: PipelineName) => onChange({...selection, pipeline})}/>}/>
+            control={<PipelineSelect value={selection.pipeline ?? offer?.key ?? pipelineLabel(null, trackingPipelines)}
+                options={pipelineOptions(trackingPipelines, selection.pipeline, context)}
+                onChange={pipeline => onChange({...selection, pipeline})}/>}/>
 
         <ModelFilesNote pipeline={selection.pipeline} controls={controls}/>
 
-        {(setup?.uses_execution_provider ?? !['mediapipe', 'hands'].includes(selection.pipeline)) && <>
+        {(setup?.uses_execution_provider ?? offer?.needs_execution_provider ?? true) && <>
             <SettingRow label="Execution Provider" info={PROVIDER_INFO}
                 control={<SettingSelectInput label="Execution Provider" value={chosen ?? AUTO} options={providerOptions}
                     // Also one that is not installed: the start then asks for it.
@@ -232,7 +225,7 @@ export function PipelineRows({selection, onChange, context, controls}: PipelineR
                         ...selection, device: device === AUTO ? null : device,
                         execution_provider: device === AUTO ? selection.execution_provider : selection.execution_provider ?? setup!.auto,
                     })}/>}/>}
-            <SettingRow label="Precision" info={PRECISION_INFO}
+            <SettingRow label="Precision" info={precisionInfo(precisions)}
                 control={<SettingSelectInput label="Precision" value={precision ?? AUTO} options={precisionOptions}
                     onChange={value => onChange({...selection, precision: value === AUTO ? null : value})}/>}/>
             <SettingRow label="Confidence threshold" info={CONFIDENCE_INFO}
@@ -246,7 +239,7 @@ export function PipelineRows({selection, onChange, context, controls}: PipelineR
 export function PipelineSettingRows({selection, onChange, context}: {
     selection: PipelineSelection | null; onChange: (selection: PipelineSelection | null) => void; context: 'posthoc' | 'realtime';
 }) {
-    const controls = usePipelineSetup(selection?.pipeline ?? null);
+    const controls = usePipelineSetup(selection?.pipeline ?? null, null, selection !== null);
     return <>
         <SettingRow label="Use legacy tracker" info={LEGACY_INFO}
             control={<SettingToggleSwitch label="Use legacy tracker" isToggled={selection === null}

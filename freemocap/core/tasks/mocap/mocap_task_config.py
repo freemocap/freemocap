@@ -14,7 +14,7 @@ from skellytracker.core.sessions.execution_provider_name import ExecutionProvide
 from freemocap.core.tasks.triangulation.helpers.triangulation_config import TriangulationConfig
 from freemocap.core.tasks.calibration.camera_matching.matching_models import CameraMatchingConfig
 from freemocap.core.tracking.board_selection import CharucoBoardMode
-from freemocap.core.tracking.pipeline_tracker import PipelineSelection
+from freemocap.core.tracking.pipeline_tracker import RECORDING_NEEDS, PipelineSelection
 from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
 
 
@@ -105,8 +105,9 @@ class PosthocMocapPipelineConfig(BaseModel):
     @model_validator(mode="after")
     def apply_tracking_pipeline(self):
         if self.tracking_pipeline is not None:
-            if self.tracking_pipeline.pipeline == "hands":
-                raise ValueError("The hands pipeline is for realtime tracking only")
+            self.tracking_pipeline = self.tracking_pipeline.resolved()
+            if RECORDING_NEEDS not in self.tracking_pipeline.used.gives:
+                raise ValueError(f"The pipeline {self.tracking_pipeline.used.name} finds no {RECORDING_NEEDS}, so it is for realtime tracking only")
             self.detector_type = self.tracking_pipeline.detector_type
         return self
 

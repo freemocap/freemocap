@@ -1,10 +1,23 @@
-// The pipeline config as plain data, the general graph checks and the edits of the editor.
-// Node types, ports and params come only from Tracker's catalog (`/tracker/nodes`) [@comfyuiServerOverview]; the rules that
-// belong to one node type run in Tracker, through `/tracker/pipelines/check`.
+// The pipeline config as plain data, and the edits of the editor.
+// Node types, ports and params come only from Tracker's catalog (`/tracker/nodes`) [@comfyuiServerOverview], the names and the
+// outputs of the file format from `/tracker/format`, and every problem from `/tracker/pipelines/check`.
 import yaml from 'js-yaml';
 import type {OperationData} from '@freemocap/client/http';
 
 export type NodeType = OperationData<'tracker_list_node_types'>[number];
+/** `Required`: the server always sends each field, but a field with a default is optional in its schema. */
+export type PipelineFormat = Required<OperationData<'tracker_get_pipeline_format'>>;
+/** One reason why Tracker does not save the config. */
+export type Problem = OperationData<'tracker_check_pipeline_config'>['problems'][number];
+
+/** What Tracker says that a config can hold. */
+export interface Grammar {types: Map<string, NodeType>; format: PipelineFormat}
+
+/** Until the server answers: a file can open, and only Tracker's answer gives the frame, the outputs and the name rules. */
+export const NO_FORMAT: PipelineFormat = {
+    frame: '', frame_ports: {}, output_types: {}, previous_frame_types: [], reserved_node_ids: [], name_pattern: '', source_name_pattern: '',
+    reserved_source_names: [], version_pattern: '', new_pipeline: {schema_version: '', pipeline_id: '', source: {name: '', version: ''}, nodes: [], outputs: {}},
+};
 
 /** One node as Tracker writes it. Keys the editor does not know pass through unchanged. */
 export interface PipelineNode {
@@ -24,35 +37,14 @@ export interface PipelineConfig {
     source: {name: string; version: string};
     description?: string;
     nodes: PipelineNode[];
-    /** The delivered outputs: the keys of `OUTPUT_TYPES`, one or more. */
+    /** The delivered outputs: the keys of the format's `output_types`, one or more. */
     outputs: Record<string, string>;
     instrumentation?: {timing_spans?: string[]; taps?: {action: string; name: string; port: string}[]};
     [key: string]: unknown;
 }
 
-export interface Problem {
-    /** Tracker's rule ID, for example `V-pipeline.graph-3`; null for a node type the catalog lacks or a Tracker refusal without one. */
-    rule: string | null;
-    nodeId?: string;
-    message: string;
-    /** Tracker's whole refusal, on a problem that came from Tracker's check rather than the TS checks. */
-    tracker?: string;
-}
-
-// The file grammar of skellytracker/core/pipelines/config.py; fixtures/broken.json catches drift.
-export const FRAME = 'frame';
-export const FRAME_PORT = 'image';
 export const VARIADIC = '*';
-const RESERVED_IDS = ['pipeline', FRAME];
-/** The keys of the `outputs` block and the port type each takes. */
-export const OUTPUT_TYPES: Record<string, string> = {wholebody: 'keypoints', holistic: 'keypoints', hands: 'keypoints', boxes: 'boxes'};
-/** The port types an `@prev` reference can name. */
-export const PREV_TYPES = ['boxes', 'keypoints'];
 const PORT_REF = /^([a-z][a-z0-9_-]*)\.([a-z][a-z0-9_]*)(@prev)?$/;
-export const NAME = /^[a-z][a-z0-9_-]*$/;
-/** shortcut: a copy of the version of Tracker's built-in pipelines, which a test compares; read it from Tracker when the catalog gives it. */
-const SCHEMA_VERSION = '2.0.0-alpha.2';
-
 export interface PortRef {node: string; port: string; prev: boolean}
 
 export const parseRef = (ref: string): PortRef | null => {
@@ -72,12 +64,28 @@ export const typesByName = (types: NodeType[]) => new Map(types.map(type => [typ
 
 const portTypes = (ports: NodeType['inputs'], name: string) => ports.find(port => port.name === name)?.port_types;
 
+const matches = (pattern: string, text: string) => new RegExp(pattern).test(text);
+
+/** Why a name of the file cannot be `text`, or null. */
+export const nameError = (format: PipelineFormat, text: string) =>
+    matches(format.name_pattern, text) ? null : 'lower case, digits, _ and -; starts with a letter';
+
+export const nodeIdError = ({nodes}: PipelineConfig, format: PipelineFormat, text: string) => nameError(format, text)
+    ?? (format.reserved_node_ids.includes(text) ? 'this name is reserved' : nodes.some(node => node.id === text) ? 'another node has this id' : null);
+
+export const sourceNameError = (format: PipelineFormat, text: string) => format.reserved_source_names.includes(text)
+    ? 'this name is reserved for the built-in pipelines' : matches(format.source_name_pattern, text) ? null : 'lower case, digits and -; for example my-lab';
+
+export const versionError = (format: PipelineFormat, text: string) =>
+    matches(format.version_pattern, text) ? null : 'not a version number, for example 0.1.0';
+
 /** The port type a reference gives, or undefined when it is not known. An output with two or more
  *  port types takes the type of its `any_from` inputs that are not `@prev`. */
-export function refType(config: PipelineConfig, types: Map<string, NodeType>, ref: string, seen = new Set<string>()): string | undefined {
+export function refType(config: PipelineConfig, grammar: Grammar, ref: string, seen = new Set<string>()): string | undefined {
     const parsed = parseRef(ref);
     if (!parsed) return undefined;
-    if (parsed.node === FRAME) return parsed.port === FRAME_PORT ? 'image' : undefined;
+    const {types, format} = grammar;
+    if (parsed.node === format.frame) return format.frame_ports[parsed.port];
     const node = config.nodes.find(item => item.id === parsed.node);
     const type = node && types.get(node.type);
     const declared = type && portTypes(type.outputs, parsed.port);
@@ -85,14 +93,14 @@ export function refType(config: PipelineConfig, types: Map<string, NodeType>, re
     if (seen.has(node.id)) return undefined;
     const given = new Set(inputItems(node)
         .filter(([name, source]) => type.any_from.includes(name) && !source.endsWith('@prev'))
-        .map(([, source]) => refType(config, types, source, new Set([...seen, node.id]))));
+        .map(([, source]) => refType(config, grammar, source, new Set([...seen, node.id]))));
     given.delete(undefined);
     return given.size === 1 ? [...given][0] : undefined;
 }
 
-/** The same-frame sources of each node: `@prev` edges and the frame do not count. */
+/** The same-frame sources of each node: `@prev` edges do not count. */
 const sameFrameEdges = (config: PipelineConfig) => new Map(config.nodes.map(node => [node.id,
-    new Set(inputItems(node).map(([, ref]) => parseRef(ref)).filter(ref => ref && !ref.prev && ref.node !== FRAME).map(ref => ref!.node))]));
+    new Set(inputItems(node).map(([, ref]) => parseRef(ref)).filter(ref => ref && !ref.prev).map(ref => ref!.node))]));
 
 /** True when `from` reaches `to` over same-frame edges, walking from each node to its sources. */
 function reaches(edges: Map<string, Set<string>>, from: string, to: string): boolean {
@@ -110,92 +118,16 @@ function reaches(edges: Map<string, Set<string>>, from: string, to: string): boo
 
 /** True when a same-frame edge from `source` into `target` would make a cycle. */
 export const wouldCycle = (config: PipelineConfig, source: string, target: string) =>
-    source !== FRAME && reaches(sameFrameEdges(config), source, target);
+    reaches(sameFrameEdges(config), source, target);
 
-/** The line of Tracker's refusal that names a rule, else its first field error, for a one-line status. */
-export function refusalLine(error: string): string {
-    const lines = error.split('\n').map(line => line.replace(/^\s*Value error, /, '').replace(/\s*\[type=.*$/, '').trimEnd());
-    const rule = lines.map(line => line.trim()).find(line => line.startsWith('V-'));
-    if (rule) return rule;
-    // pydantic: a count header, then each error's unindented `loc` and its indented message on the next line
-    const at = lines.findIndex((line, index) => index > 0 && /^\S/.test(line) && /^\s+\S/.test(lines[index + 1] ?? ''));
-    return at > 0 ? `${lines[at]}: ${lines[at + 1].trim()}` : lines[0];
-}
-
-/** Every general graph problem, not only the first one Tracker raises. */
-export function checkGraph(config: PipelineConfig, types: Map<string, NodeType>): Problem[] {
-    const problems: Problem[] = [];
-    const add = (rule: string | null, message: string, nodeId?: string) => problems.push({rule, message, nodeId});
-    const ids = new Set<string>();
-    for (const node of config.nodes) {
-        if (RESERVED_IDS.includes(node.id)) add('V-pipeline.graph-1', `the node id ${node.id} is reserved`, node.id);
-        else if (ids.has(node.id)) add('V-pipeline.graph-1', `the node id ${node.id} is not unique`, node.id);
-        ids.add(node.id);
-        if (!types.has(node.type)) add(null, `${node.id}: the catalog has no node type ${node.type}`, node.id);
-    }
-    const nodeById = new Map(config.nodes.map(node => [node.id, node]));
-    const sourceProblem = (ref: string, output: boolean): string | null => {
-        const parsed = parseRef(ref);
-        if (!parsed) return `${ref} is not <node>.<port> with an optional @prev`;
-        if (output && (parsed.prev || parsed.node === FRAME)) return `${ref}: an output must not be @prev or the frame`;
-        if (parsed.node === FRAME) return parsed.port === FRAME_PORT && !parsed.prev ? null : `${ref}: the frame has only the port image`;
-        const source = nodeById.get(parsed.node);
-        if (!source) return `${ref} names no node`;
-        const type = types.get(source.type);
-        return !type || portTypes(type.outputs, parsed.port) ? null : `${ref} names no output port of a ${source.type} node`;
-    };
-    for (const node of config.nodes) {
-        const type = types.get(node.type);
-        if (!type) continue;
-        for (const [name, ref] of inputItems(node)) {
-            if (!portTypes(type.inputs, name)) add('V-pipeline.graph-5', `${node.id}: a ${node.type} node has no input ${name}`, node.id);
-            const problem = sourceProblem(ref, false);
-            if (problem) add('V-pipeline.graph-2', `${node.id}: ${problem}`, node.id);
-        }
-        const given = inputItems(node).map(([name]) => name);
-        for (const port of type.inputs) {
-            if (port.required && !given.includes(port.name)) add('V-pipeline.graph-6', `${node.id}: missing input ${port.name}`, node.id);
-        }
-    }
-    const edges = sameFrameEdges(config);
-    for (const node of config.nodes) {
-        for (const source of edges.get(node.id) ?? []) {
-            if (nodeById.has(source) && reaches(edges, source, node.id)) {
-                add('V-pipeline.graph-4', `${node.id}: the same-frame edges make a cycle through ${source}`, node.id);
-                break;
-            }
-        }
-    }
-    for (const node of config.nodes) {
-        const type = types.get(node.type);
-        if (!type) continue;
-        for (const [name, ref] of inputItems(node)) {
-            const expected = portTypes(type.inputs, name);
-            if (!expected || sourceProblem(ref, false)) continue;
-            const given = refType(config, types, ref);
-            if (!given) continue;
-            if (ref.endsWith('@prev') && !PREV_TYPES.includes(given)) {
-                add('V-pipeline.graph-12', `${node.id}.${name}: ${ref} has the type ${given}; @prev names only a boxes or a keypoints port`, node.id);
-            } else if (!expected.includes(given)) {
-                add('V-pipeline.graph-3', `${node.id}.${name} takes ${expected.join(' or ')}, but ${ref} gives ${given}`, node.id);
-            }
-        }
-        const typing = inputItems(node).filter(([name]) => type.any_from.includes(name));
-        if (typing.length && typing.every(([, ref]) => ref.endsWith('@prev'))) {
-            add('V-pipeline.graph-9', `${node.id}: each input that gives the output its type is @prev`, node.id);
-        }
-    }
-    for (const [name, ref] of Object.entries(config.outputs)) {
-        const expected = Object.hasOwn(OUTPUT_TYPES, name) ? OUTPUT_TYPES[name] : undefined;
-        if (!expected) add('V-pipeline.outputs-1', `the output key ${name} is not one of ${Object.keys(OUTPUT_TYPES).join(', ')}`);
-        const problem = sourceProblem(ref, true);
-        const given = problem ? undefined : refType(config, types, ref);
-        if (problem) add('V-pipeline.outputs-1', `output ${name}: ${problem}`, parseRef(ref)?.node);
-        else if (expected && given && given !== expected) {
-            add('V-pipeline.outputs-4', `the output ${name} must name a ${expected} port, but ${ref} gives ${given}`, parseRef(ref)?.node);
-        }
-    }
-    return problems;
+/** Why a reference cannot change between this frame and the previous one, or null. */
+export function prevError(config: PipelineConfig, grammar: Grammar, target: string, ref: string): string | null {
+    const parsed = parseRef(ref);
+    if (!parsed) return 'not a reference to a port';
+    if (parsed.prev) return parsed.node === target || wouldCycle(config, parsed.node, target)
+        ? 'Reading this frame would make a loop.' : null;
+    const given = refType(config, grammar, ref);
+    return !given || grammar.format.previous_frame_types.includes(given) ? null : `A ${given} port has no value of the previous frame.`;
 }
 
 // ---------- edits: each returns a new config and leaves the rest of the data as it was ----------
@@ -204,19 +136,16 @@ const withNodes = (config: PipelineConfig, nodes: PipelineNode[]): PipelineConfi
 const mapNode = (config: PipelineConfig, id: string, change: (node: PipelineNode) => PipelineNode) =>
     withNodes(config, config.nodes.map(node => node.id === id ? change(node) : node));
 
-export const newPipeline = (): PipelineConfig =>
-    ({schema_version: SCHEMA_VERSION, pipeline_id: 'new-pipeline', source: {name: 'user', version: '0.1.0'}, nodes: [], outputs: {}});
-
-export function uniqueId(config: PipelineConfig, base: string): string {
+export function uniqueId(config: PipelineConfig, base: string, reserved: string[] = []): string {
     const stem = base.replace(/[^a-z0-9_-]/g, '_');
-    const taken = new Set([...config.nodes.map(node => node.id), ...RESERVED_IDS]);
+    const taken = new Set([...config.nodes.map(node => node.id), ...reserved]);
     if (!taken.has(stem)) return stem;
     let index = 2;
     while (taken.has(`${stem}_${index}`)) index++;
     return `${stem}_${index}`;
 }
 
-export function addNode(config: PipelineConfig, type: NodeType, id = uniqueId(config, type.type)): PipelineConfig {
+export function addNode(config: PipelineConfig, type: NodeType, id: string): PipelineConfig {
     return withNodes(config, [...config.nodes, {id, type: type.type, inputs: isVariadic(type) ? [] : {}}]);
 }
 
@@ -288,11 +217,21 @@ export function setParam(config: PipelineConfig, id: string, name: string, value
     });
 }
 
+/** Set the model of a node. The values that belong to the old model go, because the new model can refuse them. */
+export function setModel(config: PipelineConfig, id: string, type: NodeType, value: unknown): PipelineConfig {
+    const cleared = (type.model_dependent_params ?? []).reduce((next, name) => setParam(next, id, name, undefined), config);
+    return setParam(cleared, id, type.model_param!, value);
+}
+
 /** The JSON Schema of a param, as far as the editor reads it. */
 export interface ParamSchema {
     type?: string;
     const?: unknown;
     enum?: unknown[];
+    minimum?: number;
+    maximum?: number;
+    exclusiveMinimum?: number;
+    exclusiveMaximum?: number;
     anyOf?: ParamSchema[];
     oneOf?: ParamSchema[];
     $ref?: string;
@@ -306,6 +245,14 @@ export interface ParamRow {
     /** The top-level param this row changes, and its value after the row gets `value`. */
     target: string;
     next: (value: unknown) => unknown;
+}
+
+/** The number that a field may take for `text`: the nearest one in the range of the schema, or undefined when there is none. */
+export function numberFor(schema: ParamSchema, text: string): number | undefined {
+    const typed = Number(text);
+    if (!text.trim() || !Number.isFinite(typed)) return undefined;
+    const value = Math.min(Math.max(schema.type === 'integer' ? Math.round(typed) : typed, schema.minimum ?? -Infinity), schema.maximum ?? Infinity);
+    return value > (schema.exclusiveMinimum ?? -Infinity) && value < (schema.exclusiveMaximum ?? Infinity) ? value : undefined;
 }
 
 /** One row for each param of a node. A param group, for example `filter`, gives no row of its own: its fields

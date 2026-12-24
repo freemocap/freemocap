@@ -90,7 +90,9 @@ errors, aborts, cancellation and asset ownership; compatibility records list act
 | GET | `/freemocap/realtime/startup` | `realtime_startup_status` | Core integration |
 | POST | `/freemocap/realtime/startup/stop` | `stop_realtime_startup` | Core integration |
 | GET | `/freemocap/tracker/nodes` | `tracker_list_node_types` | Core integration |
+| GET | `/freemocap/tracker/format` | `tracker_get_pipeline_format` | Core integration |
+| GET | `/freemocap/tracker/models` | `tracker_list_models` | Core integration |
 | GET | `/freemocap/tracker/pipelines` | `tracker_list_pipelines` | Core integration |
-| GET | `/freemocap/tracker/pipelines/{key}` | `tracker_get_pipeline_config` | Core integration |
+| GET | `/freemocap/tracker/pipelines/{key}` | `tracker_open_pipeline` | Core integration |
 | POST | `/freemocap/tracker/pipelines/check` | `tracker_check_pipeline_config` | Core integration |
-| GET | `/freemocap/tracker/detectors` | `tracker_list_detectors` | Core integration |
+| POST | `/freemocap/tracker/pipelines` | `tracker_save_pipeline` | Core integration |

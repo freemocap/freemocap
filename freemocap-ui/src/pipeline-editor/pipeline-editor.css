@@ -65,6 +65,11 @@ select.mp-small-button {
   background: var(--color-danger-surface);
 }
 
+.pe-message.done {
+  color: var(--color-text-primary);
+  background: var(--color-surface-control);
+}
+
 /* ---------- palette: the outline's links, on two lines ---------- */
 .mp-outline > .setting-text-input {
   box-sizing: border-box;

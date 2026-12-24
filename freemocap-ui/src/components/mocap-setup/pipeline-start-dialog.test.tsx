@@ -17,7 +17,7 @@ const provider = (key: string, more: Partial<PipelineExecutionProvider> = {}): P
     reason: null, download_bytes: 0, licences: [], devices: [], ...more,
 });
 const READY: PipelineSetup = {
-    uses_execution_provider: true, precisions: ['fp32', 'fp16'], execution_providers: [provider('cuda', {usable: false, installed: false}), provider('cpu')],
+    uses_execution_provider: true, precisions: [], execution_providers: [provider('cuda', {usable: false, installed: false}), provider('cpu')],
     auto: 'cpu', auto_stopped: null, auto_instead: 'Tracking uses the CPU, which is slower but accurate.', auto_install: null, auto_note: null, description_error: null, missing_files: [], missing_bytes: 0,
     missing_hosts: [], download: null,
 };
@@ -26,7 +26,7 @@ const NO_MODELS: PipelineSetup = {...READY, missing_bytes: 4.96e8, missing_hosts
 const AUTO = DEFAULT_PIPELINE_SELECTION;
 
 const controls = (setup: PipelineSetup, more: Partial<DownloadControls> = {}): DownloadControls => ({
-    setup, download: null, error: null, queued: null, run: async () => true, start: async () => {}, unqueue: () => {}, trackingPipelines: {}, ...more,
+    setup, download: null, error: null, queued: null, run: async () => true, start: async () => {}, unqueue: () => {}, trackingPipelines: [], ...more,
 });
 const body = (setup: PipelineSetup, more?: Partial<DownloadControls>) => renderToStaticMarkup(
     <PipelineStartBody selection={AUTO} controls={controls(setup, more)}/>);
@@ -107,7 +107,7 @@ test('a ready computer, and a server that cannot answer, start with no question'
 });
 
 test('the dialog says what is needed and offers the download', () => {
-    assert.match(body(NO_MODELS), /Standard pipeline needs its downloads.*496 MB.*>Download</s);
+    assert.match(body(NO_MODELS), /default pipeline needs its downloads.*496 MB.*>Download</s);
     assert.match(body({...READY, auto_install: 'cuda'}), /ready to start.*>Install</s);
     assert.match(body(READY), /Everything is ready/);
 });
@@ -123,9 +123,9 @@ test('both sections stay on the screen while one of them works, waits or is done
     const missing = {...NO_MODELS, auto_install: 'cuda'};
     const job = (kind: PipelineDownload['kind'], name: string): PipelineDownload =>
         ({kind, name, state: 'running', phase: 'download', bytes_done: 1e8, bytes_total: 4.96e8, error: null});
-    const models = job('model_files', 'standard');
-    assert.match(body(missing, {download: models}), /Downloading the Standard model files: 100 MB.*>Cancel<.*>Install</s);
-    assert.match(body(missing, {download: models, queued: 'execution_provider'}), /Downloading the Standard.*Waiting for the other download/s);
+    const models = job('model_files', '');
+    assert.match(body(missing, {download: models}), /Downloading the default model files: 100 MB.*>Cancel<.*>Install</s);
+    assert.match(body(missing, {download: models, queued: 'execution_provider'}), /Downloading the default.*Waiting for the other download/s);
     assert.match(body(missing, {download: job('execution_provider', 'cuda')}), />Download<.*Downloading CUDA: 100 MB.*>Cancel</s);
     assert.match(body({...READY, auto_install: 'cuda'}, {download: job('execution_provider', 'cuda')}),
         /model files are on this computer.*Downloading CUDA/s);

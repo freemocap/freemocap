@@ -396,6 +396,8 @@ class RealtimePipeline:
         if new_config.use_centralized_inference != self.config.use_centralized_inference:
             raise ValueError("Changing inference execution mode requires restarting the pipeline")
 
+        new_config = new_config.model_copy(update={
+            "camera_node_config": new_config.camera_node_config.with_running_pipeline(self.config.camera_node_config)})
         old_detector = self.config.camera_node_config.detector_type
         new_detector = new_config.camera_node_config.detector_type
         node = self.skeleton_inference_node

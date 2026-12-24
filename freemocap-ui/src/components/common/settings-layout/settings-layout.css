@@ -409,6 +409,18 @@
   background: var(--color-surface-hover);
 }
 
+.pipeline-select-list [role="option"][aria-disabled="true"] {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.pipeline-select-name small {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  white-space: normal;
+}
+
 .pipeline-select-legend {
   display: flex;
   flex-direction: column;

@@ -1283,7 +1283,9 @@ export interface paths {
         };
         /**
          * Get Pipeline Setup
-         * @description The execution providers of this computer, and the model files that the pipeline still needs. It gets an absent description from the network.
+         * @description The execution providers of this computer, and the model files that the pipeline still needs. With no `pipeline`, it is the default one.
+         *
+         *     It reads the pipeline files again, so a file that the user copied or removed shows in the list.
          */
         get: operations["get_pipeline_setup_freemocap_onnx_pipelines_setup_get"];
         put?: never;
@@ -1415,6 +1417,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/freemocap/tracker/format": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tracker Get Pipeline Format
+         * @description The names, the outputs and the empty pipeline of the file format.
+         */
+        get: operations["tracker_get_pipeline_format"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/tracker/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tracker List Models
+         * @description The models that a node can use, with their sizes.
+         */
+        get: operations["tracker_list_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/freemocap/tracker/pipelines": {
         parameters: {
             query?: never;
@@ -1424,11 +1466,15 @@ export interface paths {
         };
         /**
          * Tracker List Pipelines
-         * @description The built-in and user pipeline files that skellytracker finds.
+         * @description The pipelines that skellytracker offers, also a file of the user that does not load.
          */
         get: operations["tracker_list_pipelines"];
         put?: never;
-        post?: never;
+        /**
+         * Tracker Save Pipeline
+         * @description Save a pipeline in the folder of the user. The settings offer it at once.
+         */
+        post: operations["tracker_save_pipeline"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1443,10 +1489,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Tracker Get Pipeline Config
-         * @description The minimal config of one catalog pipeline, as `export_pipeline(resolved=False)` writes it.
+         * Tracker Open Pipeline
+         * @description The config for the editor: a file of the user as it is, and a copy of each other pipeline.
          */
-        get: operations["tracker_get_pipeline_config"];
+        get: operations["tracker_open_pipeline"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1469,26 +1515,6 @@ export interface paths {
          * @description Run every load check of skellytracker, including the node rules and the sidecar checks, on a config.
          */
         post: operations["tracker_check_pipeline_config"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/freemocap/tracker/detectors": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Tracker List Detectors
-         * @description The detector catalog of this machine: the model keys an `onnx_model` node can use.
-         */
-        get: operations["tracker_list_detectors"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5123,9 +5149,9 @@ export interface components {
         PipelineKey: {
             /**
              * Pipeline
-             * @enum {string}
+             * @description None is the default pipeline.
              */
-            pipeline: "standard" | "high_res" | "mediapipe" | "hands" | "experimental";
+            pipeline?: string | null;
         };
         /** PipelineLicence */
         PipelineLicence: {
@@ -5152,10 +5178,9 @@ export interface components {
         PipelineSelection: {
             /**
              * Pipeline
-             * @default standard
-             * @enum {string}
+             * @description Key of a pipeline of SkellyTracker. None selects its default.
              */
-            pipeline?: "standard" | "high_res" | "mediapipe" | "hands" | "experimental";
+            pipeline?: string | null;
             /**
              * Execution Provider
              * @description EP key of SkellyTracker. None selects the best one.
@@ -5173,10 +5198,12 @@ export interface components {
             precision?: string | null;
             /**
              * Confidence Threshold
-             * @description An RTMW point with a lower score is missing. The score is calibrated: 0.5 is even odds.
+             * @description A point with a lower score is missing. The score is calibrated: 0.5 is even odds.
              * @default 0.5
              */
             confidence_threshold?: number;
+            /** @description The server fills it. A client leaves it out. */
+            used?: components["schemas"]["UsedPipeline"] | null;
         };
         /** PipelineSetup */
         PipelineSetup: {
@@ -5187,9 +5214,9 @@ export interface components {
             uses_execution_provider: boolean;
             /**
              * Precisions
-             * @description The precisions that each model of the pipeline has.
+             * @description Auto, and the precisions that each model of the pipeline has.
              */
-            precisions: string[];
+            precisions: components["schemas"]["PipelinePrecision"][];
             /**
              * Execution Providers
              * @description In the order of preference.
@@ -5200,6 +5227,16 @@ export interface components {
              * @description The key of the execution provider that Auto selects now.
              */
             auto: string;
+            /**
+             * Auto Stopped
+             * @description The key of the execution provider that Auto would select if a failure did not stop it.
+             */
+            auto_stopped: string | null;
+            /**
+             * Auto Instead
+             * @description What Auto uses now, as a sentence for the user.
+             */
+            auto_instead: string;
             /**
              * Auto Install
              * @description The key of a faster execution provider that Auto selects after its install.
@@ -5212,7 +5249,7 @@ export interface components {
             auto_note: string | null;
             /**
              * Description Error
-             * @description Why the description of the pipeline is not on this computer: its files are then not known. The next request tries again.
+             * @description Why the pipeline cannot track now: its file is absent or has a fault. The next request tries again.
              */
             description_error: string | null;
             /** Missing Files */
@@ -5222,16 +5259,6 @@ export interface components {
             /** Missing Hosts */
             missing_hosts: string[];
             download: components["schemas"]["DownloadState"] | null;
-            /**
-             * Auto Stopped
-             * @description The key of the execution provider that Auto would select if a failure did not stop it.
-             */
-            auto_stopped: string | null;
-            /**
-             * Auto Instead
-             * @description What Auto uses now, as a sentence for the user.
-             */
-            auto_instead: string;
         };
         /** SystemInformationResponse */
         SystemInformationResponse: {
@@ -5436,7 +5463,9 @@ export interface components {
          *
          *     `any_from` names the inputs that give an output with two or more port types its type
          *     (pipeline.graph, Behaviour item 4). `params_schema` is the JSON Schema of the params model of the node type. An editor makes
-         *     its param fields from it (ADR-4WR9).
+         *     its param fields from it (ADR-4WR9). `model_param` names the param that takes a key of `list_pipeline_models`, and
+         *     `model_size_param` the one that takes a size of that model. `model_dependent_params` are the params that an editor removes
+         *     when the model changes. They are empty for a node type with no such model.
          */
         NodeTypeInfo: {
             /** Type */
@@ -5457,155 +5486,15 @@ export interface components {
             params_schema: {
                 [key: string]: unknown;
             };
-        };
-        /**
-         * PipelineEntry
-         * @description One pipeline file of the catalog.
-         *
-         *     An entry is available when its file passes each load check, and each ONNX file and each extra
-         *     that its nodes need is present. `superseded` is true when the catalog has a newer
-         *     `source.version` of the key. `warnings` holds the warnings that are known before a start. An
-         *     entry that is unavailable only because of a `missing_dependency` warning still loads.
-         */
-        PipelineEntry: {
-            /** Key */
-            key: string;
-            /** Version */
-            version: string;
+            /** Model Param */
+            model_param?: string | null;
+            /** Model Size Param */
+            model_size_param?: string | null;
             /**
-             * Path
-             * Format: path
-             */
-            path: string;
-            /** Description */
-            description: string;
-            /** Available */
-            available: boolean;
-            /** Unavailable Reason */
-            unavailable_reason?: string | null;
-            /**
-             * Superseded
-             * @default false
-             */
-            superseded?: boolean;
-            /**
-             * Warnings
+             * Model Dependent Params
              * @default []
              */
-            warnings?: components["schemas"]["PipelineWarning"][];
-            /**
-             * Source
-             * @default skellytracker
-             */
-            source?: string;
-            /**
-             * Name
-             * @default
-             */
-            name?: string;
-            /**
-             * Channel
-             * @default builtin
-             */
-            channel?: string;
-            /** Needs Execution Provider */
-            needs_execution_provider?: boolean | null;
-        };
-        /**
-         * DetectorEntry
-         * @description One entry of the `detectors` list.
-         *
-         *     An `onnx` entry is available when its sidecar loads, the package runs each spec section that it
-         *     uses, and one or more of its artifacts are available (`ArtifactEntry`). `key`,
-         *     `version` and `sidecar_sha256` are the three values that a run records in its output metadata.
-         *     `role` and `sections` select the generic detector of the entry.
-         */
-        DetectorEntry: {
-            /** Key */
-            key: string;
-            /**
-             * Category
-             * @enum {string}
-             */
-            category: "onnx" | "mediapipe" | "calibration";
-            /** Display Name */
-            display_name: string;
-            /** Available */
-            available: boolean;
-            /** Unavailable Reason */
-            unavailable_reason?: string | null;
-            /** Version */
-            version?: string | null;
-            /**
-             * Superseded
-             * @default false
-             */
-            superseded?: boolean;
-            /**
-             * Role
-             * @default []
-             */
-            role?: string[];
-            /**
-             * Sections
-             * @default []
-             */
-            sections?: string[];
-            /** Sidecar Path */
-            sidecar_path?: string | null;
-            /** Sidecar Root */
-            sidecar_root?: string | null;
-            /** Sidecar Sha256 */
-            sidecar_sha256?: string | null;
-            /**
-             * Artifacts
-             * @default []
-             */
-            artifacts?: components["schemas"]["ArtifactEntry"][];
-            /**
-             * Source
-             * @default skellytracker
-             */
-            source?: string;
-            /**
-             * Channel
-             * @default builtin
-             */
-            channel?: string;
-        };
-        /**
-         * ArtifactEntry
-         * @description One ONNX file of a model: one size and one precision.
-         *
-         *     `downloaded` is true when the file is present with the `sha256` of the sidecar, beside the
-         *     sidecar or in the download folder. An artifact is available when it is downloaded, and also
-         *     when it has a `url` and no file: the host downloads it when a session needs it. `path` is then
-         *     the file in the download folder that the download writes. An artifact with no `url` and no
-         *     file is unavailable. A file beside the sidecar with a different hash is unavailable.
-         */
-        ArtifactEntry: {
-            /** Size */
-            size: string;
-            /** Precision */
-            precision: string;
-            /** Filename */
-            filename: string;
-            /** Sha256 */
-            sha256: string;
-            /**
-             * Path
-             * Format: path
-             */
-            path: string;
-            /** Available */
-            available: boolean;
-            /** Unavailable Reason */
-            unavailable_reason?: string | null;
-            /**
-             * Downloaded
-             * @default false
-             */
-            downloaded?: boolean;
+            model_dependent_params?: string[];
         };
         /**
          * PipelineWarning
@@ -5671,11 +5560,11 @@ export interface components {
         };
         /**
          * PipelineConfigCheck
-         * @description Tracker's load checks of an edited config: `error` is the first failed rule (with its rule ID), else `check`.
+         * @description Each reason why the config cannot be saved, or with none, the resolved `check`.
          */
         PipelineConfigCheck: {
-            /** Error */
-            error?: string | null;
+            /** Problems */
+            problems: components["schemas"]["PipelineProblem"][];
             check?: components["schemas"]["PipelineCheck"] | null;
         };
         /**
@@ -5698,6 +5587,214 @@ export interface components {
              * @default []
              */
             precisions?: string[];
+        };
+        /**
+         * EditablePipeline
+         * @description A config for an editor. `file_sha256` is the hash of the file of the user, or None for a copy of an other pipeline.
+         */
+        EditablePipeline: {
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+            /** File Sha256 */
+            file_sha256: string | null;
+            /**
+             * Has Comments
+             * @default false
+             */
+            has_comments?: boolean;
+        };
+        /**
+         * ObservationLayout
+         * @description How `stages_from_result` gives a pipeline: the `Tracker` preset with the same points, and what the pipeline finds.
+         */
+        ObservationLayout: {
+            /** Preset */
+            preset: string;
+            /** Gives */
+            gives: string[];
+        };
+        /**
+         * PipelineFormat
+         * @description The facts that an editor needs before it can ask for a check. `new_pipeline` is an empty pipeline of the user.
+         */
+        PipelineFormat: {
+            /**
+             * Frame
+             * @default frame
+             */
+            frame?: string;
+            /** Frame Ports */
+            frame_ports?: {
+                [key: string]: string;
+            };
+            /** Output Types */
+            output_types?: {
+                [key: string]: string;
+            };
+            /**
+             * Previous Frame Types
+             * @default [
+             *       "boxes",
+             *       "keypoints"
+             *     ]
+             */
+            previous_frame_types?: string[];
+            /**
+             * Reserved Node Ids
+             * @default [
+             *       "pipeline",
+             *       "frame"
+             *     ]
+             */
+            reserved_node_ids?: string[];
+            /**
+             * Name Pattern
+             * @default ^[a-z][a-z0-9_-]*$
+             */
+            name_pattern?: string;
+            /**
+             * Source Name Pattern
+             * @default ^[a-z0-9]+(-[a-z0-9]+)*$
+             */
+            source_name_pattern?: string;
+            /**
+             * Reserved Source Names
+             * @default [
+             *       "skellytracker"
+             *     ]
+             */
+            reserved_source_names?: string[];
+            /**
+             * Version Pattern
+             * @default ^[0-9]+(\.[0-9]+)*(-?(a|b|rc|alpha|beta)\.?[0-9]+)?$
+             */
+            version_pattern?: string;
+            /** New Pipeline */
+            new_pipeline?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * PipelineModel
+         * @description A model that a node can use. `key` has a version pin when a key with no pin does not select the model.
+         */
+        PipelineModel: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Sizes */
+            sizes: string[];
+        };
+        /**
+         * PipelineOffer
+         * @description One pipeline for the menu of an application.
+         */
+        PipelineOffer: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Version */
+            version: string;
+            /** Is Default */
+            is_default: boolean;
+            /** Experimental */
+            experimental: boolean;
+            /** Made By User */
+            made_by_user: boolean;
+            /** Problem */
+            problem: string | null;
+            /** Needs Download */
+            needs_download: boolean;
+            /** Needs Execution Provider */
+            needs_execution_provider: boolean;
+            layout: components["schemas"]["ObservationLayout"] | null;
+        };
+        /** PipelinePrecision */
+        PipelinePrecision: {
+            /**
+             * Key
+             * @description `auto` stands for no choice.
+             */
+            key: string;
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+        };
+        /**
+         * PipelineProblem
+         * @description One reason why a pipeline does not load, for an editor. `rule` and `node_id` are None when no rule or no node applies.
+         */
+        PipelineProblem: {
+            /** Message */
+            message: string;
+            /** Rule */
+            rule?: string | null;
+            /** Node Id */
+            node_id?: string | null;
+        };
+        /** PipelineSaveRequest */
+        PipelineSaveRequest: {
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+            /** Replaces */
+            replaces?: string | null;
+        };
+        /**
+         * PipelineSaveResult
+         * @description `saved` has the key and the new hash. With `problems`, nothing changed. With `exists`, the user must confirm to replace that file.
+         */
+        PipelineSaveResult: {
+            /**
+             * Problems
+             * @default []
+             */
+            problems?: components["schemas"]["PipelineProblem"][];
+            /** Exists */
+            exists?: string | null;
+            /** Exists Sha256 */
+            exists_sha256?: string | null;
+            /** Key */
+            key?: string | null;
+            /** Sha256 */
+            sha256?: string | null;
+        };
+        /**
+         * UsedPipeline
+         * @description What SkellyTracker gave for the choice of the user. A recording keeps it, also after the user changes the pipeline.
+         */
+        UsedPipeline: {
+            /** Key */
+            key: string;
+            /** Version */
+            version: string;
+            /** Name */
+            name: string;
+            /**
+             * Layout
+             * @description The legacy preset with the same points.
+             */
+            layout: string;
+            /**
+             * Gives
+             * @description What the pipeline finds, for example the body.
+             */
+            gives: string[];
+            /**
+             * Config
+             * @description The full contents of the pipeline file.
+             */
+            config: {
+                [key: string]: unknown;
+            };
         };
     };
     responses: never;
@@ -8184,8 +8281,8 @@ export interface operations {
     };
     get_pipeline_setup_freemocap_onnx_pipelines_setup_get: {
         parameters: {
-            query: {
-                pipeline: "standard" | "high_res" | "mediapipe" | "hands" | "experimental";
+            query?: {
+                pipeline?: string | null;
             };
             header?: never;
             path?: never;
@@ -8419,6 +8516,46 @@ export interface operations {
             };
         };
     };
+    tracker_get_pipeline_format: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineFormat"];
+                };
+            };
+        };
+    };
+    tracker_list_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineModel"][];
+                };
+            };
+        };
+    };
     tracker_list_pipelines: {
         parameters: {
             query?: never;
@@ -8434,12 +8571,45 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PipelineEntry"][];
+                    "application/json": components["schemas"]["PipelineOffer"][];
                 };
             };
         };
     };
-    tracker_get_pipeline_config: {
+    tracker_save_pipeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineSaveResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tracker_open_pipeline: {
         parameters: {
             query?: never;
             header?: never;
@@ -8456,9 +8626,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["EditablePipeline"];
                 };
             };
             /** @description Validation Error */
@@ -8503,26 +8671,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    tracker_list_detectors: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DetectorEntry"][];
                 };
             };
         };

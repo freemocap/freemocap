@@ -283,7 +283,11 @@ export const AppStateMessageSchema = z.object({
   ...ENVELOPE,
   server_pid: z.number().int(),
   mediapipe_unavailable_reason: z.string().nullable().optional(),
-  tracking_pipelines: z.record(z.string(), z.object({name: z.string(), needs_download: z.boolean()})).optional(),
+  tracking_pipelines: z.array(z.object({
+    key: z.string(), name: z.string(), description: z.string(), version: z.string(), is_default: z.boolean(), experimental: z.boolean(),
+    made_by_user: z.boolean(), problem: z.string().nullable(), recording_problem: z.string().nullable(), needs_download: z.boolean(),
+    needs_execution_provider: z.boolean(),
+  })).optional(),
   state: z.object({
     camera_groups: z.record(
       z.string(),

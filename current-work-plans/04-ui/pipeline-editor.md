@@ -130,6 +130,18 @@ The editor moved from `pipeline-gui` to `dom/sidecars-pipelines` and follows ske
   `load_pipeline` accepts; an unedited save equals `export_pipeline`; the page recovers from a server restart; the
   page loads from the packaged `app.asar`.
 
+## Save and choose (ADR-7Q4M)
+
+This section replaces decisions 5, 9 (file handles) and 12, and the endpoint list in 11/13.
+
+- Endpoints: `GET /tracker/nodes`, `/format`, `/models`, `/pipelines` (the offers), `/pipelines/{key}` (a file of the user, or a copy);
+  `POST /tracker/pipelines/check` (each problem) and `POST /tracker/pipelines` (save).
+- `Save` sends the config and the hash of the file that this window opened or wrote. The server answers with problems, with
+  "exists" (the page then asks), or with the new hash. `Export…` writes a file at any place, with no checks.
+- All checks run in Tracker. `pipeline-model.ts` keeps only `refType` and `wouldCycle`, which the canvas needs while a wire is drawn.
+- Unsaved work: `config !== kept` in `editor-store.ts`. New, Open and a drop ask in the page. The window asks through
+  `will-prevent-unload`, also when the main window closes or the app quits.
+
 ## Progress
 
 - [x] skellytracker `params_schema` + `any_from` + test + ADR-4WR9
@@ -146,5 +158,6 @@ The editor moved from `pipeline-gui` to `dom/sidecars-pipelines` and follows ske
   editor updated for the redesign (checked in Electron dev mode on the built-in: 12 node types,
   10 cards, 18 wires, Tracker accepts)
 
-Next (needs the owner's go-ahead, out of v1 scope): choosing the saved pipeline in FreeMoCap (today
-`PIPELINE_KEYS` hard-maps two built-ins), running and preview.
+- [x] Save in the user's pipelines, Export…, and the choice of a saved pipeline in the settings (ADR-7Q4M)
+
+Next (needs the owner's go-ahead): running and preview; delete and rename of a saved pipeline.

@@ -1107,6 +1107,30 @@
     },
     {
       "method": "GET",
+      "path": "/freemocap/tracker/format",
+      "operation_id": "tracker_get_pipeline_format",
+      "handler": "tracker_get_pipeline_format",
+      "source": "freemocap/api/http/tracker/tracker_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "response bodies are skellytracker public records unchanged; Core adds no fields",
+        "network failure and request abort surfaced; read-only and safe to retry"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/freemocap/tracker/models",
+      "operation_id": "tracker_list_models",
+      "handler": "tracker_list_models",
+      "source": "freemocap/api/http/tracker/tracker_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "response bodies are skellytracker public records unchanged; Core adds no fields",
+        "network failure and request abort surfaced; read-only and safe to retry"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/freemocap/tracker/pipelines",
       "operation_id": "tracker_list_pipelines",
       "handler": "tracker_list_pipelines",
@@ -1121,8 +1145,8 @@
     {
       "method": "GET",
       "path": "/freemocap/tracker/pipelines/{key}",
-      "operation_id": "tracker_get_pipeline_config",
-      "handler": "tracker_get_pipeline_config",
+      "operation_id": "tracker_open_pipeline",
+      "handler": "tracker_open_pipeline",
       "source": "freemocap/api/http/tracker/tracker_router.py",
       "owner": "Core integration",
       "validation": [
@@ -1139,22 +1163,22 @@
       "source": "freemocap/api/http/tracker/tracker_router.py",
       "owner": "Core integration",
       "validation": [
-        "request body is a pipeline config mapping; the response carries Tracker load-check errors as data, not as HTTP errors",
+        "request body is a pipeline config mapping; the response carries each problem as data, not as HTTP errors",
         "read-only: loads and checks, starts no run and loads no model",
         "network failure and request abort surfaced; safe to retry"
       ]
     },
     {
-      "method": "GET",
-      "path": "/freemocap/tracker/detectors",
-      "operation_id": "tracker_list_detectors",
-      "handler": "tracker_list_detectors",
+      "method": "POST",
+      "path": "/freemocap/tracker/pipelines",
+      "operation_id": "tracker_save_pipeline",
+      "handler": "tracker_save_pipeline",
       "source": "freemocap/api/http/tracker/tracker_router.py",
       "owner": "Core integration",
       "validation": [
-        "request path serialization matches the declared key path parameter",
-        "response bodies are skellytracker public records unchanged; Core adds no fields",
-        "network failure and request abort surfaced; read-only and safe to retry"
+        "request body is the config and the hash of the file to replace; the response carries problems and an existing file as data",
+        "writes one file in the user's folder; a refused or failed save changes no file",
+        "network failure surfaced without blind mutation retry"
       ]
     }
   ],
@@ -1738,5 +1762,15 @@
     "operations": 5,
     "total": 84,
     "verification": "Read-only; focused router tests in freemocap/tests/http/test_tracker_router.py against skellytracker dom/sidecars-pipelines."
+  },
+  "pipeline_editor_save_delta": {
+    "date": "2026-12-24",
+    "operations": 3,
+    "removed": [
+      "tracker_list_detectors",
+      "tracker_get_pipeline_config"
+    ],
+    "total": 88,
+    "verification": "Focused router tests in freemocap/tests/http/test_tracker_router.py against skellytracker dom/sidecars-pipelines."
   }
 }

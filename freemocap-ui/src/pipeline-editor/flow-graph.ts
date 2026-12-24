@@ -1,7 +1,7 @@
 // The config drawn as cards and wires. `frame` and the outputs card are views of the config's
 // reserved source and its `outputs` block, not nodes of the config.
 import type {Edge, Node} from '@xyflow/react';
-import {FRAME, FRAME_PORT, inputItems, type NodeType, OUTPUT_TYPES, parseRef, type PipelineConfig, type Problem, refType} from './pipeline-model';
+import {type Grammar, inputItems, parseRef, type PipelineConfig, type Problem, refType} from './pipeline-model';
 
 export const OUTPUTS_ID = '__outputs';
 
@@ -25,9 +25,8 @@ export interface CardData extends Record<string, unknown> {
 }
 
 /** The model an inference node runs, shown on its card. */
-// shortcut: the catalog does not mark the model param; read it from Tracker when it does.
-const modelOf = (node: PipelineConfig['nodes'][number]) =>
-    node.type === 'onnx_model' ? String(node.params?.key ?? 'no model chosen') : undefined;
+const modelOf = (node: PipelineConfig['nodes'][number], param: string | null | undefined) =>
+    param ? String(node.params?.[param] ?? 'no model chosen') : undefined;
 export interface WireData extends Record<string, unknown> {
     /** The node and input of the reference, or the output name for a wire into the outputs card. */
     target: string;
@@ -47,12 +46,12 @@ export const portColour = (portType: string | undefined) => (portType && PORT_CO
 const port = (name: string, portType: string, required = false): CardPort => ({name, portType, required});
 
 /** The ports of a node; a node type the catalog lacks gets the ports its references use. */
-function ports(config: PipelineConfig, types: Map<string, NodeType>, node: PipelineConfig['nodes'][number]) {
-    const type = types.get(node.type);
+function ports(config: PipelineConfig, grammar: Grammar, node: PipelineConfig['nodes'][number]) {
+    const type = grammar.types.get(node.type);
     // An output with two or more port types shows the one its inputs give it, once they do.
     if (type) return {
         inputs: type.inputs.map(item => port(item.name, item.port_types.join(' | '), item.required)),
-        outputs: type.outputs.map(item => port(item.name, refType(config, types, `${node.id}.${item.name}`) ?? item.port_types.join(' | '))),
+        outputs: type.outputs.map(item => port(item.name, refType(config, grammar, `${node.id}.${item.name}`) ?? item.port_types.join(' | '))),
     };
     const used = new Set([...config.nodes.flatMap(item => inputItems(item).map(([, ref]) => ref)), ...Object.values(config.outputs)]
         .map(parseRef).filter(ref => ref?.node === node.id).map(ref => ref!.port));
@@ -61,22 +60,23 @@ function ports(config: PipelineConfig, types: Map<string, NodeType>, node: Pipel
 }
 
 /** `catalogReady` false: the catalog has not arrived, so no node is marked unknown yet. */
-export function toFlow(config: PipelineConfig, types: Map<string, NodeType>, problems: Problem[], catalogReady: boolean) {
+export function toFlow(config: PipelineConfig, grammar: Grammar, problems: Problem[], catalogReady: boolean) {
+    const {types, format} = grammar;
     const card = (id: string, data: CardData): CardNode => ({id, type: 'card', position: {x: 0, y: 0}, data,
         deletable: data.kind === 'stage'});
     const nodes: CardNode[] = [
-        card(FRAME, {kind: 'source', title: FRAME, subtitle: 'camera frame', inputs: [], outputs: [port(FRAME_PORT, 'image')],
-            broken: false, problems: [], live: false}),
+        ...(format.frame ? [card(format.frame, {kind: 'source', title: format.frame, subtitle: 'camera frame', inputs: [],
+            outputs: Object.entries(format.frame_ports).map(([name, portType]) => port(name, portType)), broken: false, problems: [], live: false})] : []),
         ...config.nodes.map(node => {
             const type = types.get(node.type);
-            return card(node.id, {kind: 'stage', title: node.id, subtitle: node.type, ...ports(config, types, node), broken: catalogReady && !type,
-                problems: problems.filter(problem => problem.nodeId === node.id),
-                live: !!type?.params.some(param => param.set_during_run), detail: modelOf(node), description: node.description});
+            return card(node.id, {kind: 'stage', title: node.id, subtitle: node.type, ...ports(config, grammar, node), broken: catalogReady && !type,
+                problems: problems.filter(problem => problem.node_id === node.id),
+                live: !!type?.params.some(param => param.set_during_run), detail: modelOf(node, type?.model_param), description: node.description});
         }),
         card(OUTPUTS_ID, {kind: 'sink', title: 'outputs', subtitle: 'pipeline result',
             // A key the block must not have still shows, so its wire and its problem have a place.
-            inputs: [...new Set([...Object.keys(OUTPUT_TYPES), ...Object.keys(config.outputs)])]
-                .map(name => port(name, Object.hasOwn(OUTPUT_TYPES, name) ? OUTPUT_TYPES[name] : 'unknown')),
+            inputs: [...new Set([...Object.keys(format.output_types), ...Object.keys(config.outputs)])]
+                .map(name => port(name, format.output_types[name] ?? 'unknown')),
             outputs: [], broken: false, problems: problems.filter(problem => problem.rule?.startsWith('V-pipeline.outputs-')), live: false}),
     ];
     const wire = (id: string, ref: string, target: string, targetHandle: string, data: WireData): Wire[] => {
@@ -84,7 +84,7 @@ export function toFlow(config: PipelineConfig, types: Map<string, NodeType>, pro
         if (!parsed) return [];
         return [{id, source: parsed.node, sourceHandle: parsed.port, target, targetHandle, data,
             className: parsed.prev ? 'pg-wire pe-wire prev' : 'pg-wire pe-wire',
-            style: {stroke: portColour(refType(config, types, ref))}}];
+            style: {stroke: portColour(refType(config, grammar, ref))}}];
     };
     const edges: Wire[] = [
         ...config.nodes.flatMap(node => inputItems(node).flatMap(([input, ref], index) =>

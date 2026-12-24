@@ -73,41 +73,26 @@ def test_nothing_starts_when_no_file_is_missing(monkeypatch):
         TrackingDownloads().download_model_files("standard")
 
 
-def test_an_absent_description_comes_by_itself_and_a_failure_does_not_stop_the_next_try(monkeypatch):
-    here, online = [], []
-
-    def refresh(_):
-        if not online:
-            raise OSError("offline")
-        here.extend(online)
-
-    monkeypatch.setattr(tracking_downloads, "missing_model_files", lambda _: SimpleNamespace(items=ITEMS) if here else None)
-    monkeypatch.setattr("skellytracker.core.detectors.refresh_model_source", refresh)
-    monkeypatch.setattr("skellytracker.core.detectors.download_models", lambda *_, **__: pytest.fail("the user must ask for the models"))
-    downloads = TrackingDownloads()
-    assert downloads.get_description("experimental") == "offline"
-    online.append("file")
-    assert downloads.get_description("experimental") is None
-    monkeypatch.setattr("skellytracker.core.detectors.refresh_model_source", lambda _: pytest.fail("it is here"))
-    assert downloads.get_description("experimental") is None
-
-
-def test_a_pipeline_has_the_name_of_its_file_and_says_whether_it_needs_a_download(monkeypatch):
-    from skellytracker.core.pipelines import PipelineNotFoundError
-
-    def find(key):
-        if key.startswith("rfdetr"):
-            raise PipelineNotFoundError("not here")
-        return SimpleNamespace(name=f"Name of {key}")
-
-    plans = {"high_res": SimpleNamespace(items=("a.onnx",)), "experimental": None}
-    monkeypatch.setattr("skellytracker.core.pipelines.get_pipeline", find)
-    monkeypatch.setattr(tracking_downloads, "missing_model_files", lambda name: plans.get(name, SimpleNamespace(items=())))
+def test_the_list_has_the_offers_of_skellytracker_and_why_a_recording_cannot_use_one(monkeypatch, tmp_path):
+    from skellytracker.core.pipelines import list_pipeline_offers
+    monkeypatch.setenv("SKELLYTRACKER_USER_ROOT", str(tmp_path / "models"))
     downloads = TrackingDownloads()
     downloads.read_pipelines()
-    assert downloads.pipelines["standard"] == {"name": "Name of yolox-rtmw-wholebody@skellytracker", "needs_download": False}
-    assert downloads.pipelines["high_res"]["needs_download"]
-    assert downloads.pipelines["experimental"] == {"name": "rfdetr-rtmw-wholebody", "needs_download": True}
+    offers = list_pipeline_offers()
+    assert [row["key"] for row in downloads.pipelines] == [offer.key for offer in offers]
+    for row, offer in zip(downloads.pipelines, offers, strict=True):
+        assert (row["recording_problem"] is None) == ("body" in offer.layout.gives)
+
+
+def test_a_failed_refresh_keeps_the_list_and_does_not_stop_the_next_try(monkeypatch):
+    def fail(**_):
+        raise OSError("offline")
+
+    monkeypatch.setattr("skellytracker.core.pipelines.refresh_pipeline_offers", fail)
+    downloads = TrackingDownloads()
+    assert downloads.find("test@lab") == "offline" and downloads.pipelines
+    monkeypatch.setattr("skellytracker.core.pipelines.refresh_pipeline_offers", lambda **_: None)
+    assert downloads.find("test@lab") is None
 
 
 def test_an_execution_provider_that_needs_no_download_is_refused():
@@ -115,35 +100,14 @@ def test_an_execution_provider_that_needs_no_download_is_refused():
         TrackingDownloads().install_execution_provider("cpu")
 
 
-@pytest.mark.parametrize(("result", "state", "error"), [
-    ({"ok": ("cuda",)}, "done", None), ({"cancelled": ("cuda",)}, "cancelled", None),
-    ({"failed": (("cuda", "offline", "no network"),)}, "failed", "no network")])
-def test_an_install_ends_with_the_result_of_skellytracker(monkeypatch, result, state, error):
+def test_a_job_of_an_execution_provider_ends_with_the_result_of_skellytracker(monkeypatch):
     from skellytracker.core import eps
-    from skellytracker.core.eps import InstallResult
-    row = SimpleNamespace(key="cuda", label="CUDA", state="not_installed", installed=False, catalog_status="ready", download_bytes=9)
-    monkeypatch.setattr(eps, "status", lambda: SimpleNamespace(eps=(row,)))
-    monkeypatch.setattr(eps, "plan_install", lambda keys, **_: keys)
-    monkeypatch.setattr(eps, "install", lambda plan, **_: InstallResult(**result))
+    job = eps.EpJob(9, lambda cancel, progress: eps.EpJobResult("failed", "no network"))
+    monkeypatch.setattr(eps, "install_job", lambda key: job)
     downloads = TrackingDownloads()
-    downloads.install_execution_provider("cuda")
-    job = finish(downloads)
-    assert (job.state, job.error) == (state, error)
-
-
-@pytest.mark.parametrize(("code", "state"), [("wrong-results", "done"), (None, "failed")])
-def test_an_install_whose_test_failed_ends_well_only_when_the_provider_is_stopped(monkeypatch, code, state):
-    """The files are then installed, and the settings show the stop. Another failure of the check is a failed install."""
-    from skellytracker.core import eps
-    from skellytracker.core.eps import InstallResult
-    row = SimpleNamespace(key="cuda", label="CUDA", state="not_installed", installed=False, usable=False, catalog_status="ready", download_bytes=9,
-                          checks=[SimpleNamespace(device_key="gpu:0", name="Card", reason_code=code, usable=False)])
-    monkeypatch.setattr(eps, "status", lambda: SimpleNamespace(eps=(row,)))
-    monkeypatch.setattr(eps, "plan_install", lambda keys, **_: keys)
-    monkeypatch.setattr(eps, "install", lambda plan, **_: InstallResult(failed=(("cuda", "verify-failed", "difference 3"),)))
-    downloads = TrackingDownloads()
-    downloads.install_execution_provider("cuda")
-    assert finish(downloads).state == state
+    assert downloads.install_execution_provider("any").bytes_total == 9
+    ended = finish(downloads)
+    assert (ended.state, ended.error) == ("failed", "no network")
 
 
 def test_a_request_right_after_startup_cannot_meet_a_half_loaded_skellytracker():

@@ -1,22 +1,32 @@
-"""Read-only views of skellytracker's pipeline catalog for the pipeline editor.
+"""What the pipeline editor needs from skellytracker: its catalog, its checks and its save.
 
-Each route returns skellytracker's own public records unchanged; Tracker owns node types, pipelines
-and detectors, so this router adds no fields and defines no node rules.
+Each route returns skellytracker's own public records; Tracker owns node types, pipelines, models and the rules of a
+pipeline file, so this router defines none of them. A save must also be a pipeline that FreeMoCap can track with.
 """
 from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, status
 from pydantic import BaseModel
-from skellytracker.core.detectors import DetectorEntry, list_detectors
 from skellytracker.core.pipelines import (
+    EditablePipeline,
     PipelineCheck,
-    PipelineEntry,
+    PipelineExistsError,
+    PipelineFormat,
+    PipelineInvalidError,
+    PipelineModel,
     PipelineNotFoundError,
+    PipelineOffer,
+    PipelineProblem,
     check_pipeline,
-    export_pipeline,
     list_node_types,
-    list_pipelines,
+    list_pipeline_models,
+    list_pipeline_offers,
     load_pipeline,
+    open_pipeline_for_edit,
+    pipeline_format,
+    pipeline_layout,
+    pipeline_problems,
+    save_pipeline,
 )
 from skellytracker.core.pipelines.nodes import NodeTypeInfo
 
@@ -29,41 +39,84 @@ def tracker_list_node_types() -> list[NodeTypeInfo]:
     return list_node_types()
 
 
+@tracker_router.get("/format", operation_id="tracker_get_pipeline_format")
+def tracker_get_pipeline_format() -> PipelineFormat:
+    """The names, the outputs and the empty pipeline of the file format."""
+    return pipeline_format()
+
+
+@tracker_router.get("/models", operation_id="tracker_list_models")
+def tracker_list_models() -> list[PipelineModel]:
+    """The models that a node can use, with their sizes."""
+    return list_pipeline_models()
+
+
 @tracker_router.get("/pipelines", operation_id="tracker_list_pipelines")
-def tracker_list_pipelines() -> list[PipelineEntry]:
-    """The built-in and user pipeline files that skellytracker finds."""
-    return list_pipelines()
+def tracker_list_pipelines() -> list[PipelineOffer]:
+    """The pipelines that skellytracker offers, also a file of the user that does not load."""
+    return list_pipeline_offers()
 
 
-@tracker_router.get("/pipelines/{key}", operation_id="tracker_get_pipeline_config")
-def tracker_get_pipeline_config(key: str) -> dict[str, Any]:
-    """The minimal config of one catalog pipeline, as `export_pipeline(resolved=False)` writes it."""
+@tracker_router.get("/pipelines/{key}", operation_id="tracker_open_pipeline")
+def tracker_open_pipeline(key: str) -> EditablePipeline:
+    """The config for the editor: a file of the user as it is, and a copy of each other pipeline."""
     try:
-        return export_pipeline(load_pipeline(key))
+        return open_pipeline_for_edit(key)
     except PipelineNotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc.args[0])) from exc
+    except (ValueError, RuntimeError, OSError) as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
 
 
 class PipelineConfigCheck(BaseModel):
-    """Tracker's load checks of an edited config: `error` is the first failed rule (with its rule ID), else `check`."""
+    """Each reason why the config cannot be saved, or with none, the resolved `check`."""
 
-    error: str | None = None
+    problems: list[PipelineProblem]
     check: PipelineCheck | None = None
 
 
 @tracker_router.post("/pipelines/check", operation_id="tracker_check_pipeline_config")
 def tracker_check_pipeline_config(config: dict[str, Any] = Body(...)) -> PipelineConfigCheck:
     """Run every load check of skellytracker, including the node rules and the sidecar checks, on a config."""
+    if problems := pipeline_problems(config):
+        return PipelineConfigCheck(problems=problems)
+    loaded = load_pipeline(config)
     try:
-        return PipelineConfigCheck(check=check_pipeline(load_pipeline(config)))
+        pipeline_layout(loaded)
     except ValueError as exc:
-        # A refused config is a normal answer for an editor, not a request error.
-        return PipelineConfigCheck(error=str(exc))
+        problems = [PipelineProblem(str(exc))]
+    return PipelineConfigCheck(problems=problems, check=check_pipeline(loaded))
 
 
-@tracker_router.get("/detectors", operation_id="tracker_list_detectors")
-def tracker_list_detectors() -> list[DetectorEntry]:
-    """The detector catalog of this machine: the model keys an `onnx_model` node can use."""
-    return list_detectors()
+class PipelineSaveRequest(BaseModel):
+    config: dict[str, Any]
+    replaces: str | None = None
+    """The hash of the file that the user means to replace."""
+
+
+class PipelineSaveResult(BaseModel):
+    """`saved` has the key and the new hash. With `problems`, nothing changed. With `exists`, the user must confirm to replace that file."""
+
+    problems: list[PipelineProblem] = []
+    exists: str | None = None
+    exists_sha256: str | None = None
+    key: str | None = None
+    sha256: str | None = None
+
+
+@tracker_router.post("/pipelines", operation_id="tracker_save_pipeline")
+def tracker_save_pipeline(request: PipelineSaveRequest) -> PipelineSaveResult:
+    """Save a pipeline in the folder of the user. The settings offer it at once."""
+    from freemocap.app.freemocap_application import get_freemocap_app
+    try:
+        if problems := tracker_check_pipeline_config(request.config).problems:
+            return PipelineSaveResult(problems=problems)
+        saved = save_pipeline(request.config, replaces=request.replaces)
+    except PipelineInvalidError as exc:
+        return PipelineSaveResult(problems=exc.problems)
+    except PipelineExistsError as exc:
+        return PipelineSaveResult(exists=exc.file_name, exists_sha256=exc.sha256)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Could not save the pipeline: {exc}") from exc
+    get_freemocap_app().tracking_downloads.read_pipelines()
+    return PipelineSaveResult(key=saved.key, sha256=saved.sha256)

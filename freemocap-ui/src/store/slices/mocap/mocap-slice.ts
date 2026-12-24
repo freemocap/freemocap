@@ -6,7 +6,7 @@ import {createSelector, createSlice, PayloadAction} from '@reduxjs/toolkit';
 import {RootState} from '../../root-state-types';
 import type {ExportChannel, ExportFormat, ExportChannelKind} from '@/types/recording-exports';
 import {loadFromStorage} from '@/store/persistence';
-import {DEFAULT_PIPELINE_SELECTION, type PipelineSelection} from '@/types/pipeline-selection';
+import {DEFAULT_PIPELINE_SELECTION, savedPipelineSelection, type PipelineSelection} from '@/types/pipeline-selection';
 import {matchesSavedManualOffset, saveCalibrationTransform} from '@/store/slices/calibration/calibration-save';
 import {
     processMocapRecording,
@@ -244,6 +244,7 @@ const initialMocapConfig: MocapConfig = {
     // DLC runs only on the legacy tracker, so a DLC setup from before the pipelines keeps it.
     ...(_persistedMocapConfig?.detectorType === 'dlc' ? {trackingPipeline: null} : {}),
     ...(_persistedMocapConfig ?? {}),
+    ...(_persistedMocapConfig?.trackingPipeline ? {trackingPipeline: savedPipelineSelection(_persistedMocapConfig.trackingPipeline)} : {}),
 
     detector: {
         ...DEFAULT_MOCAP_CONFIG.detector,

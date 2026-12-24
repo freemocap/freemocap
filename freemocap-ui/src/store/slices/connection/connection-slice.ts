@@ -7,7 +7,7 @@ const initialState: ConnectionState = {
     isConnected: false,
     serverPid: null,
     mediapipeUnavailableReason: null,
-    trackingPipelines: {},
+    trackingPipelines: [],
     cameraGroups: [],
     realtimePipelines: [],
 };
@@ -40,7 +40,7 @@ export const connectionSlice = createSlice({
         serverStateReceived: (state, action: PayloadAction<AppStateMessage>) => {
             state.serverPid = action.payload.server_pid;
             state.mediapipeUnavailableReason = action.payload.mediapipe_unavailable_reason ?? null;
-            state.trackingPipelines = action.payload.tracking_pipelines ?? {};
+            state.trackingPipelines = action.payload.tracking_pipelines ?? [];
             state.cameraGroups = Object.values(action.payload.state.camera_groups);
             state.realtimePipelines = action.payload.state.realtime_pipelines ?? [];
         },

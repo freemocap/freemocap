@@ -3,11 +3,8 @@
 The observations have the layout and the point names of the legacy preset, so mappings, streaming and saved
 recordings are the same for both engines.
 """
-import logging
 from collections.abc import Callable
-from concurrent.futures import CancelledError
-from types import SimpleNamespace
-from typing import Any, Literal
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -17,52 +14,63 @@ from skellytracker.core.data_primitives.observation import Observation
 from skellytracker.core.io.pipeline_observations import stages_from_result
 
 from freemocap.core.tracking.execution_providers import ModelProviderStatus
-from freemocap.core.tracking.provider_stops import allowed_message, can_check_again, instead_message, provider_row, stop_message, stopped_before
 
-logger = logging.getLogger(__name__)
-
-PipelineName = Literal["standard", "high_res", "mediapipe", "hands", "experimental"]
-
-# The pipeline of SkellyTracker, and the legacy preset that has the same points.
-PIPELINES: dict[str, tuple[str, str]] = {
-    "standard": ("yolox-rtmw-wholebody@skellytracker", "rtmpose"),
-    "high_res": ("yolox-rtmw-wholebody-high-res@skellytracker", "rtmpose"),
-    "mediapipe": ("mediapipe-holistic-tasks@skellytracker", "mediapipe"),
-    "hands": ("mediapipe-hands-tasks@skellytracker", "mediapipe_hands"),
-    # SkellyTracker loads a pipeline of its experimental source only by an exact version.
-    "experimental": ("rfdetr-rtmw-wholebody@roboflow-exporter==0.2.2-alpha.1", "rtmpose"),
-}
 BOARD_STAGE = "charuco"
+RECORDING_NEEDS = "body"
+"""What a pipeline must find for the processing of a recording: the skeleton starts from the body."""
 FILES_ARE_MISSING = ("Model files of this pipeline are not on this computer. "
                      "Download them in the 2D tracking settings, then start again.")
+_REMEDIES = {
+    "check": "You can check it again in the 2D tracking settings.",
+    "allow": "You can use it again in the 2D tracking settings.",
+    "install": "You can install it in the 2D tracking settings.",
+}
 
 
-def pipeline_name(pipeline: PipelineName) -> str:
-    """The name that the pipeline file gives, or the id of the pipeline when the file gives none or is not on this computer."""
-    from skellytracker.core.pipelines import PipelineNotFoundError, get_pipeline
-    key = PIPELINES[pipeline][0]
-    try:
-        name = get_pipeline(key).name
-    except PipelineNotFoundError:
-        name = ""
-    return name or key.partition("@")[0]
+class UsedPipeline(BaseModel):
+    """What SkellyTracker gave for the choice of the user. A recording keeps it, also after the user changes the pipeline."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    key: str
+    version: str
+    name: str
+    layout: str = Field(description="The legacy preset with the same points.")
+    gives: tuple[str, ...] = Field(description="What the pipeline finds, for example the body.")
+    config: dict[str, Any] = Field(description="The full contents of the pipeline file.")
 
 
 class PipelineSelection(BaseModel):
     """The user's choice of a pipeline. A config with no selection uses the legacy tracker."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
-    pipeline: PipelineName = "standard"
+    pipeline: str | None = Field(default=None, description="Key of a pipeline of SkellyTracker. None selects its default.")
     execution_provider: str | None = Field(default=None, description="EP key of SkellyTracker. None selects the best one.")
     device: str | None = Field(default=None, description="GPU key of SkellyTracker. None selects the GPU.")
     precision: str | None = Field(default=None, description="Precision of the model files, for example fp16. None selects the best one.")
     confidence_threshold: float = Field(
         default=0.5, ge=0, le=1,
-        description="An RTMW point with a lower score is missing. The score is calibrated: 0.5 is even odds.")
+        description="A point with a lower score is missing. The score is calibrated: 0.5 is even odds.")
+    used: UsedPipeline | None = Field(default=None, description="The server fills it. A client leaves it out.")
+
+    def resolved(self) -> "PipelineSelection":
+        """The selection with the pipeline as it is now on this computer. Raise ValueError with the reason when it cannot track."""
+        if self.used is not None:
+            return self
+        from skellytracker.core.pipelines import export_pipeline, load_offered_pipeline, pipeline_layout
+        try:
+            config = load_offered_pipeline(self.pipeline)
+            layout = pipeline_layout(config)
+        except (KeyError, ValueError, RuntimeError, OSError) as error:
+            reason = error.args[0] if isinstance(error, KeyError) and error.args else error
+            raise ValueError(f"The pipeline {self.pipeline or ''} cannot track: {reason}") from error
+        key = f"{config.pipeline_id}@{config.source.name}"
+        used = UsedPipeline(key=key, version=config.source.version, name=config.name or config.pipeline_id,
+                            layout=layout.preset, gives=layout.gives, config=export_pipeline(config))
+        return self.model_copy(update={"pipeline": key, "used": used})
 
     @property
     def detector_type(self) -> str:
-        return PIPELINES[self.pipeline][1]
+        return self.resolved().used.layout
 
 
 class PipelineTracker:
@@ -72,46 +80,29 @@ class PipelineTracker:
                  timing_sink: Callable[[dict], None] | None = None, progress: Callable[[str], None] = lambda _: None,
                  stopped: Callable[[], bool] = lambda: False) -> None:
         """`progress` gets a text for the user. `stopped` tells a long start that the user stopped it."""
-        from skellytracker.core.errors import EpUnavailableError, SessionCreationError, VRAMExhaustionError
-        from skellytracker.core.pipelines import (
-            PipelineNotFoundError, check_pipeline, load_pipeline, plan_pipeline_download, start_pipeline)
+        from skellytracker.core.eps import EpStoppedError
+        from skellytracker.core.pipelines import load_pipeline, plan_pipeline_download, start_pipeline_for_user
 
         self.tracker = self
-        self._selection = selection
+        self._selection = selection = selection.resolved()
         self._board = board
         self._sizes: dict[str, tuple[int, ...]] = {}
-        try:
-            config = load_pipeline(PIPELINES[selection.pipeline][0])
-        except PipelineNotFoundError as error:
-            raise RuntimeError(FILES_ARE_MISSING) from error
-        if selection.precision is not None:
-            config = _with_precision(config, selection.precision)
+        config = load_pipeline(selection.used.config)
         if timing_sink is not None:
             config = _with_timing_spans(config)
-        provider, options, device, note, warning = None, None, None, None, None
-        if check_pipeline(config).needs_execution_provider:
-            _test_before_first_use(selection, progress, stopped)
-            provider, options, device, note = _execution(selection)
-            row = provider_row(provider)
-            warning = allowed_message(row) if row else None
-
-        def start(provider, options, device):
-            return start_pipeline(config, camera_ids=list(camera_ids), running_mode="live" if live else "video",
-                                  execution_provider=provider, ep_options=options, device=device, timing_sink=timing_sink)
-
         try:
-            self._run = start(provider, options, device)
+            self._run, choice = start_pipeline_for_user(
+                config, execution_provider=selection.execution_provider, device=selection.device, precision=selection.precision,
+                progress=progress, stopped=stopped, camera_ids=list(camera_ids), running_mode="live" if live else "video",
+                timing_sink=timing_sink)
+        except EpStoppedError as error:
+            raise RuntimeError(f"{error} Select another Execution Provider in the 2D tracking settings, or check it again there.") from error
         except Exception as error:
-            if plan_pipeline_download(PIPELINES[selection.pipeline][0]).items:
+            if plan_pipeline_download(config).items:
                 raise RuntimeError(FILES_ARE_MISSING) from error
-            # An EP that the user chose by name must not change without a message.
-            if (not isinstance(error, (EpUnavailableError, SessionCreationError, VRAMExhaustionError))
-                    or selection.execution_provider is not None or provider in (None, "cpu")):
-                raise
-            note = f"{provider} could not start, so tracking uses the CPU: {error}"
-            logger.warning(note)
-            self._run = start("cpu", None, None)
-            warning = None
+            raise
+        note = " ".join(text for text in (choice.note, _REMEDIES.get(choice.remedy)) if text) or None if choice else None
+        warning = choice.warning if choice else None
         self.provider_status = tuple(
             ModelProviderStatus(node, selection.execution_provider, (str(model["execution_provider"]),), warning or note,
                                 note_dismissible=warning is None)
@@ -149,61 +140,6 @@ class PipelineTracker:
         self._run.close()
         if self._board is not None:
             self._board.close()
-
-
-_CORRECT_BUT_SLOW: set[str] = set()
-"""SkellyTracker repeats a test whose results were correct but partly from the CPU. One test for each app start is enough."""
-
-
-def _test_before_first_use(selection: PipelineSelection, progress: Callable[[str], None], stopped: Callable[[], bool]) -> None:
-    """Test an EP that needs no install, such as DirectML and Core ML: SkellyTracker tests the others at their install.
-
-    SkellyTracker keeps a passed test until the graphics driver changes, so a later start does not wait.
-    """
-    from skellytracker.core import eps
-    row = provider_row(selection.execution_provider or eps.recommend("performance").chosen.ep_key)
-    if row is None or row.key == "cpu" or row.installed is not None or not row.usable or row.key in _CORRECT_BUT_SLOW:
-        return
-    device = selection.device or (row.devices[0].device_key if row.devices else None)
-    # The user allowed it after a failed test, and only the user starts a new one.
-    if row.failed_trial is not None and device in (None, row.checks[0].device_key):
-        return
-    progress(f"Testing {row.label} on this computer")
-    verdict = eps.verify([row.key], device_key=device, cancel=SimpleNamespace(is_set=stopped))[0]
-    if verdict.reason_code == "cancelled":
-        raise CancelledError("Pipeline stopped")
-    if verdict.reason_code == "cpu-nodes":
-        _CORRECT_BUT_SLOW.add(row.key)
-    if selection.execution_provider is not None and (message := stop_message(provider_row(row.key), device)):
-        raise RuntimeError(f"{message} Select another Execution Provider in the 2D tracking settings, or check it again there.")
-
-
-def _execution(selection: PipelineSelection) -> tuple[str, dict[str, str] | None, str | None, str | None]:
-    """The provider, its options, the GPU, and a note for the user."""
-    if selection.execution_provider is not None:
-        row = provider_row(selection.execution_provider)
-        moved = selection.device is None and row is not None and row.usable and stop_message(row)
-        return selection.execution_provider, None, selection.device, f"{moved} Tracking uses it on {row.devices[0].name}." if moved else None
-    from skellytracker.core import eps
-    recommendation = eps.recommend("performance")
-    chosen = recommendation.chosen
-    note = None
-    if (key := stopped_before(recommendation)) and (message := stop_message(row := provider_row(key))):
-        note = (f"{message} {instead_message(provider_row(chosen.ep_key))} "
-                f"You can {'check it' if can_check_again(row) else 'use it'} again in the 2D tracking settings.")
-    elif chosen.ep_key == "cpu" and any(offer.kind == "add-pack" for offer in recommendation.offers):
-        note = "Tracking uses the CPU. To use your graphics card, install its support in the 2D tracking settings."
-    # The best options of a provider depend on the precision.
-    options = (recommendation.options if selection.precision is None
-               else eps.load_catalog().default_options(chosen.ep_key, selection.precision))
-    return chosen.ep_key, dict(options) or None, chosen.device_key, note
-
-
-def _with_precision(config, precision: str):
-    """The pipeline config with one precision for each model. The start refuses a precision that a model does not have."""
-    nodes = [node.model_copy(update={"params": node.params.model_copy(update={"precision": precision})})
-             if node.type == "onnx_model" else node for node in config.nodes]
-    return config.model_copy(update={"nodes": nodes})
 
 
 def _with_timing_spans(config):

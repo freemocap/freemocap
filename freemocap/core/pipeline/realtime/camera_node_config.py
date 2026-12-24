@@ -77,6 +77,14 @@ class CameraNodeConfig(BaseModel):
                 self.hand_count, self.mediapipe_num_hands, self.mediapipe_num_faces, self.skeleton_tracker_config,
                 self.dlc_model_path, self.dlc_confidence_threshold, self.dlc_geometry_path)
 
+    def with_running_pipeline(self, running: "CameraNodeConfig") -> "CameraNodeConfig":
+        """This config with the contents that the running pipeline started with: a file that the user saved since then waits for the next start."""
+        new, old = self.tracking_pipeline, running.tracking_pipeline
+        if new is None or old is None or new.pipeline != old.pipeline or new.used == old.used:
+            return self
+        return type(self).model_validate({**self.model_dump(round_trip=True, exclude={"skeleton_tracker_config"}),
+                                          "tracking_pipeline": new.model_copy(update={"used": old.used})})
+
     @property
     def tracking2d_enabled(self) -> bool:
         return self.charuco_tracking_enabled or self.skeleton_tracking_enabled
@@ -91,6 +99,7 @@ class CameraNodeConfig(BaseModel):
         of via stages[0].keypoint_detectors[0].board.
         """
         if self.tracking_pipeline is not None:
+            self.tracking_pipeline = self.tracking_pipeline.resolved()
             self.detector_type = self.tracking_pipeline.detector_type
         expected_board = _charuco_tracker_config_for_board(self.charuco_board)
         if self.charuco_tracker_config is not None and self.charuco_tracker_config != expected_board:

@@ -18,6 +18,7 @@ export function PipelineStartBody({selection, controls}: PipelineStartProps) {
     const needs = setup && pipelineNeeds(setup, selection);
     return <>
         <p className="settings-note">{needs === null ? 'Reading what this computer has…'
+            : setup?.description_error ? `The ${pipelineLabel(selection.pipeline, trackingPipelines)} pipeline cannot start.`
             : needs.required ? `The ${pipelineLabel(selection.pipeline, trackingPipelines)} pipeline needs its downloads before tracking can start.${needs.offer ? ' The graphics card software is optional.' : ''}`
                 : isDownloading(download) || queued ? 'You can start when the downloads end.'
                     : needs.offer ? 'Tracking is ready to start. It is faster with the software for your graphics card.'

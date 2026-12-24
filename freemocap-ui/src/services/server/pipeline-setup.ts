@@ -1,5 +1,4 @@
 import {getDetailedErrorMessage} from '@/store/slices/thunk-helpers';
-import type {PipelineName} from '@/types/pipeline-selection';
 import {serverClient} from './sdk';
 
 export interface PipelineExecutionProvider {
@@ -21,12 +20,13 @@ export interface PipelineDownload {
 
 export interface PipelineSetup {
     uses_execution_provider: boolean;
-    precisions: string[];
+    /** `auto`, then the precisions that each model of the pipeline has. */
+    precisions: {key: string; label: string; description: string}[];
     execution_providers: PipelineExecutionProvider[];
     /** What Auto would select if a failure did not stop it, and what it uses in its place. */
     auto_stopped: string | null; auto_instead: string;
     auto: string; auto_install: string | null; auto_note: string | null;
-    /** Why the pipeline file is absent; the server tries again on each request. */
+    /** Why the pipeline cannot track, for example an absent file; the server tries again on each request. */
     description_error: string | null;
     missing_files: {filename: string; model: string; bytes: number | null; licence: string | null}[];
     missing_bytes: number | null; missing_hosts: string[];
@@ -43,8 +43,8 @@ async function read<T>(request: Promise<Response>): Promise<T> {
     return response.status === 204 ? undefined as T : await response.json() as T;
 }
 
-export const requestPipelineSetup = (pipeline: PipelineName, signal?: AbortSignal) => read<PipelineSetup>(
-    serverClient().responses.get_pipeline_setup_freemocap_onnx_pipelines_setup_get({query: {pipeline}, signal}));
+export const requestPipelineSetup = (pipeline: string | null, signal?: AbortSignal) => read<PipelineSetup>(
+    serverClient().responses.get_pipeline_setup_freemocap_onnx_pipelines_setup_get({query: pipeline === null ? {} : {pipeline}, signal}));
 
 export const requestPipelineDownload = (signal?: AbortSignal) => read<PipelineDownload | null>(
     serverClient().responses.get_pipeline_download_freemocap_onnx_pipelines_download_get({signal}));
@@ -52,7 +52,7 @@ export const requestPipelineDownload = (signal?: AbortSignal) => read<PipelineDo
 export const cancelPipelineDownload = () => read<PipelineDownload | null>(
     serverClient().responses.cancel_pipeline_download_freemocap_onnx_pipelines_download_delete());
 
-export const downloadModelFiles = (pipeline: PipelineName) => read<PipelineDownload>(
+export const downloadModelFiles = (pipeline: string | null) => read<PipelineDownload>(
     serverClient().responses.download_pipeline_model_files_freemocap_onnx_pipelines_download_model_files_post(
         {headers: JSON_HEADERS, body: {pipeline}}));
 

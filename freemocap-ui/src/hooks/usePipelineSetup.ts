@@ -4,7 +4,7 @@ import {
     type PipelineSetup,
 } from '@/services/server/pipeline-setup';
 import {useAppSelector} from '@/store/hooks';
-import type {PipelineName} from '@/types/pipeline-selection';
+import {findPipeline} from '@/types/pipeline-selection';
 
 const POLL_MS = 1000;
 
@@ -13,8 +13,8 @@ export interface QueuedDownload {kind: PipelineDownload['kind']; command: Pipeli
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-/** What the connected server says about a pipeline. It is read again when a download ends. `first` is shown until the first answer. */
-export function usePipelineSetup(pipeline: PipelineName | null, first: PipelineSetup | null = null) {
+/** What the connected server says about a pipeline; null is its default one. It is read again when a download ends. `first` is shown until the first answer. */
+export function usePipelineSetup(pipeline: string | null, first: PipelineSetup | null = null, wanted = true) {
     const {isConnected, serverPid, trackingPipelines} = useAppSelector(state => state.connection);
     const [answer, setSetup] = useState<PipelineSetup | null>(null);
     const [current, setDownload] = useState<PipelineDownload | null>(null);
@@ -22,6 +22,8 @@ export function usePipelineSetup(pipeline: PipelineName | null, first: PipelineS
     const [queued, setQueued] = useState<QueuedDownload | null>(null);
     const [revision, setRevision] = useState(0);
     const setup = answer ?? first;
+    // A save in the pipeline editor changes the offer, and then also the files that the pipeline needs.
+    const {version, problem, needs_download} = findPipeline(pipeline, trackingPipelines) ?? {};
     const download = answer ? current : current ?? first?.download ?? null;
 
     useEffect(() => {
@@ -32,7 +34,7 @@ export function usePipelineSetup(pipeline: PipelineName | null, first: PipelineS
     }, [pipeline, isConnected, serverPid]);
 
     useEffect(() => {
-        if (!isConnected || pipeline === null) return;
+        if (!isConnected || !wanted) return;
         const controller = new AbortController();
         requestPipelineSetup(pipeline, controller.signal).then(result => {
             if (controller.signal.aborted) return;
@@ -42,7 +44,7 @@ export function usePipelineSetup(pipeline: PipelineName | null, first: PipelineS
             if (!controller.signal.aborted) setError(message(reason));
         });
         return () => controller.abort();
-    }, [pipeline, isConnected, serverPid, revision]);
+    }, [pipeline, wanted, isConnected, serverPid, revision, version, problem, needs_download]);
 
     const failed = download?.state === 'failed';
     const downloading = isDownloading(download);

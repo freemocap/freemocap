@@ -30,7 +30,6 @@ from freemocap.core.reconstruction.mocap_alignment import MocapAlignmentRequest,
 from freemocap.core.reconstruction.posthoc_reconstruction import fit_skeletons_for_recording, reconstruct_skeletons_with_fits
 from freemocap.core.tracking.observation_arrays import recording_point_names, recording_stage_names
 from freemocap.core.tracking.observation_series import ObservationFrames
-from freemocap.core.tracking.pipeline_tracker import PIPELINES
 from freemocap.core.reconstruction.posthoc_timing import PosthocTimingReport
 from freemocap.core.reconstruction.recording_reconstruction import RecordingReconstructionInput
 from freemocap.core.reconstruction.recording_timing import RecordingGroupTiming
@@ -111,7 +110,7 @@ def build_recording_pipeline(*, sources: RecordingVideoSources, recording: Recor
     if config.detector_type == "rtmw_mediapipe_hands":
         model_name = f"{config.rtmpose_model_name}+mediapipe_hands"
     if config.tracking_pipeline is not None:
-        model_name = PIPELINES[config.tracking_pipeline.pipeline][0]
+        model_name = config.tracking_pipeline.used.key
     dlc_metadata = None
     if config.detector_type == "dlc":
         from skellytracker.core.tracker.tracker_presets import dlc_tracker_metadata

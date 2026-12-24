@@ -5,9 +5,6 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from freemocap.core.tracking.pipeline_tracker import PipelineName
-from freemocap.core.tracking.provider_stops import allowed_message, can_check_again, instead_message, stop_message, stopped_before
-
 pipeline_setup_router = APIRouter(prefix="/onnx/pipelines", tags=["ONNX"])
 
 
@@ -44,6 +41,12 @@ class PipelineModelFile(BaseModel):
     licence: str | None
 
 
+class PipelinePrecision(BaseModel):
+    key: str = Field(description="`auto` stands for no choice.")
+    label: str
+    description: str
+
+
 class DownloadState(BaseModel):
     kind: Literal["execution_provider", "model_files", "execution_provider_check"]
     name: str
@@ -56,7 +59,7 @@ class DownloadState(BaseModel):
 
 class PipelineSetup(BaseModel):
     uses_execution_provider: bool = Field(description="False for a pipeline that runs only on the CPU.")
-    precisions: list[str] = Field(description="The precisions that each model of the pipeline has.")
+    precisions: list[PipelinePrecision] = Field(description="Auto, and the precisions that each model of the pipeline has.")
     execution_providers: list[PipelineExecutionProvider] = Field(description="In the order of preference.")
     auto: str = Field(description="The key of the execution provider that Auto selects now.")
     auto_stopped: str | None = Field(description="The key of the execution provider that Auto would select if a failure did not stop it.")
@@ -64,7 +67,7 @@ class PipelineSetup(BaseModel):
     auto_install: str | None = Field(description="The key of a faster execution provider that Auto selects after its install.")
     auto_note: str | None = Field(description="What else can make Auto faster, for example a driver update.")
     description_error: str | None = Field(
-        description="Why the description of the pipeline is not on this computer: its files are then not known. The next request tries again.")
+        description="Why the pipeline cannot track now: its file is absent or has a fault. The next request tries again.")
     missing_files: list[PipelineModelFile]
     missing_bytes: int | None
     missing_hosts: list[str]
@@ -76,7 +79,7 @@ class ExecutionProviderKey(BaseModel):
 
 
 class PipelineKey(BaseModel):
-    pipeline: PipelineName
+    pipeline: str | None = Field(default=None, description="None is the default pipeline.")
 
 
 def _downloads():
@@ -89,34 +92,37 @@ def _state(job) -> DownloadState | None:
 
 
 @pipeline_setup_router.get("/setup")
-def get_pipeline_setup(pipeline: PipelineName) -> PipelineSetup:
-    """The execution providers of this computer, and the model files that the pipeline still needs. It gets an absent description from the network."""
-    from skellytracker.core import eps
-    from skellytracker.core.pipelines import check_pipeline, load_pipeline
+def get_pipeline_setup(pipeline: str | None = None) -> PipelineSetup:
+    """The execution providers of this computer, and the model files that the pipeline still needs. With no `pipeline`, it is the default one.
 
-    from freemocap.core.tracking.pipeline_tracker import PIPELINES
+    It reads the pipeline files again, so a file that the user copied or removed shows in the list.
+    """
+    from skellytracker.core.eps import execution_provider_settings
+    from skellytracker.core.pipelines import check_pipeline, load_offered_pipeline, pipeline_layout, precision_texts
+
     from freemocap.core.tracking.tracking_downloads import missing_model_files
-    description_error = _downloads().get_description(pipeline)
-    status, plan = eps.status(), missing_model_files(pipeline)
-    offers = status.performance.offers
+    problem, plan, check = _downloads().find(pipeline), None, None
+    if problem is None:
+        try:
+            config = load_offered_pipeline(pipeline)
+            pipeline_layout(config)
+            plan, check = missing_model_files(pipeline), check_pipeline(config)
+        except (KeyError, ValueError, RuntimeError, OSError) as error:
+            problem = str(error)
+    settings = execution_provider_settings()
     model_licences = dict(plan.licenses) if plan else {}
-    check = None if plan is None else check_pipeline(load_pipeline(PIPELINES[pipeline][0]))
     return PipelineSetup(
         uses_execution_provider=check is None or check.needs_execution_provider,
-        precisions=list(check.precisions) if check else [],
+        precisions=[PipelinePrecision(**asdict(text)) for text in precision_texts(check.precisions if check else ())],
         execution_providers=[PipelineExecutionProvider(
-            key=row.key, label=row.label, description=row.description, usable=row.usable,
-            experimental=row.catalog_status == "field-test", installed=row.installed,
-            stopped=stop_message(row), warning=allowed_message(row), can_check=can_check_again(row), reason=row.reason,
+            key=row.key, label=row.label, description=row.description, usable=row.usable, experimental=row.experimental,
+            installed=row.installed, stopped=row.stopped, warning=row.warning, can_check=row.can_check, reason=row.reason,
             download_bytes=row.download_bytes, licences=[PipelineLicence(name=name, url=url) for name, url in row.licences],
             devices=[PipelineDevice(key=device.device_key, name=device.name) for device in row.devices],
-        ) for row in status.eps if row.state != "unsupported"],
-        auto=status.performance.chosen.ep_key,
-        auto_stopped=stopped_before(status.performance),
-        auto_instead=instead_message(next(row for row in status.eps if row.key == status.performance.chosen.ep_key)),
-        auto_install=next((offer.ep_key for offer in offers if offer.kind == "add-pack"), None),
-        auto_note=next((offer.note for offer in offers if offer.kind != "add-pack" and offer.note), None),
-        description_error=description_error,
+        ) for row in settings.execution_providers],
+        auto=settings.auto, auto_stopped=settings.auto_stopped, auto_instead=settings.auto_instead,
+        auto_install=settings.auto_install, auto_note=settings.auto_note,
+        description_error=problem,
         missing_files=[PipelineModelFile(filename=item.filename, model=item.key, bytes=item.bytes,
                                          licence=model_licences.get(item.key)) for item in (plan.items if plan else ())],
         missing_bytes=plan.total_bytes if plan else None, missing_hosts=list(plan.hosts) if plan else [], download=_state(_downloads().job))
@@ -180,14 +186,9 @@ def stop_pipeline_execution_provider(execution_provider: str) -> None:
 @pipeline_setup_router.post("/allow", status_code=204)
 def allow_pipeline_execution_provider(request: ExecutionProviderKey) -> None:
     """The user chose an experimental execution provider, or one that failed on this computer before."""
-    from skellytracker.core import eps
+    from skellytracker.core.eps import allow_execution_provider
     from skellytracker.core.errors import EpRequestError
-    row = next((row for row in eps.status().eps if row.key == request.execution_provider), None)
-    if row is None or row.state == "unsupported":
-        raise HTTPException(status_code=404, detail=f"{request.execution_provider} cannot run on this computer.")
-    if row.catalog_status == "field-test":
-        eps.opt_in_field_test(row.key)
     try:
-        eps.clear_local_failure(row.key)
+        allow_execution_provider(request.execution_provider)
     except EpRequestError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error

@@ -4,7 +4,7 @@ import SettingRow from '@/components/common/settings-layout/setting-row';
 import SettingSelectInput from '@/components/common/settings-layout/setting-select-input';
 import SettingToggleSwitch from '@/components/common/settings-layout/setting-toggle-switch';
 import FloatInput from '@/components/ui-components/FloatInput';
-import type {NodeType, ParamSchema} from './pipeline-model';
+import {type NodeType, numberFor, type ParamSchema} from './pipeline-model';
 
 type Param = NodeType['params'][number];
 
@@ -38,11 +38,11 @@ interface ParamFieldProps {
     schema: ParamSchema | undefined;
     value: unknown;
     onChange: (value: unknown) => void;
-    /** Choices to offer for a free-text param, for example the detector keys of this machine. */
-    suggestions?: string[];
+    /** The values that a text param can have, for example the models of this computer. */
+    choices?: {label: string; value: string}[];
 }
 
-export default function ParamField({param, schema, value, onChange, suggestions}: ParamFieldProps) {
+export default function ParamField({param, schema, value, onChange, choices}: ParamFieldProps) {
     const inner = unwrap(schema);
     const fallback = param.required ? 'required' : `default ${JSON.stringify(param.default)}`;
     const label = `${param.name}${param.required ? ' *' : ''}${param.set_during_run ? ' ⏱' : ''}`;
@@ -52,27 +52,26 @@ export default function ParamField({param, schema, value, onChange, suggestions}
             {param.set_during_run ? ' · can change during a run' : ''}{param.source ? ` · ${param.source}` : ''}</small>
     </>};
     let control;
-    if (inner.enum?.every(item => typeof item === 'string')) {
+    const listed = choices ?? (inner.enum?.every(item => typeof item === 'string') ? (inner.enum as string[]).map(item => ({label: item, value: item})) : undefined);
+    if (listed) {
         const options = [{label: param.required ? 'choose…' : `default (${shown(param.default)})`, value: DEFAULT},
-            ...(inner.enum as string[]).map(item => ({label: item, value: item}))];
-        control = <SettingSelectInput label={param.name} value={typeof value === 'string' ? value : DEFAULT} options={options}
+            ...listed];
+        // A value of the file that is not a choice stays visible, so that opening a file changes nothing.
+        if (value !== undefined && !listed.some(item => item.value === value)) options.push({label: `${shown(value)} (not available)`, value: shown(value)});
+        control = <SettingSelectInput label={param.name} value={value === undefined ? DEFAULT : shown(value)} options={options}
             onChange={choice => onChange(choice === DEFAULT ? undefined : choice)}/>;
     } else if (inner.type === 'boolean') {
         control = <SettingToggleSwitch label={param.name} isToggled={Boolean(value ?? param.default)} onToggle={onChange}/>;
     } else if (inner.type === 'number' || inner.type === 'integer') {
         control = <FloatInput label={param.name} value={shown(value ?? param.default)} sensitivity={inner.type === 'integer' ? 0.2 : 0.01}
             onChange={text => {
-                const number = Number(text);
+                const number = numberFor(inner, text);
                 if (!text.trim()) onChange(undefined);
-                else if (Number.isFinite(number)) onChange(inner.type === 'integer' ? Math.round(number) : number);
+                else if (number !== undefined) onChange(number);
             }}/>;
     } else if (inner.type === 'string') {
-        const listId = suggestions ? `pe-suggest-${param.name}` : undefined;
-        control = <>
-            <input aria-label={param.name} className="setting-text-input" list={listId} placeholder={fallback}
-                value={shown(value)} onChange={event => onChange(event.target.value === '' ? undefined : event.target.value)}/>
-            {suggestions && <datalist id={listId}>{suggestions.map(item => <option key={item} value={item}/>)}</datalist>}
-        </>;
+        control = <input aria-label={param.name} className="setting-text-input" placeholder={fallback}
+            value={shown(value)} onChange={event => onChange(event.target.value === '' ? undefined : event.target.value)}/>;
     } else {
         control = <JsonInput label={param.name} value={value} onChange={onChange}/>;
     }

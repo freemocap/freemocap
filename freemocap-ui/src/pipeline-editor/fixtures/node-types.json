@@ -235,7 +235,15 @@
    ],
    "title": "OnnxModelParams",
    "type": "object"
-  }
+  },
+  "model_param": "key",
+  "model_size_param": "size",
+  "model_dependent_params": [
+   "sidecar_sha256",
+   "size",
+   "precision",
+   "object_decode"
+  ]
  },
  {
   "type": "mediapipe_tasks",
@@ -408,7 +416,10 @@
    ],
    "title": "MediapipeTasksParams",
    "type": "object"
-  }
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
  },
  {
   "type": "boxes_from_points",
@@ -797,7 +808,10 @@
    },
    "title": "BoxesFromPointsParams",
    "type": "object"
-  }
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
  },
  {
   "type": "hold_boxes",
@@ -925,7 +939,10 @@
    },
    "title": "HoldBoxesParams",
    "type": "object"
-  }
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
  },
  {
   "type": "gate",
@@ -1058,7 +1075,10 @@
    ],
    "title": "GateParams",
    "type": "object"
-  }
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
  },
  {
   "type": "first_of",
@@ -1098,7 +1118,10 @@
    "properties": {},
    "title": "NoParams",
    "type": "object"
-  }
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
  },
  {
   "type": "assign_keypoints",
@@ -1224,7 +1247,10 @@
    ],
    "title": "AssignKeypointsParams",
    "type": "object"
-  }
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
  },
  {
   "type": "associate",
@@ -1415,7 +1441,10 @@
    },
    "title": "AssociateParams",
    "type": "object"
-  }
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
  },
  {
   "type": "merge",
@@ -1520,7 +1549,10 @@
    ],
    "title": "MergeParams",
    "type": "object"
-  }
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
  },
  {
   "type": "flag_when",
@@ -1638,7 +1670,10 @@
    ],
    "title": "FlagWhenParams",
    "type": "object"
-  }
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
  },
  {
   "type": "smooth_keypoints",
@@ -1951,7 +1986,10 @@
    },
    "title": "SmoothKeypointsParams",
    "type": "object"
-  }
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
  },
  {
   "type": "smooth_boxes",
@@ -2115,7 +2153,10 @@
    },
    "title": "SmoothBoxesParams",
    "type": "object"
-  }
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
  },
  {
   "type": "redetect_trigger",
@@ -2324,6 +2365,9 @@
    ],
    "title": "RedetectTriggerParams",
    "type": "object"
-  }
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
  }
 ]

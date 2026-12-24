@@ -16,7 +16,7 @@ test('the choices of live tracking are back after the app loads again', async ()
     assert.deepEqual(savedTrackingChoices(defaults), defaults, 'With nothing saved, the defaults stay');
 
     const choice = {...defaults.camera_node_config.tracking_pipeline!,
-        pipeline: 'high_res' as const, execution_provider: 'cuda', precision: 'fp32'};
+        pipeline: 'mine@user', execution_provider: 'cuda', precision: 'fp32'};
     const reload = async (tracking_pipeline: typeof choice | null, execution_provider: 'cpu' | null) => {
         store.dispatch(pipelineConfigUpdated({...defaults,
             camera_node_config: {...defaults.camera_node_config, tracking_pipeline},
@@ -29,6 +29,9 @@ test('the choices of live tracking are back after the app loads again', async ()
     const pipeline = await reload(choice, null);
     assert.deepEqual(pipeline.camera_node_config.tracking_pipeline, choice);
     assert.equal(pipeline.aggregator_config.calibration_toml_path, null, 'The settings of a session are not saved');
+
+    const old = await reload({...choice, pipeline: 'high_res'}, null);
+    assert.deepEqual(old.camera_node_config.tracking_pipeline, {...choice, pipeline: null}, 'A name from before the keys returns to the default');
 
     const legacy = await reload(null, 'cpu');
     assert.equal(legacy.camera_node_config.tracking_pipeline, null, 'The legacy tracker stays on');

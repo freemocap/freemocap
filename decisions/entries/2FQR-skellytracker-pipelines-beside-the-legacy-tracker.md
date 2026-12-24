@@ -1,6 +1,7 @@
 # 2FQR — The SkellyTracker pipelines run beside the legacy tracker
 
-**Status:** accepted, 2026-12-21 (user).
+**Status:** accepted, 2026-12-21 (user). Item 2, and the default pipeline in item 1, are superseded by
+[7Q4M](7Q4M-skellytracker-tells-core-what-it-offers.md).
 
 ## Decision
 

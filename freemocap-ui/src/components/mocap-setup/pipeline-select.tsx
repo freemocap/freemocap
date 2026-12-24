@@ -1,15 +1,16 @@
 import {type KeyboardEvent, useId, useRef} from 'react';
-import type {PipelineName, PipelineOption} from '@/types/pipeline-selection';
+import type {PipelineOption} from '@/types/pipeline-selection';
 
 const SYMBOLS = {
     needsDownload: {icon: 'download-icon', text: 'Needs a download'},
+    madeByUser: {icon: 'user-icon', text: 'Your pipeline'},
     experimental: {icon: 'warning-icon', text: 'Experimental: for tests, not for recordings that matter'},
 };
-const KEYS = ['needsDownload', 'experimental'] as const;
+const KEYS = ['needsDownload', 'madeByUser', 'experimental'] as const;
 
 function Label({option}: {option: PipelineOption}) {
     return <>
-        <span className="pipeline-select-name">{option.label}</span>
+        <span className="pipeline-select-name">{option.label}{option.problem && <small>{option.problem}</small>}</span>
         {KEYS.filter(key => option[key]).map(key => <span key={key} role="img" title={SYMBOLS[key].text}
             aria-label={SYMBOLS[key].text} className={`icon icon-size-20 ${SYMBOLS[key].icon}`}/>)}
     </>;
@@ -17,7 +18,7 @@ function Label({option}: {option: PipelineOption}) {
 
 /** The menu of the pipelines. A native select cannot show the symbols beside its options. */
 export default function PipelineSelect({value, options, onChange}: {
-    value: PipelineName; options: PipelineOption[]; onChange: (value: PipelineName) => void;
+    value: string; options: PipelineOption[]; onChange: (value: string) => void;
 }) {
     const id = useId();
     const button = useRef<HTMLButtonElement>(null);
@@ -58,7 +59,7 @@ export default function PipelineSelect({value, options, onChange}: {
                 event.preventDefault();
                 list.current!.showPopover();
             }}>
-            {selected ? <Label option={selected}/> : value}
+            {selected ? <Label option={{...selected, problem: null}}/> : value}
         </button>
         <div ref={list} id={id} popover="auto" className="pipeline-select-list" onKeyDown={moveFocus}
             onBeforeToggle={event => {
@@ -70,7 +71,10 @@ export default function PipelineSelect({value, options, onChange}: {
             }}>
             <div role="listbox" aria-label="Pipeline">
                 {options.map(option => <button key={option.value} type="button" role="option" aria-selected={option.value === value}
+                    // Not `disabled`: the keyboard and a screen reader must reach the reason.
+                    aria-disabled={option.problem !== null || undefined}
                     onClick={() => {
+                        if (option.problem !== null) return;
                         list.current!.hidePopover();
                         onChange(option.value);
                     }}><Label option={option}/></button>)}

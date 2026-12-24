@@ -12,6 +12,7 @@ from freemocap.core.recording.parquet_storage.recording_view import recording_vi
 from freemocap.core.recording.parquet_storage.parquet_writer import recording_write_lock
 from freemocap.core.recording.result_processing.saved_reconstruction import read_saved_channel
 from freemocap.core.tasks.mocap.mocap_task_config import PosthocMocapPipelineConfig
+from freemocap.core.tracking.pipeline_tracker import RECORDING_NEEDS
 from freemocap.core.types.channel_kind import ChannelKind
 from freemocap.system.recording_structure.recording_structure import RecordingStructure
 
@@ -47,6 +48,11 @@ def read_saved_observations(*, structure: RecordingStructure, run_id: int,
         if isinstance(configuration.get('charuco_board'), dict):
             configuration['charuco_board'] = {name: value for name, value in configuration['charuco_board'].items()
                 if name in CharucoBoardDefinition.model_fields}
+        pipeline = configuration.get('tracking_pipeline')
+        if pipeline and not pipeline.get('used'):
+            # A recording from before ADR-7Q4M has only a name for its pipeline. Its points are saved, so nothing loads the pipeline.
+            configuration['tracking_pipeline'] = {**pipeline, 'used': dict(key=pipeline['pipeline'], version='', name=pipeline['pipeline'],
+                layout=configuration['detector_type'], gives=(RECORDING_NEEDS,), config={})}
         config = PosthocMocapPipelineConfig.model_validate(configuration)
         camera_series = {}
         frame_numbers = None

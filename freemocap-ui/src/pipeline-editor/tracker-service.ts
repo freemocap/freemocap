@@ -4,26 +4,34 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {OperationData} from '@freemocap/client/http';
 import {serverClient} from '@/services/server/sdk';
-import type {NodeType, PipelineConfig} from './pipeline-model';
+import type {NodeType, PipelineConfig, PipelineFormat} from './pipeline-model';
 
-export type DetectorEntry = OperationData<'tracker_list_detectors'>[number];
-export type PipelineEntry = OperationData<'tracker_list_pipelines'>[number];
+export type PipelineModel = OperationData<'tracker_list_models'>[number];
+export type PipelineOffer = OperationData<'tracker_list_pipelines'>[number];
 export type PipelineConfigCheck = OperationData<'tracker_check_pipeline_config'>;
 
-export interface Catalog {types: NodeType[]; detectors: DetectorEntry[]; pipelines: PipelineEntry[]}
+export interface Catalog {types: NodeType[]; format: PipelineFormat; models: PipelineModel[]; pipelines: PipelineOffer[]}
 
 const RETRY_MS = 3000;
 const CHECK_DELAY_MS = 400;
 
 export async function fetchCatalog(signal?: AbortSignal): Promise<Catalog> {
     const client = serverClient().operations;
-    const [types, detectors, pipelines] = await Promise.all([
-        client.tracker_list_node_types({signal}), client.tracker_list_detectors({signal}), client.tracker_list_pipelines({signal})]);
-    return {types: types.data, detectors: detectors.data, pipelines: pipelines.data};
+    const [types, format, models, pipelines] = await Promise.all([
+        client.tracker_list_node_types({signal}), client.tracker_get_pipeline_format({signal}), client.tracker_list_models({signal}),
+        client.tracker_list_pipelines({signal})]);
+    return {types: types.data, format: format.data as PipelineFormat, models: models.data, pipelines: pipelines.data};
 }
 
-export const fetchPipelineConfig = async (key: string) =>
-    (await serverClient().operations.tracker_get_pipeline_config({path: {key}})).data as unknown as PipelineConfig;
+/** A pipeline for the editor: a file of the user, or a copy of each other pipeline. */
+export const openPipeline = async (key: string) => {
+    const {config, file_sha256, has_comments} = (await serverClient().operations.tracker_open_pipeline({path: {key}})).data;
+    return {config: config as unknown as PipelineConfig, sha256: file_sha256, hadComments: has_comments};
+};
+
+/** Save into the user's pipelines. `replaces` is the hash of the file that the user means to replace. */
+export const savePipeline = async (config: PipelineConfig, replaces: string | null) =>
+    (await serverClient().operations.tracker_save_pipeline({body: {config: config as unknown as Record<string, unknown>, replaces}})).data;
 
 /** The catalogs, retried until the server answers. `refresh` fetches them again. */
 export function useTrackerCatalog() {

@@ -1,5 +1,5 @@
 import {loadFromStorage, saveToStorage} from '@/store/persistence';
-import {DEFAULT_PIPELINE_SELECTION, type PipelineSelection} from '@/types/pipeline-selection';
+import {savedPipelineSelection, type PipelineSelection} from '@/types/pipeline-selection';
 import type {ExecutionProviderName} from '@/store/slices/mocap';
 import type {RealtimePipelineConfig} from './realtime-types';
 
@@ -26,7 +26,7 @@ export function savedTrackingChoices(defaults: RealtimePipelineConfig): Realtime
         ...defaults,
         camera_node_config: {
             ...defaults.camera_node_config,
-            tracking_pipeline: saved.trackingPipeline && {...DEFAULT_PIPELINE_SELECTION, ...saved.trackingPipeline},
+            tracking_pipeline: savedPipelineSelection(saved.trackingPipeline),
         },
         skeleton_inference_node_config: {
             ...defaults.skeleton_inference_node_config, execution_provider: saved.legacyExecutionProvider,

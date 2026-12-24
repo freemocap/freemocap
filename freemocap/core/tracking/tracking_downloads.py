@@ -1,4 +1,4 @@
-"""Download what a SkellyTracker pipeline needs: the pack of an execution provider (EP) and the model files.
+"""The pipelines that SkellyTracker offers, and the download of what they need: the pack of an execution provider (EP) and the model files.
 
 A download of models or software starts only on a request of the user. The small description files come by themselves. The server always makes its own plan, so a client never gives an
 address. One download runs at a time, beside a running pipeline: the next start of tracking uses the new files.
@@ -9,8 +9,7 @@ import logging
 import threading
 from typing import Literal
 
-from freemocap.core.tracking.pipeline_tracker import PIPELINES, PipelineName, pipeline_name
-from freemocap.core.tracking.provider_stops import can_check_again, provider_row, stop_message
+from freemocap.core.tracking.pipeline_tracker import RECORDING_NEEDS
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +24,7 @@ class DownloadRefusedError(RuntimeError):
 class DownloadJob:
     kind: Literal["execution_provider", "model_files", "execution_provider_check"]
     name: str
-    """The EP key or the pipeline."""
+    """The EP key, or the key of the pipeline: empty for the default one."""
     state: Literal["running", "cancelling", "done", "cancelled", "failed"] = "running"
     phase: str | None = None
     bytes_done: int = 0
@@ -33,24 +32,27 @@ class DownloadJob:
     error: str | None = None
 
 
-def missing_model_files(pipeline: PipelineName):
-    """SkellyTracker's `ModelDownloadPlan` of the absent files of a pipeline. It uses no network.
+def missing_model_files(pipeline: str | None):
+    """SkellyTracker's `ModelDownloadPlan` of the absent files of a pipeline. None is the default pipeline. It uses no network."""
+    from skellytracker.core.pipelines import load_offered_pipeline, plan_pipeline_download
+    return plan_pipeline_download(load_offered_pipeline(pipeline))
 
-    None when the description of the pipeline is absent too: then its files are not known yet.
-    """
-    from skellytracker.core.pipelines import PipelineNotFoundError, plan_pipeline_download
-    try:
-        return plan_pipeline_download(PIPELINES[pipeline][0])
-    except PipelineNotFoundError:
-        return None
+
+def _for_the_user(offer) -> dict:
+    """An offer of SkellyTracker, with the reason why a recording cannot use it."""
+    gives = offer.layout.gives if offer.layout else ()
+    recording_problem = None if offer.problem or RECORDING_NEEDS in gives else (
+        f"This pipeline finds no {RECORDING_NEEDS}, so it is for real-time processing only.")
+    shown = ("key", "name", "description", "version", "is_default", "experimental", "made_by_user", "problem", "needs_download", "needs_execution_provider")
+    return {name: getattr(offer, name) for name in shown} | {"recording_problem": recording_problem}
 
 
 @dataclass
 class TrackingDownloads:
     job: DownloadJob | None = None
     """The running download, or how the last one ended."""
-    pipelines: dict[str, dict] = field(default_factory=dict)
-    """The name of each pipeline, and `needs_download`. The status messages of the server hold it."""
+    pipelines: list[dict] = field(default_factory=list)
+    """The offers of SkellyTracker in the order of the menu. The status messages of the server hold them."""
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _description_lock: threading.Lock = field(default_factory=threading.Lock)
     _cancel: threading.Event = field(default_factory=threading.Event)
@@ -58,14 +60,11 @@ class TrackingDownloads:
 
     def read_pipelines(self) -> None:
         """Read the pipelines again. It reads many files, so it never runs on the event loop."""
-        found = {}
-        for pipeline in PIPELINES:
-            try:
-                plan = missing_model_files(pipeline)
-                found[pipeline] = {"name": pipeline_name(pipeline), "needs_download": plan is None or bool(plan.items)}
-            except Exception:  # noqa: BLE001 - one bad pipeline file must not hide the others
-                logger.exception("Could not read the pipeline %s", pipeline)
-        self.pipelines = found
+        from skellytracker.core.pipelines import list_pipeline_offers
+        try:
+            self.pipelines = [_for_the_user(offer) for offer in list_pipeline_offers()]
+        except Exception:  # noqa: BLE001 - the last list stays, and tracking continues
+            logger.exception("Could not read the pipelines")
 
     def start(self) -> None:
         """Read the pipelines, and get each description that is absent. A server without a network still starts."""
@@ -76,76 +75,57 @@ class TrackingDownloads:
 
         def work() -> None:
             self.read_pipelines()
-            for pipeline in PIPELINES:
-                self.get_description(pipeline)
+            self.refresh()
 
         threading.Thread(target=work, name="ReadPipelines", daemon=True).start()
 
-    def get_description(self, pipeline: PipelineName) -> str | None:
-        """Get the small description files of a pipeline when they are absent. Return why they are still absent."""
+    def refresh(self, wanted: str | None = None) -> str | None:
+        """Let SkellyTracker get the small description files that it needs, and read the list again. Return why `wanted` is absent."""
+        from skellytracker.core.pipelines import refresh_pipeline_offers
         with self._description_lock:
             try:
-                if missing_model_files(pipeline) is not None:
-                    return None
-                from skellytracker.core.detectors import refresh_model_source
-                refresh_model_source("experimental")
-                if missing_model_files(pipeline) is None:
-                    return "This version of the pipeline is no longer available. Update FreeMoCap."
+                absent = refresh_pipeline_offers(wanted=wanted)
             except Exception as error:  # noqa: BLE001 - the user sees why, and the next request tries again
-                logger.warning("Could not get the description of the pipeline %s: %s", pipeline, error)
-                return str(error) or type(error).__name__
+                logger.warning("Could not refresh the pipelines: %s", error)
+                absent = str(error) or type(error).__name__
+            self.read_pipelines()
+        return absent
+
+    def find(self, pipeline: str | None) -> str | None:
+        """Read the list again, and get the description of an experimental `pipeline` that is absent. Return why it is still absent."""
+        if pipeline is not None:
+            return self.refresh(pipeline)
         self.read_pipelines()
         return None
 
     def install_execution_provider(self, key: str) -> DownloadJob:
-        from skellytracker.core import eps
+        from skellytracker.core.eps import install_job
+        return self._start_provider_job("execution_provider", key, install_job)
+
+    def check_execution_provider(self, key: str) -> DownloadJob:
+        """Test again an EP that a failed test stopped. A passed test ends the stop."""
+        from skellytracker.core.eps import check_again_job
+        return self._start_provider_job("execution_provider_check", key, check_again_job, phase="verify")
+
+    def _start_provider_job(self, kind, key: str, make_job, phase: str | None = None) -> DownloadJob:
         from skellytracker.core.errors import EpRequestError, EpUnavailableError
-        row = provider_row(key)
-        if row is None or row.state == "unsupported" or row.installed is None:
-            raise DownloadRefusedError(f"{row.label if row else key} has no download for this computer.")
-        if row.installed:
-            raise DownloadRefusedError(f"{row.label} is installed.")
         try:
-            plan = eps.plan_install([key], field_test=True)
+            job = make_job(key)
         except (EpRequestError, EpUnavailableError) as error:
             raise DownloadRefusedError(str(error)) from error
 
         def work(cancel: threading.Event) -> dict:
-            if row.catalog_status == "field-test":
-                eps.opt_in_field_test(key)
-            result = eps.install(plan, cancel=cancel, progress=lambda event: self._update(
+            result = job.run(cancel, lambda event: self._update(
                 phase=event.phase, bytes_done=event.bytes_done, bytes_total=event.bytes_total or None))
-            if key in result.ok:
-                return {"state": "done"}
-            if key in result.cancelled:
-                return {"state": "cancelled"}
-            if [code for _, code, _ in result.failed] == ["verify-failed"] and stop_message(provider_row(key)):
-                return {"state": "done"}  # the files are installed, and the settings show why the provider is stopped
-            return {"state": "failed", "error": "; ".join(message for _, _, message in result.failed) or "The install failed."}
+            return {"state": result.state, "error": result.error}
 
-        return self._start(DownloadJob("execution_provider", key, bytes_total=row.download_bytes or None), work)
+        return self._start(DownloadJob(kind, key, phase=phase, bytes_total=job.download_bytes or None), work)
 
-    def check_execution_provider(self, key: str) -> DownloadJob:
-        """Test again an EP that a failed test stopped. A passed test ends the stop."""
-        from skellytracker.core import eps
-        row = provider_row(key)
-        if row is None or not can_check_again(row):
-            raise DownloadRefusedError(f"{row.label if row else key} has no failed test to repeat.")
-
-        def work(cancel: threading.Event) -> dict:
-            verdict = eps.verify([key], force=True, cancel=cancel)[0]
-            if verdict.reason_code == "cancelled":
-                return {"state": "cancelled"}
-            if verdict.ok or verdict.reason_code == "cpu-nodes":
-                return {"state": "done"}
-            return {"state": "failed", "error": verdict.reason}
-
-        return self._start(DownloadJob("execution_provider_check", key, phase="verify"), work)
-
-    def download_model_files(self, pipeline: PipelineName) -> DownloadJob:
-        plan = missing_model_files(pipeline)
-        if plan is None:
-            raise DownloadRefusedError("The description of this pipeline is not on this computer.")
+    def download_model_files(self, pipeline: str | None) -> DownloadJob:
+        try:
+            plan = missing_model_files(pipeline)
+        except (KeyError, ValueError, RuntimeError, OSError) as error:
+            raise DownloadRefusedError(str(error)) from error
         if not plan.items:
             raise DownloadRefusedError("All model files of this pipeline are on this computer.")
 
@@ -163,7 +143,7 @@ class TrackingDownloads:
                 return {"state": "cancelled"}
             return {"state": "done"}
 
-        return self._start(DownloadJob("model_files", pipeline, bytes_total=plan.total_bytes), work)
+        return self._start(DownloadJob("model_files", pipeline or "", bytes_total=plan.total_bytes), work)
 
     def _start(self, job: DownloadJob, work: Callable[[threading.Event], dict]) -> DownloadJob:
         with self._lock:

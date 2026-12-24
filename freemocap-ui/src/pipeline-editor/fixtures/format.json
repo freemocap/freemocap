@@ -1,0 +1,36 @@
+{
+ "frame": "frame",
+ "frame_ports": {
+  "image": "image"
+ },
+ "output_types": {
+  "wholebody": "keypoints",
+  "holistic": "keypoints",
+  "hands": "keypoints",
+  "boxes": "boxes"
+ },
+ "previous_frame_types": [
+  "boxes",
+  "keypoints"
+ ],
+ "reserved_node_ids": [
+  "pipeline",
+  "frame"
+ ],
+ "name_pattern": "^[a-z][a-z0-9_-]*$",
+ "source_name_pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+ "reserved_source_names": [
+  "skellytracker"
+ ],
+ "version_pattern": "^[0-9]+(\\.[0-9]+)*(-?(a|b|rc|alpha|beta)\\.?[0-9]+)?$",
+ "new_pipeline": {
+  "schema_version": "2.0.0-alpha.2",
+  "pipeline_id": "new-pipeline",
+  "source": {
+   "name": "user",
+   "version": "0.1.0"
+  },
+  "nodes": [],
+  "outputs": {}
+ }
+}

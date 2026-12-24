@@ -62,6 +62,15 @@ test('portrait videos go left to right, landscape videos top to bottom, and rows
     assert.equal(arrangement([L, L, L, L], 930, 870), '2-2');
 });
 
+test('six or more videos always get even rows, also when rearranged', () => {
+    for (const [width, height] of SPACES) for (let count = 6; count <= 9; count++) for (const aspects of mixes(count)) {
+        const {key, alternatives} = arrangeVideos({aspects, width, height, gap: GAP, frame: FRAME, columns: null});
+        for (const rows of [key, ...alternatives].map(name => name.split('-').map(Number))) {
+            assert.ok(Math.max(...rows) - Math.min(...rows) <= 1, `${rows} for ${count} videos`);
+        }
+    }
+});
+
 test('videos fill more of the space than in the original grid', () => {
     let before = 0, after = 0;
     for (const [width, height] of SPACES) for (let count = 1; count <= 6; count++) for (const aspects of mixes(count)) {

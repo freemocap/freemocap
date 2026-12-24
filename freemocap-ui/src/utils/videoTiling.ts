@@ -33,8 +33,8 @@ export interface VideoTiling {
 
 /** No picture may cover more than this many times the area of another. */
 export const MAX_SIZE_DIFFERENCE = 1.5;
-/** Beyond this many videos only rows of equal length are considered, to keep window resizing smooth. */
-const MAX_UNEVEN_ROWS = 12;
+/** With more videos than this, rows differ by one video at most, so that a full screen stays easy to read. */
+const MAX_UNEVEN_ROWS = 5;
 const SWITCH_THRESHOLD = 1.03;
 /** Portrait videos go side by side and landscape ones on top of each other, unless this costs too much size. */
 const NATURAL_DIRECTION_BONUS = 1.2;

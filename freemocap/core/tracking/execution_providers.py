@@ -31,7 +31,8 @@ def application_provider(requested: str | None) -> str:
     from skellytracker.core.sessions.ort_session_utils import provider_loads
     available = advertised_providers()
     # Advertised means built into the installed wheel; Auto needs a provider that loads here.
-    for provider in ('cuda', 'coreml', 'directml', 'cpu'):
+    # DirectML is in every Windows install and can crash the legacy models, so only an explicit choice uses it.
+    for provider in ('cuda', 'coreml', 'cpu'):
         if provider in available and provider_loads(provider):
             return provider
     raise ValueError('No supported inference provider is available')

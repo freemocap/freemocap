@@ -129,7 +129,7 @@ def test_per_camera_factory_receives_selected_provider(provider):
 
 @pytest.mark.parametrize('available,expected', [
     (['trt', 'cuda', 'cpu'], 'cuda'), (['coreml', 'cpu'], 'coreml'),
-    (['trt', 'cpu'], 'cpu'), (['directml', 'cpu'], 'directml'),
+    (['trt', 'cpu'], 'cpu'), (['directml', 'cpu'], 'cpu'),
 ])
 def test_per_camera_auto_never_builds_tensorrt(available, expected):
     from freemocap.core.pipeline.realtime.camera_node import _build_skeleton_tracker_from_config

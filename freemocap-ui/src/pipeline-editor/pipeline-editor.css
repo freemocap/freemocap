@@ -107,6 +107,11 @@ select.mp-small-button {
   border-left: 1px solid var(--color-border-hairline-strong);
 }
 
+/* The panel scrolls: without this, the rows of a node with many settings shrink and overlap. */
+.pe-inspector > * {
+  flex-shrink: 0;
+}
+
 /* A long param name, for example filter.process_noise_pos, wraps and leaves room for its info button. */
 .pe-inspector .setting-row-label {
   overflow-wrap: anywhere;

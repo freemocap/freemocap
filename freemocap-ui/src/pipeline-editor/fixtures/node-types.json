@@ -2165,7 +2165,7 @@
    },
    {
     "name": "fitness_checks",
-    "type": "list[FitnessCheck]",
+    "type": "list[MinKeypointScoreCheck | KeypointsWithinBboxRatioCheck | BboxAreaCollapseCheck | BoxMissingCheck]",
     "range": "",
     "default": [],
     "required": false,
@@ -2176,81 +2176,103 @@
   ],
   "params_schema": {
    "$defs": {
-    "FitnessCheck": {
+    "BboxAreaCollapseCheck": {
      "additionalProperties": false,
      "properties": {
       "check": {
-       "description": "The check. A check that fails asks for a new detection.",
-       "enum": [
-        "min_keypoint_score",
-        "keypoints_within_bbox_ratio",
-        "bbox_area_collapse",
-        "box_missing"
-       ],
+       "const": "bbox_area_collapse",
+       "description": "Fails when the box around the points is much smaller than the box.",
        "title": "Check",
        "type": "string"
       },
-      "threshold": {
-       "anyOf": [
-        {
-         "minimum": 0.0,
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null,
-       "description": "min_keypoint_score (0.3) or keypoints_within_bbox_ratio (0.5).",
-       "title": "Threshold"
-      },
       "min_area_ratio": {
-       "anyOf": [
-        {
-         "minimum": 0.0,
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null,
-       "description": "bbox_area_collapse (0.25).",
-       "title": "Min Area Ratio"
+       "default": 0.25,
+       "description": "The lowest ratio of the two areas that passes.",
+       "minimum": 0.0,
+       "title": "Min Area Ratio",
+       "type": "number"
       },
       "expand_ratio": {
-       "anyOf": [
-        {
-         "exclusiveMinimum": 0.0,
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null,
-       "description": "bbox_area_collapse (1.10).",
-       "title": "Expand Ratio"
+       "default": 1.1,
+       "description": "Multiplies the width and the height of the box around the points.",
+       "exclusiveMinimum": 0.0,
+       "title": "Expand Ratio",
+       "type": "number"
       },
       "min_score": {
-       "anyOf": [
-        {
-         "minimum": 0.0,
-         "type": "number"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "default": null,
-       "description": "bbox_area_collapse (0.0).",
-       "title": "Min Score"
+       "default": 0.0,
+       "description": "Only a point with this score or more counts. 0: each valid point counts.",
+       "minimum": 0.0,
+       "title": "Min Score",
+       "type": "number"
       }
      },
      "required": [
       "check"
      ],
-     "title": "FitnessCheck",
+     "title": "BboxAreaCollapseCheck",
+     "type": "object"
+    },
+    "BoxMissingCheck": {
+     "additionalProperties": false,
+     "properties": {
+      "check": {
+       "const": "box_missing",
+       "description": "Fails when the row of `previous_boxes` is missing.",
+       "title": "Check",
+       "type": "string"
+      }
+     },
+     "required": [
+      "check"
+     ],
+     "title": "BoxMissingCheck",
+     "type": "object"
+    },
+    "KeypointsWithinBboxRatioCheck": {
+     "additionalProperties": false,
+     "properties": {
+      "check": {
+       "const": "keypoints_within_bbox_ratio",
+       "description": "Fails when too few of the valid points are inside the box.",
+       "title": "Check",
+       "type": "string"
+      },
+      "threshold": {
+       "default": 0.5,
+       "description": "The lowest part of the valid points inside the box that passes.",
+       "minimum": 0.0,
+       "title": "Threshold",
+       "type": "number"
+      }
+     },
+     "required": [
+      "check"
+     ],
+     "title": "KeypointsWithinBboxRatioCheck",
+     "type": "object"
+    },
+    "MinKeypointScoreCheck": {
+     "additionalProperties": false,
+     "properties": {
+      "check": {
+       "const": "min_keypoint_score",
+       "description": "Fails when the mean score of the valid points is too low.",
+       "title": "Check",
+       "type": "string"
+      },
+      "threshold": {
+       "default": 0.3,
+       "description": "The lowest mean score that passes.",
+       "minimum": 0.0,
+       "title": "Threshold",
+       "type": "number"
+      }
+     },
+     "required": [
+      "check"
+     ],
+     "title": "MinKeypointScoreCheck",
      "type": "object"
     }
    },
@@ -2267,7 +2289,29 @@
     "fitness_checks": {
      "description": "Checks on the previous frame that ask for a new detection.",
      "items": {
-      "$ref": "#/$defs/FitnessCheck"
+      "discriminator": {
+       "mapping": {
+        "bbox_area_collapse": "#/$defs/BboxAreaCollapseCheck",
+        "box_missing": "#/$defs/BoxMissingCheck",
+        "keypoints_within_bbox_ratio": "#/$defs/KeypointsWithinBboxRatioCheck",
+        "min_keypoint_score": "#/$defs/MinKeypointScoreCheck"
+       },
+       "propertyName": "check"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/$defs/MinKeypointScoreCheck"
+       },
+       {
+        "$ref": "#/$defs/KeypointsWithinBboxRatioCheck"
+       },
+       {
+        "$ref": "#/$defs/BboxAreaCollapseCheck"
+       },
+       {
+        "$ref": "#/$defs/BoxMissingCheck"
+       }
+      ]
      },
      "set_during_run": false,
      "source": "BBoxPolicyConfig.fitness_checks",

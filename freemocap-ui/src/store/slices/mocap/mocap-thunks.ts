@@ -10,11 +10,16 @@ import {fetchTaskSnapshot} from "@/store/slices/pipelines/pipelines-thunks";
 import {selectLoadedCalibration} from "@/store/slices/calibration";
 
 import type {StageSelection} from '@/services/recording/posthoc-processing';
+import {waitForPipelineDownloads} from '@/services/server/pipeline-start';
+
+export function waitsForCalibration({mocap: {config}, calibration}: RootState): boolean {
+    return (config.detectorType !== 'dlc' || Boolean(config.dlcTriangulationEnabled)) && calibration.loadRequestId !== null;
+}
 
 function buildPosthocConfig(state: RootState) {
     const { config } = state.mocap;
     const blender = state.blender;
-    if ((config.detectorType !== 'dlc' || config.dlcTriangulationEnabled) && state.calibration.loadRequestId) throw new Error('Wait for the selected calibration to finish loading.');
+    if (waitsForCalibration(state)) throw new Error('Wait for the selected calibration to finish loading.');
     const calibrationTomlPath = selectLoadedCalibration(state)?.path ?? null;
     return {
         bodyAlignment: {
@@ -35,6 +40,8 @@ function buildPosthocConfig(state: RootState) {
         boardMode: state.calibration.config.boardMode,
         charucoBoard: state.calibration.config.charucoBoard,
         detectorType: config.detectorType,
+        trackingPipeline: config.trackingPipeline,
+        logPipelineTimes: config.logPipelineTimes,
         dlcModelPath: config.dlcModelPath,
         dlcConfidenceThreshold: config.dlcConfidenceThreshold,
         rtmPoseModelName: config.rtmPoseModelName,
@@ -319,6 +326,9 @@ export const processMocapRecording = createAsyncThunk<
 >(
     'mocap/processMocapRecording',
     async (selection, { getState, rejectWithValue, dispatch }) => {
+        const {trackingPipeline} = getState().mocap.config;
+        const tracks = !selection || selection.startStage === 'observations';
+        if (trackingPipeline && tracks) await waitForPipelineDownloads(trackingPipeline);
         try {
             const state = getState();
             const mocapRecordingDirectory = selectMocapRecordingPath(state);

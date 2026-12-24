@@ -359,5 +359,85 @@ export const operationDefinitions = {
     "method": "POST",
     "path": "/freemocap/realtime/startup/stop",
     "asset": false
+  },
+  "get_pipeline_setup_freemocap_onnx_pipelines_setup_get": {
+    "method": "GET",
+    "path": "/freemocap/onnx/pipelines/setup",
+    "asset": false
+  },
+  "get_pipeline_download_freemocap_onnx_pipelines_download_get": {
+    "method": "GET",
+    "path": "/freemocap/onnx/pipelines/download",
+    "asset": false
+  },
+  "cancel_pipeline_download_freemocap_onnx_pipelines_download_delete": {
+    "method": "DELETE",
+    "path": "/freemocap/onnx/pipelines/download",
+    "asset": false
+  },
+  "download_pipeline_model_files_freemocap_onnx_pipelines_download_model_files_post": {
+    "method": "POST",
+    "path": "/freemocap/onnx/pipelines/download/model_files",
+    "asset": false
+  },
+  "download_pipeline_execution_provider_freemocap_onnx_pipelines_download_execution_provider_post": {
+    "method": "POST",
+    "path": "/freemocap/onnx/pipelines/download/execution_provider",
+    "asset": false
+  },
+  "stop_pipeline_execution_provider_freemocap_onnx_pipelines_allow_delete": {
+    "method": "DELETE",
+    "path": "/freemocap/onnx/pipelines/allow",
+    "asset": false
+  },
+  "allow_pipeline_execution_provider_freemocap_onnx_pipelines_allow_post": {
+    "method": "POST",
+    "path": "/freemocap/onnx/pipelines/allow",
+    "asset": false
+  },
+  "get_system_information_freemocap_onnx_system_information_get": {
+    "method": "GET",
+    "path": "/freemocap/onnx/system_information",
+    "asset": false
+  },
+  "tracker_list_node_types": {
+    "method": "GET",
+    "path": "/freemocap/tracker/nodes",
+    "asset": false
+  },
+  "tracker_get_pipeline_format": {
+    "method": "GET",
+    "path": "/freemocap/tracker/format",
+    "asset": false
+  },
+  "tracker_list_models": {
+    "method": "GET",
+    "path": "/freemocap/tracker/models",
+    "asset": false
+  },
+  "tracker_list_pipelines": {
+    "method": "GET",
+    "path": "/freemocap/tracker/pipelines",
+    "asset": false
+  },
+  "tracker_save_pipeline": {
+    "method": "POST",
+    "path": "/freemocap/tracker/pipelines",
+    "asset": false
+  },
+  "tracker_open_pipeline": {
+    "method": "GET",
+    "path": "/freemocap/tracker/pipelines/{key}",
+    "asset": false
+  },
+  "tracker_check_pipeline_config": {
+    "method": "POST",
+    "path": "/freemocap/tracker/pipelines/check",
+    "asset": false
+  },
+  "check_pipeline_execution_provider_freemocap_onnx_pipelines_check_post": {
+    "method": "POST",
+    "path": "/freemocap/onnx/pipelines/check",
+    "asset": false
   }
 } as const;

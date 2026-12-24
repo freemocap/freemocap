@@ -16,6 +16,7 @@ test('displayed calibration owns recording and live requests, including clearing
         }
         await route.fulfill({json: {resolved_config: route.request().postDataJSON()?.realtimeConfig, success: true, camera_group_id: 'cameras', pipeline_id: 'live', task_id: 'task', recording_id: 'sample', recording_parent_directory: 'C:/recordings'}});
     });
+    await page.route('**/onnx/pipelines/setup*', route => route.fulfill({json: {description_error:null,missing_files:[],uses_execution_provider:true,execution_providers:[],auto_install:null,download:null,precisions:[]}}));
     await page.route('http://localhost:53117/', route => route.fulfill({contentType: 'text/html', body: '<output id="result"></output>'}));
     await page.route('**/calibration/most-recent', route => route.fulfill({json: calibrationFixture('C:/latest.toml')}));
     await page.goto('http://localhost:53117/');
@@ -94,6 +95,7 @@ test('opening calibration options and automatic discovery preserve the selected 
         expect(selectedPath).toBe('C:/folder.toml');
         return route.fulfill({json: calibrationFixture(selectedPath!)});
     });
+    await page.route('**/onnx/pipelines/setup*', route => route.fulfill({json: {description_error:null,missing_files:[],uses_execution_provider:true,execution_providers:[],auto_install:null,download:null,precisions:[]}}));
     await page.route('http://localhost:53117/', route => route.fulfill({contentType: 'text/html', body: '<div id="root"></div>'}));
     await page.goto('http://localhost:53117/');
     const bundle = await build({

@@ -69,6 +69,14 @@
     "stopStage": "reconstruction",
     "baseRunId": 0,
     "runSaveMode": "overwrite",
-    "pipelineImplementation": "typed_dataflow"
+    "pipelineImplementation": "typed_dataflow",
+    "logPipelineTimes": false,
+    "trackingPipeline": {
+      "pipeline": null,
+      "execution_provider": null,
+      "device": null,
+      "precision": null,
+      "confidence_threshold": 0.5
+    }
   }
 }

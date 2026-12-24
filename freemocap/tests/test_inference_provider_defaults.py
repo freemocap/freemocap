@@ -60,7 +60,7 @@ def test_auto_and_saved_trt_use_cuda_and_only_the_inference_worker(mode, request
 
 @pytest.mark.parametrize('requested,available,expected', [
     (None, ['coreml', 'cpu'], 'coreml'), ('trt', ['cpu'], 'cpu'),
-    (None, ['directml', 'cpu'], 'directml'),
+    (None, ['directml', 'cpu'], 'cpu'),
     ('cpu', ['cuda', 'cpu'], 'cpu'), ('cuda', ['cpu'], 'cuda'),
     ('coreml', ['cpu'], 'coreml'), ('directml', ['cpu'], 'directml'),
 ])

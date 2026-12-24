@@ -69,7 +69,7 @@ def tracker_session_requests(
     overrides = {"execution_provider": execution_provider}
     if config.preset_name == "dlc":
         if execution_provider not in ("cpu", "cuda"):
-            raise ValueError("DLC requires an explicit CPU or CUDA execution provider; auto and TensorRT are unsupported")
+            raise ValueError("DLC requires an explicit CPU or CUDA Execution Provider; auto and TensorRT are unsupported")
         overrides["fp16"] = False
     requests = registry_session_requests(
         config,

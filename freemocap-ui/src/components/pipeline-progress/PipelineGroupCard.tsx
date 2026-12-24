@@ -15,6 +15,7 @@ import { stopPipeline } from "@/store/slices/pipelines/pipelines-thunks";
 import ProcessingTiming from "./ProcessingTiming";
 import OperationProgressBars from "./OperationProgressBars";
 import IconButton from "@/components/ui-components/IconButton";
+import PipelineMetricsEntry from "./PipelineMetricsEntry";
 
 function formatTimeAgo(timestamp: number): string {
   const seconds = Math.floor((Date.now() - timestamp) / 1000);
@@ -34,9 +35,10 @@ function SubProgressBar({
   label: string;
   isAggregator?: boolean;
 }) {
-  const isFailed = pipeline.phase === PipelinePhase.FAILED;
+  const isStopped = pipeline.taskStatus === "cancelled";
+  const isFailed = pipeline.phase === PipelinePhase.FAILED && !isStopped;
   const isComplete = pipeline.phase === PipelinePhase.COMPLETE;
-  const isTerminal = isComplete || isFailed;
+  const isTerminal = isComplete || isFailed || isStopped;
   const isIndeterminate =
     !isTerminal && pipeline.progress === null;
 
@@ -195,6 +197,7 @@ export default function PipelineGroupCard({
               tooltip={true}
               tooltipText="Load in playback"
             />
+            <PipelineMetricsEntry group={group}/>
             {group.isActive && (
               <IconButton
                 title="Stop pipeline"
@@ -263,7 +266,9 @@ export default function PipelineGroupCard({
             pipeline={group.aggregator}
             isAggregator={true}
             label={
-              group.aggregator.phase === PipelinePhase.COMPLETE
+              group.aggregator.taskStatus === "cancelled"
+                ? "Processing stopped"
+                : group.aggregator.phase === PipelinePhase.COMPLETE
                 ? "Processing complete"
                 : group.aggregator.phase === PipelinePhase.FAILED
                   ? "Processing failed"

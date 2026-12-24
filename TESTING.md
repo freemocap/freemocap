@@ -76,11 +76,11 @@ What pipeline E2E tests cover:
 - **Anthropometry:** checks limb-segment lengths (upper arm, forearm, thigh, shank) for consistent implied standing height, temporal rigidity, and left/right symmetry.
 - **Live lockstep (realtime):** uses `MockCameraGroup` over real shared memory and feeds frames in lockstep to verify IPC, triangulation, filtering, and reconstruction.
 
-## Multi-Python runs with `nox`
+## Isolated runs with `nox`
 
 ```bash
-nox -s test            # Backend on Python 3.11 and 3.12
-nox -s test_contracts  # HTTP, API contract, and websocket suites on Python 3.12
+nox -s test            # Backend on Python 3.13.18
+nox -s test_contracts  # HTTP, API contract, and websocket suites
 nox -s test_ui         # Frontend TypeScript and SDK tests
 nox -s test_all        # Backend and frontend tests
 nox -s lint            # Ruff lint checks

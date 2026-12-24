@@ -14,28 +14,20 @@ permissions:
 
 jobs:
   backend-tests:
-    name: Backend Tests (fast, Python ${{ matrix.python-version }}, ${{ matrix.os }})
+    name: Backend Tests (fast, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        python-version: ["3.11"]
-        include:
-          - os: windows-latest
-            python-version: "3.11"
-          - os: macos-latest
-            python-version: "3.11"
-          - os: ubuntu-latest
-            python-version: "3.12"
+        os: [ubuntu-latest, windows-latest, macos-latest]
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install PortAudio (Linux)
+      - name: Install PortAudio and the graphics libraries of MediaPipe (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libportaudio2
+        run: sudo apt-get update && sudo apt-get install -y libportaudio2 libgl1 libegl1 libgles2
 
       - name: Install ffmpeg (Linux)
         if: runner.os == 'Linux'
@@ -55,17 +47,17 @@ jobs:
           version: "latest"
           enable-cache: true
 
-      - name: Set up Python ${{ matrix.python-version }}
-        run: uv python install ${{ matrix.python-version }}
+      - name: Set up Python (from .python-version)
+        run: uv python install
 
       - name: Check out editable Python dependencies
-        run: uv run --no-project --python ${{ matrix.python-version }} python tools/checkout_ci_dependencies.py
+        run: uv run --no-project python tools/checkout_ci_dependencies.py
 
       - name: Install dependencies
-        run: uv sync --locked --group dev --python ${{ matrix.python-version }} --no-cache
+        run: uv sync --locked --group dev --no-cache
 
       - name: Run tests (excluding e2e/slow)
-        run: uv run --locked --python ${{ matrix.python-version }} pytest freemocap/tests/ -v --tb=short --timeout=120 --timeout-method=thread -m "not e2e and not slow"
+        run: uv run --locked pytest freemocap/tests/ -v --tb=short --timeout=120 --timeout-method=thread -m "not e2e and not slow"
 
   frontend-typecheck:
     name: Frontend Typecheck

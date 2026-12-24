@@ -257,6 +257,7 @@
   "menuAbout": "About FreeMoCap",
   "menuCheckForUpdates": "Check for Updates…",
   "menuPlayback": "Playback",
+  "menuPipelineEditor": "Pipeline Editor…",
   "videoPlayback": "Playback",
   "copyLogsToClipboard": "Copy logs to clipboard",
   "saveLogsToFile": "Save logs to file",

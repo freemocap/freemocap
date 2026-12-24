@@ -46,12 +46,14 @@ def describe_active_operation(name: str) -> str:
 def validate_application_graph(*, config: PosthocMocapPipelineConfig) -> None:
     if config.start_stage in ('observations', 'triangulation') and config.stop_stage != 'observations' and (not config.calibration_toml_path or not Path(config.calibration_toml_path).is_file()):
         raise ValueError('Typed data flow graph V1 requires an existing camera calibration file')
-    if config.start_stage == 'observations' and config.detector_type == 'mediapipe' and config.graph_execution_provider == 'cuda':
+    if config.start_stage == 'observations' and config.tracking_pipeline is None and config.detector_type == 'mediapipe' and config.graph_execution_provider == 'cuda':
         raise ValueError('The installed MediaPipe adapter supports CPU only; choose automatic or CPU')
 
 
 def resolve_tracking_provider(config: PosthocMocapPipelineConfig) -> str:
     """Preserve CUDA preference; otherwise use Tracker's accelerator discovery."""
+    if config.tracking_pipeline is not None:
+        return config.tracking_pipeline.execution_provider or 'auto'
     if config.detector_type == 'mediapipe':
         return 'cpu'
     provider = config.execution_provider or config.graph_execution_provider
@@ -142,7 +144,7 @@ def _run_application_graph(*, request) -> None:
                 count = sources.camera_sources[0].video_metadata.frame_count
                 cameras = len(sources.camera_sources)
                 total_images = count * cameras
-                detector = {'rtmpose': 'RTMW', 'mediapipe': 'MediaPipe',
+                detector = config.tracking_pipeline.used.name if config.tracking_pipeline else {'rtmpose': 'RTMW', 'mediapipe': 'MediaPipe',
                             'rtmw_mediapipe_hands': 'RTMW + MediaPipe hands', 'dlc': 'DeepLabCut'}[config.detector_type]
                 device = f'requested provider: {provider}; applied providers are reported at session startup'
                 board_text = ' and ChArUco board points' if config.charuco_tracking_enabled else ''
@@ -212,7 +214,8 @@ def _run_application_graph(*, request) -> None:
         result = run_recording_pipeline(sources=sources, recording=request.recording, config=config, run_session=session, **source_options,
             execution_provider=provider, annotate=request.config.graph_annotate,
             shutdown_flag=request.ipc.pipeline_shutdown_flag, performance=request.performance, progress=progress,
-            tracking_progress=tracking_progress, artifacts=artifacts, graph_ready=graph_ready)
+            tracking_progress=tracking_progress, artifacts=artifacts, graph_ready=graph_ready,
+            tracking_report=request.tracking_report)
     for node, seconds in result.elapsed_seconds.items():
         request.performance.record(f'graph.{node}', seconds)
     for node, prerequisites in result.blocked.items():

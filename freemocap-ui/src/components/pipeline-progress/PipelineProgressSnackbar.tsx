@@ -17,6 +17,7 @@ const DEFAULT_WIDTH = 360;
 const DEFAULT_HEIGHT = 420;
 const MIN_WIDTH = 240;
 const MIN_HEIGHT = 100;
+const STOPPED_JOB_SECONDS = 10;
 
 type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
@@ -129,7 +130,19 @@ export default function PipelineProgressSnackbar() {
     }, []);
 
     const visibleGroups = groups.filter(g => !dismissedIds.includes(g.basePipelineId));
-    const hasRunningVisible = visibleGroups.some(g => !g.isComplete && !g.isFailed);
+    const hasRunningVisible = visibleGroups.some(g => g.isActive);
+
+    // A stopped job did what the user asked, so it goes away by itself. Failures stay until dismissed.
+    const stoppedIds = visibleGroups.filter(g => g.aggregator?.taskStatus === 'cancelled').map(g => g.basePipelineId).join(' ');
+    const onlyStopped = visibleGroups.every(g => g.aggregator?.taskStatus === 'cancelled');
+    React.useEffect(() => {
+        if (!stoppedIds) return;
+        const timer = setTimeout(() => {
+            for (const id of stoppedIds.split(' ')) dispatch(pipelineDismissed(id));
+            if (onlyStopped) dispatch(pipelineSnackbarHidden());
+        }, STOPPED_JOB_SECONDS * 1000);
+        return () => clearTimeout(timer);
+    }, [stoppedIds, onlyStopped, dispatch]);
 
     const summaryGroup = visibleGroups.find(g => g.isActive) ?? visibleGroups[0] ?? null;
     const summaryProgress = summaryGroup?.aggregator?.progress ?? null;

@@ -5,6 +5,7 @@ import {serverStateReceived, serverDisconnected} from "@/store/slices/connection
 import {matchesSavedManualOffset, saveCalibrationTransform} from '@/store/slices/calibration/calibration-save';
 import {realtimePipelineSettings, acceptedRealtimeSettings} from './realtime-settings';
 import {isStartupStopped} from '@/services/server/startup-stopped';
+import {savedTrackingChoices} from './tracking-choices';
 
 const initialState: PipelineState = {
     applyPending: false,
@@ -13,7 +14,7 @@ const initialState: PipelineState = {
     temporalStatus: null,
     temporalLoading: false,
     temporalError: null,
-    pipelineConfig: defaultRealtimePipelineConfig,
+    pipelineConfig: savedTrackingChoices(defaultRealtimePipelineConfig),
     cameraGroupId: null,
     pipelineId: null,
     isConnected: false,

@@ -34,16 +34,16 @@ test('Skeleton Setup selects the hybrid through the real realtime store', async 
     await expect.poll(() => page.evaluate(() =>
         (window as any).readPipelineConfig().camera_node_config.detector_type))
         .toBe('rtmw_mediapipe_hands');
-    await expect(page.getByText('Execution provider', {exact: true})).toBeVisible();
+    await expect(page.getByText('Execution Provider', {exact: true})).toBeVisible();
     await expect(page.getByText('Detection confidence', {exact: true})).toBeVisible();
     await expect(page.getByText('Pose model size', {exact: true})).toHaveCount(0);
     // Rows carry no prose: the provider note is in the row's info, pinned open by its button.
-    await page.getByRole('button', {name: 'Execution provider', exact: true}).click();
+    await page.getByRole('button', {name: 'Execution Provider', exact: true}).click();
     await expect(page.getByText('The execution provider applies to RTMW', {exact: false})).toBeVisible();
 
     await detector.selectOption('mediapipe');
     await expect(page.getByText('Pose model size', {exact: true})).toBeVisible();
-    await expect(page.getByText('Execution provider', {exact: true})).toHaveCount(0);
+    await expect(page.getByText('Execution Provider', {exact: true})).toHaveCount(0);
     await page.getByRole('combobox', {name: 'Pose model size', exact: true}).selectOption('heavy');
     await expect.poll(() => page.evaluate(() =>
         (window as any).readPipelineConfig().camera_node_config.mediapipe_model_complexity)).toBe('heavy');

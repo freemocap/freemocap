@@ -1,7 +1,7 @@
 """Realtime frame-request adapter for the application inference service."""
+from collections import deque
 from contextlib import ExitStack
 import logging
-import time
 from dataclasses import dataclass
 from multiprocessing.sharedctypes import Synchronized
 from queue import Empty
@@ -34,6 +34,9 @@ from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC
 from freemocap.core.pipeline.abcs.source_node_abc import SourceNode
 from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
 from freemocap.core.pipeline.pipeline_stage_timer import PipelineStageTimer
+from freemocap.core.pipeline.pipeline_timing_events import (
+    PREDICT_BATCH, SKELETON_INFERENCE, SkellytrackerTimingEvents, batch_event, perf_counter_ns,
+)
 from freemocap.core.types.type_overloads import TopicPublicationQueue
 from freemocap.pubsub.pubsub_manager import PubSubTopicManager
 from freemocap.pubsub.pubsub_topics import (
@@ -47,6 +50,9 @@ from freemocap.pubsub.pubsub_topics import (
 )
 
 logger = logging.getLogger(__name__)
+
+# A frame gives about one record per node span; the bound only matters if draining stops.
+_MAX_TIMING_RECORDS = 1024
 
 
 @dataclass
@@ -144,22 +150,25 @@ class RealtimeSkeletonInferenceNode(SourceNode):
             for camera_shm in camera_shms.values():
                 cleanup.callback(camera_shm.close)
 
-            settings = pipeline_config.camera_node_config
-            from freemocap.core.tracking.tracker_factory import tracker_config_for_settings
-            tracker_config = tracker_config_for_settings(settings)
-            client = inference_service.register(InferenceRegistration(
-                pipeline_id=ipc.pipeline_id, mode=InferenceMode.REALTIME,
-                tracker_config=tracker_config,
-                sessions=tracker_session_requests(config=tracker_config, batch_size=len(camera_ids),
-                    execution_provider=pipeline_config.skeleton_inference_node_config.execution_provider),
-                shutdown_flag=ipc.pipeline_shutdown_flag,
-            ))
-
             log_pipeline_times = pipeline_config.log_pipeline_times
             timer = (
                 PipelineStageTimer(name=f"SkeletonInferenceNode-{camera_group_id}")
                 if log_pipeline_times else None
             )
+            timing_records: deque[dict] | None = deque(maxlen=_MAX_TIMING_RECORDS) if timer is not None else None
+            timing_events = SkellytrackerTimingEvents(pipeline_id=ipc.pipeline_id)
+
+            settings = pipeline_config.camera_node_config
+            from freemocap.core.tracking.tracker_factory import tracker_config_for_settings
+            tracker_config = tracker_config_for_settings(settings)
+            client = inference_service.register(InferenceRegistration(
+                pipeline_id=ipc.pipeline_id, mode=InferenceMode.REALTIME,
+                tracker_config=tracker_config, pipeline=settings.tracking_pipeline, camera_ids=tuple(camera_ids),
+                sessions=() if settings.tracking_pipeline is not None else tracker_session_requests(config=tracker_config, batch_size=len(camera_ids),
+                    execution_provider=pipeline_config.skeleton_inference_node_config.execution_provider),
+                shutdown_flag=ipc.pipeline_shutdown_flag,
+                timing_sink=timing_records.append if timing_records is not None else None,
+            ))
 
             frame_recarrays: dict[CameraIdString, np.recarray | None] = {
                 cam_id: None for cam_id in camera_ids
@@ -216,7 +225,7 @@ class RealtimeSkeletonInferenceNode(SourceNode):
                         continue
 
                     # ---- Read N images from per-camera ring buffers ----
-                    t_read = time.perf_counter() if timer is not None else 0.0
+                    t_read_ns = perf_counter_ns() if timer is not None else 0
                     images, ordered_camera_ids = _read_frames(
                         camera_ids=camera_ids,
                         camera_shms=camera_shms,
@@ -224,7 +233,8 @@ class RealtimeSkeletonInferenceNode(SourceNode):
                         requested_frame_number=requested_frame_number,
                     )
                     if timer is not None:
-                        timer.record("frame_read", (time.perf_counter() - t_read) * 1e3)
+                        timer.record_task_event(batch_event(
+                            "frame_read", requested_frame_number, t_read_ns, perf_counter_ns(), len(images)))
 
                     if not images:
                         skeleton_result_pub.put(
@@ -236,7 +246,7 @@ class RealtimeSkeletonInferenceNode(SourceNode):
                         continue
 
                     # ---- Batched skeleton inference ----
-                    t_inf = time.perf_counter() if timer is not None else 0.0
+                    t_inf_ns = perf_counter_ns() if timer is not None else 0
                     images_dict = {
                         cam_id: img
                         for cam_id, img in zip(ordered_camera_ids, images)
@@ -249,9 +259,12 @@ class RealtimeSkeletonInferenceNode(SourceNode):
                         return
 
                     if timer is not None:
-                        inf_ms = (time.perf_counter() - t_inf) * 1e3
-                        timer.record("predict_batch", inf_ms)
-                        timer.record("predict_per_camera", inf_ms / max(len(images), 1))
+                        predict_batch = batch_event(
+                            PREDICT_BATCH, requested_frame_number, t_inf_ns, perf_counter_ns(), len(images))
+                        timer.record_task_event(predict_batch)
+                        timer.record("predict_per_camera", predict_batch.duration_ms / max(len(images), 1))
+                        timer.extend_task_events(timing_events.convert(
+                            [timing_records.popleft() for _ in range(len(timing_records))]))
 
                     # ---- Preserve raw detections; aggregator owns temporal processing ----
                     per_camera_skeleton: dict[CameraIdString, Observation | None] = dict(observations)
@@ -269,7 +282,7 @@ class RealtimeSkeletonInferenceNode(SourceNode):
                     if timer is not None:
                         timer.maybe_flush(
                             publication_queue=timing_pub,
-                            node_kind="skeleton_inference",
+                            node_kind=SKELETON_INFERENCE,
                         )
 
                 if client.failure is not None:

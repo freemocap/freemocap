@@ -6,6 +6,7 @@ import {PythonServer} from './services/python-server';
 import {UpdateHandler} from './services/update-handler';
 import {LifecycleLogger} from './services/logger';
 import {buildApplicationMenu} from './services/menu-builder';
+import {closePipelineEditorWindow} from './services/pipeline-editor-window';
 
 // Export environment configuration
 export const APP_ENVIRONMENT = {
@@ -69,6 +70,7 @@ if (!gotTheLock) {
 
     app.on('before-quit', async (event) => {
         event.preventDefault();
+        if (!await closePipelineEditorWindow()) return;
         console.log('App is quitting, cleaning up...');
         UpdateHandler.shutdown();
         await PythonServer.shutdown();

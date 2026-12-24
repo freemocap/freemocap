@@ -14,6 +14,7 @@ from skellytracker.core.sessions.execution_provider_name import ExecutionProvide
 from freemocap.core.tasks.triangulation.helpers.triangulation_config import TriangulationConfig
 from freemocap.core.tasks.calibration.camera_matching.matching_models import CameraMatchingConfig
 from freemocap.core.tracking.board_selection import CharucoBoardMode
+from freemocap.core.tracking.pipeline_tracker import RECORDING_NEEDS, PipelineSelection
 from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
 
 
@@ -45,6 +46,8 @@ class PosthocMocapPipelineConfig(BaseModel):
     graph_execution_provider: Literal["auto", "cpu", "cuda"] = Field(
         default="auto", alias="graphExecutionProvider")
     graph_annotate: bool = Field(default=True, alias="graphAnnotate")
+    log_pipeline_times: bool = Field(default=False, alias="logPipelineTimes",
+        description="Record the timing of the tracking run for the pipeline metrics window. Read when the run starts.")
 
     start_stage: Literal['observations', 'triangulation', 'filtering', 'scale_fit', 'reconstruction'] = Field(
         default='observations', alias='startStage')
@@ -71,6 +74,9 @@ class PosthocMocapPipelineConfig(BaseModel):
         alias="detectorType",
         description="Tracking preset: RTMW, MediaPipe, or RTMW with MediaPipe hands.",
     )
+    tracking_pipeline: PipelineSelection | None = Field(
+        default=None, alias="trackingPipeline",
+        description="A SkellyTracker pipeline tracks the person and sets detectorType. None uses the legacy tracker.")
     dlc_model_path: str | None = Field(default=None, alias="dlcModelPath")
     dlc_geometry_path: str | None = Field(default=None, alias="dlcGeometryPath")
     dlc_confidence_threshold: float = Field(default=0.4, ge=0, le=1, alias="dlcConfidenceThreshold")
@@ -96,6 +102,15 @@ class PosthocMocapPipelineConfig(BaseModel):
         alias="executionProvider",
         description="ONNX Runtime execution provider for RTMPose. None retains the selected pipeline automatic policy; an explicit choice raises if it cannot load.",
     )
+    @model_validator(mode="after")
+    def apply_tracking_pipeline(self):
+        if self.tracking_pipeline is not None:
+            self.tracking_pipeline = self.tracking_pipeline.resolved()
+            if RECORDING_NEEDS not in self.tracking_pipeline.used.gives:
+                raise ValueError(f"The pipeline {self.tracking_pipeline.used.name} finds no {RECORDING_NEEDS}, so it is for realtime tracking only")
+            self.detector_type = self.tracking_pipeline.detector_type
+        return self
+
     @model_validator(mode="after")
     def validate_provider_selection(self):
         if (self.execution_provider is not None and self.graph_execution_provider != "auto"

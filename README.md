@@ -37,10 +37,9 @@ If you just want to use FreeMoCap, install the desktop app. You do not need Pyth
 
 | Platform | Installer | Notes |
 | --- | --- | --- |
-| Windows (x64) | `.exe` | Use the **CUDA** build if you have an NVIDIA GPU, otherwise **CPU**. |
+| Windows (x64) | `.exe` | One installer for every PC. FreeMoCap offers the software for your graphics card when you start tracking. |
 | macOS (Apple Silicon) | `.dmg` | M1 or newer. |
-| macOS (Intel) | `.dmg` | Separate native x86\_64 build. |
-| Linux (x64) | `.deb` / `.AppImage` | Use **CUDA** for NVIDIA GPUs (hosted on the [FreeMoCap download page](https://freemocap.org/download)), otherwise **CPU**. |
+| Linux (x64) | `.deb` / `.AppImage` | One installer for every PC, as on Windows. |
 
 > **Note on `pip install freemocap`:** FreeMoCap v2 ships as a desktop app (Electron frontend plus bundled Python server). The `freemocap` package on PyPI is still v1.
 
@@ -70,7 +69,7 @@ FreeMoCap v2 is an Electron and React frontend talking to a local Python backend
 ### Prerequisites
 
 - Git
-- Python 3.11+ and [`uv`](https://docs.astral.sh/uv/getting-started/installation/)
+- [`uv`](https://docs.astral.sh/uv/getting-started/installation/) (it installs Python 3.13.18, the version that `.python-version` pins)
 - Node.js 22.12+ (for `freemocap-ui` and `@freemocap/client`)
 - Rust (`rustup`, which installs SkellyCam's pinned Rust version on first build, or Rust 1.88+)
 - On Windows, install Visual Studio 2022 Build Tools 17.14 with the "Desktop development with C++" workload
@@ -98,13 +97,7 @@ cd freemocap-ui
 npm install
 ```
 
-Plain `uv sync` installs `skellytracker` with CUDA on Windows and Linux and CPU on macOS through the default `tracker-default` group. On Windows or Linux without an NVIDIA GPU, install the CPU group instead:
-
-```bash
-uv sync --no-default-groups --group cpu --group dev
-```
-
-Do not combine `cpu` and `cuda` groups because they ship conflicting ONNX Runtime backends.
+The same install works with and without a GPU. GPU support comes as execution provider packs outside the Python environment: install one from **Processing settings** in the app, or with `uv run --no-sync skellytracker-eps install`.
 
 Running `npm install` in `freemocap-ui` also builds the local `@freemocap/client` package (`packages/freemocap-client`). `npm run dev`, `npm run build`, and `npm test` rebuild it automatically when its sources change.
 
@@ -171,7 +164,7 @@ uv run --no-sync python -B -m freemocap.tools.hardware_validation server-smoke -
 - [TESTING.md](TESTING.md): backend, frontend, pipeline, and contract test suites
 
 <details>
-<summary><strong>Local packaging and Intel Mac build notes</strong></summary>
+<summary><strong>Local packaging and macOS build notes</strong></summary>
 
 #### Local UI build
 
@@ -182,30 +175,23 @@ cd freemocap-ui
 npm run build
 ```
 
-#### Intel Mac development and local packaging
+#### macOS support
 
-Intel Macs use the CPU tracker and platform-specific native dependency versions (Python 3.11 or 3.12):
+Development builds from this branch need Apple Silicon. SkellyTracker's Python 3.13 dependencies have no Intel Mac wheels.
 
-```bash
-uv sync --python 3.11 --no-default-groups --group cpu --group dev
-.venv/bin/python -m freemocap
-```
-
-Use RTMPose with the CPU execution provider. MediaPipe stays visible in the UI but is turned off on Intel Macs with an explanation from the backend: MediaPipe 0.10.21 has Intel wheels and the pose Tasks API used here, but its NumPy `<2` and protobuf `<5` requirements conflict with the current dependency set [@mediapipe01021Intel; @mediapipe01021Requirements; @mediapipe01021Pose]. Intel macOS uses ONNX Runtime 1.23.2, numba 0.62.1, and NumPy 2.2.6, with a matching `numpy-typing-compat` pin [@numba062IntelMac; @numpyTypingCompat].
-
-To package a local Intel macOS app from `repos/freemocap`:
+To package a local macOS app from `repos/freemocap`:
 
 ```bash
-FREEMOCAP_BUILD_VARIANT=cpu .venv/bin/python -m PyInstaller freemocap.spec
+.venv/bin/python -m PyInstaller freemocap.spec
 # Preserve framework symlinks; freemocap-ui/freemocap_server must not already exist.
 cp -a dist/freemocap_server freemocap-ui/freemocap_server
 cd freemocap-ui
-npm run build -- --mac --x64 --dir --publish never --config.mac.identity=null --config.mac.notarize=false
+npm run build -- --mac --arm64 --dir --publish never --config.mac.identity=null --config.mac.notarize=false
 cd ..
 node tools/sign_local_macos_app.cjs /absolute/path/to/the/generated/FreeMoCap.app
 ```
 
-`sign_local_macos_app.cjs` applies camera and microphone entitlements with an ad-hoc signature for local testing (an unsigned app can enumerate cameras yet be denied capture; release CI uses Developer ID signing and notarization on `macos-15-intel` [@githubHostedIntelRunner]). Launch the signed app through Finder to trigger the macOS camera permission prompt.
+`sign_local_macos_app.cjs` applies camera and microphone entitlements with an ad-hoc signature for local testing (an unsigned app can enumerate cameras yet be denied capture; release CI uses Developer ID signing and notarization). Launch the signed app through Finder to trigger the macOS camera permission prompt.
 
 </details>
 

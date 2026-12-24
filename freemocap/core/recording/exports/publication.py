@@ -9,6 +9,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from freemocap.core.recording.parquet_storage.shared_file import retry_while_in_use
+
 
 class ExportArtifact(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -140,7 +142,7 @@ def finish_publication(directory: Path) -> None:
                 os.link(pending, target)
             pending.unlink()
         else:
-            os.replace(pending, target)
+            retry_while_in_use(lambda: os.replace(pending, target), path=target)
     # Same-run NumPy replacement removes only previously managed, unchanged
     # payloads explicitly named in the new journal. Older generic remove lists
     # remain non-authoritative; CSV and unrelated user files remain untouched.
@@ -185,5 +187,6 @@ def publish(directory: Path, staging: Path, manifest_name: str,
              for name in filenames]
     files.append(dict(filename=manifest_name, sha256=digest(staging / manifest_name), no_clobber=False))
     write_json(staging / 'journal.json', dict(version=2, staging=staging.name, files=files, obsolete_numpy=removals))
-    os.replace(staging / 'journal.json', directory / '.publication.json')
+    journal = directory / '.publication.json'
+    retry_while_in_use(lambda: os.replace(staging / 'journal.json', journal), path=journal)
     finish_publication(directory)

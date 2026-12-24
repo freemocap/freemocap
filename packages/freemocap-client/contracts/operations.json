@@ -701,6 +701,123 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/freemocap/onnx/system_information",
+      "operation_id": "get_system_information_freemocap_onnx_system_information_get",
+      "handler": "get_system_information",
+      "source": "freemocap/api/http/onnx/system_information_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path/query/body serialization matches declared aliases and optionality",
+        "response and error bodies retain contract distinctions",
+        "network failure and request abort surfaced without blind mutation retry"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/freemocap/onnx/pipelines/setup",
+      "operation_id": "get_pipeline_setup_freemocap_onnx_pipelines_setup_get",
+      "handler": "get_pipeline_setup",
+      "source": "freemocap/api/http/onnx/pipeline_setup_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path/query/body serialization matches declared aliases and optionality",
+        "response and error bodies retain contract distinctions",
+        "network failure and request abort surfaced without blind mutation retry"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/freemocap/onnx/pipelines/download",
+      "operation_id": "get_pipeline_download_freemocap_onnx_pipelines_download_get",
+      "handler": "get_pipeline_download",
+      "source": "freemocap/api/http/onnx/pipeline_setup_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path/query/body serialization matches declared aliases and optionality",
+        "response and error bodies retain contract distinctions",
+        "network failure and request abort surfaced without blind mutation retry"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/freemocap/onnx/pipelines/download",
+      "operation_id": "cancel_pipeline_download_freemocap_onnx_pipelines_download_delete",
+      "handler": "cancel_pipeline_download",
+      "source": "freemocap/api/http/onnx/pipeline_setup_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path/query/body serialization matches declared aliases and optionality",
+        "response and error bodies retain contract distinctions",
+        "network failure and request abort surfaced without blind mutation retry"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/freemocap/onnx/pipelines/download/model_files",
+      "operation_id": "download_pipeline_model_files_freemocap_onnx_pipelines_download_model_files_post",
+      "handler": "download_pipeline_model_files",
+      "source": "freemocap/api/http/onnx/pipeline_setup_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path/query/body serialization matches declared aliases and optionality",
+        "response and error bodies retain contract distinctions",
+        "network failure and request abort surfaced without blind mutation retry"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/freemocap/onnx/pipelines/download/execution_provider",
+      "operation_id": "download_pipeline_execution_provider_freemocap_onnx_pipelines_download_execution_provider_post",
+      "handler": "download_pipeline_execution_provider",
+      "source": "freemocap/api/http/onnx/pipeline_setup_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path/query/body serialization matches declared aliases and optionality",
+        "response and error bodies retain contract distinctions",
+        "network failure and request abort surfaced without blind mutation retry"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/freemocap/onnx/pipelines/allow",
+      "operation_id": "allow_pipeline_execution_provider_freemocap_onnx_pipelines_allow_post",
+      "handler": "allow_pipeline_execution_provider",
+      "source": "freemocap/api/http/onnx/pipeline_setup_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path/query/body serialization matches declared aliases and optionality",
+        "response and error bodies retain contract distinctions",
+        "network failure and request abort surfaced without blind mutation retry"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/freemocap/onnx/pipelines/allow",
+      "operation_id": "stop_pipeline_execution_provider_freemocap_onnx_pipelines_allow_delete",
+      "handler": "stop_pipeline_execution_provider",
+      "source": "freemocap/api/http/onnx/pipeline_setup_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path/query/body serialization matches declared aliases and optionality",
+        "response and error bodies retain contract distinctions",
+        "network failure and request abort surfaced without blind mutation retry"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/freemocap/onnx/pipelines/check",
+      "operation_id": "check_pipeline_execution_provider_freemocap_onnx_pipelines_check_post",
+      "handler": "check_pipeline_execution_provider",
+      "source": "freemocap/api/http/onnx/pipeline_setup_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path/query/body serialization matches declared aliases and optionality",
+        "response and error bodies retain contract distinctions",
+        "network failure and request abort surfaced without blind mutation retry"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/freemocap/telemetry/track",
       "operation_id": "track_telemetry_event_freemocap_telemetry_track_post",
@@ -973,6 +1090,95 @@
         "response and error bodies retain contract distinctions",
         "network failure and request abort surfaced without blind mutation retry",
         "CPU startup/preparation state and cleanup tests; GPU verification requires a coordinated hardware slot"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/freemocap/tracker/nodes",
+      "operation_id": "tracker_list_node_types",
+      "handler": "tracker_list_node_types",
+      "source": "freemocap/api/http/tracker/tracker_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path serialization matches the declared key path parameter",
+        "response bodies are skellytracker public records unchanged; Core adds no fields",
+        "network failure and request abort surfaced; read-only and safe to retry"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/freemocap/tracker/format",
+      "operation_id": "tracker_get_pipeline_format",
+      "handler": "tracker_get_pipeline_format",
+      "source": "freemocap/api/http/tracker/tracker_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "response bodies are skellytracker public records unchanged; Core adds no fields",
+        "network failure and request abort surfaced; read-only and safe to retry"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/freemocap/tracker/models",
+      "operation_id": "tracker_list_models",
+      "handler": "tracker_list_models",
+      "source": "freemocap/api/http/tracker/tracker_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "response bodies are skellytracker public records unchanged; Core adds no fields",
+        "network failure and request abort surfaced; read-only and safe to retry"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/freemocap/tracker/pipelines",
+      "operation_id": "tracker_list_pipelines",
+      "handler": "tracker_list_pipelines",
+      "source": "freemocap/api/http/tracker/tracker_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path serialization matches the declared key path parameter",
+        "response bodies are skellytracker public records unchanged; Core adds no fields",
+        "network failure and request abort surfaced; read-only and safe to retry"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/freemocap/tracker/pipelines/{key}",
+      "operation_id": "tracker_open_pipeline",
+      "handler": "tracker_open_pipeline",
+      "source": "freemocap/api/http/tracker/tracker_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path serialization matches the declared key path parameter",
+        "response bodies are skellytracker public records unchanged; Core adds no fields",
+        "network failure and request abort surfaced; read-only and safe to retry"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/freemocap/tracker/pipelines/check",
+      "operation_id": "tracker_check_pipeline_config",
+      "handler": "tracker_check_pipeline_config",
+      "source": "freemocap/api/http/tracker/tracker_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request body is a pipeline config mapping; the response carries each problem as data, not as HTTP errors",
+        "read-only: loads and checks, starts no run and loads no model",
+        "network failure and request abort surfaced; safe to retry"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/freemocap/tracker/pipelines",
+      "operation_id": "tracker_save_pipeline",
+      "handler": "tracker_save_pipeline",
+      "source": "freemocap/api/http/tracker/tracker_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request body is the config and the hash of the file to replace; the response carries problems and an existing file as data",
+        "writes one file in the user's folder; a refused or failed save changes no file",
+        "network failure surfaced without blind mutation retry"
       ]
     }
   ],
@@ -1550,5 +1756,21 @@
     "operations": 1,
     "total": 65,
     "verification": "No requestBody; actual router registration and focused default/reuse tests."
+  },
+  "pipeline_editor_delta": {
+    "date": "2026-11-16",
+    "operations": 5,
+    "total": 84,
+    "verification": "Read-only; focused router tests in freemocap/tests/http/test_tracker_router.py against skellytracker dom/sidecars-pipelines."
+  },
+  "pipeline_editor_save_delta": {
+    "date": "2026-12-24",
+    "operations": 3,
+    "removed": [
+      "tracker_list_detectors",
+      "tracker_get_pipeline_config"
+    ],
+    "total": 88,
+    "verification": "Focused router tests in freemocap/tests/http/test_tracker_router.py against skellytracker dom/sidecars-pipelines."
   }
 }

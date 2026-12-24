@@ -1274,6 +1274,273 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/freemocap/onnx/pipelines/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Pipeline Setup
+         * @description The execution providers of this computer, and the model files that the pipeline still needs. With no `pipeline`, it is the default one.
+         *
+         *     It reads the pipeline files again, so a file that the user copied or removed shows in the list.
+         */
+        get: operations["get_pipeline_setup_freemocap_onnx_pipelines_setup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/onnx/pipelines/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Pipeline Download
+         * @description The running download, or how the last one ended.
+         */
+        get: operations["get_pipeline_download_freemocap_onnx_pipelines_download_get"];
+        put?: never;
+        post?: never;
+        /** Cancel Pipeline Download */
+        delete: operations["cancel_pipeline_download_freemocap_onnx_pipelines_download_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/onnx/pipelines/download/model_files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download Pipeline Model Files */
+        post: operations["download_pipeline_model_files_freemocap_onnx_pipelines_download_model_files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/onnx/pipelines/download/execution_provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download Pipeline Execution Provider */
+        post: operations["download_pipeline_execution_provider_freemocap_onnx_pipelines_download_execution_provider_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/onnx/pipelines/allow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allow Pipeline Execution Provider
+         * @description The user chose an experimental execution provider, or one that failed on this computer before.
+         */
+        post: operations["allow_pipeline_execution_provider_freemocap_onnx_pipelines_allow_post"];
+        /**
+         * Stop Pipeline Execution Provider
+         * @description Stop an execution provider again that the user allowed after a failed test.
+         */
+        delete: operations["stop_pipeline_execution_provider_freemocap_onnx_pipelines_allow_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/onnx/system_information": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get System Information
+         * @description The host, GPUs, runtime, execution providers and the models of each live run.
+         *
+         *     The probes cache themselves; the loaded libraries are read on each request, because a session loads its own.
+         */
+        get: operations["get_system_information_freemocap_onnx_system_information_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/tracker/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tracker List Node Types
+         * @description Every node type: ports with port types, params and the JSON Schema of the params.
+         */
+        get: operations["tracker_list_node_types"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/tracker/format": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tracker Get Pipeline Format
+         * @description The names, the outputs and the empty pipeline of the file format.
+         */
+        get: operations["tracker_get_pipeline_format"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/tracker/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tracker List Models
+         * @description The models that a node can use, with their sizes.
+         */
+        get: operations["tracker_list_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/tracker/pipelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tracker List Pipelines
+         * @description The pipelines that skellytracker offers, also a file of the user that does not load.
+         */
+        get: operations["tracker_list_pipelines"];
+        put?: never;
+        /**
+         * Tracker Save Pipeline
+         * @description Save a pipeline in the folder of the user. The settings offer it at once.
+         */
+        post: operations["tracker_save_pipeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/tracker/pipelines/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tracker Open Pipeline
+         * @description The config for the editor: a file of the user as it is, and a copy of each other pipeline.
+         */
+        get: operations["tracker_open_pipeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/tracker/pipelines/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tracker Check Pipeline Config
+         * @description Run every load check of skellytracker, including the node rules and the sidecar checks, on a config.
+         */
+        post: operations["tracker_check_pipeline_config"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/freemocap/onnx/pipelines/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Pipeline Execution Provider
+         * @description Test again an execution provider that failed a test. It reports its progress as a download does.
+         */
+        post: operations["check_pipeline_execution_provider_freemocap_onnx_pipelines_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2046,6 +2313,7 @@ export interface components {
              * @default 0.4
              */
             confidence_threshold?: number;
+            tracking_pipeline?: components["schemas"]["PipelineSelection"] | null;
         };
         /** CameraNodeConfig */
         "CameraNodeConfig-Output": {
@@ -2129,6 +2397,7 @@ export interface components {
              * @default 0.4
              */
             confidence_threshold?: number;
+            tracking_pipeline?: components["schemas"]["PipelineSelection"] | null;
         };
         /** CameraPauseState */
         CameraPauseState: {
@@ -3526,6 +3795,14 @@ export interface components {
              * @default true
              */
             autoOpenBlendFile?: boolean;
+            /** @description A SkellyTracker pipeline tracks the person and sets detectorType. None uses the legacy tracker. */
+            trackingPipeline?: components["schemas"]["PipelineSelection"] | null;
+            /**
+             * Logpipelinetimes
+             * @description Record the timing of the tracking run for the pipeline metrics window. Read when the run starts.
+             * @default false
+             */
+            logPipelineTimes?: boolean;
         };
         /** ProcessingAccepted */
         ProcessingAccepted: {
@@ -4788,6 +5065,736 @@ export interface components {
              * @default false
              */
             preview_ready?: boolean;
+        };
+        /** DownloadState */
+        DownloadState: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "execution_provider" | "model_files" | "execution_provider_check";
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "cancelling" | "done" | "cancelled" | "failed";
+            /** Phase */
+            phase: string | null;
+            /** Bytes Done */
+            bytes_done: number;
+            /** Bytes Total */
+            bytes_total: number | null;
+            /** Error */
+            error: string | null;
+        };
+        /** ExecutionProviderKey */
+        ExecutionProviderKey: {
+            /** Execution Provider */
+            execution_provider: string;
+        };
+        /** PipelineDevice */
+        PipelineDevice: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string | null;
+        };
+        /** PipelineExecutionProvider */
+        PipelineExecutionProvider: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+            /** Usable */
+            usable: boolean;
+            /** Experimental */
+            experimental: boolean;
+            /**
+             * Installed
+             * @description Null for an execution provider that needs no download.
+             */
+            installed: boolean | null;
+            /**
+             * Reason
+             * @description Why it is not usable.
+             */
+            reason: string | null;
+            /** Download Bytes */
+            download_bytes: number;
+            /** Licences */
+            licences: components["schemas"]["PipelineLicence"][];
+            /** Devices */
+            devices: components["schemas"]["PipelineDevice"][];
+            /**
+             * Stopped
+             * @description Why it is stopped after a failure on this computer. `allow` lets it run again.
+             */
+            stopped: string | null;
+            /**
+             * Warning
+             * @description It failed a test, and the user allowed it. `DELETE allow` stops it again.
+             */
+            warning: string | null;
+            /**
+             * Can Check
+             * @description A new test can end the stop or the warning.
+             */
+            can_check: boolean;
+        };
+        /** PipelineKey */
+        PipelineKey: {
+            /**
+             * Pipeline
+             * @description None is the default pipeline.
+             */
+            pipeline?: string | null;
+        };
+        /** PipelineLicence */
+        PipelineLicence: {
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+        };
+        /** PipelineModelFile */
+        PipelineModelFile: {
+            /** Filename */
+            filename: string;
+            /** Model */
+            model: string;
+            /** Bytes */
+            bytes: number | null;
+            /** Licence */
+            licence: string | null;
+        };
+        /**
+         * PipelineSelection
+         * @description The user's choice of a pipeline. A config with no selection uses the legacy tracker.
+         */
+        PipelineSelection: {
+            /**
+             * Pipeline
+             * @description Key of a pipeline of SkellyTracker. None selects its default.
+             */
+            pipeline?: string | null;
+            /**
+             * Execution Provider
+             * @description EP key of SkellyTracker. None selects the best one.
+             */
+            execution_provider?: string | null;
+            /**
+             * Device
+             * @description GPU key of SkellyTracker. None selects the GPU.
+             */
+            device?: string | null;
+            /**
+             * Precision
+             * @description Precision of the model files, for example fp16. None selects the best one.
+             */
+            precision?: string | null;
+            /**
+             * Confidence Threshold
+             * @description A point with a lower score is missing. The score is calibrated: 0.5 is even odds.
+             * @default 0.5
+             */
+            confidence_threshold?: number;
+            /** @description The server fills it. A client leaves it out. */
+            used?: components["schemas"]["UsedPipeline"] | null;
+        };
+        /** PipelineSetup */
+        PipelineSetup: {
+            /**
+             * Uses Execution Provider
+             * @description False for a pipeline that runs only on the CPU.
+             */
+            uses_execution_provider: boolean;
+            /**
+             * Precisions
+             * @description Auto, and the precisions that each model of the pipeline has.
+             */
+            precisions: components["schemas"]["PipelinePrecision"][];
+            /**
+             * Execution Providers
+             * @description In the order of preference.
+             */
+            execution_providers: components["schemas"]["PipelineExecutionProvider"][];
+            /**
+             * Auto
+             * @description The key of the execution provider that Auto selects now.
+             */
+            auto: string;
+            /**
+             * Auto Stopped
+             * @description The key of the execution provider that Auto would select if a failure did not stop it.
+             */
+            auto_stopped: string | null;
+            /**
+             * Auto Instead
+             * @description What Auto uses now, as a sentence for the user.
+             */
+            auto_instead: string;
+            /**
+             * Auto Install
+             * @description The key of a faster execution provider that Auto selects after its install.
+             */
+            auto_install: string | null;
+            /**
+             * Auto Note
+             * @description What else can make Auto faster, for example a driver update.
+             */
+            auto_note: string | null;
+            /**
+             * Description Error
+             * @description Why the pipeline cannot track now: its file is absent or has a fault. The next request tries again.
+             */
+            description_error: string | null;
+            /** Missing Files */
+            missing_files: components["schemas"]["PipelineModelFile"][];
+            /** Missing Bytes */
+            missing_bytes: number | null;
+            /** Missing Hosts */
+            missing_hosts: string[];
+            download: components["schemas"]["DownloadState"] | null;
+        };
+        /** SystemInformationResponse */
+        SystemInformationResponse: {
+            host: components["schemas"]["SystemHost"];
+            /** Gpus */
+            gpus: components["schemas"]["SystemGpu"][];
+            runtime: components["schemas"]["SystemRuntime"];
+            execution_providers: components["schemas"]["SystemEpStatus"];
+            /** Runs */
+            runs: components["schemas"]["SystemRun"][];
+        };
+        /** SystemRuntime */
+        SystemRuntime: {
+            /** Python Implementation */
+            python_implementation: string;
+            /** Python Version */
+            python_version: string;
+            /** Python Build */
+            python_build: string;
+            /** Python Compiler */
+            python_compiler: string;
+            /** Skellytracker Version */
+            skellytracker_version: string;
+            /** Skellytracker Commit */
+            skellytracker_commit: string | null;
+            /** Ort Version */
+            ort_version: string | null;
+            /** Ort Packages */
+            ort_packages: string[];
+            /** Ort Ep Names */
+            ort_ep_names: string[];
+            /** Mediapipe Version */
+            mediapipe_version: string | null;
+            /** Driver Supported Cuda Version */
+            driver_supported_cuda_version: string | null;
+            /** Loaded Libraries */
+            loaded_libraries: components["schemas"]["LoadedLibrary"][];
+            /** Probe Errors */
+            probe_errors: string[];
+        };
+        /** SystemHost */
+        SystemHost: {
+            /** Os Name */
+            os_name: string;
+            /** Os Release */
+            os_release: string;
+            /** Os Version */
+            os_version: string;
+            /** Os Build */
+            os_build: string | null;
+            /** Arch */
+            arch: string;
+            /** Cpu Name */
+            cpu_name: string | null;
+            /** Cpu Physical Cores */
+            cpu_physical_cores: number | null;
+            /** Cpu Logical Cores */
+            cpu_logical_cores: number | null;
+            /** Cpu Max Frequency Hz */
+            cpu_max_frequency_hz: number | null;
+            /** Memory Total Bytes */
+            memory_total_bytes: number;
+            /** Is Wsl */
+            is_wsl: boolean;
+            /** Is Vm */
+            is_vm: boolean | null;
+            /** Hypervisor */
+            hypervisor: string | null;
+            /** Container Runtime */
+            container_runtime: string | null;
+            /** Probe Errors */
+            probe_errors: string[];
+        };
+        /** SystemEpStatus */
+        SystemEpStatus: {
+            /** Ort Version */
+            ort_version: string | null;
+            /** Core Matches Pin */
+            core_matches_pin: boolean;
+            /** Providers */
+            providers: components["schemas"]["SystemEpRow"][];
+            recommendation: components["schemas"]["SystemRecommendation"];
+            /** Warnings */
+            warnings: string[];
+        };
+        /**
+         * SystemRun
+         * @description A live run: `mode` and `pipeline_id` name it as its pipeline_timing messages do.
+         */
+        SystemRun: {
+            /** Mode */
+            mode: string;
+            /** Pipeline Id */
+            pipeline_id: string;
+            /** Models */
+            models: components["schemas"]["SystemRunModel"][];
+        };
+        /**
+         * SystemRunModel
+         * @description One model of a run. The legacy tracker reports only its name and execution provider.
+         */
+        SystemRunModel: {
+            /** Node */
+            node: string;
+            /** Key */
+            key: string | null;
+            /** Version */
+            version: string | null;
+            /** Size */
+            size: string | null;
+            /** Precision */
+            precision: string | null;
+            /** Execution Provider */
+            execution_provider: string | null;
+            /** Devices */
+            devices: string[];
+        };
+        /** SystemEpRow */
+        SystemEpRow: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** State */
+            state: string;
+            /** Usable */
+            usable: boolean;
+            /** Install Hint */
+            install_hint: string | null;
+            /** Devices */
+            devices: components["schemas"]["SystemEpDevice"][];
+            /** Failed Test */
+            failed_test: string | null;
+        };
+        /**
+         * SystemGpu
+         * @description `device_key` is None for a GPU with no PCI ids.
+         */
+        SystemGpu: {
+            /** Device Key */
+            device_key: string | null;
+            /** Name */
+            name: string | null;
+            /** Vendor */
+            vendor: string;
+            /** Driver Version */
+            driver_version: string | null;
+            /** Vram Total Bytes */
+            vram_total_bytes: number | null;
+            /** Is Integrated */
+            is_integrated: boolean | null;
+            /** Compute Capability */
+            compute_capability: string | null;
+            /** Brand */
+            brand: string | null;
+        };
+        /** LoadedLibrary */
+        LoadedLibrary: {
+            /** Name */
+            name: string;
+            /** Version */
+            version: string | null;
+            /** Source */
+            source: string;
+        };
+        /** SystemEpDevice */
+        SystemEpDevice: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string | null;
+        };
+        /**
+         * SystemRecommendation
+         * @description skellytracker's performance recommendation for this host.
+         */
+        SystemRecommendation: {
+            /** Hardware Class */
+            hardware_class: string;
+            chosen: components["schemas"]["SystemEpCandidate"];
+            /** Precision */
+            precision: string;
+            /** Skipped */
+            skipped: components["schemas"]["SystemEpCandidate"][];
+            /** Offers */
+            offers: string[];
+        };
+        /** SystemEpCandidate */
+        SystemEpCandidate: {
+            /** Ep Key */
+            ep_key: string;
+            /** Device Key */
+            device_key: string | null;
+            /** Status */
+            status: string;
+            /** Reason */
+            reason: string | null;
+        };
+        /**
+         * NodeTypeInfo
+         * @description One node type: its section ID, its ports (the inputs, then the outputs), its timing spans and its params.
+         *
+         *     `any_from` names the inputs that give an output with two or more port types its type
+         *     (pipeline.graph, Behaviour item 4). `params_schema` is the JSON Schema of the params model of the node type. An editor makes
+         *     its param fields from it (ADR-4WR9). `model_param` names the param that takes a key of `list_pipeline_models`, and
+         *     `model_size_param` the one that takes a size of that model. `model_dependent_params` are the params that an editor removes
+         *     when the model changes. They are empty for a node type with no such model.
+         */
+        NodeTypeInfo: {
+            /** Type */
+            type: string;
+            /** Section */
+            section: string;
+            /** Inputs */
+            inputs: components["schemas"]["NodePort"][];
+            /** Outputs */
+            outputs: components["schemas"]["NodePort"][];
+            /** Any From */
+            any_from: string[];
+            /** Timing Spans */
+            timing_spans: string[];
+            /** Params */
+            params: components["schemas"]["NodeParam"][];
+            /** Params Schema */
+            params_schema: {
+                [key: string]: unknown;
+            };
+            /** Model Param */
+            model_param?: string | null;
+            /** Model Size Param */
+            model_size_param?: string | null;
+            /**
+             * Model Dependent Params
+             * @default []
+             */
+            model_dependent_params?: string[];
+        };
+        /**
+         * PipelineWarning
+         * @description One warning. `code` is one of the codes of the pipeline spec, for example `missing_dependency`.
+         */
+        PipelineWarning: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /**
+             * Node Ids
+             * @default []
+             */
+            node_ids?: string[];
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * NodePort
+         * @description One port of a node type. The input `*` is the list of a variadic node. `required` is false for an output.
+         *
+         *     `port_types` are the port types that an input accepts, or that an output can give. An output
+         *     with two or more port types takes the type of the inputs that `any_from` of its node type names.
+         */
+        NodePort: {
+            /** Name */
+            name: string;
+            /** Direction */
+            direction: string;
+            /** Port Types */
+            port_types: string[];
+            /** Required */
+            required: boolean;
+        };
+        /**
+         * NodeParam
+         * @description One param of a node type.
+         *
+         *     `type` and `range` are the texts of the columns "Type" and "Range" of the node table.
+         *     The name of a param of a group is `<group>.<param>`, for example `filter.min_cutoff`.
+         *     `default` is the default as plain JSON data. It is None for a required param: read `required`.
+         */
+        NodeParam: {
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+            /** Range */
+            range: string;
+            /** Default */
+            default: unknown;
+            /** Required */
+            required: boolean;
+            /** Set During Run */
+            set_during_run: boolean;
+            /** Description */
+            description: string;
+            /** Source */
+            source: string;
+        };
+        /**
+         * PipelineConfigCheck
+         * @description Each reason why the config cannot be saved, or with none, the resolved `check`.
+         */
+        PipelineConfigCheck: {
+            /** Problems */
+            problems: components["schemas"]["PipelineProblem"][];
+            check?: components["schemas"]["PipelineCheck"] | null;
+        };
+        /**
+         * PipelineCheck
+         * @description The load result of a config: the warnings that are known before a start, and the output schema.
+         */
+        PipelineCheck: {
+            /** Warnings */
+            warnings: components["schemas"]["PipelineWarning"][];
+            /** Needs Execution Provider */
+            needs_execution_provider: boolean;
+            /** Output Schema */
+            output_schema: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /**
+             * Precisions
+             * @default []
+             */
+            precisions?: string[];
+        };
+        /**
+         * EditablePipeline
+         * @description A config for an editor. `file_sha256` is the hash of the file of the user, or None for a copy of an other pipeline.
+         */
+        EditablePipeline: {
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+            /** File Sha256 */
+            file_sha256: string | null;
+            /**
+             * Has Comments
+             * @default false
+             */
+            has_comments?: boolean;
+        };
+        /**
+         * ObservationLayout
+         * @description How `stages_from_result` gives a pipeline: the `Tracker` preset with the same points, and what the pipeline finds.
+         */
+        ObservationLayout: {
+            /** Preset */
+            preset: string;
+            /** Gives */
+            gives: string[];
+        };
+        /**
+         * PipelineFormat
+         * @description The facts that an editor needs before it can ask for a check. `new_pipeline` is an empty pipeline of the user.
+         */
+        PipelineFormat: {
+            /**
+             * Frame
+             * @default frame
+             */
+            frame?: string;
+            /** Frame Ports */
+            frame_ports?: {
+                [key: string]: string;
+            };
+            /** Output Types */
+            output_types?: {
+                [key: string]: string;
+            };
+            /**
+             * Previous Frame Types
+             * @default [
+             *       "boxes",
+             *       "keypoints"
+             *     ]
+             */
+            previous_frame_types?: string[];
+            /**
+             * Reserved Node Ids
+             * @default [
+             *       "pipeline",
+             *       "frame"
+             *     ]
+             */
+            reserved_node_ids?: string[];
+            /**
+             * Name Pattern
+             * @default ^[a-z][a-z0-9_-]*$
+             */
+            name_pattern?: string;
+            /**
+             * Source Name Pattern
+             * @default ^[a-z0-9]+(-[a-z0-9]+)*$
+             */
+            source_name_pattern?: string;
+            /**
+             * Reserved Source Names
+             * @default [
+             *       "skellytracker"
+             *     ]
+             */
+            reserved_source_names?: string[];
+            /**
+             * Version Pattern
+             * @default ^[0-9]+(\.[0-9]+)*(-?(a|b|rc|alpha|beta)\.?[0-9]+)?$
+             */
+            version_pattern?: string;
+            /** New Pipeline */
+            new_pipeline?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * PipelineModel
+         * @description A model that a node can use. `key` has a version pin when a key with no pin does not select the model.
+         */
+        PipelineModel: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Sizes */
+            sizes: string[];
+        };
+        /**
+         * PipelineOffer
+         * @description One pipeline for the menu of an application.
+         */
+        PipelineOffer: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Version */
+            version: string;
+            /** Is Default */
+            is_default: boolean;
+            /** Experimental */
+            experimental: boolean;
+            /** Made By User */
+            made_by_user: boolean;
+            /** Problem */
+            problem: string | null;
+            /** Needs Download */
+            needs_download: boolean;
+            /** Needs Execution Provider */
+            needs_execution_provider: boolean;
+            layout: components["schemas"]["ObservationLayout"] | null;
+        };
+        /** PipelinePrecision */
+        PipelinePrecision: {
+            /**
+             * Key
+             * @description `auto` stands for no choice.
+             */
+            key: string;
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+        };
+        /**
+         * PipelineProblem
+         * @description One reason why a pipeline does not load, for an editor. `rule` and `node_id` are None when no rule or no node applies.
+         */
+        PipelineProblem: {
+            /** Message */
+            message: string;
+            /** Rule */
+            rule?: string | null;
+            /** Node Id */
+            node_id?: string | null;
+        };
+        /** PipelineSaveRequest */
+        PipelineSaveRequest: {
+            /** Config */
+            config: {
+                [key: string]: unknown;
+            };
+            /** Replaces */
+            replaces?: string | null;
+        };
+        /**
+         * PipelineSaveResult
+         * @description `saved` has the key and the new hash. With `problems`, nothing changed. With `exists`, the user must confirm to replace that file.
+         */
+        PipelineSaveResult: {
+            /**
+             * Problems
+             * @default []
+             */
+            problems?: components["schemas"]["PipelineProblem"][];
+            /** Exists */
+            exists?: string | null;
+            /** Exists Sha256 */
+            exists_sha256?: string | null;
+            /** Key */
+            key?: string | null;
+            /** Sha256 */
+            sha256?: string | null;
+        };
+        /**
+         * UsedPipeline
+         * @description What SkellyTracker gave for the choice of the user. A recording keeps it, also after the user changes the pipeline.
+         */
+        UsedPipeline: {
+            /** Key */
+            key: string;
+            /** Version */
+            version: string;
+            /** Name */
+            name: string;
+            /**
+             * Layout
+             * @description The legacy preset with the same points.
+             */
+            layout: string;
+            /**
+             * Gives
+             * @description What the pipeline finds, for example the body.
+             */
+            gives: string[];
+            /**
+             * Config
+             * @description The full contents of the pipeline file.
+             */
+            config: {
+                [key: string]: unknown;
+            };
         };
     };
     responses: never;
@@ -7268,6 +8275,435 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RealtimeStartupResponse"];
+                };
+            };
+        };
+    };
+    get_pipeline_setup_freemocap_onnx_pipelines_setup_get: {
+        parameters: {
+            query?: {
+                pipeline?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineSetup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pipeline_download_freemocap_onnx_pipelines_download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadState"] | null;
+                };
+            };
+        };
+    };
+    cancel_pipeline_download_freemocap_onnx_pipelines_download_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadState"] | null;
+                };
+            };
+        };
+    };
+    download_pipeline_model_files_freemocap_onnx_pipelines_download_model_files_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineKey"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_pipeline_execution_provider_freemocap_onnx_pipelines_download_execution_provider_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecutionProviderKey"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    allow_pipeline_execution_provider_freemocap_onnx_pipelines_allow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecutionProviderKey"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_pipeline_execution_provider_freemocap_onnx_pipelines_allow_delete: {
+        parameters: {
+            query: {
+                execution_provider: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_system_information_freemocap_onnx_system_information_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemInformationResponse"];
+                };
+            };
+        };
+    };
+    tracker_list_node_types: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeTypeInfo"][];
+                };
+            };
+        };
+    };
+    tracker_get_pipeline_format: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineFormat"];
+                };
+            };
+        };
+    };
+    tracker_list_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineModel"][];
+                };
+            };
+        };
+    };
+    tracker_list_pipelines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineOffer"][];
+                };
+            };
+        };
+    };
+    tracker_save_pipeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineSaveResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tracker_open_pipeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditablePipeline"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tracker_check_pipeline_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineConfigCheck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_pipeline_execution_provider_freemocap_onnx_pipelines_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecutionProviderKey"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

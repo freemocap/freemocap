@@ -1,17 +1,19 @@
 import {DlcModelSettings} from '@/components/mocap-setup/dlc-model-settings';
 import {useExecutionProviderOptions} from "@/hooks/useExecutionProviderOptions";
 import {useAppDispatch, useAppSelector} from '@/store/hooks';
-import {mocapCharucoTrackingChanged} from '@/store/slices/mocap';
+import {mocapCharucoTrackingChanged, mocapTrackingPipelineChanged} from '@/store/slices/mocap';
 import SettingRow from '@/components/common/settings-layout/setting-row';
 import SettingsGroupHeading from '@/components/common/settings-layout/settings-group-heading';
 import SettingToggleSwitch from '@/components/common/settings-layout/setting-toggle-switch';
 import {useMocap} from '@/hooks/useMocap';
 import {useDetectorOptions, DETECTOR_OPTIONS} from './detector-options';
+import {PipelineSettingRows} from './pipeline-setting-rows';
 import {BOARD_GROUP_INFO, CHARUCO_INFO, DetectorSettingRows, type DetectorSettingsValue} from './detector-setting-rows';
 
 export default function MocapDetectorSettings() {
     const detectorOptions = useDetectorOptions(DETECTOR_OPTIONS);
     const dispatch = useAppDispatch();
+    const trackingPipeline = useAppSelector(state => state.mocap.config.trackingPipeline);
     const detectBoard = useAppSelector(state => state.mocap.config.charucoTrackingEnabled);
     const {
         detectorType,
@@ -59,9 +61,11 @@ export default function MocapDetectorSettings() {
     };
 
     return <>
-        <DetectorSettingRows value={value} onChange={applyChange} detectors={detectorOptions}
+        <PipelineSettingRows selection={trackingPipeline} context="posthoc"
+            onChange={selection => dispatch(mocapTrackingPipelineChanged(selection))}/>
+        {trackingPipeline === null && <DetectorSettingRows value={value} onChange={applyChange} detectors={detectorOptions}
             providerOptions={executionProviderOptions} dlcControl={<DlcModelSettings context="posthoc"/>}
-            context="posthoc" rows="all"/>
+            context="posthoc" rows="all"/>}
 
         {detector !== "dlc" && <><SettingsGroupHeading text="Board" info={BOARD_GROUP_INFO}/>
         <SettingRow label="Detect and reconstruct Charuco board" info={CHARUCO_INFO}

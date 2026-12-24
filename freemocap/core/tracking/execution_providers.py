@@ -15,7 +15,11 @@ PROVIDER_NAMES = {
 
 def advertised_providers() -> list[str]:
     import onnxruntime
+    from skellytracker.core.sessions.ort_session_utils import cuda_is_a_pack, provider_loads
     installed = set(onnxruntime.get_available_providers())
+    # ONNX Runtime lists the CUDA EP pack only after a session registers it.
+    if cuda_is_a_pack() and provider_loads('cuda'):
+        installed.add(PROVIDER_NAMES['cuda'])
     return [name for name, native in PROVIDER_NAMES.items()
             if native in installed and (name != 'coreml' or sys.platform == 'darwin')]
 
@@ -27,7 +31,8 @@ def application_provider(requested: str | None) -> str:
     from skellytracker.core.sessions.ort_session_utils import provider_loads
     available = advertised_providers()
     # Advertised means built into the installed wheel; Auto needs a provider that loads here.
-    for provider in ('cuda', 'coreml', 'directml', 'cpu'):
+    # DirectML is in every Windows install and can crash the legacy models, so only an explicit choice uses it.
+    for provider in ('cuda', 'coreml', 'cpu'):
         if provider in available and provider_loads(provider):
             return provider
     raise ValueError('No supported inference provider is available')
@@ -38,6 +43,9 @@ class ModelProviderStatus:
     model_name: str
     requested_provider: str | None
     applied_providers: tuple[str, ...]
+    note: str | None = None
+    """Why Auto did not use the provider that it chose first, or a warning about the provider in use."""
+    note_dismissible: bool = True
 
 
 def inspect_onnx_session(session, config) -> tuple[ModelProviderStatus, ...]:

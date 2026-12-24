@@ -893,16 +893,6 @@
   note = {Reviewed dependency sources, path sources, and editable dependencies for the local worktree integration experiment.}
 }
 
-@misc{githubHostedIntelRunner,
-  title = {GitHub-hosted runners reference},
-  author = {{GitHub}},
-  url = {https://docs.github.com/en/actions/reference/runners/github-hosted-runners},
-  urldate = {2026-10-18},
-  review = {excerpt},
-  claim = {The macos-15-intel label selects a standard Intel macOS runner.},
-  note = {Reviewed the public repository standard runner table to select a native x86_64 build job. The hosted installer job has not yet been executed for this change.}
-}
-
 @misc{appleAppSpecificPasswords,
   author = {{Apple}},
   title = {Sign in to apps with your Apple Account using app-specific passwords},
@@ -968,4 +958,44 @@
   review = {excerpt},
   note = {Reviewed the credential test instructions in the indexed technical note.},
   claim = {The history subcommand tests notarytool credentials.}
+}
+
+@misc{reactFlowValidation,
+  author = {{xyflow}},
+  title = {Validation (React Flow examples)},
+  url = {https://reactflow.dev/examples/interaction/validation},
+  urldate = {2026-11-16},
+  review = {metadata},
+  claim = {React Flow has no typed ports; an editor refuses a connection with the isValidConnection callback.},
+  note = {Known from a summary only; the page was not read in full. @xyflow/react 12.12.1 is pinned because 13.0.0 was released on the access date with breaking changes.}
+}
+
+@misc{reactFlowLayouting,
+  author = {{xyflow}},
+  title = {Layouting (React Flow learn)},
+  url = {https://reactflow.dev/learn/layouting/layouting},
+  urldate = {2026-11-16},
+  review = {metadata},
+  claim = {React Flow recommends dagre for simple directed-graph layout; ELK adds edge routing at a much larger size.},
+  note = {Known from a summary only; the page was not read in full.}
+}
+
+@misc{zundoReadme,
+  author = {Charles Kornoelje},
+  title = {zundo: undo/redo middleware for zustand},
+  url = {https://github.com/charkour/zundo},
+  urldate = {2026-11-16},
+  review = {metadata},
+  claim = {zundo adds an undo history to a zustand store, with partialize, equality and limit options.},
+  note = {Version 2.3.0. The options used were confirmed against the installed type definitions.}
+}
+
+@misc{comfyuiServerOverview,
+  author = {{Comfy Org}},
+  title = {Server overview (ComfyUI custom node documentation)},
+  url = {https://docs.comfy.org/custom-nodes/backend/server_overview},
+  urldate = {2026-11-16},
+  review = {metadata},
+  claim = {A node editor can build every node and parameter widget from a catalog that the backend serves, with no node definitions in the frontend.},
+  note = {Background for the pipeline editor's catalog-driven design, known from a summary only. No ComfyUI code is used.}
 }

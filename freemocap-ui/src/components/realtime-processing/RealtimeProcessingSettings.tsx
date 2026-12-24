@@ -3,13 +3,18 @@ import {useRealtimePipelineSync} from '@/hooks/useRealtimePipelineSync';
 import {useExecutionProviderOptions} from '@/hooks/useExecutionProviderOptions';
 import {DetectorSettingRows, type DetectorSettingsValue} from '@/components/mocap-setup/detector-setting-rows';
 import {useDetectorOptions, REALTIME_DETECTOR_OPTIONS} from '@/components/mocap-setup/detector-options';
+import {PipelineSettingRows} from '@/components/mocap-setup/pipeline-setting-rows';
 import {DlcModelSettings} from '@/components/mocap-setup/dlc-model-settings';
 import TrackerSettingsDialog from '@/components/mocap-setup/tracker-settings-dialog';
 import ProcessingOutline from '@/components/mocap-setup/processing-outline';
 import StageSection from '@/components/mocap-setup/stage-section';
 import type {ProcessingSection} from '@/components/mocap-setup/processing-sections';
 import SkeletonAnchorSetting from '@/components/mocap-setup/skeleton-anchor-setting';
+import ButtonSm from '@/components/ui-components/ButtonSm';
 import SettingRow from '@/components/common/settings-layout/setting-row';
+import {openPipelineMetricsWindow} from '@/services/electron-ipc/open-pipeline-metrics-window';
+import {useAppDispatch, useAppSelector} from '@/store/hooks';
+import {logPipelineTimesChanged} from '@/store/slices/mocap';
 import SettingToggleSwitch from '@/components/common/settings-layout/setting-toggle-switch';
 import {TemporalFilterControls} from '@/components/control-panels/realtime-panel/TemporalFilterControls';
 import {StreamingOutputsPanel} from '@/components/control-panels/streaming-outputs/StreamingOutputsPanel';
@@ -22,6 +27,8 @@ type Section = 'tracking' | 'triangulation' | 'filtering' | 'reconstruction' | '
 export default function RealtimeProcessingSettings({onClose}: {onClose: () => void}) {
     const detectorOptions = useDetectorOptions(REALTIME_DETECTOR_OPTIONS);
     const [active, setActive] = useState<Section>('tracking');
+    const dispatch = useAppDispatch();
+    const logPipelineTimes = useAppSelector(state => state.mocap.config.logPipelineTimes);
     const {pipelineConfig, cameraNodeConfig: camera, aggregatorConfig: aggregator, applyOrUpdatePipelineConfig} = useRealtimePipelineSync();
     const provider = pipelineConfig.skeleton_inference_node_config.execution_provider ?? null;
     const providers = useExecutionProviderOptions(provider);
@@ -55,10 +62,18 @@ export default function RealtimeProcessingSettings({onClose}: {onClose: () => vo
             content: <>
                 <SettingRow label="Track person" info={{title: 'Track person', text: 'Run the selected person detector on camera images.'}} control={toggle('Track person', camera.skeleton_tracking_enabled,
                     enabled => applyOrUpdatePipelineConfig({...pipelineConfig, camera_node_config: {...camera, skeleton_tracking_enabled: enabled}}))}/>
-                <DetectorSettingRows value={value} onChange={changeDetector} detectors={detectorOptions}
-                    providerOptions={providers} dlcControl={<DlcModelSettings context="realtime"/>} context="realtime" rows="all"/>
+                <PipelineSettingRows selection={camera.tracking_pipeline} context="realtime"
+                    onChange={tracking_pipeline => applyOrUpdatePipelineConfig({...pipelineConfig, camera_node_config: {...camera, tracking_pipeline,
+                        // DLC runs only on the legacy tracker.
+                        detector_type: tracking_pipeline && camera.detector_type === 'dlc' ? 'rtmpose' : camera.detector_type}})}/>
+                {camera.tracking_pipeline === null && <DetectorSettingRows value={value} onChange={changeDetector} detectors={detectorOptions}
+                    providerOptions={providers} dlcControl={<DlcModelSettings context="realtime"/>} context="realtime" rows="all"/>}
                 <SettingRow label="Track Charuco board" info={{title: 'Track Charuco board', text: 'Detect the configured Charuco board alongside the person tracker.'}} control={toggle('Track Charuco board', camera.charuco_tracking_enabled,
                     enabled => applyOrUpdatePipelineConfig({...pipelineConfig, camera_node_config: {...camera, charuco_tracking_enabled: enabled}}))}/>
+                <SettingRow label="Log pipeline times" info={{title: 'Log pipeline times', text: 'Measure each step of the tracking pipeline. Real-time processing and recording processing both use this setting. A run reads it when it starts, so a change applies to the next run.'}}
+                    control={toggle('Log pipeline times', logPipelineTimes, enabled => dispatch(logPipelineTimesChanged(enabled)))}/>
+                <SettingRow label="Pipeline metrics" info={{title: 'Pipeline metrics', text: 'Open a window with the time of each pipeline step, for real-time processing and for processing a recording. It shows times only for a run that started with "Log pipeline times" on.'}}
+                    control={<ButtonSm text="Open pipeline metrics" iconClass="externallink-icon" className="setting-action-button" onClick={() => void openPipelineMetricsWindow()}/>}/>
             </>},
         {id: 'triangulation', number: 2, title: 'Triangulation', stage: null, summary: null,
             toggle: toggle('Triangulation', aggregator.triangulation_enabled, enabled => applyOrUpdatePipelineConfig({

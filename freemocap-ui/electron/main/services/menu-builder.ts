@@ -1,5 +1,6 @@
 // electron/main/services/menu-builder.ts
 import {app, BrowserWindow, Menu, MenuItemConstructorOptions, shell} from 'electron';
+import {openPipelineEditorWindow} from './pipeline-editor-window';
 
 // Channel name for menu-triggered actions sent to the renderer
 const MENU_CHANNEL = 'menu-action';
@@ -60,6 +61,7 @@ export interface MenuLabels {
     menuCheckForUpdates: string;
     menuPlayback: string;
     menuShowPipelineProgress: string;
+    menuPipelineEditor: string;
     // Keys reused from the existing i18n
     home: string;
     cameras: string;
@@ -97,6 +99,7 @@ const DEFAULT_LABELS: MenuLabels = {
     menuCheckForUpdates: 'Check for Updates…',
     menuPlayback: 'Playback',
     menuShowPipelineProgress: 'Show Pipeline Progress',
+    menuPipelineEditor: 'Pipeline Editor…',
     home: 'Home',
     cameras: 'Cameras',
     settings: 'Settings',
@@ -274,6 +277,11 @@ function buildDataMenu(t: MenuLabels): MenuItemConstructorOptions {
             {
                 label: t.menuClearActiveRecording,
                 click: () => sendMenuAction('clear-active-recording'),
+            },
+            { type: 'separator' },
+            {
+                label: t.menuPipelineEditor,
+                click: () => openPipelineEditorWindow(),
             },
         ],
     };

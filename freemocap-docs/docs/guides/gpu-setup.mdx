@@ -13,17 +13,17 @@ FreeMoCap runs ONNX Runtime pose detection (RTMW + YOLOX, and optional DeepLabCu
 
 | Provider | Hardware | Behavior |
 | --- | --- | --- |
-| **TensorRT (`trt`)** | NVIDIA GPU + `tensorrt` installed | Fastest sustained throughput. Compiles and caches engines on first run (1-5 minutes). |
-| **CUDA (`cuda`)** | NVIDIA GPU + up-to-date driver | Default NVIDIA path. No separate CUDA toolkit install needed for bundled CUDA releases. |
+| **TensorRT for RTX (`trt-rtx`)** | NVIDIA RTX GPU + up-to-date driver | Fastest on RTX cards, and what Auto offers there. The first start prepares the models, so it is slower. Not for the legacy tracker. |
+| **CUDA (`cuda`)** | NVIDIA GPU + up-to-date driver | No separate CUDA toolkit install needed. |
 | **CoreML (`coreml`)** | Apple Silicon Mac (M-series) | Selected automatically on macOS. |
 | **CPU (`cpu`)** | Any x86_64 (AVX2) or Apple Silicon CPU | Always available fallback. |
 
-AMD and Intel GPUs are not yet accelerated for ONNX inference; use the CPU build or CPU provider.
+There is one installer for each operating system. It runs on the CPU, and FreeMoCap offers the software for your graphics card as a download when you start tracking. You can also install it under **Execution provider** in the 2D tracking settings.
 
 On startup, `freemocap/app/app.py` logs detected hardware and available ONNX Runtime providers. You can also query `GET /freemocap/onnx/execution_providers` and `GET /freemocap/onnx/session_providers` on a running server, or check from source with:
 
 ```bash
-uv run python -c "import onnxruntime as ort; print(ort.get_available_providers())"
+uv run --no-sync skellytracker-eps status
 ```
 
 ## Realtime Pipeline Configuration
@@ -35,13 +35,13 @@ RealtimePipelineConfig(
     use_centralized_inference=True,
     skeleton_inference_node_config=RealtimeSkeletonInferenceNodeConfig(
         max_batch_size=8,
-        execution_provider=None,  # auto-select best available (trt -> cuda -> coreml -> cpu)
+        execution_provider=None,  # auto-select the best available
     ),
 )
 ```
 
 - **`execution_provider=None` (default):** SkellyTracker selects the best available provider and falls back to CPU if no GPU provider works.
-- **Explicit provider (`"trt"`, `"cuda"`, `"coreml"`, `"cpu"`):** fails fast with an error if the requested provider is unavailable.
+- **Explicit provider (`"cuda"`, `"coreml"`, `"cpu"`):** fails fast with an error if the requested provider is unavailable.
 - **DeepLabCut (`detector_type="dlc"`):** requires an explicit `"cpu"` or `"cuda"` provider (FP32); auto-selection and TensorRT are rejected by `RealtimePipelineConfig.validate_dlc_execution`.
 - **`use_centralized_inference=True` (default):** `RealtimeSkeletonInferenceNode` submits batched multi-camera frames through the shared `InferenceService` (one ONNX session across cameras). Setting `use_centralized_inference=False` runs a separate inline `Tracker` inside each `CameraNode` (higher memory, no batching).
 
@@ -51,9 +51,8 @@ When `RealtimeSkeletonInferenceNode` catches a GPU `MemoryError`, it tears down 
 
 ## Troubleshooting
 
-- **ONNX Runtime does not list CUDA:** install the CUDA release build (or run `uv sync` from source on Windows/Linux) and update your NVIDIA driver.
-- **TensorRT stalls on first start:** initial engine compilation takes 1-5 minutes and is cached for later runs. Switch to `"cuda"` if compilation hangs.
+- **A provider is listed as not installed:** select it under **Execution provider** and click **Install**. If it still does not run, update your NVIDIA driver.
 - **GPU OOM with many cameras:** lower camera resolution (for example to 720p), reduce `max_batch_size`, or keep centralized batched mode enabled.
 - **Backend exits immediately on pre-2014 CPUs without AVX2:** standard `polars` wheels require AVX2/FMA instructions (tracked in `freemocap#940`).
 
-<Tip shortInfo="Bundled Windows and Linux CUDA releases ship the required CUDA runtime libraries. Only an up-to-date NVIDIA driver is required." />
+<Tip shortInfo="The CUDA download includes the CUDA libraries that it needs. Only an up-to-date NVIDIA driver is required." />

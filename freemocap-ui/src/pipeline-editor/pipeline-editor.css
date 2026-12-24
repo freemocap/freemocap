@@ -1,0 +1,267 @@
+/* Pipeline editor: the frame of the Mocap processing window (`mp-*`, mocap-processing.css) around the cards, wires and
+   zoom toolbar of the processing graph (`pg-*`, processing-graph.css). This file holds only what those two do not have:
+   the inspector, the problems strip and the fit of the graph styles on React Flow's elements. */
+
+#root, html, body {
+  height: 100%;
+  margin: 0;
+}
+
+.pe-app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  font-size: 13px;
+  color: var(--color-text-primary);
+  background: var(--color-surface-ground);
+}
+
+/* ---------- title bar and controls ---------- */
+.pe-app .mp-title > :not(.pe-description) {
+  flex: none;
+}
+
+.pe-description {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mp-small-button:disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+/* A select is as wide as its longest option; the open list still shows whole names. */
+select.mp-small-button {
+  max-width: 24ch;
+}
+
+.pe-status {
+  min-width: 0;
+  max-width: 60ch;
+  margin-left: auto;
+}
+
+.pe-status > i {
+  flex: none;
+}
+
+.pe-status > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pe-status.caution > i {
+  background: var(--color-warning-text);
+}
+
+.pe-message {
+  margin: 0;
+  padding: 6px 16px;
+  color: var(--color-danger-text);
+  background: var(--color-danger-surface);
+}
+
+.pe-message.done {
+  color: var(--color-text-primary);
+  background: var(--color-surface-control);
+}
+
+/* ---------- palette: the outline's links, on two lines ---------- */
+.mp-outline > .setting-text-input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.pe-palette-item {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 6px;
+  white-space: normal;
+  cursor: grab;
+}
+
+.pe-palette-item:hover {
+  background: var(--color-bg-tertiary);
+}
+
+.pe-palette-item small {
+  font: 400 10.5px ui-monospace, Menlo, Consolas, monospace;
+  color: var(--color-text-help);
+}
+
+/* ---------- inspector ---------- */
+.pe-inspector {
+  flex: 0 0 340px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 14px 10px;
+  border-top: 0;
+  border-left: 1px solid var(--color-border-hairline-strong);
+}
+
+/* The panel scrolls: without this, the rows of a node with many settings shrink and overlap. */
+.pe-inspector > * {
+  flex-shrink: 0;
+}
+
+/* A long param name, for example filter.process_noise_pos, wraps and leaves room for its info button. */
+.pe-inspector .setting-row-label {
+  overflow-wrap: anywhere;
+}
+
+.pe-danger {
+  margin-top: 12px;
+}
+
+.pe-note {
+  margin: 4px 0;
+  color: var(--color-text-muted);
+}
+
+.pe-param-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.pe-param-control > :first-child:not(.setting-toggle-switch) {
+  flex: 1;
+  min-width: 0;
+}
+
+.pe-param-control input,
+.pe-param-control textarea,
+.pe-json-input input,
+.pe-json-input textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font-family: var(--font-mono);
+}
+
+.pe-json-input {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pe-field-error {
+  font-size: 11px;
+  color: var(--color-danger-text);
+}
+
+.pe-reset {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.pe-reset:hover {
+  color: var(--color-text-primary);
+  background: var(--color-surface-hover);
+}
+
+/* ---------- canvas ---------- */
+.pe-canvas .react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke-width: 3;
+}
+
+/* The house reset caps svg at its parent's width; React Flow's edge layer has none, which hides every wire. */
+.pe-canvas .react-flow__edges svg {
+  max-width: none;
+}
+
+/* The card sits inside React Flow's positioned wrapper, not on the house canvas. */
+.pe-node.pg-node {
+  position: relative;
+}
+
+/* The id and the type take two lines: a pipeline is up to ten cards wide, so a card is narrower than a stage card. */
+.pe-node .pg-node-title {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.pe-detail {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid var(--color-border-hairline);
+  font: 10.5px ui-monospace, Menlo, Consolas, monospace;
+  color: var(--color-text-help);
+}
+
+/* React Flow's own handle rules replace the size and the place of a socket; these put them back. */
+.pe-socket.react-flow__handle {
+  width: 13px;
+  height: 13px;
+  min-width: 0;
+  min-height: 0;
+  margin-top: 0;
+  border: 2px solid var(--color-bg-primary);
+}
+
+.pg-port.in .pe-socket.react-flow__handle { left: -7px; }
+.pg-port.out .pe-socket.react-flow__handle { right: -7px; left: auto; }
+
+.pe-wire .react-flow__edge-path {
+  stroke: inherit;
+}
+
+/* A wire that reads the previous frame's value. */
+.pe-wire.prev .react-flow__edge-path {
+  stroke-dasharray: 7 6;
+}
+
+.react-flow__edge.pe-wire.selected {
+  opacity: 1;
+}
+
+.react-flow__edge.pe-wire.selected .react-flow__edge-path {
+  stroke-width: 4.5;
+}
+
+/* ---------- problems ---------- */
+.pe-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 120px;
+  overflow-y: auto;
+  padding: 6px 16px;
+  border-top: 1px solid var(--color-border-hairline-strong);
+}
+
+.pe-problem {
+  border: 0;
+  padding: 2px 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pe-problem code {
+  margin-right: 6px;
+  color: var(--graph-bad);
+  font: 12px ui-monospace, Menlo, Consolas, monospace;
+}

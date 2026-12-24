@@ -3533,6 +3533,555 @@
           }
         }
       }
+    },
+    "/freemocap/onnx/pipelines/setup": {
+      "get": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Get Pipeline Setup",
+        "description": "The execution providers of this computer, and the model files that the pipeline still needs. With no `pipeline`, it is the default one.\n\nIt reads the pipeline files again, so a file that the user copied or removed shows in the list.",
+        "operationId": "get_pipeline_setup_freemocap_onnx_pipelines_setup_get",
+        "parameters": [
+          {
+            "name": "pipeline",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pipeline"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineSetup"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/onnx/pipelines/download": {
+      "get": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Get Pipeline Download",
+        "description": "The running download, or how the last one ended.",
+        "operationId": "get_pipeline_download_freemocap_onnx_pipelines_download_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DownloadState"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Pipeline Download Freemocap Onnx Pipelines Download Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Cancel Pipeline Download",
+        "operationId": "cancel_pipeline_download_freemocap_onnx_pipelines_download_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DownloadState"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Cancel Pipeline Download Freemocap Onnx Pipelines Download Delete"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/onnx/pipelines/download/model_files": {
+      "post": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Download Pipeline Model Files",
+        "operationId": "download_pipeline_model_files_freemocap_onnx_pipelines_download_model_files_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/onnx/pipelines/download/execution_provider": {
+      "post": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Download Pipeline Execution Provider",
+        "operationId": "download_pipeline_execution_provider_freemocap_onnx_pipelines_download_execution_provider_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecutionProviderKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/onnx/pipelines/allow": {
+      "delete": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Stop Pipeline Execution Provider",
+        "description": "Stop an execution provider again that the user allowed after a failed test.",
+        "operationId": "stop_pipeline_execution_provider_freemocap_onnx_pipelines_allow_delete",
+        "parameters": [
+          {
+            "name": "execution_provider",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Execution Provider"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Allow Pipeline Execution Provider",
+        "description": "The user chose an experimental execution provider, or one that failed on this computer before.",
+        "operationId": "allow_pipeline_execution_provider_freemocap_onnx_pipelines_allow_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecutionProviderKey"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/onnx/system_information": {
+      "get": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Get System Information",
+        "description": "The host, GPUs, runtime, execution providers and the models of each live run.\n\nThe probes cache themselves; the loaded libraries are read on each request, because a session loads its own.",
+        "operationId": "get_system_information_freemocap_onnx_system_information_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemInformationResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/tracker/nodes": {
+      "get": {
+        "tags": [
+          "Tracker catalog"
+        ],
+        "summary": "Tracker List Node Types",
+        "description": "Every node type: ports with port types, params and the JSON Schema of the params.",
+        "operationId": "tracker_list_node_types",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NodeTypeInfo"
+                  },
+                  "type": "array",
+                  "title": "Response Tracker List Node Types"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/tracker/format": {
+      "get": {
+        "tags": [
+          "Tracker catalog"
+        ],
+        "summary": "Tracker Get Pipeline Format",
+        "description": "The names, the outputs and the empty pipeline of the file format.",
+        "operationId": "tracker_get_pipeline_format",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineFormat"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/tracker/models": {
+      "get": {
+        "tags": [
+          "Tracker catalog"
+        ],
+        "summary": "Tracker List Models",
+        "description": "The models that a node can use, with their sizes.",
+        "operationId": "tracker_list_models",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PipelineModel"
+                  },
+                  "type": "array",
+                  "title": "Response Tracker List Models"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/tracker/pipelines": {
+      "get": {
+        "tags": [
+          "Tracker catalog"
+        ],
+        "summary": "Tracker List Pipelines",
+        "description": "The pipelines that skellytracker offers, also a file of the user that does not load.",
+        "operationId": "tracker_list_pipelines",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PipelineOffer"
+                  },
+                  "type": "array",
+                  "title": "Response Tracker List Pipelines"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Tracker catalog"
+        ],
+        "summary": "Tracker Save Pipeline",
+        "description": "Save a pipeline in the folder of the user. The settings offer it at once.",
+        "operationId": "tracker_save_pipeline",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineSaveResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/tracker/pipelines/{key}": {
+      "get": {
+        "tags": [
+          "Tracker catalog"
+        ],
+        "summary": "Tracker Open Pipeline",
+        "description": "The config for the editor: a file of the user as it is, and a copy of each other pipeline.",
+        "operationId": "tracker_open_pipeline",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditablePipeline"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/tracker/pipelines/check": {
+      "post": {
+        "tags": [
+          "Tracker catalog"
+        ],
+        "summary": "Tracker Check Pipeline Config",
+        "description": "Run every load check of skellytracker, including the node rules and the sidecar checks, on a config.",
+        "operationId": "tracker_check_pipeline_config",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Config"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineConfigCheck"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/freemocap/onnx/pipelines/check": {
+      "post": {
+        "tags": [
+          "ONNX"
+        ],
+        "summary": "Check Pipeline Execution Provider",
+        "description": "Test again an execution provider that failed a test. It reports its progress as a download does.",
+        "operationId": "check_pipeline_execution_provider_freemocap_onnx_pipelines_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecutionProviderKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4972,6 +5521,16 @@
             "type": "number",
             "title": "Confidence Threshold",
             "default": 0.4
+          },
+          "tracking_pipeline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -5118,6 +5677,16 @@
             "type": "number",
             "title": "Confidence Threshold",
             "default": 0.4
+          },
+          "tracking_pipeline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineSelection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -8156,6 +8725,23 @@
             "title": "Autoopenblendfile",
             "description": "If True, open the .blend file in Blender after export completes.",
             "default": true
+          },
+          "trackingPipeline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineSelection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A SkellyTracker pipeline tracks the person and sets detectorType. None uses the legacy tracker."
+          },
+          "logPipelineTimes": {
+            "type": "boolean",
+            "title": "Logpipelinetimes",
+            "description": "Record the timing of the tracking run for the pipeline metrics window. Read when the run starts.",
+            "default": false
           }
         },
         "type": "object",
@@ -10911,6 +11497,1959 @@
           "phase_elapsed_seconds"
         ],
         "title": "RealtimeStartupResponse"
+      },
+      "DownloadState": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "execution_provider",
+              "model_files",
+              "execution_provider_check"
+            ],
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "cancelling",
+              "done",
+              "cancelled",
+              "failed"
+            ],
+            "title": "State"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "bytes_done": {
+            "type": "integer",
+            "title": "Bytes Done"
+          },
+          "bytes_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bytes Total"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "state",
+          "phase",
+          "bytes_done",
+          "bytes_total",
+          "error"
+        ],
+        "title": "DownloadState"
+      },
+      "ExecutionProviderKey": {
+        "properties": {
+          "execution_provider": {
+            "type": "string",
+            "title": "Execution Provider"
+          }
+        },
+        "type": "object",
+        "required": [
+          "execution_provider"
+        ],
+        "title": "ExecutionProviderKey"
+      },
+      "PipelineDevice": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "PipelineDevice"
+      },
+      "PipelineExecutionProvider": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "usable": {
+            "type": "boolean",
+            "title": "Usable"
+          },
+          "experimental": {
+            "type": "boolean",
+            "title": "Experimental"
+          },
+          "installed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed",
+            "description": "Null for an execution provider that needs no download."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why it is not usable."
+          },
+          "download_bytes": {
+            "type": "integer",
+            "title": "Download Bytes"
+          },
+          "licences": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineLicence"
+            },
+            "type": "array",
+            "title": "Licences"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineDevice"
+            },
+            "type": "array",
+            "title": "Devices"
+          },
+          "stopped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopped",
+            "description": "Why it is stopped after a failure on this computer. `allow` lets it run again."
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning",
+            "description": "It failed a test, and the user allowed it. `DELETE allow` stops it again."
+          },
+          "can_check": {
+            "type": "boolean",
+            "title": "Can Check",
+            "description": "A new test can end the stop or the warning."
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "description",
+          "usable",
+          "experimental",
+          "installed",
+          "stopped",
+          "warning",
+          "can_check",
+          "reason",
+          "download_bytes",
+          "licences",
+          "devices"
+        ],
+        "title": "PipelineExecutionProvider"
+      },
+      "PipelineKey": {
+        "properties": {
+          "pipeline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipeline",
+            "description": "None is the default pipeline."
+          }
+        },
+        "type": "object",
+        "title": "PipelineKey"
+      },
+      "PipelineLicence": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "url"
+        ],
+        "title": "PipelineLicence"
+      },
+      "PipelineModelFile": {
+        "properties": {
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bytes"
+          },
+          "licence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filename",
+          "model",
+          "bytes",
+          "licence"
+        ],
+        "title": "PipelineModelFile"
+      },
+      "PipelineSelection": {
+        "properties": {
+          "pipeline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pipeline",
+            "description": "Key of a pipeline of SkellyTracker. None selects its default."
+          },
+          "execution_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Provider",
+            "description": "EP key of SkellyTracker. None selects the best one."
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device",
+            "description": "GPU key of SkellyTracker. None selects the GPU."
+          },
+          "precision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precision",
+            "description": "Precision of the model files, for example fp16. None selects the best one."
+          },
+          "confidence_threshold": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence Threshold",
+            "description": "A point with a lower score is missing. The score is calibrated: 0.5 is even odds.",
+            "default": 0.5
+          },
+          "used": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsedPipeline"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The server fills it. A client leaves it out."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PipelineSelection",
+        "description": "The user's choice of a pipeline. A config with no selection uses the legacy tracker."
+      },
+      "PipelineSetup": {
+        "properties": {
+          "uses_execution_provider": {
+            "type": "boolean",
+            "title": "Uses Execution Provider",
+            "description": "False for a pipeline that runs only on the CPU."
+          },
+          "precisions": {
+            "items": {
+              "$ref": "#/components/schemas/PipelinePrecision"
+            },
+            "type": "array",
+            "title": "Precisions",
+            "description": "Auto, and the precisions that each model of the pipeline has."
+          },
+          "execution_providers": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineExecutionProvider"
+            },
+            "type": "array",
+            "title": "Execution Providers",
+            "description": "In the order of preference."
+          },
+          "auto": {
+            "type": "string",
+            "title": "Auto",
+            "description": "The key of the execution provider that Auto selects now."
+          },
+          "auto_stopped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Stopped",
+            "description": "The key of the execution provider that Auto would select if a failure did not stop it."
+          },
+          "auto_instead": {
+            "type": "string",
+            "title": "Auto Instead",
+            "description": "What Auto uses now, as a sentence for the user."
+          },
+          "auto_install": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Install",
+            "description": "The key of a faster execution provider that Auto selects after its install."
+          },
+          "auto_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Note",
+            "description": "What else can make Auto faster, for example a driver update."
+          },
+          "description_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Error",
+            "description": "Why the pipeline cannot track now: its file is absent or has a fault. The next request tries again."
+          },
+          "missing_files": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineModelFile"
+            },
+            "type": "array",
+            "title": "Missing Files"
+          },
+          "missing_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Bytes"
+          },
+          "missing_hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Hosts"
+          },
+          "download": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DownloadState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "uses_execution_provider",
+          "precisions",
+          "execution_providers",
+          "auto",
+          "auto_stopped",
+          "auto_instead",
+          "auto_install",
+          "auto_note",
+          "description_error",
+          "missing_files",
+          "missing_bytes",
+          "missing_hosts",
+          "download"
+        ],
+        "title": "PipelineSetup"
+      },
+      "SystemInformationResponse": {
+        "properties": {
+          "host": {
+            "$ref": "#/components/schemas/SystemHost"
+          },
+          "gpus": {
+            "items": {
+              "$ref": "#/components/schemas/SystemGpu"
+            },
+            "type": "array",
+            "title": "Gpus"
+          },
+          "runtime": {
+            "$ref": "#/components/schemas/SystemRuntime"
+          },
+          "execution_providers": {
+            "$ref": "#/components/schemas/SystemEpStatus"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/SystemRun"
+            },
+            "type": "array",
+            "title": "Runs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "host",
+          "gpus",
+          "runtime",
+          "execution_providers",
+          "runs"
+        ],
+        "title": "SystemInformationResponse"
+      },
+      "SystemRuntime": {
+        "properties": {
+          "python_implementation": {
+            "type": "string",
+            "title": "Python Implementation"
+          },
+          "python_version": {
+            "type": "string",
+            "title": "Python Version"
+          },
+          "python_build": {
+            "type": "string",
+            "title": "Python Build"
+          },
+          "python_compiler": {
+            "type": "string",
+            "title": "Python Compiler"
+          },
+          "skellytracker_version": {
+            "type": "string",
+            "title": "Skellytracker Version"
+          },
+          "skellytracker_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skellytracker Commit"
+          },
+          "ort_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ort Version"
+          },
+          "ort_packages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ort Packages"
+          },
+          "ort_ep_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ort Ep Names"
+          },
+          "mediapipe_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mediapipe Version"
+          },
+          "driver_supported_cuda_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver Supported Cuda Version"
+          },
+          "loaded_libraries": {
+            "items": {
+              "$ref": "#/components/schemas/LoadedLibrary"
+            },
+            "type": "array",
+            "title": "Loaded Libraries"
+          },
+          "probe_errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Probe Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "python_implementation",
+          "python_version",
+          "python_build",
+          "python_compiler",
+          "skellytracker_version",
+          "skellytracker_commit",
+          "ort_version",
+          "ort_packages",
+          "ort_ep_names",
+          "mediapipe_version",
+          "driver_supported_cuda_version",
+          "loaded_libraries",
+          "probe_errors"
+        ],
+        "title": "SystemRuntime"
+      },
+      "SystemHost": {
+        "properties": {
+          "os_name": {
+            "type": "string",
+            "title": "Os Name"
+          },
+          "os_release": {
+            "type": "string",
+            "title": "Os Release"
+          },
+          "os_version": {
+            "type": "string",
+            "title": "Os Version"
+          },
+          "os_build": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Os Build"
+          },
+          "arch": {
+            "type": "string",
+            "title": "Arch"
+          },
+          "cpu_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Name"
+          },
+          "cpu_physical_cores": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Physical Cores"
+          },
+          "cpu_logical_cores": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Logical Cores"
+          },
+          "cpu_max_frequency_hz": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Max Frequency Hz"
+          },
+          "memory_total_bytes": {
+            "type": "integer",
+            "title": "Memory Total Bytes"
+          },
+          "is_wsl": {
+            "type": "boolean",
+            "title": "Is Wsl"
+          },
+          "is_vm": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Vm"
+          },
+          "hypervisor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypervisor"
+          },
+          "container_runtime": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Container Runtime"
+          },
+          "probe_errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Probe Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "os_name",
+          "os_release",
+          "os_version",
+          "os_build",
+          "arch",
+          "cpu_name",
+          "cpu_physical_cores",
+          "cpu_logical_cores",
+          "cpu_max_frequency_hz",
+          "memory_total_bytes",
+          "is_wsl",
+          "is_vm",
+          "hypervisor",
+          "container_runtime",
+          "probe_errors"
+        ],
+        "title": "SystemHost"
+      },
+      "SystemEpStatus": {
+        "properties": {
+          "ort_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ort Version"
+          },
+          "core_matches_pin": {
+            "type": "boolean",
+            "title": "Core Matches Pin"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/SystemEpRow"
+            },
+            "type": "array",
+            "title": "Providers"
+          },
+          "recommendation": {
+            "$ref": "#/components/schemas/SystemRecommendation"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ort_version",
+          "core_matches_pin",
+          "providers",
+          "recommendation",
+          "warnings"
+        ],
+        "title": "SystemEpStatus"
+      },
+      "SystemRun": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "pipeline_id": {
+            "type": "string",
+            "title": "Pipeline Id"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/SystemRunModel"
+            },
+            "type": "array",
+            "title": "Models"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "pipeline_id",
+          "models"
+        ],
+        "title": "SystemRun",
+        "description": "A live run: `mode` and `pipeline_id` name it as its pipeline_timing messages do."
+      },
+      "SystemRunModel": {
+        "properties": {
+          "node": {
+            "type": "string",
+            "title": "Node"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "precision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precision"
+          },
+          "execution_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Provider"
+          },
+          "devices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Devices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "node",
+          "key",
+          "version",
+          "size",
+          "precision",
+          "execution_provider",
+          "devices"
+        ],
+        "title": "SystemRunModel",
+        "description": "One model of a run. The legacy tracker reports only its name and execution provider."
+      },
+      "SystemEpRow": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "usable": {
+            "type": "boolean",
+            "title": "Usable"
+          },
+          "install_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Install Hint"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/SystemEpDevice"
+            },
+            "type": "array",
+            "title": "Devices"
+          },
+          "failed_test": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Test"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "state",
+          "usable",
+          "install_hint",
+          "failed_test",
+          "devices"
+        ],
+        "title": "SystemEpRow"
+      },
+      "SystemGpu": {
+        "properties": {
+          "device_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Key"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "vendor": {
+            "type": "string",
+            "title": "Vendor"
+          },
+          "driver_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver Version"
+          },
+          "vram_total_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vram Total Bytes"
+          },
+          "is_integrated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Integrated"
+          },
+          "compute_capability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compute Capability"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brand"
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_key",
+          "name",
+          "vendor",
+          "driver_version",
+          "vram_total_bytes",
+          "is_integrated",
+          "compute_capability",
+          "brand"
+        ],
+        "title": "SystemGpu",
+        "description": "`device_key` is None for a GPU with no PCI ids."
+      },
+      "LoadedLibrary": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "version",
+          "source"
+        ],
+        "title": "LoadedLibrary"
+      },
+      "SystemEpDevice": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "SystemEpDevice"
+      },
+      "SystemRecommendation": {
+        "properties": {
+          "hardware_class": {
+            "type": "string",
+            "title": "Hardware Class"
+          },
+          "chosen": {
+            "$ref": "#/components/schemas/SystemEpCandidate"
+          },
+          "precision": {
+            "type": "string",
+            "title": "Precision"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SystemEpCandidate"
+            },
+            "type": "array",
+            "title": "Skipped"
+          },
+          "offers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Offers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hardware_class",
+          "chosen",
+          "precision",
+          "skipped",
+          "offers"
+        ],
+        "title": "SystemRecommendation",
+        "description": "skellytracker's performance recommendation for this host."
+      },
+      "SystemEpCandidate": {
+        "properties": {
+          "ep_key": {
+            "type": "string",
+            "title": "Ep Key"
+          },
+          "device_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Key"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ep_key",
+          "device_key",
+          "status",
+          "reason"
+        ],
+        "title": "SystemEpCandidate"
+      },
+      "NodeTypeInfo": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "section": {
+            "type": "string",
+            "title": "Section"
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/NodePort"
+            },
+            "type": "array",
+            "title": "Inputs"
+          },
+          "outputs": {
+            "items": {
+              "$ref": "#/components/schemas/NodePort"
+            },
+            "type": "array",
+            "title": "Outputs"
+          },
+          "any_from": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Any From"
+          },
+          "timing_spans": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Timing Spans"
+          },
+          "params": {
+            "items": {
+              "$ref": "#/components/schemas/NodeParam"
+            },
+            "type": "array",
+            "title": "Params"
+          },
+          "params_schema": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Params Schema"
+          },
+          "model_param": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Param"
+          },
+          "model_size_param": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Size Param"
+          },
+          "model_dependent_params": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Model Dependent Params",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "section",
+          "inputs",
+          "outputs",
+          "any_from",
+          "timing_spans",
+          "params",
+          "params_schema"
+        ],
+        "title": "NodeTypeInfo",
+        "description": "One node type: its section ID, its ports (the inputs, then the outputs), its timing spans and its params.\n\n`any_from` names the inputs that give an output with two or more port types its type\n(pipeline.graph, Behaviour item 4). `params_schema` is the JSON Schema of the params model of the node type. An editor makes\nits param fields from it (ADR-4WR9). `model_param` names the param that takes a key of `list_pipeline_models`, and\n`model_size_param` the one that takes a size of that model. `model_dependent_params` are the params that an editor removes\nwhen the model changes. They are empty for a node type with no such model."
+      },
+      "PipelineWarning": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Node Ids",
+            "default": []
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "PipelineWarning",
+        "description": "One warning. `code` is one of the codes of the pipeline spec, for example `missing_dependency`."
+      },
+      "NodePort": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction"
+          },
+          "port_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Port Types"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "direction",
+          "port_types",
+          "required"
+        ],
+        "title": "NodePort",
+        "description": "One port of a node type. The input `*` is the list of a variadic node. `required` is false for an output.\n\n`port_types` are the port types that an input accepts, or that an output can give. An output\nwith two or more port types takes the type of the inputs that `any_from` of its node type names."
+      },
+      "NodeParam": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "range": {
+            "type": "string",
+            "title": "Range"
+          },
+          "default": {
+            "title": "Default"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "set_during_run": {
+            "type": "boolean",
+            "title": "Set During Run"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "type",
+          "range",
+          "default",
+          "required",
+          "set_during_run",
+          "description",
+          "source"
+        ],
+        "title": "NodeParam",
+        "description": "One param of a node type.\n\n`type` and `range` are the texts of the columns \"Type\" and \"Range\" of the node table.\nThe name of a param of a group is `<group>.<param>`, for example `filter.min_cutoff`.\n`default` is the default as plain JSON data. It is None for a required param: read `required`."
+      },
+      "PipelineConfigCheck": {
+        "properties": {
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineProblem"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineCheck"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "problems"
+        ],
+        "title": "PipelineConfigCheck",
+        "description": "Each reason why the config cannot be saved, or with none, the resolved `check`."
+      },
+      "PipelineCheck": {
+        "properties": {
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineWarning"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "needs_execution_provider": {
+            "type": "boolean",
+            "title": "Needs Execution Provider"
+          },
+          "output_schema": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Output Schema"
+          },
+          "precisions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Precisions",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "warnings",
+          "needs_execution_provider",
+          "output_schema"
+        ],
+        "title": "PipelineCheck",
+        "description": "The load result of a config: the warnings that are known before a start, and the output schema."
+      },
+      "EditablePipeline": {
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Config"
+          },
+          "file_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Sha256"
+          },
+          "has_comments": {
+            "type": "boolean",
+            "title": "Has Comments",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "config",
+          "file_sha256"
+        ],
+        "title": "EditablePipeline",
+        "description": "A config for an editor. `file_sha256` is the hash of the file of the user, or None for a copy of an other pipeline."
+      },
+      "ObservationLayout": {
+        "properties": {
+          "preset": {
+            "type": "string",
+            "title": "Preset"
+          },
+          "gives": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gives"
+          }
+        },
+        "type": "object",
+        "required": [
+          "preset",
+          "gives"
+        ],
+        "title": "ObservationLayout",
+        "description": "How `stages_from_result` gives a pipeline: the `Tracker` preset with the same points, and what the pipeline finds."
+      },
+      "PipelineFormat": {
+        "properties": {
+          "frame": {
+            "type": "string",
+            "title": "Frame",
+            "default": "frame"
+          },
+          "frame_ports": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Frame Ports"
+          },
+          "output_types": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Output Types"
+          },
+          "previous_frame_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Previous Frame Types",
+            "default": [
+              "boxes",
+              "keypoints"
+            ]
+          },
+          "reserved_node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reserved Node Ids",
+            "default": [
+              "pipeline",
+              "frame"
+            ]
+          },
+          "name_pattern": {
+            "type": "string",
+            "title": "Name Pattern",
+            "default": "^[a-z][a-z0-9_-]*$"
+          },
+          "source_name_pattern": {
+            "type": "string",
+            "title": "Source Name Pattern",
+            "default": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "reserved_source_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reserved Source Names",
+            "default": [
+              "skellytracker"
+            ]
+          },
+          "version_pattern": {
+            "type": "string",
+            "title": "Version Pattern",
+            "default": "^[0-9]+(\\.[0-9]+)*(-?(a|b|rc|alpha|beta)\\.?[0-9]+)?$"
+          },
+          "new_pipeline": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "New Pipeline"
+          }
+        },
+        "type": "object",
+        "title": "PipelineFormat",
+        "description": "The facts that an editor needs before it can ask for a check. `new_pipeline` is an empty pipeline of the user."
+      },
+      "PipelineModel": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "sizes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sizes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "sizes"
+        ],
+        "title": "PipelineModel",
+        "description": "A model that a node can use. `key` has a version pin when a key with no pin does not select the model."
+      },
+      "PipelineOffer": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default"
+          },
+          "experimental": {
+            "type": "boolean",
+            "title": "Experimental"
+          },
+          "made_by_user": {
+            "type": "boolean",
+            "title": "Made By User"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "needs_download": {
+            "type": "boolean",
+            "title": "Needs Download"
+          },
+          "needs_execution_provider": {
+            "type": "boolean",
+            "title": "Needs Execution Provider"
+          },
+          "layout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObservationLayout"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "description",
+          "version",
+          "is_default",
+          "experimental",
+          "made_by_user",
+          "problem",
+          "needs_download",
+          "needs_execution_provider",
+          "layout"
+        ],
+        "title": "PipelineOffer",
+        "description": "One pipeline for the menu of an application."
+      },
+      "PipelinePrecision": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "`auto` stands for no choice."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "description"
+        ],
+        "title": "PipelinePrecision"
+      },
+      "PipelineProblem": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "PipelineProblem",
+        "description": "One reason why a pipeline does not load, for an editor. `rule` and `node_id` are None when no rule or no node applies."
+      },
+      "PipelineSaveRequest": {
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Config"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
+          }
+        },
+        "type": "object",
+        "required": [
+          "config"
+        ],
+        "title": "PipelineSaveRequest"
+      },
+      "PipelineSaveResult": {
+        "properties": {
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/PipelineProblem"
+            },
+            "type": "array",
+            "title": "Problems",
+            "default": []
+          },
+          "exists": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exists"
+          },
+          "exists_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exists Sha256"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "title": "PipelineSaveResult",
+        "description": "`saved` has the key and the new hash. With `problems`, nothing changed. With `exists`, the user must confirm to replace that file."
+      },
+      "UsedPipeline": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "layout": {
+            "type": "string",
+            "title": "Layout",
+            "description": "The legacy preset with the same points."
+          },
+          "gives": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gives",
+            "description": "What the pipeline finds, for example the body."
+          },
+          "config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Config",
+            "description": "The full contents of the pipeline file."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "version",
+          "name",
+          "layout",
+          "gives",
+          "config"
+        ],
+        "title": "UsedPipeline",
+        "description": "What SkellyTracker gave for the choice of the user. A recording keeps it, also after the user changes the pipeline."
       }
     }
   },
@@ -10982,6 +13521,10 @@
     {
       "name": "ONNX",
       "description": "Advertised execution providers and loaded inference-session diagnostics."
+    },
+    {
+      "name": "Tracker catalog",
+      "description": "Node types, pipelines and detectors of SkellyTracker, for the pipeline editor."
     },
     {
       "name": "DeepLabCut",

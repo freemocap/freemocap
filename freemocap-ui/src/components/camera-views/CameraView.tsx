@@ -2,6 +2,7 @@ import React, {memo, useEffect, useMemo, useRef} from 'react';
 import {useServer} from '@/services/server/ServerContextProvider';
 import {backendColor, frontendColor} from '@/components/framerate-viewer/FrameRateViewer';
 import {useZoomTransform} from '@/hooks/useZoomTransform';
+import {IS_MAC} from '@/utils/platform';
 
 interface CameraViewProps {
     cameraIndex: number;
@@ -94,9 +95,11 @@ export const CameraView: React.FC<CameraViewProps> = memo(({cameraIndex, cameraI
                     fontSize: '12px',
                     fontFamily: 'var(--font-mono)',
                     lineHeight: 1.4,
+                    // Tiles can be narrower than this label.
+                    ...(IS_MAC && {maxWidth: 'calc(100% - 16px)'}),
                 }}
             >
-                <div className="camera-stats flex" style={{ fontSize: '10px', marginTop: '2px', gap: '6px', whiteSpace: 'nowrap' }}>
+                <div className="camera-stats flex" style={{ fontSize: '10px', marginTop: '2px', gap: '6px', whiteSpace: 'nowrap', ...(IS_MAC && {flexWrap: 'wrap', columnGap: '6px', rowGap: 0}) }}>
                     <span style={{color:'#aaa'}}>#{cameraIndex} - {cameraId}</span>
                     <span title="Decoded camera images per second; not the camera capture rate" style={{ color: frontendColor }}>
                         D:<span ref={displayFpsRef} style={{display: 'inline-block', minWidth: '5ch', textAlign: 'right'}}>--</span>

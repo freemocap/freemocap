@@ -20,6 +20,8 @@ export interface ServerContextValue {
     getFramerateStore: () => FramerateStore;
     getLogStore: () => LogStore;
     connectedCameraIds: string[];
+    /** Width / height of the pictures each camera is sending. Kept up to date on macOS only. */
+    pictureAspects: Record<string, number>;
     updateServerConnection: (host: string, port: number) => void;
     subscribeToKeypoints: (cb: KeypointsCallback) => () => void;
     getLatestKeypoints: () => KeypointsFrame | null;

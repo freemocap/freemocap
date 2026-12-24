@@ -38,6 +38,7 @@ const RecordingPlaybackSession: React.FC = () => {
         layoutDirection: 'horizontal',
     });
     const [resetKey, setResetKey] = useState<number>(0);
+    const [rearrangeKey, setRearrangeKey] = useState<number>(0);
 
     const isHorizontal = settings.layoutDirection === 'horizontal';
 
@@ -103,6 +104,8 @@ const RecordingPlaybackSession: React.FC = () => {
             <GridSettingsOverlay
                 settings={settings}
                 onSettingsChange={handleSettingsChange}
+                onResetLayout={handleResetLayout}
+                onRearrange={() => setRearrangeKey((v) => v + 1)}
             />
 
             <div className="flex flex-col flex-1 overflow-hidden">
@@ -154,7 +157,7 @@ const RecordingPlaybackSession: React.FC = () => {
                         <div className="playback-mode-below-main p-1 flex flex-col flex-1 min-h-0">
                             {settings.show3dView ? (
                                 <PanelGroup
-                                    key={`main-panels-${resetKey}-${settings.layoutDirection}`}
+                                    key={`main-panels-${settings.layoutDirection}`}
                                     direction={settings.layoutDirection}
                                 >
                                     <Panel defaultSize={60} minSize={20}>
@@ -163,6 +166,7 @@ const RecordingPlaybackSession: React.FC = () => {
                                                 videos={videoEntries}
                                                 manualColumns={settings.columns}
                                                 resetKey={resetKey}
+                                                rearrangeKey={rearrangeKey}
                                                 controller={controller}
                                             />
                                         </div>
@@ -199,6 +203,7 @@ const RecordingPlaybackSession: React.FC = () => {
                                     videos={videoEntries}
                                     manualColumns={settings.columns}
                                     resetKey={resetKey}
+                                    rearrangeKey={rearrangeKey}
                                     controller={controller}
                                 />
                             )}

@@ -1,3 +1,5 @@
+import {IS_MAC} from '@/utils/platform';
+import {updatePictureAspects} from './server-helpers/picture-aspects';
 import type {DiagnosticsFrame, DiagnosticsCallback} from './transport/TransportService';
 import {applyTaskSnapshot} from './task-progress';
 import {subscribeToStreamErrors} from './stream-errors';
@@ -58,6 +60,8 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
     const [isConnected, setIsConnected] = useState<boolean>(false);
     const [isFailed, setIsFailed] = useState<boolean>(false);
     const [connectedCameraIds, setConnectedCameraIds] = useState<string[]>([]);
+    const [pictureAspects, setPictureAspects] = useState<Record<string, number>>({});
+    const pictureAspectsRef = useRef(pictureAspects);
 
     // Service instances
     const transportRef = useRef<TransportService | null>(null);
@@ -255,6 +259,14 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
                 });
             }
 
+            if (IS_MAC) {
+                const updated = updatePictureAspects(pictureAspectsRef.current, frames);
+                if (updated !== pictureAspectsRef.current) {
+                    pictureAspectsRef.current = updated;
+                    setPictureAspects(updated);
+                }
+            }
+
             for (const frameData of frames) {
                 const overlay = pendingOverlaysRef.current.get(frameData.frameNumber)?.get(frameData.cameraId) ?? null;
                 for (const key of pendingOverlaysRef.current.keys()) {
@@ -430,6 +442,7 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
         getFramerateStore,
         getLogStore,
         connectedCameraIds,
+        pictureAspects,
         updateServerConnection,
         subscribeToKeypoints,
         getLatestKeypoints,
@@ -438,7 +451,7 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
         getModels,
         subscribeToModelFrames,
         getLatestModelFrames, subscribeToDiagnostics, getLatestDiagnostics,
-    }), [isConnected, isFailed, connectedCameraIds, connect, disconnect, sendWebsocketMessage,
+    }), [isConnected, isFailed, connectedCameraIds, pictureAspects, connect, disconnect, sendWebsocketMessage,
         setCanvasForCamera, getFps, getServerFps, getFramerateStore, getLogStore,
         updateServerConnection, subscribeToKeypoints, getLatestKeypoints, setOverlayVisibility,
         subscribeToModels, getModels, subscribeToModelFrames, getLatestModelFrames, subscribeToDiagnostics, getLatestDiagnostics]);

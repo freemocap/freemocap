@@ -43,6 +43,14 @@ test('Auto names the provider that it selects, and a ready setup offers no downl
     assert.doesNotMatch(html, />Install<|>Download</);
 });
 
+test('the Graphics card menu is always there, and Auto names the card that it uses', () => {
+    const select = (html: string) => html.match(/<select aria-label="Graphics card".*?<\/select>/)![0];
+    assert.match(select(rows(setupWith())), /value="auto" selected="">Auto \(RTX 3070\)<.*value="gpu:0">RTX 3070</);
+    assert.match(select(rows(setupWith(), {selection: {execution_provider: 'cpu'}})), /selected="">Auto \(none, it uses the CPU\)</);
+    assert.match(select(rows(setupWith(), {selection: {device: 'gpu:9'}})), /value="gpu:9" selected="">gpu:9 \(not available\)</);
+    assert.match(select(rows(null)), /selected="">Auto</);
+});
+
 test('without GPU support, Auto says that it uses the CPU and offers the install with its size', () => {
     const html = rows(setupWith({auto: 'cpu', auto_install: 'cuda',
         execution_providers: [{...CUDA, usable: false, installed: false, download_bytes: 1.009e9, devices: []}, CPU]}));

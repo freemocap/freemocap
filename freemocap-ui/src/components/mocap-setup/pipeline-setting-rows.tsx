@@ -190,8 +190,16 @@ export function PipelineRows({selection, onChange, context, controls}: PipelineR
     const providers = setup?.execution_providers ?? [];
     const row = (key: string | null) => providers.find(provider => provider.key === key);
     const chosen = selection.execution_provider;
-    const devices = row(chosen ?? setup?.auto ?? null)?.devices ?? [];
+    const used = row(chosen ?? setup?.auto ?? null);
+    const devices = used?.devices ?? [];
     const option = (label: string, value: string) => ({label, value});
+    const deviceLabel = ({key, name}: {key: string; name: string | null}) => name ?? key;
+    // The server lists the cards in the order in which Auto prefers them.
+    const autoDevice = used?.key === 'cpu' ? 'none, it uses the CPU' : devices.length ? deviceLabel(devices[0]) : null;
+    const deviceOptions = [option(autoDevice ? `Auto (${autoDevice})` : 'Auto', AUTO), ...devices.map(device => option(deviceLabel(device), device.key))];
+    const device = selection.device ?? null;
+    if (device !== null && !devices.some(({key}) => key === device)) deviceOptions.push(
+        option(setup ? `${device} (not available)` : device, device));
     const providerOptions = [option(setup ? `Auto (${row(setup.auto)?.label ?? setup.auto})` : 'Auto', AUTO),
         ...providers.map(provider => option(providerOptionLabel(provider), provider.key))];
     // A saved choice stays visible, also when this server does not have it.
@@ -217,14 +225,13 @@ export function PipelineRows({selection, onChange, context, controls}: PipelineR
                     // Also one that is not installed: the start then asks for it.
                     onChange={key => onChange({...selection, execution_provider: key === AUTO ? null : key, device: null})}/>}/>
             <ProviderNote chosen={chosen} controls={controls}/>
-            {devices.length > 1 && <SettingRow label="Graphics card" info={DEVICE_INFO}
-                control={<SettingSelectInput label="Graphics card" value={selection.device ?? AUTO}
-                    options={[option('Auto', AUTO), ...devices.map(device => option(device.name ?? device.key, device.key))]}
+            <SettingRow label="Graphics card" info={DEVICE_INFO}
+                control={<SettingSelectInput label="Graphics card" value={device ?? AUTO} options={deviceOptions}
                     onChange={device => onChange({
                         // A graphics card belongs to one provider, so the choice of a card also fixes the provider.
                         ...selection, device: device === AUTO ? null : device,
                         execution_provider: device === AUTO ? selection.execution_provider : selection.execution_provider ?? setup!.auto,
-                    })}/>}/>}
+                    })}/>}/>
             <SettingRow label="Precision" info={precisionInfo(precisions)}
                 control={<SettingSelectInput label="Precision" value={precision ?? AUTO} options={precisionOptions}
                     onChange={value => onChange({...selection, precision: value === AUTO ? null : value})}/>}/>

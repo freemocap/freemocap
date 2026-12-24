@@ -20,6 +20,7 @@ test('Mocap requests keep person alignment and custom transforms independent of 
         requests.push({mocapTaskConfig: body.mocapTaskConfig ?? body.config});
         await route.fulfill({json: {success: true, task_id: 'task', recording_id: 'sample', recording_parent_directory: 'C:/recordings'}, headers: {'Access-Control-Allow-Origin': '*'}});
     });
+    await page.route('**/onnx/pipelines/setup*', route => route.fulfill({json: {description_error:null,missing_files:[],uses_execution_provider:true,execution_providers:[],auto_install:null,download:null,precisions:[]}}));
     await page.route('http://localhost:53117/', route => route.fulfill({contentType: 'text/html', body: '<output id="result"></output>'}));
     await page.goto('http://localhost:53117/');
     const bundle = await build({

@@ -106,7 +106,7 @@ test('streaming calibration editor applies and resets the live reference offset'
     await expect(page.getByLabel('Rendered transformed axes')).toHaveText('50,0,0');
     await expect(page.getByLabel('Runtime transformation')).toContainText('[50, 0, 0]');
     await expect(page.getByRole('dialog', {name: 'Custom reference frame'})).toHaveCount(0);
-    expect(requests).toHaveLength(0);
+    await expect.poll(() => requests.length).toBe(0);
     await page.getByRole('button', {name: 'Load test calibration', exact: true}).click();
     await page.getByRole('button', {name: 'Reference frame…', exact: true}).click();
     const position = page.getByRole('textbox', {name: 'Position: X mm', exact: true});
@@ -116,7 +116,7 @@ test('streaming calibration editor applies and resets the live reference offset'
     await page.getByRole('textbox', {name: 'Euler · XYZ: Z °', exact: true}).fill('90');
     await page.getByRole('button', {name: 'Accept transformation', exact: true}).click();
     await expect(page.getByText('Custom reference offset', {exact: true})).toBeVisible();
-    expect(requests).toHaveLength(1);
+    await expect.poll(() => requests.length).toBe(1);
     expect(requests[0].realtimeConfig.aggregator_config.calibration_toml_path).toBe('C:/calibration.toml');
     const matrix = requests[0].realtimeConfig.aggregator_config.reference_transform?.matrix;
     expect(matrix).toHaveLength(16);
@@ -131,11 +131,11 @@ test('streaming calibration editor applies and resets the live reference offset'
     await page.getByRole('button', {name: 'Reference frame…', exact: true}).click();
     await expect(position).toHaveValue('125');
     await page.getByRole('button', {name: 'Cancel', exact: true}).click();
-    expect(requests).toHaveLength(1);
+    await expect.poll(() => requests.length).toBe(1);
     await page.getByRole('button', {name: 'Reset frame', exact: true}).click();
     await expect(page.getByLabel('Rendered camera position')).toHaveText('0,100,0');
     await expect(page.getByLabel('Rendered transformed axes')).toHaveText('none');
     await expect(page.getByLabel('Runtime transformation')).toHaveCount(0);
-    expect(requests).toHaveLength(2);
+    await expect.poll(() => requests.length).toBe(2);
     expect(requests[1].realtimeConfig.aggregator_config.reference_transform).toBeNull();
 });

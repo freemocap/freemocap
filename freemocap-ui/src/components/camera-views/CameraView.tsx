@@ -77,6 +77,7 @@ export const CameraView: React.FC<CameraViewProps> = memo(({cameraIndex, cameraI
             style={{
                 backgroundColor: '#000',
                 cursor,
+                ...(IS_MAC && {containerType: 'size'}),
             }}
             {...containerHandlers}
         >
@@ -87,7 +88,7 @@ export const CameraView: React.FC<CameraViewProps> = memo(({cameraIndex, cameraI
                 />
             </div>
             <div
-                className="pos-abs bottom-8 left-8 br-1"
+                className={`pos-abs bottom-8 left-8 br-1${IS_MAC ? ' tile-label' : ''}`}
                 style={{
                     backgroundColor: 'rgba(0, 0, 0, 0.75)',
                     color: '#fff',

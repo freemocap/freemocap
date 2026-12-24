@@ -9,7 +9,9 @@ export function updatePictureAspects(known: Record<string, number>, pictures: re
     for (const {cameraId, width, height} of pictures) {
         if (width < 1 || height < 1) continue;
         const aspect = width / height;
-        if (Math.abs(Math.log(aspect / (known[cameraId] ?? Infinity))) <= SAME_SHAPE) continue;
+        // In tiny pictures one pixel is a large share of the side.
+        const rounding = Math.max(SAME_SHAPE, 2 / Math.min(width, height));
+        if (Math.abs(Math.log(aspect / (known[cameraId] ?? Infinity))) <= rounding) continue;
         updated = {...updated, [cameraId]: aspect};
     }
     return updated;

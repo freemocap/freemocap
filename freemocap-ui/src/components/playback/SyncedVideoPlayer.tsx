@@ -7,6 +7,7 @@ import type {PlaybackController} from './usePlaybackController';
 import {ZoomableVideoTile} from './ZoomableVideoTile';
 import {useGridLayout} from '@/hooks/useGridLayout';
 import {IS_MAC} from '@/utils/platform';
+import {sortByCamera} from '@/utils/cameraOrder';
 
 interface VideoEntry {
     videoId: string;
@@ -45,8 +46,7 @@ export const SyncedVideoPlayer: React.FC<SyncedVideoPlayerProps> = ({
 
     const videoIds = useMemo(() => {
         const ids = videos.map(v => v.videoId);
-        // The server sorts names as text, which puts camera 10 before camera 2.
-        return IS_MAC ? ids.sort((a, b) => a.localeCompare(b, undefined, {numeric: true})) : ids;
+        return IS_MAC ? sortByCamera(ids) : ids;
     }, [videos]);
 
     const [aspects, setAspects] = useState<Record<string, number>>({});
@@ -66,7 +66,7 @@ export const SyncedVideoPlayer: React.FC<SyncedVideoPlayerProps> = ({
         itemIds: videoIds,
         margin: [2, 2],
         manualColumns,
-        aspects: shapesKnown ? videoIds.map(id => aspects[id] ?? 16 / 9) : undefined,
+        aspects: shapesKnown ? videoIds.map(id => aspects[id] ?? 16 / 9) : IS_MAC ? null : undefined,
         resetKey,
         measureParent: true,
     });

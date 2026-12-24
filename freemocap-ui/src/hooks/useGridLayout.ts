@@ -4,6 +4,8 @@ import {
     type Tiling,
     computeOptimalTiling,
     computeTilingForShapes,
+    gridUnitsFor,
+    marginThatFits,
     tilingFromColumns,
     buildLayout,
 } from '@/utils/gridTiling';
@@ -27,8 +29,11 @@ export interface UseGridLayoutOptions {
     margin?: [number, number];
     /** null = auto-optimize tiling, number = force N columns. Default: null */
     manualColumns?: number | null;
-    /** Width / height of each item, in order. When given, auto-optimizing takes the shapes into account. */
-    aspects?: number[];
+    /**
+     * Width / height of each item, in order, or null while unknown. When given, auto-optimizing takes the
+     * shapes into account and any number of items and columns fits in view; gridCols and minRowHeight are ignored.
+     */
+    aspects?: number[] | null;
     /** Increment to force a full layout reset. Default: 0 */
     resetKey?: number;
     /** If true, observe the PARENT of containerRef (avoids ResizeObserver feedback
@@ -71,13 +76,13 @@ export interface UseGridLayoutResult {
 export function useGridLayout(options: UseGridLayoutOptions): UseGridLayoutResult {
     const {
         itemIds,
-        gridCols = DEFAULT_GRID_COLS,
-        margin = DEFAULT_MARGIN,
+        gridCols: requestedGridCols = DEFAULT_GRID_COLS,
+        margin: requestedMargin = DEFAULT_MARGIN,
         manualColumns = null,
         aspects,
         resetKey = 0,
         measureParent = true,
-        minRowHeight = DEFAULT_MIN_ROW_HEIGHT,
+        minRowHeight: requestedMinRowHeight = DEFAULT_MIN_ROW_HEIGHT,
         extraResetDeps = [],
     } = options;
 
@@ -106,21 +111,29 @@ export function useGridLayout(options: UseGridLayoutOptions): UseGridLayoutResul
 
     // ── Tiling computation ──────────────────────────────────────────────────
 
-    const shapes = aspects && JSON.stringify(aspects);
+    const fitsAny = aspects !== undefined;
+    const shapes = fitsAny ? JSON.stringify(aspects ?? itemIds.map(() => 1)) : undefined;
     const prevTilingRef = useRef<Tiling>({cols: 1, rows: 1});
     const tiling = useMemo(() => {
         const candidate = manualColumns !== null
             ? tilingFromColumns(itemIds.length, manualColumns)
             : shapes
-                ? computeTilingForShapes(JSON.parse(shapes), width, height, margin)
-                : computeOptimalTiling(itemIds.length, width, height, margin);
+                ? computeTilingForShapes(JSON.parse(shapes), width, height, requestedMargin)
+                : computeOptimalTiling(itemIds.length, width, height, requestedMargin);
         const prev = prevTilingRef.current;
         if (candidate.cols === prev.cols && candidate.rows === prev.rows) {
             return prev;
         }
         prevTilingRef.current = candidate;
         return candidate;
-    }, [itemIds.length, width, height, manualColumns, margin, shapes]);
+    }, [itemIds.length, width, height, manualColumns, requestedMargin, shapes]);
+
+    const gridCols = fitsAny ? gridUnitsFor(tiling.cols) : requestedGridCols;
+    const minRowHeight = fitsAny ? 1 : requestedMinRowHeight;
+    const margin = useMemo(
+        () => fitsAny ? marginThatFits(tiling, width, height, requestedMargin) : requestedMargin,
+        [fitsAny, tiling, width, height, requestedMargin],
+    );
 
     // ── Layout state ────────────────────────────────────────────────────────
 

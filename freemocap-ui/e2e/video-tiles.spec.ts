@@ -34,7 +34,8 @@ test.beforeAll(async () => {
             return <ServerContext.Provider value={server}><StreamingViewPage/></ServerContext.Provider>;
         }
         function Playback() {
-            const videos = Object.keys(window.cameras).map(id => ({videoId: id, filename: id + '_a_rather_long_recording_name.mp4', streamUrl: ''}));
+            const [cameras, setCameras] = useState(window.cameras); window.setCameras = setCameras;
+            const videos = Object.keys(cameras).map(id => ({videoId: id, filename: id + '_a_rather_long_recording_name.mp4', streamUrl: ''}));
             const controller = {settings: {showOverlays: true}, allReady: true, videosReady: videos.length, erroredVideos: new Set(window.broken ?? []), setVideoRef: none, setFrameOverlayRef: none};
             return <div style={{width: '100%', height: '100%'}}><SyncedVideoPlayer videos={videos} manualColumns={null} resetKey={0} controller={controller}/></div>;
         }
@@ -93,11 +94,15 @@ async function expectGrid(page: Page, columns?: number): Promise<void> {
     boxes.forEach((box, index) => {
         expect(Math.abs(box.w - first.w) < 2 && Math.abs(box.h - first.h) < 2, `tile ${index} has the same size`).toBe(true);
         expect(Math.abs(box.x - boxes[index % found].x)).toBeLessThan(2);
-        expect(Math.abs(box.y - first.y - Math.floor(index / found) * (first.h + (boxes[found] ? boxes[found].y - first.y - first.h : 0)))).toBeLessThan(4);
+        const rowStart = boxes[index - index % found], rowAbove = boxes[index - index % found - 1];
+        expect(Math.abs(box.y - rowStart.y)).toBeLessThan(2);
+        if (rowAbove) expect(box.y).toBeGreaterThanOrEqual(rowAbove.y + rowAbove.h - 1);
         if (index % found) expect(box.x).toBeGreaterThanOrEqual(boxes[index - 1].x + first.w - 1);
     });
-    expect(first.w * found).toBeGreaterThan(space.width * 0.95);
-    expect(first.h * Math.ceil(boxes.length / found)).toBeGreaterThan(space.height * 0.95);
+    // The whole space is used, and nothing sticks out of it.
+    for (const [used, available] of [[Math.max(...boxes.map(box => box.x + box.w)) - space.x, space.width], [Math.max(...boxes.map(box => box.y + box.h)) - space.y, space.height]]) {
+        expect(used).toBeGreaterThan(available * 0.98); expect(used).toBeLessThan(available + 1.5);
+    }
 }
 
 async function drag(page: Page, from: {x: number; y: number}, to: {x: number; y: number}): Promise<void> {
@@ -174,6 +179,27 @@ test('playback puts camera 10 after camera 2', async ({page}) => {
     const [one, ten, two] = await tiles(page);
     expect(one.y < two.y || one.x < two.x).toBe(true);
     expect(two.y < ten.y || two.x < ten.x).toBe(true);
+});
+
+for (const screen of ['streaming', 'playback'] as const) test(`${screen} shows every video from 1 to 100`, async ({page}) => {
+    const ids = (count: number) => Array.from({length: count}, (_, index) => `cam${index}`);
+    const shapes = (count: number) => Object.fromEntries(ids(count).map((id, index) => [id, index % 3 ? P : L]));
+    await open(page, shapes(1), {screen, size: {width: 960, height: 720}});
+    for (const count of [2, 3, 5, 7, 9, 12, 13, 17, 30, 100, 4, 1]) {
+        await page.evaluate(cameras => (window as any).setCameras(cameras), shapes(count));
+        await expect(page.locator('.react-grid-item')).toHaveCount(count);
+        await expectGrid(page, count > 12 ? Math.ceil(Math.sqrt(count)) : undefined);
+    }
+});
+
+test('every number of columns keeps every camera in view', async ({page}) => {
+    await open(page, Object.fromEntries(Array.from({length: 100}, (_, index) => [`cam${index}`, P])), {size: {width: 960, height: 720}});
+    await page.getByTitle('Grid settings').first().click();
+    const field = page.locator('.modal-container input[type="text"], .modal-container input[type="number"], .modal-container input:not([type])').first();
+    for (const columns of [12, 7, 5, 11, 1]) {
+        await field.fill(String(columns)); await field.press('Enter'); await field.blur();
+        await expectGrid(page, columns);
+    }
 });
 
 test('other systems ignore the shapes of the videos', async ({page}) => {

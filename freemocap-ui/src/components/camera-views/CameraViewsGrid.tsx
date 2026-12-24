@@ -57,7 +57,7 @@ export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns,
         margin: [4, 4],
         manualColumns,
         aspects: IS_MAC && sortedCameraIds.every(id => pictureAspects[id])
-            ? sortedCameraIds.map(id => pictureAspects[id]) : undefined,
+            ? sortedCameraIds.map(id => pictureAspects[id]) : IS_MAC ? null : undefined,
         resetKey,
         measureParent: true,
         extraResetDeps: [configFingerprint],

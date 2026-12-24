@@ -708,3 +708,29 @@
   direction: rtl;
   text-align: left;
 }
+
+/* With many videos the tiles get too small for everything on top of the picture. */
+@container (max-width: 160px) or (max-height: 90px) {
+  .tile-frame-number,
+  .tile-label .camera-stats > :not(:first-child) {
+    display: none !important;
+  }
+
+  .tile-label .camera-stats > :first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tile-label {
+    bottom: 2px !important;
+    left: 2px !important;
+    max-width: calc(100% - 4px) !important;
+    padding: 0 3px !important;
+  }
+}
+
+@container (max-width: 40px) or (max-height: 34px) {
+  .tile-label {
+    display: none;
+  }
+}

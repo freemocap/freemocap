@@ -1,4 +1,8 @@
+import { IS_MAC } from "@/utils/platform";
 import type { SkeletonObservation } from "@/services/server/server-helpers/image-overlay/skeleton-types";
+
+/** The server cannot encode a picture that rounds to 0 pixels, and that would stop the pictures of all cameras. */
+const MIN_PICTURE_SIDE = IS_MAC ? 32 : 0;
 
 export interface CanvasWorker {
     worker: Worker;
@@ -164,8 +168,8 @@ export class CanvasManager {
         for (const [cameraId, { canvas, initialized }] of this.workers) {
             if (!initialized) continue;
             sizes[cameraId] = {
-                width: canvas.clientWidth * dpr,
-                height: canvas.clientHeight * dpr,
+                width: Math.max(MIN_PICTURE_SIDE, canvas.clientWidth * dpr),
+                height: Math.max(MIN_PICTURE_SIDE, canvas.clientHeight * dpr),
             };
         }
         return sizes;

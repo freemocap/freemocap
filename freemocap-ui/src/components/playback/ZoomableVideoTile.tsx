@@ -43,6 +43,7 @@ export const ZoomableVideoTile: React.FC<ZoomableVideoTileProps> = ({
             style={{
                 backgroundColor: '#000',
                 cursor,
+                ...(IS_MAC && {containerType: 'size'}),
             }}
             {...containerHandlers}
         >
@@ -70,7 +71,7 @@ export const ZoomableVideoTile: React.FC<ZoomableVideoTileProps> = ({
                 <>
                     <canvas width={210} height={18}
                         ref={(el) => setFrameOverlayRef(videoId, el)}
-                        className="pos-abs top-6 right-6 z-10"
+                        className={`pos-abs top-6 right-6 z-10${IS_MAC ? ' tile-frame-number' : ''}`}
                         style={{
                             backgroundColor: 'rgba(0, 0, 0, 0.75)',
                             borderRadius: '3px',
@@ -79,7 +80,7 @@ export const ZoomableVideoTile: React.FC<ZoomableVideoTileProps> = ({
                         }}
                     />
 
-                    <div title={filename} className="pos-abs bottom-6 left-6 z-10" style={{
+                    <div title={filename} className={`pos-abs bottom-6 left-6 z-10${IS_MAC ? ' tile-label' : ''}`} style={{
                         maxWidth: 'calc(100% - 12px)', boxSizing: 'border-box',
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                         backgroundColor: 'rgba(0, 0, 0, 0.75)',

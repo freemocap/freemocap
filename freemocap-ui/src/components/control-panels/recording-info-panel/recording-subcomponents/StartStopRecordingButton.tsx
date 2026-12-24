@@ -4,6 +4,8 @@ import {useTranslation} from 'react-i18next';
 
 interface StartStopButtonProps {
     isRecording: boolean;
+    /** A calibration or mocap recording is in progress. Its own button stops it. */
+    otherRecordingRuns: boolean;
     isPending: boolean;
     countdown: number | null;
     recordingStartTime: number | null;
@@ -22,7 +24,7 @@ const formatDuration = (seconds: number): string => {
 };
 
 export const StartStopRecordingButton: React.FC<StartStopButtonProps> = ({
-    isRecording, isPending, countdown, recordingStartTime, onClick,
+    isRecording, otherRecordingRuns, isPending, countdown, recordingStartTime, onClick,
 }) => {
     const [recordingDuration, setRecordingDuration] = useState<number>(0);
     const {t} = useTranslation();
@@ -38,10 +40,9 @@ export const StartStopRecordingButton: React.FC<StartStopButtonProps> = ({
         return () => clearInterval(interval);
     }, [isRecording, recordingStartTime, isPending]);
 
-    // The button never gates itself. `isRecording` is live server truth
-    // (app_state.recording_in_progress) and only decides whether a click sends start
-    // or stop; `isPending` only drives the in-flight label. The button always sends —
-    // the server reconciles the request and reports back.
+    // `isRecording` is live server truth (app_state.recording_in_progress) and only decides
+    // whether a click sends start or stop; `isPending` only drives the in-flight label.
+    // Only another kind of recording disables the button: a stop from here would skip its processing.
     const buttonEl = (
         <button
             data-onboarding="recording:start-recording"
@@ -50,6 +51,8 @@ export const StartStopRecordingButton: React.FC<StartStopButtonProps> = ({
                 isRecording ? "record-button-active" : isPending ? "record-button-pending" : "record-button-idle",
             )}
             onClick={onClick}
+            disabled={otherRecordingRuns}
+            title={otherRecordingRuns ? "Another recording is in progress. Stop it with its own button." : undefined}
         >
             {countdown !== null && countdown > 0 ? (
                 <div className="flex items-center gap-1">

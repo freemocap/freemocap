@@ -6,6 +6,8 @@ import {createSelector, createSlice, PayloadAction} from '@reduxjs/toolkit';
 import {RootState} from '../../root-state-types';
 import type {ExportChannel, ExportFormat, ExportChannelKind} from '@/types/recording-exports';
 import {loadFromStorage} from '@/store/persistence';
+import {serverStateReceived} from '@/store/slices/connection/connection-slice';
+import {followServerRecording} from '@/store/slices/recording/follow-server-recording';
 import {DEFAULT_PIPELINE_SELECTION, savedPipelineSelection, type PipelineSelection} from '@/types/pipeline-selection';
 import {matchesSavedManualOffset, saveCalibrationTransform} from '@/store/slices/calibration/calibration-save';
 import {
@@ -190,6 +192,7 @@ export interface MocapState {
     config: MocapConfig;
     exportSettingsError: string | null;
     isRecording: boolean;
+    serverRecording: boolean;
     recordingProgress: number;
     isLoading: boolean;
     error: string | null;
@@ -266,6 +269,7 @@ const initialState: MocapState = {
     config: initialMocapConfig,
     exportSettingsError: exportSettingsMigration.error,
     isRecording: false,
+    serverRecording: false,
     recordingProgress: 0,
     isLoading: false,
     error: null,
@@ -419,6 +423,7 @@ export const mocapSlice = createSlice({
     },
 
     extraReducers: (builder) => {
+        builder.addCase(serverStateReceived, followServerRecording);
         builder.addCase(saveCalibrationTransform.fulfilled, (state, action) => {
             const request = action.meta.arg;
             if (request && matchesSavedManualOffset(request, state.config.referenceTransform)) {

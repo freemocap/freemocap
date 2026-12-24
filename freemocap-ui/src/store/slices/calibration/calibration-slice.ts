@@ -3,7 +3,8 @@ import {createSelector, createSlice, isAnyOf, PayloadAction} from '@reduxjs/tool
 import {RootState} from '../../root-state-types';
 import {loadFromStorage} from '@/store/persistence';
 import {saveCalibrationTransform} from './calibration-save';
-import {serverDisconnected} from '@/store/slices/connection/connection-slice';
+import {serverDisconnected, serverStateReceived} from '@/store/slices/connection/connection-slice';
+import {followServerRecording} from '@/store/slices/recording/follow-server-recording';
 import {
     calibrateRecording,
     loadCalibrationForRecording,
@@ -40,6 +41,7 @@ export interface CalibrationDirectoryInfo {
 export interface CalibrationState {
     config: CalibrationConfig;
     isRecording: boolean;
+    serverRecording: boolean;
     recordingProgress: number;
     isLoading: boolean;
     isSaving: boolean;
@@ -78,6 +80,7 @@ const initialState: CalibrationState = {
             .parse(_persistedCalibrationConfig?.solverMethod),
     },
     isRecording: false,
+    serverRecording: false,
     recordingProgress: 0,
     isLoading: false,
     isSaving: false,
@@ -128,7 +131,9 @@ export const calibrationSlice = createSlice({
         resetCalibrationState: () => initialState,
     },
     extraReducers: (builder) => {
+        builder.addCase(serverStateReceived, followServerRecording);
         builder.addCase(serverDisconnected, (state) => {
+            state.serverRecording = false;
             state.loadRequestId = null;
             state.isSaving = false;
             state.isLoading = false;

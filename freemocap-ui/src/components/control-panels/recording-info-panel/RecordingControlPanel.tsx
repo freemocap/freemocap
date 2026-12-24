@@ -7,6 +7,7 @@ import {
   delaySecondsChanged,
   micDeviceIndexChanged,
   pendingOperationSet,
+  selectOtherRecordingRuns,
   useDelayStartToggled,
 } from "@/store/slices/recording/recording-slice";
 import { useAppDispatch, useAppSelector } from "@/store";
@@ -22,6 +23,7 @@ import "@/components/common/settings-layout/settings-layout.css";
 export const RecordingControlPanel: React.FC = () => {
   const dispatch = useAppDispatch();
   const recordingInfo = useAppSelector((state) => state.recording);
+  const otherRecordingRuns = useAppSelector(selectOtherRecordingRuns);
   const { config, pendingOperation, countdown } = recordingInfo;
   const {
     useDelayStart,
@@ -130,7 +132,8 @@ export const RecordingControlPanel: React.FC = () => {
           onMouseDown={(e) => e.stopPropagation()}
         >
           <StartStopRecordingButton
-            isRecording={recordingInfo.isRecording}
+            isRecording={recordingInfo.isRecording && !otherRecordingRuns}
+            otherRecordingRuns={otherRecordingRuns}
             isPending={pendingOperation !== null}
             countdown={countdown}
             recordingStartTime={recordingStartTime}

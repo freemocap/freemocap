@@ -242,6 +242,13 @@ export const {
 
 export const selectRecordingError = (state: RootState): string | null => state.recording.error;
 
+/** Whether the recording in progress belongs to calibration or mocap, which must stop it to process it. The server's
+ * state can arrive before the answer to a calibration start, so a start in progress counts too.
+ */
+export const selectOtherRecordingRuns = (state: RootState): boolean =>
+    state.calibration.isRecording || state.mocap.isRecording
+    || (state.recording.isRecording && state.recording.recordingName === null && state.calibration.isLoading);
+
 /**
  * Shared selector: returns true when ANY recording mode is active
  * (regular recording, calibration recording, or mocap recording).

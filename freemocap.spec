@@ -285,7 +285,9 @@ pyz = PYZ(a.pure, a.zipped_data)
 exe = EXE(
     pyz,
     a.scripts,
-    [],
+    # The frozen app ignores PYTHONUTF8, so UTF-8 mode is set here. Without it, output
+    # such as "•" or an emoji raises UnicodeEncodeError on Windows (cp932, cp1252).
+    [('X utf8=1', None, 'OPTION')],
     exclude_binaries=True,
     name='freemocap_server',
     debug=False,

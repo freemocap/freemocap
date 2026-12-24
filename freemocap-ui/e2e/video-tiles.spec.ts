@@ -100,6 +100,16 @@ async function expectTidy(page: Page, aspects: number[], frame = 4): Promise<voi
     });
 }
 
+/** Cameras read left to right, then top to bottom, and are close in size. */
+async function expectOrdered(page: Page): Promise<void> {
+    const boxes = await tiles(page), areas = boxes.map(({w, h}) => (w - 4) * (h - 4));
+    boxes.slice(1).forEach((next, index) => {
+        const box = boxes[index];
+        expect(next.y >= box.y + box.h - 1 || next.x >= box.x + box.w - 1, `camera ${index + 1} follows ${index}`).toBe(true);
+    });
+    expect(Math.max(...areas) / Math.min(...areas)).toBeLessThan(1.55);
+}
+
 async function drag(page: Page, from: {x: number; y: number}, to: {x: number; y: number}): Promise<void> {
     await page.mouse.move(from.x, from.y); await page.mouse.down();
     await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, {steps: 5}); await page.mouse.move(to.x, to.y, {steps: 5});
@@ -114,6 +124,7 @@ test('rotating, unplugging and adding cameras keeps every video whole, in view a
     for (const aspects of [[P, L, L], [P, P, L], [P, P, P], [L, P, P], [P, L, P], [L, L, L]]) {
         await page.evaluate(([a, b, c]) => (window as any).setCameras({a, b, c}), aspects);
         await expectTidy(page, aspects);
+        await expectOrdered(page);
     }
     // A replaced canvas would restart the camera's picture.
     expect(await page.locator('canvas[data-original]').count()).toBe(3);
@@ -150,6 +161,7 @@ test('Rearrange steps through other arrangements and comes back to the first', a
     for (let step = 0; step < 6; step++) {
         await page.getByRole('button', {name: 'Rearrange videos'}).click();
         await expectTidy(page, [P, P, P]);
+        await expectOrdered(page);
         const now = JSON.stringify(await tiles(page));
         if (now === first) break;
         expect(seen).not.toContain(now);
@@ -211,6 +223,13 @@ test('playback follows the shape of the videos once all are open, even if one is
     expect(await tiles(page)).toEqual(waiting);
     await report(2, 720, 1280);
     await expectTidy(page, [P, L, P, L], 0);
+});
+
+test('playback puts camera 10 after camera 2', async ({page}) => {
+    await open(page, {cam1: P, cam10: P, cam2: P}, {screen: 'playback'});
+    const [one, ten, two] = await tiles(page);
+    expect(one.y < two.y || one.x < two.x).toBe(true);
+    expect(two.y < ten.y || two.x < ten.x).toBe(true);
 });
 
 test('other systems keep the original grid', async ({page}) => {

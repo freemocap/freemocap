@@ -48,7 +48,11 @@ export const SyncedVideoPlayer: React.FC<SyncedVideoPlayerProps> = ({
         setFrameOverlayRef,
     } = controller;
 
-    const videoIds = useMemo(() => videos.map(v => v.videoId), [videos]);
+    const videoIds = useMemo(() => {
+        const ids = videos.map(v => v.videoId);
+        // The server sorts names as text, which puts camera 10 before camera 2.
+        return IS_MAC ? ids.sort((a, b) => a.localeCompare(b, undefined, {numeric: true})) : ids;
+    }, [videos]);
 
     const [aspects, setAspects] = useState(NO_ASPECTS);
     const handleAspect = useCallback((videoId: string, aspect: number): void => {

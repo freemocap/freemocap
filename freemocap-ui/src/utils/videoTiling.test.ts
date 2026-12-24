@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {arrangeVideos, fitOriginalGrid, makeRoomForResizedTile, type Box} from './videoTiling';
+import {arrangeVideos, makeRoomForResizedTile, MAX_SIZE_DIFFERENCE, originalPictures, type Box} from './videoTiling';
 
 const LANDSCAPE = 16 / 9, PORTRAIT = 9 / 16;
 const SPACES = [[570, 630], [900, 900], [1500, 900], [955, 630], [950, 370], [300, 800]];
@@ -15,20 +15,29 @@ function check(aspects: number[], width: number, height: number, columns: number
     const {boxes} = arrangeVideos(input);
     const label = `${aspects.map(aspect => aspect > 1 ? 'L' : 'P').join('')} in ${width}x${height}`;
     assert.equal(boxes.length, aspects.length, label);
-    const original = fitOriginalGrid(input);
     boxes.forEach((box, index) => {
         assert.ok(Math.abs((box.w - FRAME) / (box.h - FRAME) / aspects[index] - 1) < 1e-6, `${label}: picture ${index} changed shape`);
         assert.ok(box.x > -0.01 && box.y > -0.01 && box.x + box.w < width + 0.01 && box.y + box.h < height + 0.01, `${label}: ${index} out of view`);
-        assert.ok(picture(box) >= picture(original[index]) * 0.995, `${label}: picture ${index} is smaller than in the original grid`);
+        const next = boxes[index + 1];
+        if (next) {
+            const below = next.y >= box.y + box.h - 0.01;
+            assert.ok(below || next.x >= box.x + box.w - 0.01, `${label}: ${index + 1} comes before ${index}`);
+        }
         for (const other of boxes.slice(index + 1)) {
             const apart = Math.max(other.x - box.x - box.w, box.x - other.x - other.w, other.y - box.y - box.h, box.y - other.y - other.h);
             assert.ok(apart > GAP - 0.01, `${label}: ${index} touches another video`);
         }
     });
+    const areas = boxes.map(picture), difference = Math.max(...areas) / Math.min(...areas);
+    assert.ok(difference <= MAX_SIZE_DIFFERENCE + 1e-6, `${label}: one video is ${difference} times as large as another`);
+    if (new Set(aspects).size === 1) assert.ok(difference < 1 + 1e-6, `${label}: same shape, different size`);
     return boxes;
 }
 
-test('every mix of up to 8 portrait and landscape videos fits, keeps its shape and never gets smaller', () => {
+const arrangement = (aspects: number[], width: number, height: number) =>
+    arrangeVideos({aspects, width, height, gap: GAP, frame: FRAME, columns: null}).key;
+
+test('every mix of up to 8 portrait and landscape videos fits, reads in order and has similar sizes', () => {
     for (const [width, height] of SPACES) for (let count = 1; count <= 8; count++) for (const aspects of mixes(count)) check(aspects, width, height);
 });
 
@@ -40,10 +49,27 @@ test('other shapes, many videos and a fixed number of columns fit too', () => {
     }
 });
 
-test('three portrait videos fill most of the default streaming space', () => {
-    const original = fitOriginalGrid({aspects: [PORTRAIT, PORTRAIT, PORTRAIT], width: 570, height: 630, gap: GAP, frame: FRAME, columns: null});
-    assert.ok(total(original) / (570 * 630) < 0.25);
-    assert.ok(total(check([PORTRAIT, PORTRAIT, PORTRAIT], 570, 630)) / (570 * 630) > 0.85);
+test('portrait videos go left to right, landscape videos top to bottom, and rows stay even', () => {
+    const [L, P] = [LANDSCAPE, PORTRAIT];
+    for (const [width, height] of [[930, 870], [570, 630]]) {
+        assert.equal(arrangement([P, P, P], width, height), '3');
+        assert.equal(arrangement([L, L], width, height), '1-1');
+        assert.equal(arrangement([L, L, L], width, height), '1-1-1');
+        assert.equal(arrangement([L, P, P], width, height), '1-2');
+        assert.equal(arrangement([P, P, L], width, height), '2-1');
+    }
+    assert.equal(arrangement([P, P, P, P], 930, 870), '4');
+    assert.equal(arrangement([L, L, L, L], 930, 870), '2-2');
+});
+
+test('videos fill more of the space than in the original grid', () => {
+    let before = 0, after = 0;
+    for (const [width, height] of SPACES) for (let count = 1; count <= 6; count++) for (const aspects of mixes(count)) {
+        const original = originalPictures({aspects, width, height, gap: GAP, frame: FRAME, columns: null});
+        before += original.reduce((sum, {w, h}) => sum + w * h, 0) / (width * height);
+        after += total(check(aspects, width, height)) / (width * height);
+    }
+    assert.ok(after > before * 1.1, `${before} to ${after}`);
 });
 
 test('keeps the arrangement on screen while the window changes slightly', () => {
@@ -82,7 +108,7 @@ test('offers other arrangements, and keeps the chosen one while the window chang
     assert.equal(automatic.key, automatic.alternatives[0]);
     assert.ok(automatic.alternatives.length > 1);
     const chosenKey = automatic.alternatives[1];
-    assert.ok(total(arrangeVideos({...input, chosenKey}).boxes) > total(automatic.boxes) * 1.2);
+    for (const key of automatic.alternatives) assert.equal(arrangeVideos({...input, chosenKey: key}).key, key);
     for (const width of [700, 800, 1200]) assert.equal(arrangeVideos({...input, width, chosenKey}).key, chosenKey);
     assert.notEqual(arrangeVideos({...input, aspects: [LANDSCAPE], chosenKey}).key, chosenKey);
 });

@@ -35,7 +35,8 @@ class CalibrationMetadata(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     board: CharucoBoardDefinition
-    # Median over every corner that two or more cameras saw, not only the corners the solver sampled.
+    # Median over every corner two or more cameras saw, not only the ones the solver drew. Views with fewer than
+    # 6 corners give no board pose and are left out.
     reprojection_error_px: float
     # Empty in files saved before the error was measured per camera.
     camera_reprojection_errors: list[CameraReprojectionError] = Field(default_factory=list)
@@ -43,6 +44,7 @@ class CalibrationMetadata(BaseModel):
     final_cost: float
     n_iterations: int
     time_seconds: float = Field(alias="solver_time_seconds")
+    # One observation is one corner seen by one camera: in the final solve, and drawn for it but dropped as an outlier.
     n_observations_used: int
     n_observations_rejected: int
     aligned: bool = False

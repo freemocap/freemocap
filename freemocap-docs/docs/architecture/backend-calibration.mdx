@@ -31,7 +31,8 @@ FreeMoCap uses an in-repo port of [aniposelib](https://github.com/lambdaloop/ani
 class CalibrationResult(BaseModel):
     cameras: list[CameraModel]          # One per calibrated camera
     board: CharucoBoardDefinition       # Board geometry
-    reprojection_error_px: float        # Aggregate reprojection error (pixels)
+    reprojection_error_px: float        # Median over every corner two or more cameras saw (pixels)
+    camera_reprojection_errors: list[CameraReprojectionError]  # Median and 90th percentile per camera (pixels)
     initial_cost: float
     final_cost: float
     n_iterations: int

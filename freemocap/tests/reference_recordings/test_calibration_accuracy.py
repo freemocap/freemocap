@@ -93,7 +93,8 @@ def calibrate(frames: Frames, metadata: dict[str, VideoMetadata], folder: Path) 
     result, _ = run_anipose_calibration(
         charuco_observations_by_frame=frames, board=BOARD, video_metadata=metadata,
         recording_info=RecordingInfo(recording_name="accuracy", recording_directory=str(folder)),
-        use_charuco_as_groundplane=False,
+        # Triangulation shifts by thousandths of a pixel with the origin, so leave the cameras where their error was measured.
+        use_charuco_as_groundplane=False, pin_camera_0_to_origin=False,
     )
     return result
 

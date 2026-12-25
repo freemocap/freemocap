@@ -3,6 +3,7 @@ import { AppStateMessage, ConnectionState } from './connection-types';
 
 const initialState: ConnectionState = {
     streamError: null,
+    serverStartError: null,
     isConnected: false,
     serverPid: null,
     mediapipeUnavailableReason: null,
@@ -20,9 +21,18 @@ export const connectionSlice = createSlice({
         streamErrorCleared: (state) => {
             state.streamError = null;
         },
-        // WebSocket open/closed — the single source of truth for "connected".
+        serverStartErrorReceived: (state, action: PayloadAction<string>) => {
+            state.serverStartError = action.payload;
+        },
+        serverStartErrorCleared: (state) => {
+            state.serverStartError = null;
+        },
+        // WebSocket open/closed is the single source of truth for "connected".
         wsConnectionChanged: (state, action: PayloadAction<boolean>) => {
             state.isConnected = action.payload;
+            if (action.payload) {
+                state.serverStartError = null;
+            }
         },
         // Authoritative server-state snapshot, pushed on connect and on change.
         // The cameras and realtime slices also listen for this to reconcile.
@@ -43,4 +53,12 @@ export const connectionSlice = createSlice({
     },
 });
 
-export const { wsConnectionChanged, serverStateReceived, serverDisconnected, streamErrorReceived, streamErrorCleared } = connectionSlice.actions;
+export const {
+    wsConnectionChanged,
+    serverStateReceived,
+    serverDisconnected,
+    streamErrorReceived,
+    streamErrorCleared,
+    serverStartErrorReceived,
+    serverStartErrorCleared,
+} = connectionSlice.actions;

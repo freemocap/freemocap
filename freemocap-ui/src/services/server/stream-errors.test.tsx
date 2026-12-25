@@ -7,7 +7,13 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {encode} from 'cbor-x';
 import {TransportService} from './transport/TransportService';
 import {subscribeToStreamErrors} from './stream-errors';
-import {connectionSlice, streamErrorReceived, streamErrorCleared} from '@/store/slices/connection/connection-slice';
+import {
+    connectionSlice,
+    streamErrorReceived,
+    streamErrorCleared,
+    serverStartErrorReceived,
+    wsConnectionChanged,
+} from '@/store/slices/connection/connection-slice';
 import {OperationErrorBanner} from '@/components/common/OperationErrorBanner';
 
 test('malformed stream packets reach the visible error banner without disconnecting or flooding it', () => {
@@ -77,4 +83,20 @@ test('a different protocol failure can be reported after a previous one', () => 
     receive('second failure');
     assert.equal(errors.length, 2);
     assert.match(errors[1], /second failure/);
+});
+
+test('a backend startup failure surfaces in the visible banner and clears once connected', () => {
+    const store = configureStore({reducer: {
+        connection: connectionSlice.reducer,
+        recording: () => ({error: null}), calibration: () => ({error: null}),
+        mocap: () => ({error: null}), realtime: () => ({error: null}), cameras: () => ({error: null}),
+    }});
+    store.dispatch(serverStartErrorReceived('Start failed: Python server exited with signal SIGILL before reporting a port.'));
+    const html = renderToStaticMarkup(<Provider store={store}><OperationErrorBanner/></Provider>);
+    assert.match(html, /role="alert"/);
+    assert.match(html, /Server:/);
+    assert.match(html, /signal SIGILL/);
+    store.dispatch(wsConnectionChanged(true));
+    assert.equal(store.getState().connection.serverStartError, null);
+    assert.equal(renderToStaticMarkup(<Provider store={store}><OperationErrorBanner/></Provider>), '');
 });

@@ -5,7 +5,7 @@ import { selectRecordingError, recordingErrorCleared } from "@/store/slices/reco
 import { selectCalibrationError, calibrationErrorCleared } from "@/store/slices/calibration/calibration-slice";
 import { selectMocapError, mocapErrorCleared } from "@/store/slices/mocap/mocap-slice";
 import { selectPipelineError, pipelineErrorCleared } from "@/store/slices/realtime";
-import {streamErrorCleared} from '@/store/slices/connection/connection-slice';
+import {streamErrorCleared, serverStartErrorCleared} from '@/store/slices/connection/connection-slice';
 import { cameraErrorCleared } from "@/store/slices/cameras/cameras-slice";
 
 /**
@@ -20,6 +20,7 @@ export const OperationErrorBanner: React.FC = () => {
   const dispatch = useAppDispatch();
 
   const entries = [
+    { label: "Server", error: useAppSelector(state => state.connection.serverStartError), clear: serverStartErrorCleared },
     { label: "Live stream", error: useAppSelector(state => state.connection.streamError), clear: streamErrorCleared },
     { label: "Cameras", error: useAppSelector(state => state.cameras.error), clear: cameraErrorCleared },
     { label: "Recording", error: useAppSelector(selectRecordingError), clear: recordingErrorCleared },

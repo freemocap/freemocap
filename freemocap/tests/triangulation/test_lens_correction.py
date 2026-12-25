@@ -58,7 +58,7 @@ def test_a_pixel_past_the_reach_of_the_lens_has_no_direction() -> None:
 
 
 def test_a_lens_that_folds_and_grows_again_ends_at_the_fold() -> None:
-    # r (1 - 0.6 r^2 + 0.15 r^4) turns back at r = 0.935, 483 px out, and reaches 500 px again only at r = 1.42.
+    # r (1 - 0.6 r^2 + 0.15 r^4) turns back at r = 0.935, 483 px out, and reaches 500 px again only at r = 1.43.
     lens = CameraIntrinsics(**{**WIDE, "k1": -0.6, "k2": 0.15})
     directions = lens.directions(np.array([[640.0 + 480.0, 360.0], [640.0 + 500.0, 360.0]]))
     assert 0.0 < directions[0, 0] < 0.935

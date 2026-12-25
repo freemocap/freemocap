@@ -13,6 +13,7 @@ from skellycam.core.ipc.process_management.managed_worker import WorkerMode
 from freemocap.api.http.posthoc import export_jobs, tasks_router as routes
 from freemocap.api import task_interface
 from freemocap.api.websocket.websocket_server import WebsocketServer
+from freemocap.core.pipeline.posthoc.pipeline_phases import PosthocPipelineType
 from freemocap.core.pipeline.posthoc.sync_job_manager import SyncJobManager
 from freemocap.core.pipeline.posthoc.task_snapshot import TaskProgress, TaskRegistry
 from freemocap.core.recording.exports.requests import ExportRequest
@@ -63,7 +64,13 @@ def test_cancel_routes_preserve_scope_and_terminal_history(task_app):
         assert client.post('/tasks/cancel', json={'kind': 'calibration'}).status_code == 200
         app.posthoc_pipeline_manager.stop_pipeline.assert_not_called()
         assert client.post('/tasks/processing/cancel').json()['status'] == 'cancelled'
-        app.posthoc_pipeline_manager.stop_pipeline.assert_called_once_with(pipeline_id='processing', pipeline_type='mocap')
+        app.posthoc_pipeline_manager.stop_pipeline.assert_called_once_with(
+            pipeline_id='processing', pipeline_type=PosthocPipelineType.MOCAP,
+        )
+        assert isinstance(
+            app.posthoc_pipeline_manager.stop_pipeline.call_args.kwargs['pipeline_type'],
+            PosthocPipelineType,
+        )
         assert client.get('/tasks/absent').status_code == 404
         assert client.post('/tasks/absent/cancel').status_code == 404
 
@@ -140,3 +147,32 @@ def test_bounded_background_history_preserves_active_and_terminal_results():
     state.update('3', status='failed', error='Late observation')
     state.update('0', status='running')  # An evicted terminal executor cannot resurrect itself.
     assert state.snapshot() == before
+
+
+@pytest.mark.parametrize('task_type,expected', [
+    ('calibration', PosthocPipelineType.CALIBRATION),
+    ('mocap', PosthocPipelineType.MOCAP),
+])
+def test_cancel_task_passes_posthoc_pipeline_type_enum(task_type, expected, monkeypatch):
+    from beartype import beartype
+
+    seen = []
+
+    @beartype
+    def stop_pipeline(*, pipeline_id: str, pipeline_type: PosthocPipelineType) -> bool:
+        seen.append((pipeline_id, pipeline_type))
+        return True
+
+    task = SimpleNamespace(task_id='task-1', task_type=task_type, status='running')
+    registry = SimpleNamespace(revision=1, tasks=(task,), model_copy=lambda update: SimpleNamespace(**{
+        'revision': update['revision'], 'tasks': update['tasks'],
+    }))
+    empty = SimpleNamespace(snapshot=lambda: (0, ()))
+    monkeypatch.setattr(export_jobs, 'task_state', empty)
+    app = SimpleNamespace(
+        posthoc_pipeline_manager=SimpleNamespace(task_snapshot=lambda: registry, stop_pipeline=stop_pipeline),
+        sync_job_manager=SimpleNamespace(task_state=empty),
+    )
+    task_interface.cancel_task(app, 'task-1')
+    assert seen == [('task-1', expected)]
+    assert isinstance(seen[0][1], PosthocPipelineType)

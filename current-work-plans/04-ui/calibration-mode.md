@@ -1,261 +1,232 @@
-# Calibration mode
+# Live calibration capture
 
-2026-12-25. Design for review; nothing here is built. Branch `jon/calibration-ui-redesign`.
+2026-12-25. Design; nothing here is built. Branch `jon/calibration-ui-redesign`, line numbers at 4c0a8bbb.
+Timings come from throwaway spikes on this machine (i9-12900KF, 24 threads); see "Measured".
 
-Mock-up: [prototypes/calibration-mode](../../freemocap-ui/prototypes/calibration-mode/index.html).
-It replays two real calibrations: the corner traces, view counts, camera estimates and solved
-positions are measured, not drawn by hand.
+## Owner decisions
 
-## Goal
+- Check first, then guided capture. The videos and 3D view stay; the left sidebar changes.
+- Capture runs with real-time on, tracking only the board. Live detections are kept. After Stop, only frames
+  live tracking missed are detected.
+- Dim traces of every tracked corner, drawn through the existing overlay path.
+- Shared views counted per camera and per pair.
+- Camera positions estimated live and shown in 3D, then refined by bundle adjustment after Stop.
+- **Reprojection error is the measure of quality.** Camera positions are for looking at.
+- **Nothing is remembered per camera between calibrations.** `camera_id` is 16 bits of a hash of the USB device
+  path (SkellyCam `detect_cameras_devices.py:64`), so it names the port. Two swapped cameras keep their IDs.
+- **Only the user stops a capture.** Automatic stopping is a separate design, to be worked out together.
 
-Press **Real-time processing**. The app says whether the calibration still fits. If it does not,
-one button turns the same videos and 3D view into a guided calibration, and turns them back when it is
-done. No button can end a calibration recording the wrong way.
+## Which process does what
 
-## Agreed
+Each row is its own process, so each has its own 33.3 ms per frame.
 
-Owner decisions, 2026-12-25:
+| Process | Work per frame | Code | State |
+|---|---|---|---|
+| `RealtimeCameraNode`, one per camera | detect the board | `camera_node.py:302` | exists; today skips 10 frames after a miss |
+| `AggregationNode` | join cameras, count views, estimate cameras, triangulate, reprojection error | `realtime_aggregator_node.py:877` | join, triangulate and error exist; count and estimate are new |
+| Main (FastAPI) | JPEG, compose, encode, send | `websocket_server.py`, `frame_relay.py` | exists; one new optional field |
+| Browser: camera worker, one per camera | draw image, traces, corners | `offscreen-renderer.worker.ts` | exists; traces are new |
+| Browser: 3D worker | draw cameras and board | `viewport3d.worker.tsx` | exists; streamed cameras are new |
 
-1. Check first, then guided capture. A switch on the record button and background calibration were the
-   alternatives.
-2. The videos and 3D view stay in place. The left sidebar changes.
-3. Capture runs with real-time on, tracking only the board.
-4. Live board detections are kept and reused. Only frames real-time skipped are detected afterwards.
-5. Corner traces are drawn on the videos. Old ones are dim but visible.
-6. Shared views are counted per camera and per pair of cameras.
-7. Camera positions are estimated live and shown in 3D. Bundle adjustment refines them after recording.
-8. The existing message stream and overlay path carry all of it.
+No process is added. `LiveGeometryMatcher` is the pattern: an object the aggregator owns, called once per frame,
+with one background thread for slow work and results taken over between frames.
 
-## Proposed
+## In the aggregator, every frame
 
-These change behaviour and need a yes:
+New package `core/tasks/calibration/live_capture/`: arrays in, numbers out, no I/O, no clock.
+`LiveCalibration.update()` replaces the `geometry_matcher.update()` call at line 877 while a capture is active.
 
-1. **Count a view only when the board has moved.** Raw frame counts mislead: one recording had 236
-   shared frames for a camera and only 9 different views.
-2. **Remember each camera's lens** between calibrations. This makes the live 3D estimate usable and the
-   final result about 2.6 times more repeatable (see below).
-3. **Stop by itself** when every camera has enough views and the floor is set.
-4. **Show how far camera positions could be off**, not reprojection error. The recording with the lowest
-   reprojection error (0.12 px) had lens values 10 to 25% away from the best estimate.
+1. Copy corners into a `(cameras, corners, 2)` array. Set their cells in each camera's trace bitmap.
+2. Camera sees the board: 6 or more corners, the `solvePnP` minimum used by `estimate_pose_points`.
+   Shared frame: 2 or more cameras see it.
+3. Counted view: a shared frame whose corners are on average more than 2% of the image diagonal from every view
+   already counted for that camera. Most frames end here.
+4. For a counted frame: `cv2.solvePnP` per camera that sees the board, keep the poses.
+5. Place cameras: relative pose per pair and frame, robust average per pair, strongest pairs first from the
+   best-connected camera. Same math as `get_initial_extrinsics`, on arrays.
+6. Hand the result to `CalibrationStateTracker` (next section).
 
-## What real recordings showed
+**Lens.** `solvePnP` needs one, and it can only come from this capture. On the background thread,
+`cv2.calibrateCamera` runs on up to 25 counted views of one camera, first at 4 views and then each time that
+camera has 1.5 times as many. The thread also recomputes that camera's poses. OpenCV releases the GIL during the
+solve (longest pause seen in the other thread: 6 ms), and the new lens is taken over at the next frame.
 
-Four saved calibrations from this machine, one 5×3 board with 58 mm squares, 3 or 4 webcams placed 0.4
-to 1.7 m apart. Reference rigs are solved, not measured with a ruler, so these numbers compare methods;
-they are not absolute accuracy.
+**If the estimate throws,** log it, put the text in the message's `problem`, and keep storing detections.
+Recording and final calibration do not depend on it.
 
-**Is the fast estimate good enough to show live?** Distance from the solved camera positions, three
-December recordings:
+## Into the existing triangulation, error and camera messages
 
-| Start | Off by | When |
-|---|---|---|
-| Today's (`cv2.initCameraMatrix2D`) | 84 to 1736 mm | still true at the end of the recording |
-| Lens remembered from other recordings | 21 to 122 mm | from the first shared views on |
+New `CalibrationStateTracker.install_estimate(cameras)`, next to `apply_matching` (`calibration_state.py:195`).
+It sets the triangulator and a binding in which unplaced cameras stay unmatched. Everything downstream then
+works unchanged:
 
-The math itself is cheap: about 1 ms per board view, and 16 to 126 ms to place all cameras. The lens is
-what makes it good or bad.
+- `try_angulate` triangulates the board and returns error per camera and corner.
+- `AggregationNodeOutputMessage.calibration_bindings` becomes `frame.cameras`.
+- `reprojection_diagnostics` becomes `frame.diagnostics.reprojection`.
+- The board is already streamed as the `charuco_board` model.
 
-**Does the final result repeat?** Each recording was split into two interleaved halves and solved twice.
-Cameras cannot move between halves, so any difference is error:
+Needed around it:
 
-| Solver | Largest camera difference | Median |
-|---|---|---|
-| Today | 153 mm | 76 mm |
-| Each half solves its own lenses first, then holds them | 136 mm | 44 mm |
-| Lens remembered from the other recordings, held | 53 mm | 29 mm |
+- `estimated` in `CalibrationMatchKind`, `CameraCalibrationMatch` and `CameraCalibrationMatchSchema`. The client
+  rejects frames with an unknown value, so all three change together.
+- At capture start, drop the loaded calibration. Until Stop, do not poll the calibration file and do not run
+  the geometry matcher.
+- Reset the keypoint filter and board fit when the cameras change.
+- Outlier rejection off. On a calibration from before the cameras moved it takes 5 ms per frame and up to 15,
+  against 1.2 ms without it.
 
-**Why the lens matters.** The same physical camera got focal lengths from 763 to 1070 px across saved
-calibrations at one image size. Solved alone from varied views of the board, it stays within 906 to 945 px.
+## Keeping and reusing detections
 
-**Where the wait goes** between Stop and Calibrated, six runs, 21 to 48 s each:
+This worked from June 30 (#807) until f7580ee8, merged Dec 1 in #941, deleted the eight lines that create
+`CharucoRecorderNode`. Still there: the start and stop signals (`calibration_router.py:236,285`, no subscriber
+today), board-only mode (`realtime_pipeline.py:441`), and the reader that detects only uncached frames
+(`video_node.py:369`).
 
-| Reading, drawing and writing annotated videos | Finding the board | Starting workers | Solving | Saving |
-|---|---|---|---|---|
-| 39% | 22% | 21% | 15% | 3% |
+- The aggregator keeps the detections, since it already receives every one. `charuco_recorder_node.py` goes; its
+  writer and file format stay. `test_calibration_cache_e2e.py:55` asserts there is no recorder and must change.
+- Check every frame during capture instead of skipping 10 after a miss. There is time for it (see "Measured").
+- Enter board-only mode before recording starts. Today it is after, so the first frames still run the body tracker.
+- After Stop, wait for the aggregator to confirm the file is written, then start the job. Today they would race.
+- The solver starts from the detections. Annotated videos are drawn afterwards.
 
-Real-time runs at 27 to 30 fps when it tracks only the board, against 30 fps recorded, so few frames are
-skipped after the first second.
+## HTTP
 
-## The screen
+No new endpoint.
 
-| Part | Normally | During calibration |
-|---|---|---|
-| Sidebar | Cameras, calibration status, Start Recording | Board, views per camera, views per pair, floor, Finish, Cancel |
-| Top bar | Tabs and real-time buttons | One instruction, readable from across the room, and the time |
-| Videos | Video and tracking | Video, corner traces, that camera's progress. The two cameras being asked for are outlined |
-| 3D | Person | Estimated cameras, a dot for every single estimate, lines between cameras that share views, the board, the floor |
-
-Traces are teal where another camera saw the board too, and grey where only this camera did.
-
-| State | Sidebar buttons | Instruction |
-|---|---|---|
-| Capture | Finish, Cancel | what to do next |
-| Solving | Cancel | Solving |
-| Result | Done, Redo | Calibrated |
-| Result, a camera is short | Redo, Use anyway | Cam 4 needs more views |
-| Failed | Redo, Cancel | the reason |
-
-- The mode is on exactly while the server reports a calibration capture. A refresh or reconnect returns
-  to it.
-- Tabs, processing settings and Start Recording are not shown, so there is one way to stop.
-- Each video keeps its camera-settings gear, so exposure can be fixed on the spot.
-- Cancel keeps the videos. They appear in Playback as not calibrated. Nothing is deleted.
-- The board's square size can be corrected at any time. It only scales distances.
-- The server sends codes and camera IDs. The UI turns them into translated text.
-
-The viewer then has three modes. Only the first and last exist today:
-
-| Mode | On when | Videos | 3D | Data |
-|---|---|---|---|---|
-| Live | real-time runs | tracking overlay | tracked models, calibrated cameras | `frame` |
-| Calibration | a calibration capture is running, or a saved one is open in Playback | corner traces, current board | estimated cameras, dots, links, board, floor | `frame` and `calibration_capture` |
-| Playback | a recording is open | recorded overlay | saved reconstruction | saved files |
-
-Calibration mode has its own 3D layers. The layer choices made for the other modes come back afterwards.
-
-Calibration status, in the sidebar and as a strip over the 3D view when something is wrong: OK,
-Checking, Cameras moved, Cam 5 not calibrated, No calibration.
-
-## Counting
-
-- **View:** a synchronized frame in which a camera finds at least 6 board corners, the minimum for a pose.
-- **Shared:** at least one other camera has a view in the same frame.
-- **Counted:** shared, and the corners are on average more than 2% of the image diagonal away from every
-  view already counted for that camera. Holding still adds nothing.
-- **Pair count:** frames both cameras share where at least one of them counted a view.
-- **Linked:** a chain of pairs, each with at least 3 counted views, connects the camera to all the others.
-- **Enough:** 15 counted views per camera, and every camera linked.
-- **Floor:** the board lay still for one second. The latest time wins, so it can be laid again. Stillness
-  is judged from pixels in each camera, not from triangulated points, which are too noisy (#963). A floor
-  that puts any camera underground is refused (#862).
-- **Instruction:** floor first, then the camera with the fewest views together with the camera it already
-  shares most with. It changes only when that camera is done or another falls three behind.
-- **Finish:** automatic one second after everything is enough and the floor is set. By hand as soon as every
-  camera is linked. Without a floor, the calibration is saved without one and the result says so.
-
-The numbers 3, 2%, 15 and one second are starting values. Step 1 below fixes them on recorded data.
-
-## Live cameras in 3D
-
-1. **Lens:** remembered if known, otherwise solved in the background from the varied views so far, using
-   at most 25 views.
-2. **Board pose** per view: the existing `estimate_pose_points`.
-3. **Rig:** the existing `get_initial_extrinsics`, over counted views, at most four times a second. A
-   camera appears when it is linked.
-4. **Dots:** one position per camera per counted shared view.
-5. The estimate goes to the aggregator as a provisional calibration. Frames then carry `cameras` with
-   `match_kind: "estimated"`, and the board as its existing `charuco_board` model at full frame rate. The
-   calibration file is not touched.
-6. Until the floor is set, the scene is levelled by the cameras' average up direction.
-7. When solving finishes, cameras move to their solved positions, typically 2 to 10 cm, and turn green.
-
-**Remembered lens:** one record per camera ID and unrotated image size, holding focal length, distortion,
-up to 60 varied views, their recordings and dates. Each accepted calibration adds its views and solves
-again. If new views disagree by more than 5%, the app says the lens changed and starts that camera over.
-Camera IDs come from the USB path, so a camera on another port also starts over.
-
-## After the last view
-
-1. Stop recording. The capture worker writes its detections to the existing cache file.
-2. Detect the board in skipped frames only. During capture the camera nodes check every frame they get;
-   today they skip ten after losing the board. `video_node.py` already matches cached detections to recorded
-   frames; it has had nothing to read since #941 stopped creating the recorder.
-3. Solve lenses, then solve the rig with lenses held.
-4. Solve two halves to get the position spread.
-5. Save, switch the live calibration, show the result.
-6. Draw annotated videos afterwards, as their own task.
-
-Target: result within 10 s of a 15 s capture on this machine.
-
-## One recording, one stop
-
-- Core holds one `CaptureRecord`: kind, recording, start time, phase. `app_state` carries it, so every
-  window agrees on what is being recorded.
-- `POST /freemocap/capture/start` takes the kind. `POST /freemocap/capture/stop` finishes according to the
-  record, whichever button or route sent it. The four existing capture routes call the same functions.
-- Start Recording moves from SkellyCam's route to this one. The stop response must include the timing
-  summary that the completion dialog shows.
-- SkellyCam gains a generic "recording stopped" callback, so Core also finishes correctly when SkellyCam's
-  own route stops the cameras. SkellyCam learns nothing about calibration.
-- Board-only tracking belongs to the record. It ends when the record ends, including on errors. Real-time
-  settings changed during capture apply afterwards.
-- Calibrate opens the cameras and starts real-time when they are not running.
-
-## Message
-
-A new replace kind, `calibration_capture`. Sent on connect, four times a second while capturing, and on
-change afterwards. Every message is complete on its own.
-
-```
-kind: "calibration_capture", version: 0
-capture: null, or
-  recording_name, recording_path, started_at
-  phase: capturing | solving | complete | failed | cancelled
-  board: {squares_x, squares_y, square_length_mm, chosen_by: auto | user}
-  views_needed
-  cameras: [{id, index, image_size, views, lens: remembered | solving | changed, placed,
-             trace:     {columns: [x, y, shared], dtype, data}, oldest first
-             estimates: {columns: [x, y, z], dtype, data}}]
-  pairs: [{camera_ids, views}]
-  floor: missing | set
-  next_action: {code: lay_floor | show_pair | done, camera_ids}
-  result: null, or {calibration_path, position_spread_mm, short_camera_ids, floor_problem}
-  problem: null, or text
-```
-
-Trace points within 3 px of each other are merged. The recordings above then need 19 to 30 KB per message,
-about 0.1 MB/s, under 2% of the frame stream.
-
-## Where the code goes
-
-| Piece | Place |
+| Route | Change |
 |---|---|
-| Board detection and board choice | SkellyTracker, unchanged |
-| Recording-stopped callback | SkellyCam |
-| Counting, floor, instruction, lens, rig | `core/tasks/calibration/live_capture/`: pure, no I/O, no clock |
-| Remembered lenses | `core/tasks/calibration/shared/lens_memory.py` |
-| Capture worker | `core/pipeline/realtime/calibration_capture_node.py`, replaces `charuco_recorder_node.py` |
-| Capture record and routes | `app/freemocap_application.py`, `api/http/capture/` |
-| Message | `core/streaming/message_model.py`, `packages/freemocap-client` |
-| Sidebar, instruction, traces, 3D layers | `freemocap-ui/src/components/calibration-mode/` |
+| `POST /freemocap/capture/calibration/start` | 409 without a live pipeline. Order: board-only mode, start signal, record |
+| `POST /freemocap/capture/calibration/stop` | waits for the detections file before launching the job |
+| `POST /freemocap/realtime/apply` | 409 during a capture, so settings cannot turn body tracking back on |
+| `GET /freemocap/calibration/content`, `/most-recent` | metadata gains reprojection error per camera |
+| `POST /skellycam/camera/group/all/record/stop` | unchanged, but the main record button calls it and Core never hears |
 
-Traces use the existing per-camera overlay worker (`offscreen-renderer.worker.ts`, `OverlayManager`). It
-keeps one trace picture per camera, redraws it only when a message arrives, and lays it under the current
-frame's points. The capture worker starts with the pipeline and idles, because starting a process takes
-several seconds on Windows.
+The last row is the two-stop-button crash. The server does not know what kind of recording is running:
+`FreemocapApplication` gets `capture: {kind, recording, started_at} | None`, set in `start_recording_all`.
+To also catch SkellyCam's own route, `CameraBackendManager.stop_recording_all_groups` calls an optional
+"recording stopped" callback. That is a SkellyCam change of a few lines and needs its own yes.
+
+## WebSocket
+
+**`frame`** gains one optional field, complete in every message, present only during a capture:
+
+```
+calibration_capture:
+  cameras: [{id, shared_frames, views, placed, error_px,        median over all counted views
+             trace: {cell_px: 6, columns, rows, bits},          one bit per cell, 3.2 KB at 1280x720
+             positions: float32 xyz}]                           one per counted view: the cloud
+  pairs:   [{camera_ids, views}]
+  problem: text or null
+```
+
+About 16 KB per frame for four cameras, constant except for the cloud. A board-only frame is 58 to 93 KB now.
+It goes in the frame rather than a new message kind because it describes that frame, needs no second sender or
+retained copy, and a refresh recovers from the next frame.
+
+**`app_state`** gains `capture: {kind, recording_name, recording_path, started_at} | null`.
+
+**`progress`** is unchanged and already reports the calibration job.
+
+## Client
+
+| File | Change |
+|---|---|
+| `message-contract.ts:235,281`, `TransportService.ts:216` | the two fields; `subscribeToCalibrationCapture`, like diagnostics |
+| `recording-slice.ts:210`, `calibration-slice.ts:161` | what is recording comes from `app_state.capture`, not from which button this window pressed |
+| `SidePanelContent.tsx:190` | during a capture, one panel: views and error per camera, views per pair, Stop |
+| `canvas-manager.ts`, `offscreen-renderer.worker.ts:69` | new `trace` message per camera; the worker keeps it as one small bitmap under the current corners |
+| `ThreeJsCanvas.tsx`, `MocapCameraRenderer.tsx:105` | draw `frame.cameras` when `estimated`. Today 3D draws only the calibration file: `camerasReceived` fills a Redux slice nothing reads |
+| 3D cloud | points from `positions` |
+
+`frame.diagnostics.reprojection` already reaches the client every frame (`ServerContextProvider.tsx:110`) and no
+screen reads it.
+
+## Start to finish
+
+1. Calibrate: start real-time if needed, `capture/calibration/start`.
+2. Every frame: camera nodes, aggregator, `frame` with `calibration_capture`.
+3. Stop: SkellyCam finishes the videos. The aggregator writes the detections, drops the estimate and reloads the
+   calibration file. Body tracking resumes.
+4. Job: detect the missed frames, start from the live cameras, bundle adjust, score, save.
+5. The aggregator's one-second file check loads the result, as today.
+
+## The reprojection error the app reports
+
+`iterative_bundle_adjustment` returns the error of the corners it sampled, not of the recording
+(`bundle_adjust.py:216,243`). `resample_points` (`freemocap_anipose.py:81`) fills that sample with the corners
+seen by the most cameras first. Over the 25 saved 5×3 calibrations on this machine:
+
+- Reported error: median 0.49 px. Same solver, every corner two or more cameras saw: 90th percentile 2.2 px
+  (median recording), above 5 px in 7 recordings, 6 of which report under 1 px.
+- In 12, at least 95% of the corners in the final solve were seen by every camera. Views between only some
+  cameras, which pair counts would ask the user for, were left out.
+- Dec 18 16:14: the file says 0.24 px. Scored on its whole recording, the four cameras are at 4.6, 14.0, 7.0 and
+  0.7 px. On the counted views, a fresh run of the solver is at 14.7 px and the live estimate at 1.4.
+- Part of the leftover is motion, most likely because the cameras do not expose at the same instant. Error rises
+  from 0.3 px with the board still to 3 px when it moves more than 16 px per frame.
+
+Change now: compute the reported error on every corner, per camera, and save it with the calibration.
+
+Not solved: which corners the solver should get. Spreading the sample evenly over board positions was better in
+8 of 25 recordings, worse in 3 (held-out 90th percentile, 10% margin). Dropping fast frames did not help in the 7
+tried. This needs work on saved recordings before live counts mean what they say.
+
+## Measured
+
+The real `RealtimePipeline`, with its worker processes, shared memory and pub/sub, fed two recordings (Dec 18 and
+Dec 22, four 1280×720 cameras) at 30 fps: two runs unchanged, five with the live calibration in the aggregator.
+Detection was timed separately, four trackers in parallel. Milliseconds per frame, in processing order:
+
+| | Median | 99% | Max |
+|---|---|---|---|
+| Board detection per image, board visible | 10 to 13 | 15 to 18 | 24 |
+| Board detection per image, no board | 9 to 13 | 14 to 17 | 23 |
+| Live calibration, all of it | 0.4 | 9 | 13.5 |
+| counting and poses | 0.2 | 3 | 6 |
+| placing cameras, only on counted frames (1 in 5) | 2.8 | 8 | 9 |
+| Everything the aggregator does, live calibration included | 6 to 7 | 16 to 19 | 22 |
+| Rebuilding the static half of the message when cameras move | 1.4 | | 2.5 |
+| Lens solve, background thread, not per frame | 60 to 190 | 1500 | 1530 |
+
+| | Unchanged | With live calibration |
+|---|---|---|
+| Output rate | 29.3 to 29.5 fps | 29.3 to 29.7 fps |
+| Frames processed | 97.5 to 98.0% | 97.5 to 98.6% |
+| Frames with the board checked, per camera | 65 to 96% | 98 to 99% |
+| Frame written to result received, median | 35 to 36 ms | 36 to 38 ms |
+
+- Both versions pause once, for 0.2 to 0.4 s, around the first board triangulation. The table leaves it out.
+- All four cameras were placed 5 to 6 s into both recordings.
+- Live error per camera at the end: 0.6 to 3.5 px (Dec 18), 0.8 to 1.3 px (Dec 22), over five runs. Replayed on four recordings,
+  `calibrateCamera` ends at 1.2 to 1.5 px and today's `initCameraMatrix2D` at 1.8 to 2.6.
+- Array placement equals `robust_average_transforms` to 1e-15. With 8 and 12 synthetic cameras, a counted frame
+  takes 11 and 18 ms at 99%.
+- Detecting ten missed frames per camera after Stop: 0.8 s for all four.
+- An earlier note said 16 to 126 ms to place cameras. That was `get_initial_extrinsics` run from scratch over every
+  frame of a finished recording, in Python loops. It is not a per-frame cost.
+
+Not measured: real cameras, JPEG encoding in the same run, drawing traces, a slower computer.
 
 ## Build order
 
-Each step lands on its own.
+| Step | Done when |
+|---|---|
+| 1. Report error on every corner, per camera | saved calibrations carry it; the Dec 18 file no longer reads 0.24 px |
+| 2. Server knows what is recording; detections kept and reused | any stop ends a calibration as a calibration, also after a refresh; no recorded frame lacks a detection |
+| 3. Live estimate in the aggregator, `calibration_capture` in the frame | same rates as above with real cameras |
+| 4. Sidebar, traces, cameras and cloud in 3D | works through refresh, reconnect and server restart |
+| 5. Which corners the solver uses | held-out error lower on the saved recordings, worse on none |
 
-| Step | What | Done when |
-|---|---|---|
-| 0. Stop the crashes | Capture record and single stop. Blank window in Playback. Calibrating in Playback no longer replaces the live calibration | Every stop path finishes a calibration correctly, including after a refresh and a server restart |
-| 1. Engine on saved recordings | Counting, floor, instruction, lens memory, live rig, lens-held solve, position spread, and a replay command | Two halves agree better than with today's solver on every reference recording, and the starting numbers above are fixed |
-| 2. Live capture | Capture worker, reused detections, faster finish | Result within 10 s. No recorded frame lacks a detection result, and live corners agree with the same frames detected from video to a fraction of a pixel |
-| 3. Calibration mode | Message, sidebar, instruction, traces, 3D layers | The mock-up's flow works with real cameras, and survives refresh, reconnect and restart mid-capture |
-| 4. Fit check | Status and strip | No false "Cameras moved" on fresh calibrations; catches a moved and a rotated camera |
-| 5. Playback | The same view from a saved capture, a calibration card per recording, calibrations listed as calibrations | An old recording can be reviewed and recalibrated without touching the live calibration |
+Steps 1 and 5 need no cameras. The engine is tested by replaying saved corner arrays with fixed expected counts
+and errors; steps 2 and 3 with `MockCameraGroup` driving the real pipeline.
 
-Step 1 is the one that decides quality, and it needs no cameras or UI. Step 4 needs step 1's replay:
-today's check failed 5 of 6 brand-new calibrations.
+Open pull request #998 (254 files) edits `camera_node.py`, `realtime_pipeline.py`, `message_model.py` and
+`TransportService.ts`, includes #992's button fix and a blank-window fix, and moves to OpenCV 5.1, which its author
+says corrects ChArUco corners by half a pixel. Steps 2 to 4 start after it, or it rebases onto them.
 
-Open pull requests #991 and #992 change the same UI files as steps 0 and 3.
+## Not covered
 
-## Tests
-
-- **Replay:** the engine runs on recorded corner detections with fixed expected counts, floor frame and
-  camera positions. Same input, same output, no clock.
-- **Contract:** message round trip in Python and TypeScript, and an unknown phase or code is ignored safely.
-- **Control path:** wrong stop, double start, refresh, server restart and late responses during capture,
-  following "Client recovery and stable controls" in [message-protocol.md](../03-transport/message-protocol.md).
-- **By hand:** one person, real cameras, reading the instruction from where they stand.
-
-## Left out
-
-Background calibration, adding views to a finished capture, new board presets, other solvers.
-
-## Open
-
-- Autofocus cameras change their lens. Turn autofocus off during capture, or only warn?
-- Was the live recorder turned off on purpose in #941? No reason is recorded.
+- The check that a loaded calibration still fits. It is the existing geometry matcher and needs its own tuning.
+- Automatic stopping.
+- `freemocap-ui/prototypes/calibration-mode` predates these decisions: it stops by itself and shows position
+  numbers.

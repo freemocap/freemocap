@@ -150,78 +150,130 @@ screen reads it.
 4. Job: detect the missed frames, start from the live cameras, bundle adjust, score, save.
 5. The aggregator's one-second file check loads the result, as today.
 
-## The reprojection error the app reports
+## The solver bug
 
-`iterative_bundle_adjustment` returns the error of the corners it sampled, not of the recording
-(`bundle_adjust.py:216,243`). `resample_points` (`freemocap_anipose.py:81`) fills that sample with the corners
-seen by the most cameras first. Over the 25 saved 5×3 calibrations on this machine:
+In the code today, not in old files. Shown on the reference recordings with `run_anipose_calibration` unchanged.
 
-- Reported error: median 0.49 px. Same solver, every corner two or more cameras saw: 90th percentile 2.2 px
-  (median recording), above 5 px in 7 recordings, 6 of which report under 1 px.
-- In 12, at least 95% of the corners in the final solve were seen by every camera. Views between only some
-  cameras, which pair counts would ask the user for, were left out.
-- Dec 18 16:14: the file says 0.24 px. Scored on its whole recording, the four cameras are at 4.6, 14.0, 7.0 and
-  0.7 px. On the counted views, a fresh run of the solver is at 14.7 px and the live estimate at 1.4.
-- Part of the leftover is motion, most likely because the cameras do not expose at the same instant. Error rises
-  from 0.3 px with the board still to 3 px when it moves more than 16 px per frame.
+- `resample_points` (`freemocap_anipose.py:81`) hands the solver up to 1000 corners per camera pair and takes the
+  corners most cameras saw first. Once all cameras together have seen about 1000, corners that only some cameras
+  saw are never used, and the cameras come out wrong. The rule came with aniposelib.
+- `iterative_bundle_adjustment` returns the error of that sample (`bundle_adjust.py:243`), so the number stays low.
+- `n_observations_used` is frames times cameras and `n_observations_rejected` is always 0
+  (`run_anipose_calibration.py:126`).
+- The board distances in the calibration log ignore lens distortion (`compare_calibrations.py:77`): on
+  `freemocap_sample_data` it says 24% are within 1 mm. With the distortion removed it is 77%.
 
-Change now: compute the reported error on every corner, per camera, and save it with the calibration.
+`freemocap_sample_data`, then the same recording with one of its frames repeated, as when the board lies still in
+view of all three cameras. Error in px over every corner of the original recording: median / median of the worst
+camera / 90th percentile. Ranges are two or three runs.
 
-Not solved: which corners the solver should get. Spreading the sample evenly over board positions was better in
-8 of 25 recordings, worse in 3 (held-out 90th percentile, 10% margin). Dropping fast frames did not help in the 7
-tried. This needs work on saved recordings before live counts mean what they say.
+| Held still | Today says | Today | Step 1 | Step 5, throwaway |
+|---|---|---|---|---|
+| no | 0.38 | 0.36 / 0.4 / 1.1 | 0.32 / 0.4 / 1.1 | 0.33 / 0.4 / 1.1 |
+| 1 s | 0.32 | 2.3 / 2.6 / 5.7 | 0.5 / 0.7 / 1.4 to 1.7 | 0.35 / 0.4 / 1.1 |
+| 3 s | 0.28 | 1.5 / 4.1 / 8 to 9 | 0.6 to 1.1 / 0.7 to 1.5 / 2 to 6 | 0.37 / 0.4 / 1.2 |
+| 10 s | 0.24 | 5.7 / 13.4 / 21 | 1.3 to 1.5 / 1.6 to 2.2 / 4 to 8 | 1.3 / 2.7 / 6.4, not converged |
+
+**Step 1** gives every corner a camera pair shares the same chance to be drawn: `resample_points` alone changes. The
+reference recordings as they are hold 123 and 671 corners that all three cameras saw. That is why no test failed.
+
+The owner's 25 saved calibrations and the two reference recordings, geometric means in px:
+
+| | Recordings | Median, today to step 1 | Worst camera | 90th percentile |
+|---|---|---|---|---|
+| Final solve got almost only corners every camera saw | 12 | 0.60 to 0.47 | 0.96 to 0.64 | 3.5 to 2.3 |
+| The others | 15 | 0.47 to 0.46 | 0.58 to 0.55 | 2.0 to 2.1 |
+
+- Dec 18 16:14 says 0.24 px. Its worst camera is at 12.4 px; with step 1, 0.84.
+- Dec 19 16:36 says 0.12 px and its median is 0.24, but one corner in ten is off by more than 7.5 px; with
+  step 1, 2.8. A still board hides this from the median, so the 90th percentile is saved with it.
+- On half-second blocks the solver never saw, step 1 is also ahead: median 0.59 to 0.56, worst camera 0.85 to 0.77.
+
+**What step 1 leaves.** The final solve drops corners above the 75th percentile of the worst pair, or 1 px if that is
+larger. When a still board makes up more than three quarters of what the camera pairs share, the rest is dropped.
+
+**Step 5** has no sample and no such cut. The corners sit exactly on the rigid board, every detection counts, and
+outliers weigh less. Over the 27 recordings the 90th percentile is better than today in 14 and worse in 1. Not ready: in
+two cases (10 s still; a recording with the board in one place throughout) it did not converge, and it takes 13 s
+against 7. It touches none of the files in pull request #998, so it can follow step 1 directly.
+
+Part of the leftover error is motion, most likely because the cameras do not expose at the same instant: 0.3 px with
+the board still, 3 px when it moves more than 16 px per frame.
 
 ## Measured
 
-The real `RealtimePipeline`, with its worker processes, shared memory and pub/sub, fed two recordings (Dec 18 and
-Dec 22, four 1280×720 cameras) at 30 fps: two runs unchanged, five with the live calibration in the aggregator.
-Detection was timed separately, four trackers in parallel. Milliseconds per frame, in processing order:
+`freemocap_sample_data` (three 720×1280 cameras, 1,108 frames at 30 fps: 11 s of board, then a person) played from a
+separate process into shared memory, through the real camera workers, aggregator and WebSocket server, to a client
+process on a real socket. This includes the JPEG of every camera image. Two or more runs each, on a desktop in use.
+
+| | Unchanged app | With live calibration |
+|---|---|---|
+| Frames that reach the client | 24.3 to 24.5 fps, 81 to 82% | 23.4 to 26.3 fps, 78 to 88% |
+| Same, once the main process waits for the result (next section) | 29.6 to 29.8 fps, 99% | 29.6 fps, 99% |
+| Frame written to decoded in the client, median, once it waits | 29 to 31 ms | 39 to 41 ms |
+
+Milliseconds per frame with live calibration, in processing order. Each block runs in its own process.
 
 | | Median | 99% | Max |
 |---|---|---|---|
-| Board detection per image, board visible | 10 to 13 | 15 to 18 | 24 |
-| Board detection per image, no board | 9 to 13 | 14 to 17 | 23 |
-| Live calibration, all of it | 0.4 | 9 | 13.5 |
-| counting and poses | 0.2 | 3 | 6 |
-| placing cameras, only on counted frames (1 in 5) | 2.8 | 8 | 9 |
-| Everything the aggregator does, live calibration included | 6 to 7 | 16 to 19 | 22 |
-| Rebuilding the static half of the message when cameras move | 1.4 | | 2.5 |
+| Camera: board detection, board visible | 12.6 | 18 | 19 |
+| Camera: board detection, no board | 9.7 | 21 | 37 |
+| Aggregator: live calibration, all of it | 0.2 | 7 to 9 | 21 |
+| Aggregator: everything | 2 to 4 | 14 to 21 | 24 |
+| Main: JPEG of all three images | 5 to 6 | 9 to 12 | 26 |
+| Main: compose the message | 0.8 | 2 | 6 |
+| Main: encode it | 1.2 | 3 | |
+| Main: send it | 0.2 | 0.6 | 4 |
 | Lens solve, background thread, not per frame | 60 to 190 | 1500 | 1530 |
 
-| | Unchanged | With live calibration |
-|---|---|---|
-| Output rate | 29.3 to 29.5 fps | 29.3 to 29.7 fps |
-| Frames processed | 97.5 to 98.0% | 97.5 to 98.6% |
-| Frames with the board checked, per camera | 65 to 96% | 98 to 99% |
-| Frame written to result received, median | 35 to 36 ms | 36 to 38 ms |
+- The table leaves out two pauses that both versions have once per run: about 0.2 s at the first board triangulation,
+  and one message that takes 130 to 170 ms to encode.
+- All three cameras are placed 2.5 s after the board first appears. The live error per camera ends at 0.6 to 1.9 px,
+  from 21, 35 and 50 counted views. The solver afterwards reaches 0.3 to 0.4.
+- Two of the owner's recordings with four 1280×720 cameras, without the main process: 29.3 to 29.7 fps with and
+  without live calibration; the aggregator needs 6 to 7 ms, 16 to 19 at 99%.
+- With 8 and 12 synthetic cameras, a counted frame takes 11 and 18 ms at 99%.
+- Array placement equals `robust_average_transforms` to 1e-15.
+- Detecting ten missed frames per camera after Stop: 0.8 s for four cameras.
 
-- Both versions pause once, for 0.2 to 0.4 s, around the first board triangulation. The table leaves it out.
-- All four cameras were placed 5 to 6 s into both recordings.
-- Live error per camera at the end: 0.6 to 3.5 px (Dec 18), 0.8 to 1.3 px (Dec 22), over five runs. Replayed on four recordings,
-  `calibrateCamera` ends at 1.2 to 1.5 px and today's `initCameraMatrix2D` at 1.8 to 2.6.
-- Array placement equals `robust_average_transforms` to 1e-15. With 8 and 12 synthetic cameras, a counted frame
-  takes 11 and 18 ms at 99%.
-- Detecting ten missed frames per camera after Stop: 0.8 s for all four.
-- An earlier note said 16 to 126 ms to place cameras. That was `get_initial_extrinsics` run from scratch over every
-  frame of a finished recording, in Python loops. It is not a per-frame cost.
+Not measured: drawing the traces, a slower computer.
 
-Not measured: real cameras, JPEG encoding in the same run, drawing traces, a slower computer.
+## Found on the way: the live view loses one frame in five
+
+This is in the app today, with or without calibration. The aggregator sets `result_ready_event`
+(`realtime_aggregator_node.py:1110`) before the queue has carried its result to the main process.
+`wait_for_result_ready` (`realtime_pipeline.py:496`) wakes, finds nothing, and `FrameRelay.run` sleeps 10 ms
+(`frame_relay.py:63`; 16 on Windows). Until the result is picked up, the aggregator does not request the next frame
+(`:661`).
+
+Waiting for the result instead of the event gives the second row of the table above, and halves the delay from frame to
+client, from 58 to 30 ms. The owner's own logs of Dec 22 and 23 show 16 to 23 fps delivered with tracking on and 30
+with the cameras alone. A fix of its own; step 3 needs it to hold 30 fps.
 
 ## Build order
 
 | Step | Done when |
 |---|---|
-| 1. Report error on every corner, per camera | saved calibrations carry it; the Dec 18 file no longer reads 0.24 px |
+| 1. Solver gets every pair's corners; error on every corner, per camera. [Plan](calibration-step-1-plan.md) | the still-board test passes; saved calibrations carry the errors |
 | 2. Server knows what is recording; detections kept and reused | any stop ends a calibration as a calibration, also after a refresh; no recorded frame lacks a detection |
-| 3. Live estimate in the aggregator, `calibration_capture` in the frame | same rates as above with real cameras |
+| 3. Live estimate in the aggregator, `calibration_capture` in the frame | 29 fps or more on `freemocap_sample_data`, measured as above |
 | 4. Sidebar, traces, cameras and cloud in 3D | works through refresh, reconnect and server restart |
-| 5. Which corners the solver uses | held-out error lower on the saved recordings, worse on none |
+| 5. Solver without a sample | error lower on the saved recordings, worse on none, still board or not |
 
-Steps 1 and 5 need no cameras. The engine is tested by replaying saved corner arrays with fixed expected counts
-and errors; steps 2 and 3 with `MockCameraGroup` driving the real pipeline.
+No step needs live cameras. The engine is tested by replaying saved corner arrays with fixed expected counts and
+errors; steps 2 and 3 with `MockCameraGroup` playing the reference recordings through the real pipeline.
 
-Open pull request #998 (254 files) edits `camera_node.py`, `realtime_pipeline.py`, `message_model.py` and
-`TransportService.ts`, includes #992's button fix and a blank-window fix, and moves to OpenCV 5.1, which its author
+**Overlap with pull request #998** (open, 254 files): 17 of the files this design touches.
+
+- Step 1: none.
+- Step 2: `camera_node.py`, `camera_node_config.py`, `realtime_pipeline.py`, `pubsub_topics.py`,
+  `freemocap_application.py`, `message_model.py`, `message-contract.ts`, `recording-slice.ts`, `calibration-slice.ts`,
+  `RecordingControlPanel.tsx`, `useMenuActions.ts`.
+- Step 3: `TransportService.ts`, `websocket_server.py`, `charuco_board_ops.py`.
+- Step 4: `en-english.json`; and `openapi.json` and `schema.ts`, both generated.
+
+Most of its edits there add lines. Two meet ours: the stop button (it hides the main button per window, we let the
+server say what is recording) and the detection block in `camera_node.py`. It also moves to OpenCV 5.1, which its author
 says corrects ChArUco corners by half a pixel. Steps 2 to 4 start after it, or it rebases onto them.
 
 ## Not covered

@@ -14,38 +14,12 @@ from pydantic import BaseModel, ConfigDict
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
 from freemocap.core.tasks.calibration.shared.calibration_result import CalibrationResult
 from freemocap.core.tasks.calibration.charuco_board.charuco_corners import CharucoCornersObservation
+from freemocap.core.tasks.triangulation.helpers.triangulation_config import TriangulationConfig
+from freemocap.core.tasks.triangulation.triangulator import Triangulator
 from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
 from skellycam.core.types.type_overloads import CameraIdString, CameraIndexInt
 
 logger = logging.getLogger(__name__)
-
-
-def _triangulate_point_dlt(
-    pixel_observations: list[tuple[NDArray[np.float64], NDArray[np.float64]]],
-) -> NDArray[np.float64] | None:
-    """Triangulate a single 3D point from 2D observations via DLT.
-
-    Args:
-        pixel_observations: List of (pixel_xy, projection_matrix_3x4) tuples.
-
-    Returns:
-        (3,) 3D point, or None if degenerate.
-    """
-    n_views = len(pixel_observations)
-    if n_views < 2:
-        return None
-
-    A = np.zeros((n_views * 2, 4), dtype=np.float64)
-    for vi, (px, P) in enumerate(pixel_observations):
-        x, y = px
-        A[vi * 2] = x * P[2] - P[0]
-        A[vi * 2 + 1] = y * P[2] - P[1]
-
-    _, _, vh = np.linalg.svd(A, full_matrices=False)
-    pt_h = vh[-1]
-    if abs(pt_h[3]) < 1e-10:
-        return None
-    return pt_h[:3] / pt_h[3]
 
 
 def _get_adjacent_corner_pairs(
@@ -74,80 +48,27 @@ def _get_adjacent_corner_pairs(
     return horizontal, vertical
 
 
-def _triangulate_board_frame(
-    *,
-    cameras: list[CameraModel],
-    frame_observations: dict[str, CharucoCornersObservation],
-    n_corners: int,
-) -> NDArray[np.float64]:
-    """Triangulate all board corners for a single frame.
-
-    Returns:
-        (n_corners, 3) array with NaN for corners that couldn't be triangulated.
-    """
-    cam_by_name = {cam.id: cam for cam in cameras}
-    result = np.full((n_corners, 3), np.nan, dtype=np.float64)
-
-    for corner_id in range(n_corners):
-        observations: list[tuple[NDArray[np.float64], NDArray[np.float64]]] = []
-
-        for cam_name, obs in frame_observations.items():
-            cam = cam_by_name.get(cam_name)
-            if cam is None:
-                continue
-            for c in obs.corners:
-                if c.corner_id == corner_id:
-                    observations.append((c.pixel_xy, cam.projection_matrix))
-                    break
-
-        pt = _triangulate_point_dlt(observations)
-        if pt is not None:
-            result[corner_id] = pt
-
-    return result
-
-
 def _compute_board_distance_errors(
     *,
     cameras: list[CameraModel],
     board: CharucoBoardDefinition,
     all_observations: list[CharucoCornersObservation],
 ) -> NDArray[np.float64]:
-    """Compute per-pair distance errors across all frames.
-
-    For each frame, triangulates board corners and measures distances
-    between adjacent corners. Returns the signed errors (measured - expected)
-    for all valid pairs across all frames.
-    """
-    horizontal_pairs, vertical_pairs = _get_adjacent_corner_pairs(board=board)
-    all_pairs = horizontal_pairs + vertical_pairs
-    expected_distance = board.square_length_mm
-
-    # Group observations by frame
-    frame_groups: dict[int, dict[str, CharucoCornersObservation]] = {}
+    """Measured minus expected distance (mm) between neighbouring corners, over every frame."""
+    camera_rows = {camera.id: row for row, camera in enumerate(cameras)}
+    frame_rows = {frame: row for row, frame in enumerate(sorted({obs.frame_index for obs in all_observations}))}
+    pixels = np.full((len(cameras), len(frame_rows), board.n_corners, 2), np.nan)
     for obs in all_observations:
-        if obs.frame_index not in frame_groups:
-            frame_groups[obs.frame_index] = {}
-        frame_groups[obs.frame_index][obs.camera_name] = obs
+        for corner in obs.corners:
+            pixels[camera_rows[obs.camera_name], frame_rows[obs.frame_index], corner.corner_id] = corner.pixel_xy
 
-    all_errors: list[float] = []
-
-    for frame_idx in sorted(frame_groups.keys()):
-        corners_3d = _triangulate_board_frame(
-            cameras=cameras,
-            frame_observations=frame_groups[frame_idx],
-            n_corners=board.n_corners,
-        )
-
-        for idx_a, idx_b in all_pairs:
-            pt_a = corners_3d[idx_a]
-            pt_b = corners_3d[idx_b]
-            if np.isnan(pt_a).any() or np.isnan(pt_b).any():
-                continue
-            measured = float(np.linalg.norm(pt_b - pt_a))
-            all_errors.append(measured - expected_distance)
-
-    return np.array(all_errors, dtype=np.float64)
+    points = Triangulator(cameras=cameras).triangulate(
+        data2d=pixels, config=TriangulationConfig(use_outlier_rejection=False),
+    ).points_3d
+    horizontal_pairs, vertical_pairs = _get_adjacent_corner_pairs(board=board)
+    first, second = np.array(horizontal_pairs + vertical_pairs).T
+    errors = np.linalg.norm(points[:, first] - points[:, second], axis=-1) - board.square_length_mm
+    return errors[np.isfinite(errors)]
 
 
 class PerCameraHealth(BaseModel):

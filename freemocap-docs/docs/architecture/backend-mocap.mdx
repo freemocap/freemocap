@@ -23,7 +23,7 @@ In realtime mode (`use_centralized_inference=True`, default), `CameraNode`s run 
 `Triangulator` is a vectorized Direct Linear Transform (DLT) implementation with no runtime Anipose dependency:
 
 1. **Precomputation:** extracts camera matrices, distortion coefficients, and projection matrices once from `CalibrationResult`.
-2. **Undistortion:** corrects 2D image coordinates using each camera's intrinsics and distortion coefficients.
+2. **Undistortion:** corrects 2D image coordinates using each camera's intrinsics and distortion coefficients (`CameraIntrinsics.directions`). A pixel past the point where the lens model ends counts as not seen by that camera.
 3. **DLT:** triangulates 3D coordinates from 2+ camera views.
 4. **Subset-ensemble outlier rejection:** evaluates camera subsets in batched SVD calls (`O(combinations)`, not `O(points * combinations)`), rejecting points whose reprojection error exceeds the configured threshold across subsets.
 

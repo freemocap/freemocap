@@ -2,9 +2,9 @@
 
 2026-12-25: [live calibration capture](04-ui/calibration-mode.md) puts view counting, corner traces and
 live camera estimates in the real-time aggregator, reuses live board detections, and reports reprojection
-error on every corner. Design with measurements on the reference recordings; nothing is implemented. The
-[plan for step 1](04-ui/calibration-step-1-plan.md) fixes a solver bug: a board held still in view of every
-camera pushes all other views out of the solve.
+error on every corner. [Step 1](04-ui/calibration-step-1-plan.md) is built: it fixes a solver bug in which a board
+held still in view of every camera pushed all other views out of the solve. The rest is design, with
+measurements on the reference recordings.
 
 2026-10-31: [recording API organization and terminology cleanup](03-transport/recording-api-and-terminology-plan.md)
 maps the agreed recording-resource direction to existing handlers, UI callers,

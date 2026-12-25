@@ -1,6 +1,6 @@
 # Live calibration capture
 
-2026-12-25. Design; nothing here is built. Branch `jon/calibration-ui-redesign`, line numbers at 4c0a8bbb.
+2026-12-25. Step 1 is built; the rest is design. Branch `jon/calibration-ui-redesign`, line numbers at 4c0a8bbb.
 Timings come from throwaway spikes on this machine (i9-12900KF, 24 threads); see "Measured".
 
 ## Owner decisions
@@ -141,6 +141,9 @@ retained copy, and a refresh recovers from the next frame.
 `frame.diagnostics.reprojection` already reaches the client every frame (`ServerContextProvider.tsx:110`) and no
 screen reads it.
 
+The camera with the highest error is not always the wrong one: turning the third camera of `freemocap_sample_data` by
+0.5° leaves it at 3.8 px and puts the second at 4.6. Show the numbers; do not name a bad camera.
+
 ## Start to finish
 
 1. Calibrate: start real-time if needed, `capture/calibration/start`.
@@ -152,7 +155,8 @@ screen reads it.
 
 ## The solver bug
 
-In the code today, not in old files. Shown on the reference recordings with `run_anipose_calibration` unchanged.
+Fixed on this branch by step 1. It was in the code, not in old files: shown on the reference recordings with
+`run_anipose_calibration` unchanged. "Today" below is the code before step 1.
 
 - `resample_points` (`freemocap_anipose.py:81`) hands the solver up to 1000 corners per camera pair and takes the
   corners most cameras saw first. Once all cameras together have seen about 1000, corners that only some cameras
@@ -184,7 +188,7 @@ The owner's 25 saved calibrations and the two reference recordings, geometric me
 | Final solve got almost only corners every camera saw | 12 | 0.60 to 0.47 | 0.96 to 0.64 | 3.5 to 2.3 |
 | The others | 15 | 0.47 to 0.46 | 0.58 to 0.55 | 2.0 to 2.1 |
 
-- Dec 18 16:14 says 0.24 px. Its worst camera is at 12.4 px; with step 1, 0.84.
+- Dec 18 16:14 says 0.24 px while its worst camera is at 12.4. With step 1 it says 0.56 px, and its worst camera is at 0.8.
 - Dec 19 16:36 says 0.12 px and its median is 0.24, but one corner in ten is off by more than 7.5 px; with
   step 1, 2.8. A still board hides this from the median, so the 90th percentile is saved with it.
 - On half-second blocks the solver never saw, step 1 is also ahead: median 0.59 to 0.56, worst camera 0.85 to 0.77.
@@ -254,7 +258,7 @@ with the cameras alone. A fix of its own; step 3 needs it to hold 30 fps.
 
 | Step | Done when |
 |---|---|
-| 1. Solver gets every pair's corners; error on every corner, per camera. [Plan](calibration-step-1-plan.md) | the still-board test passes; saved calibrations carry the errors |
+| 1. Solver gets every pair's corners; error on every corner, per camera. [Plan](calibration-step-1-plan.md) | built: the still-board test passes and saved calibrations carry the errors |
 | 2. Server knows what is recording; detections kept and reused | any stop ends a calibration as a calibration, also after a refresh; no recorded frame lacks a detection |
 | 3. Live estimate in the aggregator, `calibration_capture` in the frame | 29 fps or more on `freemocap_sample_data`, measured as above |
 | 4. Sidebar, traces, cameras and cloud in 3D | works through refresh, reconnect and server restart |

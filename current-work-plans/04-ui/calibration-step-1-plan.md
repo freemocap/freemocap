@@ -1,7 +1,8 @@
 # Calibration step 1: build plan
 
-2026-12-25. Not started. Every code block below was run in a throwaway copy of 4c0a8bbb: the new tests fail before their
-change and pass after it, and the 158 calibration tests around them pass.
+2026-12-25. Built the same day in 6a26c714, 33b85854 and f89b21c2, each test failing first. A review then added an
+error that names a camera sharing no corner with any other, fast tests that pull requests run, and a reported-error
+test that no longer depends on the random seed.
 
 **Goal:** the solver gets the corners of every camera pair, and the error saved with a calibration is the error of the
 whole recording, per camera.
@@ -49,7 +50,7 @@ Known limit: the longer the board is held still, the less this helps. At 3 s one
   test module `recording`, `frames_ending_with_a_still_board`, `solved_with_still_board`, `calibrate`, `corner_pixels`,
   `errors_px`.
 
-- [ ] **Write the failing test**
+- [x] **Write the failing test**
 
 ```python
 """The solver must fit the whole recording, and the error it reports must be the whole recording's."""
@@ -166,7 +167,7 @@ def test_holding_the_board_still_does_not_spoil_the_cameras(recording, solved_wi
     assert np.nanmedian(errors, axis=1).max() < 1.0
 ```
 
-- [ ] **Run it**
+- [x] **Run it**
 
 ```bash
 $PY -B -m pytest freemocap/tests/reference_recordings/test_calibration_accuracy.py -q
@@ -175,7 +176,7 @@ $PY -B -m pytest freemocap/tests/reference_recordings/test_calibration_accuracy.
 Expected: `test_the_recording_itself_calibrates_every_camera` passes; `test_holding_the_board_still_does_not_spoil_the_cameras`
 fails with `2.499... < 1.0`.
 
-- [ ] **Replace `resample_points`**
+- [x] **Replace `resample_points`**
 
 ```python
 def resample_points(
@@ -209,9 +210,9 @@ def resample_points(
     return image_points[:, picked], subset_extra(board_observations, picked)
 ```
 
-- [ ] **Run it again.** Expected: 2 passed, in about 25 s.
+- [x] **Run it again.** Expected: 2 passed, in about 25 s.
 
-- [ ] **Commit**
+- [x] **Commit**
 
 ```bash
 git add freemocap/core/tasks/calibration/anipose_calibration/helpers/freemocap_anipose.py freemocap/tests/reference_recordings/test_calibration_accuracy.py
@@ -234,7 +235,7 @@ git commit -m "Give the calibration solver the corners that only some cameras sa
 - `reprojection_error_px` keeps its name and unit and becomes the median over every corner.
 - `n_observations_used` and `n_observations_rejected` keep their names and become counts of corner detections.
 
-- [ ] **Add the failing tests** to `test_calibration_accuracy.py`, with `from unittest.mock import patch` and
+- [x] **Add the failing tests** to `test_calibration_accuracy.py`, with `from unittest.mock import patch` and
   `from freemocap.core.tasks.calibration.anipose_calibration.helpers import bundle_adjust` among its imports:
 
 ```python
@@ -266,7 +267,7 @@ def test_observation_counts_are_corners_not_frames(recording, tmp_path, monkeypa
     assert result.n_observations_used + result.n_observations_rejected == np.isfinite(drawn[..., 0]).sum()
 ```
 
-- [ ] **Extend the metadata tests** in `test_calibration_metadata.py`. Import `CameraReprojectionError` beside
+- [x] **Extend the metadata tests** in `test_calibration_metadata.py`. Import `CameraReprojectionError` beside
   `CalibrationMetadata`. In `make_result`, after `reprojection_error_px=0.4,`:
 
 ```python
@@ -286,7 +287,7 @@ def test_observation_counts_are_corners_not_frames(recording, tmp_path, monkeypa
         self.assertEqual(loaded.camera_reprojection_errors, [])
 ```
 
-- [ ] **Run them**
+- [x] **Run them**
 
 ```bash
 $PY -B -m pytest freemocap/tests/reference_recordings/test_calibration_accuracy.py freemocap/tests/calibration/test_calibration_metadata.py -q
@@ -295,7 +296,7 @@ $PY -B -m pytest freemocap/tests/reference_recordings/test_calibration_accuracy.
 Expected: the metadata tests stop at the import of `CameraReprojectionError`; the reported error fails with
 `0.395... == 0.433...`; the counts fail with `1020 == 4493`.
 
-- [ ] **Metadata.** In `calibration_metadata.py` import `numpy as np` and `NDArray` from `numpy.typing`, and add above
+- [x] **Metadata.** In `calibration_metadata.py` import `numpy as np` and `NDArray` from `numpy.typing`, and add above
   `CalibrationMetadata`:
 
 ```python
@@ -325,7 +326,7 @@ class CameraReprojectionError(BaseModel):
     camera_reprojection_errors: list[CameraReprojectionError] = Field(default_factory=list)
 ```
 
-- [ ] **Solver.** In `bundle_adjust.py` import `dataclass` from `dataclasses`, and add below `logger`:
+- [x] **Solver.** In `bundle_adjust.py` import `dataclass` from `dataclasses`, and add below `logger`:
 
 ```python
 @dataclass(frozen=True)
@@ -375,7 +376,7 @@ def corner_errors(
     return SolvedCalibration(corner_errors_px=errors, observations_used=used, observations_rejected=rejected)
 ```
 
-- [ ] **Entry point.** In `run_anipose_calibration.py` import `numpy as np` and `CameraReprojectionError`. Replace the
+- [x] **Entry point.** In `run_anipose_calibration.py` import `numpy as np` and `CameraReprojectionError`. Replace the
   solver call and the log line after it with:
 
 ```python
@@ -404,7 +405,7 @@ def corner_errors(
         n_observations_rejected=solved.observations_rejected,
 ```
 
-- [ ] **Log.** In `posthoc_calibration_task.py` the completion message becomes:
+- [x] **Log.** In `posthoc_calibration_task.py` the completion message becomes:
 
 ```python
     logger.info(
@@ -413,7 +414,7 @@ def corner_errors(
     )
 ```
 
-- [ ] **Bounds and docs.** In `real_data_numeric_bounds.py`:
+- [x] **Bounds and docs.** In `real_data_numeric_bounds.py`:
 
 ```python
 # Measured over six seeds: reprojection_error_px = 0.28 to 0.30, used = 1905 to 1930 corner detections, rejected = 215 to 240.
@@ -427,9 +428,9 @@ MAX_REJECTED_OBSERVATION_FRACTION = 0.2
   reprojection error over every corner in pixels and solver wall time; its log line adds the median and 90th percentile
   per camera."
 
-- [ ] **Run them again,** with `freemocap/tests/calibration` added. Expected: all pass, in about a minute.
+- [x] **Run them again,** with `freemocap/tests/calibration` added. Expected: all pass, in about a minute.
 
-- [ ] **Commit**
+- [x] **Commit**
 
 ```bash
 git add freemocap/core/tasks/calibration freemocap/tests freemocap/tools/datasets/README.md
@@ -449,7 +450,7 @@ half the neighbouring corners are off by more than 2.4 mm and 24% are within 1 m
 **Interfaces**
 - `_compute_board_distance_errors(*, cameras, board, all_observations) -> NDArray[np.float64]`, unchanged signature.
 
-- [ ] **Write the failing test**
+- [x] **Write the failing test**
 
 ```python
 """The board distances in the calibration log measure the calibration, not the lens."""
@@ -497,7 +498,7 @@ def test_exact_corners_seen_through_a_wide_lens_give_exact_distances() -> None:
     assert health.board_reconstruction.max_abs_error_mm < 0.001
 ```
 
-- [ ] **Run it**
+- [x] **Run it**
 
 ```bash
 $PY -B -m pytest freemocap/tests/calibration/test_calibration_health.py -q
@@ -505,7 +506,7 @@ $PY -B -m pytest freemocap/tests/calibration/test_calibration_health.py -q
 
 Expected: fails on `max_abs_error_mm`; exact corners come out 3.3 mm off on average.
 
-- [ ] **Delete `_triangulate_point_dlt` and `_triangulate_board_frame`,** import `Triangulator` and `TriangulationConfig`,
+- [x] **Delete `_triangulate_point_dlt` and `_triangulate_board_frame`,** import `Triangulator` and `TriangulationConfig`,
   and replace `_compute_board_distance_errors`:
 
 ```python
@@ -537,9 +538,9 @@ def _compute_board_distance_errors(
     return errors[np.isfinite(errors)]
 ```
 
-- [ ] **Run it again.** Expected: 1 passed.
+- [x] **Run it again.** Expected: 1 passed.
 
-- [ ] **Commit**
+- [x] **Commit**
 
 ```bash
 git add freemocap/core/tasks/calibration/shared/compare_calibrations.py freemocap/tests/calibration/test_calibration_health.py
@@ -548,13 +549,13 @@ git commit -m "Remove lens distortion before measuring board distances in the ca
 
 ## Check the whole
 
-- [ ] The surrounding tests, about 25 s:
+- [x] The surrounding tests, about 25 s:
 
 ```bash
 $PY -B -m pytest freemocap/tests/calibration freemocap/tests/test_calibration_exports.py freemocap/tests/test_mocap_alignment.py freemocap/tests/test_recording_pipeline.py freemocap/tests/test_pipeline_diagnostics.py -q
 ```
 
-- [ ] The fresh end-to-end run on `freemocap_test_data`, which reads the new bounds (needs Blender):
+- [x] The fresh end-to-end run on `freemocap_test_data`, which reads the new bounds (needs Blender):
 
 ```bash
 $PY -B -m pytest freemocap/tests/reference_recordings/test_fresh_posthoc.py -q

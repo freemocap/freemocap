@@ -1,5 +1,7 @@
 """Metadata shared by calibration results and saved calibration artifacts."""
 
+import numpy as np
+from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from skellycam.core.recorders.videos.recording_info import RecordingInfo
 from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
@@ -12,11 +14,31 @@ from freemocap.core.tasks.calibration.shared.groundplane_alignment import (
 )
 
 
+class CameraReprojectionError(BaseModel):
+    """How far one camera's detected board corners are from the triangulated ones, over the whole recording."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    camera_id: str
+    corners: int
+    median_px: float
+    p90_px: float
+
+    @classmethod
+    def from_corner_errors(cls, *, camera_id: str, errors_px: NDArray[np.float64]) -> "CameraReprojectionError":
+        seen = errors_px[np.isfinite(errors_px)]
+        return cls(camera_id=camera_id, corners=len(seen),
+                   median_px=float(np.median(seen)), p90_px=float(np.percentile(seen, 90)))
+
+
 class CalibrationMetadata(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     board: CharucoBoardDefinition
+    # Median over every corner that two or more cameras saw, not only the corners the solver sampled.
     reprojection_error_px: float
+    # Empty in files saved before the error was measured per camera.
+    camera_reprojection_errors: list[CameraReprojectionError] = Field(default_factory=list)
     initial_cost: float
     final_cost: float
     n_iterations: int

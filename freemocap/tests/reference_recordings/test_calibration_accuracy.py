@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 import cv2
 import numpy as np
@@ -13,6 +14,7 @@ from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoard
 from skellytracker.core.tracker.tracker_state import TrackerState
 
 from freemocap.core.pipeline.posthoc.video_group_helper import VideoGroupHelper, VideoMetadata
+from freemocap.core.tasks.calibration.anipose_calibration.helpers import bundle_adjust
 from freemocap.core.tasks.calibration.anipose_calibration.run_anipose_calibration import run_anipose_calibration
 from freemocap.core.tasks.calibration.shared.calibration_result import CalibrationResult
 from freemocap.core.tasks.triangulation.helpers.triangulation_config import TriangulationConfig
@@ -110,3 +112,31 @@ def solved_with_still_board(recording, frames_ending_with_a_still_board, tmp_pat
 def test_holding_the_board_still_does_not_spoil_the_cameras(recording, solved_with_still_board) -> None:
     errors = errors_px(solved_with_still_board, corner_pixels(recording[0]))
     assert np.nanmedian(errors, axis=1).max() < 1.0
+
+
+def test_reported_error_is_the_error_of_every_corner(
+        recording, frames_ending_with_a_still_board, solved_with_still_board,
+) -> None:
+    errors = errors_px(solved_with_still_board, corner_pixels(frames_ending_with_a_still_board))
+    assert solved_with_still_board.reprojection_error_px == pytest.approx(np.nanmedian(errors), abs=1e-3)
+    saved = solved_with_still_board.camera_reprojection_errors
+    assert [camera.camera_id for camera in saved] == list(recording[1])
+    assert [camera.corners for camera in saved] == np.isfinite(errors).sum(axis=1).tolist()
+    assert [camera.median_px for camera in saved] == pytest.approx(np.nanmedian(errors, axis=1), abs=1e-3)
+    assert [camera.p90_px for camera in saved] == pytest.approx(np.nanpercentile(errors, 90, axis=1), abs=1e-3)
+
+
+def test_observation_counts_are_corners_not_frames(recording, tmp_path, monkeypatch) -> None:
+    frames, metadata = recording
+    draws, draw = [], bundle_adjust.resample_points
+
+    def recorded_draw(*args, **kwargs):
+        draws.append(draw(*args, **kwargs))
+        return draws[-1]
+
+    monkeypatch.setattr(bundle_adjust, "resample_points", recorded_draw)
+    with patch.object(bundle_adjust, "bundle_adjust", wraps=bundle_adjust.bundle_adjust) as solve:
+        result = calibrate(frames, metadata, tmp_path)
+    solved, drawn = solve.call_args.args[1], draws[-1][0]
+    assert result.n_observations_used == np.isfinite(solved[..., 0]).sum()
+    assert result.n_observations_used + result.n_observations_rejected == np.isfinite(drawn[..., 0]).sum()

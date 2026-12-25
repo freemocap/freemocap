@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import multiprocessing.synchronize  # noqa: TC003
+from dataclasses import dataclass
 from typing import Any
 
 import cv2
@@ -42,6 +43,19 @@ from freemocap.core.tasks.calibration.shared.camera_model import CameraModel  # 
 from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition  # noqa: TC002
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class SolvedCalibration:
+    """What the solver can say about the cameras it left in the caller's list.
+
+    An observation is one corner detected by one camera.
+    """
+
+    corner_errors_px: NDArray[np.float64]  # (cameras, corners two or more cameras saw); NaN where a camera did not see it
+    observations_used: int                 # in the final solve
+    observations_rejected: int             # drawn for the final solve, then dropped as outliers
+
 
 def camera_ids_from_camera_models(cameras: list[CameraModel]) -> list[CameraIdString]:
     return [CameraIdString(cam.id) for cam in cameras]
@@ -138,6 +152,18 @@ def average_error(
     return float(np.median(errors)) if median else float(np.mean(errors))
 
 
+def corner_errors(
+        cameras: list[CameraModel],
+        points_2d: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """(cameras, points) distance in px from each detected corner to the one triangulated from every camera that saw it."""
+    from freemocap.core.tasks.triangulation.helpers.triangulation_config import TriangulationConfig
+    # Outlier rejection would hide a camera that disagrees with the others, which is what this number is for.
+    return _make_triangulator(cameras).triangulate(
+        data2d=points_2d, config=TriangulationConfig(use_outlier_rejection=False),
+    ).reprojection_error
+
+
 def iterative_bundle_adjustment(
         cameras: list[CameraModel],
         points_2d: NDArray[np.float64],
@@ -150,10 +176,10 @@ def iterative_bundle_adjustment(
         num_samples_per_iteration: int = 100,
         num_samples_full: int = 1000,
         error_threshold: float = 0.3,
-) -> float:
+) -> tuple[int, int]:
     """Iterative bundle adjustment with a decaying outlier-rejection schedule.
 
-    Mutates `cameras` in place. Returns the final median reprojection error.
+    Mutates `cameras` in place. Returns how many observations the final solve used and how many it dropped.
     """
     if points_2d.shape[0] != len(cameras):
         raise ValueError(
@@ -240,7 +266,8 @@ def iterative_bundle_adjustment(
         max_nfev=max(200, max_nfev),
     )
 
-    return average_error(cameras, points_2d, median=True)
+    observed = ~np.isnan(points_2d[:, :, 0])
+    return int(observed[:, good].sum()), int(observed[:, ~good].sum())
 
 
 def bundle_adjust(
@@ -497,12 +524,8 @@ def calibrate_cameras_from_rows(
         cameras: list[CameraModel],
         all_rows: list[list[dict[str, Any]]],
         board: CharucoBoardDefinition,
-) -> tuple[float, list, list]:
-    """Calibrate cameras from charuco board observation rows.
-
-    Mutates `cameras` in place. Returns (reprojection_error, merged_rows,
-    charuco_frame_numbers).
-    """
+) -> SolvedCalibration:
+    """Calibrate cameras from charuco board observation rows. Mutates `cameras` in place."""
     num_cameras = len(cameras)
     if len(all_rows) != num_cameras:
         raise ValueError(
@@ -552,8 +575,6 @@ def calibrate_cameras_from_rows(
             )
         logger.info(f"  Camera {cam_idx} ({camera.id}): {valid_poses}/{len(rows)} frames have valid board pose")
 
-    charuco_frames = [f["framenum"][1] for f in all_rows[0]]
-
     logger.info("Merging observations across cameras...")
     cam_ids = camera_ids_from_camera_models(cameras)
     merged = merge_rows(all_rows=all_rows, camera_ids=cam_ids)
@@ -573,7 +594,8 @@ def calibrate_cameras_from_rows(
     apply_extrinsics(cameras, rvecs, tvecs)
 
     logger.info("Starting iterative bundle adjustment...")
-    error = iterative_bundle_adjustment(cameras, image_points, board_observations, error_threshold=1.0)
-    logger.info(f"Calibration complete — final error: {error:.4f}")
+    used, rejected = iterative_bundle_adjustment(cameras, image_points, board_observations, error_threshold=1.0)
+    errors = corner_errors(cameras, image_points)
+    logger.info(f"Calibration complete — median error over every corner: {np.nanmedian(errors):.4f} px")
 
-    return error, merged, charuco_frames
+    return SolvedCalibration(corner_errors_px=errors, observations_used=used, observations_rejected=rejected)

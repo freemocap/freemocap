@@ -154,8 +154,8 @@ def _run_anipose_path(
     )
 
     logger.info(
-        f"Anipose calibration complete — "
-        f"reprojection error: {result.reprojection_error_px:.4f}px"
+        f"Anipose calibration complete — reprojection error over every corner: {result.reprojection_error_px:.2f} px; "
+        + ", ".join(f"{e.camera_id} {e.median_px:.2f} (90%: {e.p90_px:.2f})" for e in result.camera_reprojection_errors)
     )
     logger.info('Processing statistics: %s', json.dumps(dict(stage='Calibration solver', values={
         'Elapsed wall time (s)': round(time.perf_counter() - solver_started, 3),

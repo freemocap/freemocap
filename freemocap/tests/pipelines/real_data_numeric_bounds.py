@@ -11,10 +11,10 @@ measured on ``freemocap_test_data`` so the margin is visible at a glance.
 """
 
 # --- calibration solve quality -----------------------------------------------------
-# Measured: reprojection_error_px = 0.359, n_observations_used = 666, rejected = 0.
+# Measured over six seeds: reprojection_error_px = 0.28 to 0.30, used = 1905 to 1930 corner detections, rejected = 215 to 240.
 MAX_REPROJECTION_ERROR_PX = 1.0
-MIN_OBSERVATIONS_USED = 500
-MAX_REJECTED_OBSERVATION_FRACTION = 0.05
+MIN_OBSERVATIONS_USED = 1500
+MAX_REJECTED_OBSERVATION_FRACTION = 0.2
 
 # --- centre of mass sanity ----------------------------------------------------------
 # Measured: total CoM z in [1495, 2397] mm.

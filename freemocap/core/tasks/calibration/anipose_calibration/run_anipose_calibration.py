@@ -7,6 +7,7 @@ import logging
 import time
 from pathlib import Path
 
+import numpy as np
 from skellycam.core.recorders.videos.recording_info import RecordingInfo
 from skellycam.core.types.type_overloads import CameraIdString
 from skellytracker.core.data_primitives.observation import Observation
@@ -23,6 +24,7 @@ from freemocap.core.tasks.calibration.anipose_calibration.helpers.bundle_adjust 
 from freemocap.core.tasks.calibration.shared.camera_intrinsics import CameraIntrinsics
 from freemocap.core.tasks.calibration.shared.camera_extrinsics import CameraExtrinsics
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
+from freemocap.core.tasks.calibration.shared.calibration_metadata import CameraReprojectionError
 from freemocap.core.tasks.calibration.shared.calibration_result import CalibrationResult
 from freemocap.core.tasks.calibration.shared.calibration_transform import CalibrationTransform
 from freemocap.core.tasks.calibration.charuco_board.charuco_observation_aggregator import CharucoObservationAggregator
@@ -80,13 +82,16 @@ def run_anipose_calibration(
     )
     logger.info(f"Aggregated charuco observations for {len(all_camera_rows)} cameras")
 
-    error, merged, charuco_frame_numbers = calibrate_cameras_from_rows(
+    solved = calibrate_cameras_from_rows(
         cameras=cameras,
         all_rows=all_camera_rows,
         board=board,
     )
-
-    logger.info(f"Anipose calibration completed — error: {error}")
+    error = float(np.nanmedian(solved.corner_errors_px))
+    camera_errors = [
+        CameraReprojectionError.from_corner_errors(camera_id=camera.id, errors_px=errors)
+        for camera, errors in zip(cameras, solved.corner_errors_px)
+    ]
 
     if pin_camera_0_to_origin:
         cameras = pin_camera_zero_to_origin(cameras)
@@ -118,13 +123,14 @@ def run_anipose_calibration(
     result = CalibrationResult(
         cameras=cameras,
         board=board,
-        reprojection_error_px=float(error),
+        reprojection_error_px=error,
+        camera_reprojection_errors=camera_errors,
         initial_cost=0.0,
-        final_cost=float(error),
+        final_cost=error,
         n_iterations=0,
         time_seconds=elapsed,
-        n_observations_used=len(charuco_frame_numbers) * len(cameras),
-        n_observations_rejected=0,
+        n_observations_used=solved.observations_used,
+        n_observations_rejected=solved.observations_rejected,
         aligned=groundplane_success.success if use_charuco_as_groundplane else False,
         alignment_method=ground_plane_result.method if ground_plane_result is not None else None,
         alignment_recording_id=recording_info.recording_name if ground_plane_result is not None else None,

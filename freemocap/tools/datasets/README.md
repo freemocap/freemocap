@@ -95,8 +95,8 @@ Numeric tables are reserved for measured results. Setup, saving, sampled stage
 intervals and failures remain plain log lines, without duplicate statistics boxes.
 Video tables show actual counts, cache hits and worker wall time, followed by the
 distribution of fresh tracker-call durations in milliseconds. Calibration reports
-its scalar reprojection error in pixels and solver wall time; the available scalar
-does not support inventing a residual distribution. Triangulation compares cameras
+the median reprojection error over every corner in pixels and solver wall time; its
+log line adds the median and 90th percentile per camera. Triangulation compares cameras
 in shared tables: sample counts, then error distributions in the reported units.
 Each table has a column guide above it. Distribution columns are N, NaN %, Inf %,
 mean, population SD, minimum, P05, median, P95 and maximum.

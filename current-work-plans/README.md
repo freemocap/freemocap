@@ -1,5 +1,9 @@
 # Current Work Plans
 
+2026-12-25: [calibration mode](04-ui/calibration-mode.md) designs a guided calibration inside the
+streaming view, with live camera estimates and remembered lenses. Design for review, with a mock-up;
+nothing is implemented.
+
 2026-10-31: [recording API organization and terminology cleanup](03-transport/recording-api-and-terminology-plan.md)
 maps the agreed recording-resource direction to existing handlers, UI callers,
 Swagger categories, compatibility contracts, and independently reviewable work

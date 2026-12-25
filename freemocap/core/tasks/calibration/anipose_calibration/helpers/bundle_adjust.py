@@ -158,7 +158,7 @@ def corner_errors(
 ) -> NDArray[np.float64]:
     """(cameras, points) distance in px from each detected corner to the one triangulated from every camera that saw it."""
     from freemocap.core.tasks.triangulation.helpers.triangulation_config import TriangulationConfig
-    # Outlier rejection would hide a camera that disagrees with the others, which is what this number is for.
+    # Outlier rejection would set a disagreeing camera aside, and the median over all cameras would look fine.
     return _make_triangulator(cameras).triangulate(
         data2d=points_2d, config=TriangulationConfig(use_outlier_rejection=False),
     ).reprojection_error
@@ -581,6 +581,12 @@ def calibrate_cameras_from_rows(
 
     image_points, board_observations = extract_points(merged, board, camera_ids=cam_ids, min_cameras=2)
     logger.info(f"Extracted points: shape={image_points.shape}")
+    alone = [camera.id for camera, seen in zip(cameras, ~np.isnan(image_points[:, :, 0])) if not seen.any()]
+    if alone:
+        raise ValueError(
+            f"No other camera ever saw the same corner of the board as {', '.join(map(repr, alone))}, "
+            "so there is nothing to place it by. Hold the whole board where it and another camera both see it."
+        )
 
     logger.info("Initializing camera extrinsics...")
     rtvecs = extract_roration_translation_vectors(merged, camera_ids=cam_ids)

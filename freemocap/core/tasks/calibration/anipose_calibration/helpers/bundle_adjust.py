@@ -149,7 +149,7 @@ def average_error(
 ) -> float:
     points_3d = triangulate(cameras, points_2d)
     errors = reprojection_error(cameras, points_3d, points_2d, mean=True)
-    return float(np.median(errors)) if median else float(np.mean(errors))
+    return float(np.nanmedian(errors)) if median else float(np.nanmean(errors))
 
 
 def corner_errors(
@@ -159,9 +159,15 @@ def corner_errors(
     """(cameras, points) distance in px from each detected corner to the one triangulated from every camera that saw it."""
     from freemocap.core.tasks.triangulation.helpers.triangulation_config import TriangulationConfig
     # Outlier rejection would set a disagreeing camera aside, and the median over all cameras would look fine.
-    return _make_triangulator(cameras).triangulate(
+    errors = _make_triangulator(cameras).triangulate(
         data2d=points_2d, config=TriangulationConfig(use_outlier_rejection=False),
     ).reprojection_error
+    # A corner past the reach of its camera's lens is not triangulated. It still counts, by how far outside it lies.
+    for camera, pixels, camera_errors in zip(cameras, points_2d, errors):
+        lens = camera.intrinsics
+        outside = np.linalg.norm(pixels - np.array([lens.cx, lens.cy]), axis=1) - lens.reach_px
+        camera_errors[outside > 0] = outside[outside > 0]
+    return errors
 
 
 def iterative_bundle_adjustment(
@@ -222,7 +228,7 @@ def iterative_bundle_adjustment(
             points_2d[:, good], board_observations_good, num_samples=num_samples_per_iteration
         )
 
-        error = float(np.median(errors_norm))
+        error = float(np.nanmedian(errors_norm))
 
         if error < error_threshold:
             break

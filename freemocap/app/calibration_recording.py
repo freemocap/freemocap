@@ -80,14 +80,7 @@ class CalibrationRecording:
 
     async def stop(self, *, config: PosthocCalibrationPipelineConfig) -> StoppedCalibrationRecording | None:
         async with self._lock:
-            active = self._active
-            try:
-                recording_info = await self._app.stop_recording_all()
-            except CameraStateConflict:
-                if active is None:
-                    raise
-                # Something else stopped the cameras, which wrote the videos to the end before they let go of them.
-                recording_info = active.recording_info
+            recording_info = await self._stop_cameras()
             if recording_info is None:
                 return None
             try:
@@ -102,6 +95,28 @@ class CalibrationRecording:
             finally:
                 self._active = None
             return StoppedCalibrationRecording(recording_info=recording_info, job_id=job.id)
+
+    async def _stop_cameras(self) -> RecordingInfo | None:
+        """The recording that has ended, also when it was something else that ended it."""
+        active = self._active
+        try:
+            stopped = await self._app.stop_recording_all()
+        except CameraStateConflict:
+            if active is None:
+                raise
+            stopped = None
+        except Exception:
+            if active is not None and not self._cameras_are_recording():
+                # The cameras have let go of the recording, so there is nothing left that a second stop could end.
+                for pipeline in self._live_pipelines():
+                    await self._leave(pipeline, recording_info=active.recording_info, keep_detections=True)
+                self._active = None
+            raise
+        # Whatever stopped the cameras had the videos written to the end before it let go of them.
+        return stopped or (active.recording_info if active is not None else None)
+
+    def _cameras_are_recording(self) -> bool:
+        return any(group.recording_in_progress for group in self._app.camera_group_manager.camera_groups.values())
 
     def _live_pipelines(self) -> list[RealtimePipeline]:
         return [pipeline for pipeline in self._app.realtime_pipeline_manager.pipelines.values() if pipeline.alive]
@@ -120,9 +135,11 @@ class CalibrationRecording:
     async def _end_when_stopped_elsewhere(self, active: ActiveCalibrationRecording) -> None:
         """SkellyCam has a stop of its own, and closing the cameras stops a recording too."""
         was_recording = False
-        while self._active is active and self._app.should_continue:
+        while self._app.should_continue:
             await asyncio.sleep(self.poll_s)
-            if any(group.recording_in_progress for group in self._app.camera_group_manager.camera_groups.values()):
+            if self._active is not active:
+                return
+            if self._cameras_are_recording():
                 was_recording = True
             elif was_recording and not self._lock.locked():
                 try:

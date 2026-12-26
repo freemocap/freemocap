@@ -144,9 +144,21 @@ async def test_a_recording_that_is_stopped_elsewhere_is_calibrated_too(server: F
     server.group.recording_in_progress = False
     if who == "closed cameras":
         server.camera_group_manager.camera_groups.clear()
+        server.stop_recording_all.side_effect = None
+        server.stop_recording_all.return_value = None  # what SkellyCam says without any cameras
     await asyncio.wait_for(server.calibration_recording.watching, 2)
     assert server.calls[2:] == ["save detections", "calibrate"]
     assert server.calibration_recording.state() is None
+
+
+async def test_a_recording_that_was_stopped_here_is_not_stopped_again(server: FakeServer) -> None:
+    server.calibration_recording.poll_s = 0.01
+    await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    await asyncio.sleep(0.05)
+    watching = server.calibration_recording.watching
+    await server.calibration_recording.stop(config=AUTO)
+    await asyncio.wait_for(watching, 2)
+    server.stop_recording_all.assert_awaited_once()
 
 
 async def test_pressing_stop_after_it_was_stopped_elsewhere_still_calibrates(server: FakeServer) -> None:
@@ -164,6 +176,31 @@ async def test_a_job_that_cannot_start_does_not_leave_the_recording_open(server:
     with pytest.raises(RuntimeError, match="disk full"):
         await server.calibration_recording.stop(config=AUTO)
     assert server.calibration_recording.state() is None
+
+
+async def test_videos_that_cannot_be_finished_do_not_leave_the_recording_open(server: FakeServer) -> None:
+    await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+
+    async def fail_after_the_cameras_let_go() -> None:
+        server.group.recording_in_progress = False
+        raise RuntimeError("cannot write the timestamps")
+
+    server.stop_recording_all.side_effect = fail_after_the_cameras_let_go
+    with pytest.raises(RuntimeError, match="timestamps"):
+        await server.calibration_recording.stop(config=AUTO)
+    assert server.calibration_recording.state() is None, "nothing is being recorded that a second stop could end"
+    server.live.finish_calibration_capture.assert_awaited_once()
+
+
+async def test_a_stop_that_fails_can_be_pressed_again(server: FakeServer) -> None:
+    await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    working = server.stop_recording_all.side_effect
+    server.stop_recording_all.side_effect = RuntimeError("camera process busy")
+    with pytest.raises(RuntimeError, match="busy"):
+        await server.calibration_recording.stop(config=AUTO)
+    assert server.calibration_recording.state() is not None
+    server.stop_recording_all.side_effect = working
+    assert await server.calibration_recording.stop(config=AUTO) is not None
 
 
 async def test_processing_settings_cannot_change_during_the_recording(server: FakeServer) -> None:

@@ -92,6 +92,7 @@ class WebsocketServer:
         self._camera_frame_cursors: dict[CameraGroupIdString, int] = {}
         self._pipeline_source_ids: tuple[str, ...] = ()
         self._pipeline_frame_cursor = -1
+        self._last_processed: AggregationNodeOutputMessage | None = None
         self._last_processed_frame_at: float | None = None
         self._preview_mode = True
 
@@ -420,6 +421,7 @@ class WebsocketServer:
         await self._ensure_composition(newest)
         self._pipeline_frame_cursor = newest.frame_number
         self._preview_mode = False
+        self._last_processed = newest
         self._last_processed_frame_at = time.perf_counter()
 
         self._record_framerate(
@@ -433,8 +435,19 @@ class WebsocketServer:
             frame_number=newest.frame_number,
             timestamp=float(mf_timestamp),
             aggregator_output=newest,
+            calibration_check=newest.calibration_check,
             image_payload=image_bytes,
         )
+
+    def _calibration_source(self) -> AggregationNodeOutputMessage | None:
+        """The last processed frame, while the calibration that it was processed with is in use."""
+        last = self._last_processed
+        pipeline = None if last is None else self._app.realtime_pipeline_manager.pipelines.get(last.pipeline_id)
+        if (pipeline is None or not pipeline.alive
+                or pipeline.config.aggregator_config.calibration_toml_path
+                != last.pipeline_config.aggregator_config.calibration_toml_path):
+            return None
+        return last
 
     async def _preview_after_processing_stall(self) -> "FrameContext | None":
         """Keep one source through normal event/queue jitter and dropped images.
@@ -449,13 +462,13 @@ class WebsocketServer:
         return None
 
     async def _await_camera_only_frame(self) -> "FrameContext | None":
-        """Serve camera preview without borrowing any processed-frame values.
+        """Serve the newest images without borrowing any values of the processed frames.
 
-        Each frame message carries just the
-        newest camera-group payload.
+        Only what live tracking said of the calibration stays: the cameras stand no differently because they are paused.
         """
         self._preview_mode = True
-        await self._ensure_composition(None)
+        calibration_source = self._calibration_source()
+        await self._ensure_composition(calibration_source)
         payloads: dict[
             CameraGroupIdString, tuple[FrameNumberInt, float, bytes | bytearray | memoryview]
         ] = await asyncio.to_thread(
@@ -478,6 +491,7 @@ class WebsocketServer:
         return FrameContext(
             frame_number=int(frame_number),
             timestamp=float(mf_timestamp),
+            calibration_check=calibration_source.calibration_check if calibration_source is not None else None,
             image_payload=image_bytes,
         )
 

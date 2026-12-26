@@ -12,6 +12,7 @@ from typing import Any
 from freemocap.core.pipeline.realtime.camera_node_config import DEFAULT_DETECTOR_TYPE
 from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle  # noqa: TC001
 from freemocap.core.streaming.message_model import CalibratedCamera  # noqa: TC001
+from freemocap.core.tasks.calibration.live_check.check_status import CalibrationCheck  # noqa: TC001
 from skellytracker.core.tracker.tracker_presets import DlcTrackerMetadata
 
 
@@ -43,6 +44,8 @@ class FrameContext:
     frame_number: int
     timestamp: float
     aggregator_output: Any | None = None  # duck-typed: the concrete type pulls skellytracker/mediapipe
+    calibration_check: CalibrationCheck | None = None
+    """Apart from the output, because it still holds for images that come without one."""
     image_payload: bytes | bytearray | memoryview | None = None
     stream_context: StreamContext | None = None
     hand: Any | None = None

@@ -89,8 +89,12 @@ The 3D view itself is never replaced. The first line that applies counts:
 | it was recorded more than 2 days ago (`OLD_AFTER_MS`) and not seen to fit all cameras since | Old calibration, its age | Calibration is 12 days old |
 | otherwise | Calibrated | none |
 
-- Age is the time since the calibration was recorded. The time of the file changes when its ground plane is saved.
-- The error is what live tracking measures. Without that, it is the calibration's own, "when calibrated".
+- Age is the time since the recording it was made from, however late that was calibrated. The time of the file changes when
+  its ground plane is saved. A recording that does not say when it was made, such as imported videos, counts from now.
+- The error is what live tracking measures, and it stays while the cameras are paused. Without that, it is the calibration's
+  own, "when calibrated".
+- Cameras go by the index and the color they have now. One that is gone keeps its old index, or shows as – without a color
+  if another camera has that index now.
 - Hovering "Bumped or moved?" gives the nudge: "1.2° right and 0.6° down, seen from behind the camera", and the error
   after it. A click keeps it open, and it follows the camera about once a second.
 - One button is filled at a time: Connect Cameras, Calibrate Capture Volume, Start Recording. None is ever blocked. A
@@ -99,7 +103,8 @@ The 3D view itself is never replaced. The first line that applies counts:
 ### The live check
 
 `core/tasks/calibration/live_check/`, in the aggregator. It keeps the last 3 s of detections, 15 samples 0.2 s apart. Once
-a second a thread of its own measures them; the last word stays until there is a newer one or another calibration.
+a second a thread of its own measures them; the last word stays until there is a newer one or the cameras stand to each
+other in another way. Another ground plane does not start it over.
 
 - The samples go by the time of capture. Taken by the clock on a slow computer they covered half a second, and someone
   moving one way past cameras that are milliseconds apart looked like a turned camera (1 to 2 of 106 windows, none of 102
@@ -107,38 +112,54 @@ a second a thread of its own measures them; the last word stays until there is a
 - Measured on the board if as many cameras see it as see the person, otherwise on the person, on up to 40 points that lie
   far apart in the images. The 64 surest points, which the camera matcher uses, are mostly face and hands: one small spot, drawn
   differently from each side, that asks for turns of 0.4 to 2.6° where there is nothing to turn.
+- A board counts only while its corners move less than 2% of the image diagonal from one sample to the next, about 150 px/s.
+  Carried faster, it gave up to 4.5 px with calibrations that fit; slower, at most 1.6 px in 165 windows of 23 recordings.
 - For each camera, the turn on the spot that lowers the error of all cameras most (`camera_turns.py`: Gauss-Newton,
   Cauchy loss, points placed anew at every step). The error per camera would name the wrong one, since cameras share it.
 - **High** means that the best turn is 0.6° or more, takes away at least 20% of the error, and the error is above 0.2% of
-  the image diagonal, 3 px at 1280×720. Or that it is above 1%, 15 px, whatever the turn. Two checks in a row must agree.
+  the image diagonal, 3 px at 1280×720. Or, whatever the turn, that the error is above 1% on a person, 15 px, or 0.3% on a
+  board, 4 px. Two checks in a row must agree. It ends at two thirds of these limits, on the cameras that were named, so a
+  small bump does not switch it on and off.
+- With two cameras only the limits without a turn count, and there is no nudge: some turn lowers their error whatever is the
+  matter with it, and in 4 of 6 pairs of one recording that raised alarms where nothing was turned. Two cameras are never
+  called fitting either, so an old calibration of theirs stays an old one.
+- Before an alarm, the cameras must follow the same person (`same_person.py`): each needs another camera with which some
+  position of the two to each other makes their points agree, whatever the calibration says. If not, nothing is measured.
 - Points that no turn makes agree are left out. A pose detector is just as sure of legs behind a desk, but puts them
-  somewhere else in every image; with them the error read 16 px instead of 8.
+  somewhere else in every image; with them the error read 16 px instead of 8. So are points past the reach of a lens model.
+  A camera that is left without enough points counts as not seen, so it cannot end an alarm that names it.
 - Only points that three cameras see at once count, or both if there are two. Turning one camera towards or away from the
   only other one that sees a point does not change its reprojection error at all.
 
-Checked with one camera turned in the calibration, on what live tracking detects in the reference recording and on the
-saved 2D keypoints of another:
+Saved 2D keypoints of two recordings, played through the check at 5 samples per second. The other calibration is the same
+one with a camera turned. For three or more cameras, in every combination:
 
 | | `freemocap_sample_data`, 3 cameras, someone walking | One of the owner's recordings, 4 cameras, someone at a desk |
 |---|---|---|
-| nothing turned | high in 0 of 102 windows; 2.6 to 5.3 px | 0 of 32; 5.3 to 10.3 px |
-| 1° | high 88%, that camera named first 85% | 78%, 78% |
-| 2° | 100%, 98% | 100%, 100% |
-| nudge off by, median and 95% | 0.4°, 0.6° | 0.6°, 1.6 to 2° |
+| nothing turned | no alarm; 2.1 to 5.6 px | no alarm; 5.3 to 10.3 px |
+| 1° | alarm every time, after 3 s; that camera named first in 97% of it | every time, after 3 to 14 s; 73 to 93% |
+| 2° | every time, after 3 s; 100% | every time, after 3 s; 89 to 100% |
+| turned back after an alarm | ends after 3 s | ends after 3 s |
+| all cameras elsewhere | after 3 s, no camera named | after 3 s |
+| nudge off by, median and 95% | 0.4°, 0.6° | 0.5°, 1.6° |
 
+On the board, 23 recordings with the calibrations made from them raised no alarm in any of 155 sets of two to four cameras.
+Where three cameras saw it held still, 1° raised one in 153 of 154 cases, with the right camera first.
+
+With two cameras an alarm needs about 2° up or down; turned towards or away from each other they do not show it.
 `test_realtime_pipeline.py` replays both reference recordings through the live pipeline and expects no alarm.
 
-A camera whose images come a whole frame late raises no alarm with a person, nor with a moving board: that is what the
-3 px are for. In the browser, with 1.4° right and 0.5° up put into the calibration of the middle camera, the hint asked for
-1.1 to 1.2° right and 0.6 to 0.7° down.
+In the browser, with 1.4° right and 0.5° up put into the calibration of the middle camera, the hint asked for 1.1 to 1.2°
+right and 0.6 to 0.7° down. A camera whose images come a whole frame late raises no alarm.
 
-It takes 18 ms for three cameras, 28 to 34 for five, 49 to 61 for eight, once a second. With three cameras 29.8 of 30 fps
-reach the client, with and without it.
+It takes 17 ms for three cameras, 31 for five, 54 for eight, once a second; while the error is high 29, 55 and 93. With three
+cameras 29.8 of 30 fps reach the client, with and without it.
 
 ## Messages
 
 - `frame.calibration_check`: error, whether it is high, the cameras seen to fit, the nudges. Absent until enough was seen,
-  and while a calibration is recorded.
+  and while a calibration is recorded. It and `frame.cameras` stay in the images that come without a result, while the
+  cameras are paused or processing takes more than half a second.
 - `frame.calibration_capture`: board, cameras (sees the board, shared views, errors, trace as one bit per cell, estimated
   positions), pairs, ground plane, problem. Complete in every message while a calibration is recorded, absent otherwise.
 - `app_state.capture`: `{kind, recording_name, recording_path, started_at}` while one is recorded.
@@ -267,8 +288,9 @@ the board still, 3 px when it moves more than 16 px per frame.
 - The live check knows turns only. A camera pushed 100 mm sideways is answered with the turn that helps most, which
   leaves 2 to 7 px; pushed 10 mm it goes unnoticed. A camera turned about its own line of sight barely raises the error: 3°
   gave 2.5 px in a simulation. With several cameras bumped it says so without a nudge.
-- It needs Real-time processing and a person or the board in view of three cameras at once. Hands alone are not measured,
-  nor two people.
+- It needs Real-time processing and a person or the board in view of three cameras at once. Hands alone are not measured.
+- SkellyTracker passes on only the first person it finds, so nothing says that there are two. Cameras that follow different
+  people are found out by their points, mostly: in 6 of 76 trials of 24 to 40 s an alarm was raised all the same.
 - Videos in Playback have no colored frame yet: the server does not say which camera a video is from.
 - Without a ground plane a calibration stands in the frame of its first camera, and which one is first changes: SkellyCam
   lists the cameras in the order in which their processes answer (`await_extracted_configs`). The 3D view of this mode

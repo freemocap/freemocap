@@ -12,7 +12,7 @@ import {startCalibrationRecording, stopCalibrationRecording} from '@/store/slice
 import {calibrationLoadedFromBundle} from '@/store/slices/calibration/calibration-slice';
 import type {CalibrationMetadata, LoadedCalibration} from '@/store/slices/calibration/calibration-types';
 import {calibrationModeOpened} from '@/store/slices/calibration-mode';
-import {serverDisconnected, serverStateReceived} from '@/store/slices/connection/connection-slice';
+import {serverDisconnected, serverStateReceived, wsConnectionChanged} from '@/store/slices/connection/connection-slice';
 import {PipelinePhase, taskSnapshotReceived} from '@/store/slices/pipelines/pipelines-slice';
 import {applyRealtimePipeline} from '@/store/slices/realtime';
 import {defaultRealtimePipelineConfig} from '@/store/slices/realtime/realtime-types';
@@ -46,6 +46,7 @@ const idleState = () => store.dispatch(serverStateReceived({server_pid: 1, times
 
 beforeEach(() => {
     store.dispatch(serverDisconnected());
+    store.dispatch(wsConnectionChanged(true));
     store.dispatch(calibrationModeOpened({realtimeWasOn: true}));
     store.dispatch(calibrationLoadedFromBundle(null));
 });
@@ -57,6 +58,17 @@ test('ready: one button records, and without a calibration there is no error to 
     assert.doesNotMatch(shown, /Reprojection|Shared views/);
     store.dispatch(calibrationLoadedFromBundle(calibration('C:\\old.toml', [.4])));
     assert.match(text(<CalibrationSidebar/>), /Current calibration Reprojection error, px Board Median 90th pct\. Camera 0 – – –/);
+});
+
+test('a lost server is named in every phase, for as long as it is away', () => {
+    recordingState();
+    assert.doesNotMatch(text(<CalibrationTitleBar/>), /Server/);
+    store.dispatch(wsConnectionChanged(false));
+    assert.match(text(<CalibrationTitleBar/>), /^Calibration walk_calibration Server not connected$/);
+    store.dispatch(serverDisconnected());
+    assert.match(text(<CalibrationTitleBar/>), /^Calibration Server not connected Close$/);
+    store.dispatch(wsConnectionChanged(true));
+    assert.match(text(<CalibrationTitleBar/>), /^Calibration Close$/);
 });
 
 test('ready: a camera is not said to miss the board before live tracking has looked for it', async () => {

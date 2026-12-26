@@ -27,6 +27,16 @@
   font: 500 12px/20px var(--font-mono);
 }
 
+.calibration-title-bar strong {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
 .calibration-title-bar button {
   flex: none;
   margin-left: auto;

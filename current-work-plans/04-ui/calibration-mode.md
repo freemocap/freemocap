@@ -47,7 +47,7 @@ finds a calibration being recorded.
    processor to itself; drawing beside it made it three times as slow. Then the videos are annotated. If that fails, the
    calibration stands and the job says why there is no video.
 6. **Result.** The client loads the file as soon as the job is complete, through `GET /freemocap/calibration/files` and
-   `/content`, which answer while the recording is still busy with its videos.
+   `/content`, which answer while the recording is still busy with its videos. The file can be edited from then on, too.
 
 ## Which process does what
 
@@ -68,7 +68,7 @@ Each row is its own process, so each has its own 33.3 ms per frame. None was add
 - Frames whose corners moved at least 2% of the image diagonal since every frame kept before are kept for the estimate:
   `cv2.solvePnP` per camera, a robust average per pair, strongest pairs first. Same math as `get_initial_extrinsics`.
 - The lens comes from this capture only: `cv2.calibrateCamera` in a background thread, from 4 kept frames on and again
-  each time there are 1.5 times as many, up to 40.
+  each time there are 1.5 times as many, up to 40. A single row of corners is left out: it says nothing about the lens.
 - The ground plane is set once the board has lain still for 10 frames, by the rule the finished calibration uses, and
   only from a board that comes out about as large as it is.
 - If the estimate throws, the message says so in `problem`. Counting, recording and the finished calibration go on.
@@ -89,7 +89,9 @@ Each row is its own process, so each has its own 33.3 ms per frame. None was add
 | The loaded calibration cannot be read | live tracking goes on without it, because a new one is being made |
 | There was an unsaved manual offset | it is dropped with the calibration it was made for |
 | The server refuses to start or stop | its reason above the videos; the same button works again |
-| The server is restarted | the view is ready again and asks for the cameras and the board once |
+| The recording cannot be calibrated | every window says why; the view is ready again |
+| The server is gone | the title bar says so; after 5 s the view is ready again |
+| The server is restarted | the view asks for the cameras and the board once |
 | Cancel | the job ends, the videos stay |
 
 ## Measured
@@ -126,11 +128,11 @@ prototype of this code.
 - The live errors are rough: 1 to 2 px median, where the finished calibration has 0.3 to 0.4.
 - With 8 and 12 synthetic cameras, a frame that is kept for the estimate takes 11 and 18 ms at 99%.
 
-Walked through in a browser with `freemocap_sample_data` standing in for three live cameras: all four states, a reload in
-each of them, a server restart, refused requests, Cancel, no cameras, no board, a damaged old calibration, recording before
-live tracking is up, and a board held still for the ground plane (one frame repeated; neither reference recording has a
-still board). Also with one of the owner's recordings of four cameras, one of them upright, and with those four twice to
-see eight in the window. Not tried: real cameras, a slower computer.
+Walked through in a browser with `freemocap_sample_data` standing in for three live cameras: all four states, a reload
+in each of them, a lost and a restarted server, refused requests, Cancel, no cameras, no board, a damaged old
+calibration, closing the view and recording before live tracking is up, and a board held still for the ground plane (one
+frame repeated; neither reference recording has a still board). Also with one of the owner's recordings of four cameras,
+one of them upright, and with those four twice to see eight in the window. Not tried: real cameras, a slower computer.
 
 ## The solver bug
 

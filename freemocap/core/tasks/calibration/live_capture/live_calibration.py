@@ -191,7 +191,7 @@ class LiveCalibration:
         """Chain the cameras together through the frames they share, the pairs that share most first.
 
         The world is the board where it lay still, when two placed cameras saw it there, and otherwise the first placed
-        camera. The finished calibration makes the same choice.
+        camera. The finished calibration chooses likewise, but goes through the cameras in another order.
         """
         poses = self._poses[:self.kept_frames]
         posed = np.isfinite(poses[:, :, 0, 0])

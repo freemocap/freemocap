@@ -20,21 +20,23 @@ function resolved(color: string): string {
 
 /** The cameras whose place is known: while recording from the estimate, before from the calibration the live view
  *  uses, after from the finished one. While it is calibrated, the last estimate stays. */
-export function calibrationView({phase, identities, live, capture, finished, isAligned, checks, held}: {
+export function calibrationView({phase, identities, live, livePath, capture, finished, isAligned, checks, held}: {
     phase: CalibrationPhase;
     identities: readonly CalibrationCamera[];
     live: readonly CalibratedCamera[];
+    /** The calibration the live view uses. */
+    livePath: string | null;
     capture: CalibrationCapture | null;
     finished: LoadedCalibration | null;
-    /** The calibration the live view uses stands on a ground plane. */
+    /** It stands on a ground plane. */
     isAligned: boolean;
     checks: Readonly<Record<string, CameraBoardCheck>>;
     held: CalibrationView | null;
 }): CalibrationView {
     const isRecording = phase === CalibrationPhase.Recording, isCalibrated = phase === CalibrationPhase.Calibrated;
     if (phase === CalibrationPhase.Calibrating || (isCalibrated && finished === null)) {
-        return {onGroundPlane: held?.onGroundPlane ?? false, cameras: (held?.cameras ?? []).map(camera =>
-            ({...camera, seesBoard: checks[camera.id]?.sees ?? false}))};
+        return {onGroundPlane: held?.onGroundPlane ?? false, calibrationPath: held?.calibrationPath ?? null,
+            cameras: (held?.cameras ?? []).map(camera => ({...camera, seesBoard: checks[camera.id]?.sees ?? false}))};
     }
     const sources: ReadonlyArray<CalibratedCamera | CalibrationCameraData> = isCalibrated
         ? finished?.cameras ?? []
@@ -52,7 +54,8 @@ export function calibrationView({phase, identities, live, capture, finished, isA
         }];
     });
     const onGroundPlane = isRecording ? capture?.ground_plane?.applied : isCalibrated ? finished?.metadata.aligned : isAligned;
-    return {cameras, onGroundPlane: onGroundPlane ?? false};
+    const calibrationPath = isRecording ? null : isCalibrated ? finished?.path ?? null : livePath;
+    return {cameras, onGroundPlane: onGroundPlane ?? false, calibrationPath};
 }
 
 /** Sends the cameras of the calibration view to the 3D worker. A component of its own, since they change all the time. */
@@ -66,6 +69,7 @@ function OpenForwarder({target}: {target: Worker}) {
     const phase = useAppSelector(selectCalibrationPhase);
     const identities = useCalibrationCameras();
     const live = useAppSelector(state => state.cameraLayout.cameras);
+    const livePath = useAppSelector(state => selectLoadedCalibration(state)?.path ?? null);
     const finished = useAppSelector(selectFinishedCalibration);
     const isAligned = useAppSelector(state => selectLoadedCalibration(state)?.metadata.aligned
         || state.realtime.pipelineConfig.aggregator_config.reference_transform !== null);
@@ -73,9 +77,9 @@ function OpenForwarder({target}: {target: Worker}) {
     const checks = useLiveStore(boardCheck);
     const held = useRef<CalibrationView | null>(null);
     useEffect(() => {
-        held.current = calibrationView({phase, identities, live, capture, finished, isAligned, checks, held: held.current});
+        held.current = calibrationView({phase, identities, live, livePath, capture, finished, isAligned, checks, held: held.current});
         target.postMessage({type: 'calibrationView', data: held.current});
-    }, [target, phase, identities, live, capture, finished, isAligned, checks]);
+    }, [target, phase, identities, live, livePath, capture, finished, isAligned, checks]);
     useEffect(() => () => target.postMessage({type: 'calibrationView', data: null}), [target]);
     return null;
 }

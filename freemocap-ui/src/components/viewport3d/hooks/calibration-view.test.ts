@@ -15,8 +15,8 @@ const camera = (id: string, x: number, match_kind: CalibratedCamera['match_kind'
 const capture = {ground_plane: {still_frames: 0, longest_still_frames: 12, needed_frames: 10, applied: true}, cameras: [
     {id: 'a', position_estimates: new Uint8Array(new Float32Array([1, 2, 3, 4, 5, 6]).buffer)},
 ]} as unknown as CalibrationCapture;
-const finished = {cameras: [camera('a', 300, 'exact'), camera('b', 400, 'exact')], metadata: {aligned: false}} as unknown as LoadedCalibration;
-const base = {identities, live: [], capture: null, finished: null, isAligned: false, checks: {}, held: null};
+const finished = {path: 'new.toml', cameras: [camera('a', 300, 'exact'), camera('b', 400, 'exact')], metadata: {aligned: false}} as unknown as LoadedCalibration;
+const base = {identities, live: [], livePath: 'old.toml', capture: null, finished: null, isAligned: false, checks: {}, held: null};
 const places = (view: ReturnType<typeof calibrationView>) => view.cameras.map(({id, position}) => [id, position[0]]);
 
 test('before recording, the cameras stand where the calibration in use puts them', () => {
@@ -26,7 +26,7 @@ test('before recording, the cameras stand where the calibration in use puts them
     assert.deepEqual(places(view), [['a', 100]], 'a camera the calibration does not know is not drawn');
     assert.deepEqual([view.cameras[0].label, view.cameras[0].color, view.cameras[0].seesBoard], ['0', 'blue', true]);
     assert.deepEqual(view.cameras[0].halfView, [1, .5]);
-    assert.equal(view.onGroundPlane, false);
+    assert.deepEqual([view.onGroundPlane, view.calibrationPath], [false, 'old.toml']);
     assert.equal(calibrationView({...base, phase: CalibrationPhase.Ready, live, isAligned: true}).onGroundPlane, true);
 });
 
@@ -47,4 +47,6 @@ test('while recording only the estimate counts, then it stays until the result i
     const calibrated = calibrationView({...base, phase: CalibrationPhase.Calibrated, live: old, held: loading, finished});
     assert.deepEqual(places(calibrated), [['a', 300], ['b', 400]]);
     assert.equal(calibrated.onGroundPlane, false);
+    assert.deepEqual([recording, estimated, calibrating, loading, calibrated].map(({calibrationPath}) => calibrationPath),
+        [null, null, null, null, 'new.toml'], 'the result can stand elsewhere than the estimate');
 });

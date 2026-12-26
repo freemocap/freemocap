@@ -1,12 +1,12 @@
 import {useEffect, useMemo} from 'react';
 import {Line} from '@react-three/drei';
-import {BufferAttribute, BufferGeometry, CanvasTexture, Color, Matrix4, SRGBColorSpace, Vector3} from 'three';
-import type {CalibrationView, CalibrationViewCamera} from '../helpers/calibration-view';
+import {BufferAttribute, BufferGeometry, CanvasTexture, Color, SRGBColorSpace, Vector3} from 'three';
+import {
+    cameraPose, frustumCorners, labelPosition, type CalibrationView, type CalibrationViewCamera,
+} from '../helpers/calibration-view';
 import {useViewportState} from '../scene/ViewportStateContext';
 
-const FRUSTUM_MM = 300;
 const BODY_MM = [46, 46, 60] as const;
-const LABEL_ABOVE_MM = 260;
 
 function drawing(size: number, draw: (context: OffscreenCanvasRenderingContext2D) => void): CanvasTexture {
     const canvas = new OffscreenCanvas(size, size);
@@ -31,7 +31,7 @@ function Label({text}: {text: string}) {
         context.fillText(text, 32, 35);
     }), [text]);
     useEffect(() => () => texture.dispose(), [texture]);
-    return <sprite position={[0, -LABEL_ABOVE_MM, 0]} scale={[0.036, 0.036, 1]} renderOrder={20}>
+    return <sprite position={labelPosition()} scale={[0.036, 0.036, 1]} renderOrder={20}>
         <spriteMaterial map={texture} sizeAttenuation={false} depthTest={false} transparent toneMapped={false}/>
     </sprite>;
 }
@@ -46,13 +46,10 @@ function PositionEstimates({positions, color}: {positions: Float32Array; color: 
 }
 
 function CalibrationCamera({camera}: {camera: CalibrationViewCamera}) {
-    const {position, orientation: [x, y, z], halfView: [halfWidth, halfHeight]} = camera;
-    const pose = useMemo(() => new Matrix4().set(
-        x[0], x[1], x[2], position[0], y[0], y[1], y[2], position[1], z[0], z[1], z[2], position[2], 0, 0, 0, 1,
-    ), [x, y, z, position]);
+    const [halfWidth, halfHeight] = camera.halfView;
+    const pose = useMemo(() => cameraPose(camera), [camera]);
     const frustum = useMemo(() => {
-        const apex = new Vector3(), corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([right, down]) =>
-            new Vector3(right * halfWidth, down * halfHeight, 1).multiplyScalar(FRUSTUM_MM));
+        const apex = new Vector3(), corners = frustumCorners([halfWidth, halfHeight]);
         return corners.flatMap((corner, i) => [apex, corner, corner, corners[(i + 1) % 4]]);
     }, [halfWidth, halfHeight]);
     const color = useMemo(() => new Color(camera.color), [camera.color]);

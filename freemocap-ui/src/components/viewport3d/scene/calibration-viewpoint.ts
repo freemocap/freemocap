@@ -1,20 +1,37 @@
-import {MathUtils, Matrix3, Vector3} from 'three';
+import {MathUtils, Matrix3, Vector3, type PerspectiveCamera} from 'three';
 
 export interface ViewedCamera {
     position: Vector3;
     /** Where it looks, unit length. */
     forward: Vector3;
+    /** Up in its image, unit length. */
+    up: Vector3;
+    /** The outermost points of what is drawn of it. */
+    points: readonly Vector3[];
 }
 
-const FRUSTUM_MM = 300;
-/** How much of the view the cameras may fill, which leaves room for their labels. */
+/** How much of the view the cameras may fill. */
 const FILL = 0.8;
 /** How far away the subject is assumed to be as long as the cameras do not look at a common point. */
 const SUBJECT_MM = 2000;
 /** The board is moved about this far around it. */
 const AROUND_SUBJECT_MM = 500;
-/** Below this the cameras stand all around, so there is no side they look from. */
-const ONE_SIDED = 0.3;
+/** The share of the cameras' directions that is left in their sum. With less they cancel out and it says nothing. */
+const AGREEMENT = 0.3;
+
+const sumOf = (vectors: readonly Vector3[]): Vector3 => vectors.reduce((sum, vector) => sum.add(vector), new Vector3());
+
+/** Up as the images have it together, for a calibration without a ground plane. */
+export function imagesUp(cameras: readonly ViewedCamera[]): Vector3 {
+    const sum = sumOf(cameras.map(({up}) => up));
+    return sum.length() > AGREEMENT * cameras.length ? sum.normalize() : cameras[0].up.clone();
+}
+
+export const showsAll = (view: PerspectiveCamera, cameras: readonly ViewedCamera[]): boolean =>
+    cameras.flatMap(({points}) => points).every(point => {
+        const {x, y, z} = point.clone().project(view);
+        return Math.abs(x) <= 1 && Math.abs(y) <= 1 && z <= 1;
+    });
 
 /** The point closest to all lines of sight, held near the usual distance when they are almost parallel. */
 function commonSubject(cameras: readonly ViewedCamera[]): Vector3 {
@@ -36,13 +53,13 @@ export function calibrationViewpoint(
     const points = [
         ...[-AROUND_SUBJECT_MM, AROUND_SUBJECT_MM].flatMap(way => [0, 1, 2].map(axis =>
             subject.clone().setComponent(axis, subject.getComponent(axis) + way))),
-        ...cameras.flatMap(({position, forward}) => [position, position.clone().addScaledVector(forward, FRUSTUM_MM)]),
+        ...cameras.flatMap(({points}) => points),
     ];
 
     const level = (direction: Vector3) => direction.clone().addScaledVector(up, -direction.dot(up));
-    const mean = level(cameras.reduce((sum, {forward}) => sum.add(forward), new Vector3()).divideScalar(cameras.length));
-    const oneSided = mean.length() > ONE_SIDED;
-    const side = oneSided ? mean : level(cameras[0].forward).negate();
+    const sides = cameras.map(({forward}) => level(forward)), together = sumOf(sides);
+    const oneSided = together.length() > AGREEMENT * sides.reduce((sum, side) => sum + side.length(), 0);
+    const side = oneSided ? together : sides[0].clone().negate();
     if (side.lengthSq() < 1e-6) side.copy(level(new Vector3(up.z, up.x, up.y)));
     const elevation = MathUtils.degToRad(oneSided ? 30 : 45);
 

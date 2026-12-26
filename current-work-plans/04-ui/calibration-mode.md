@@ -132,7 +132,9 @@ Walked through in a browser with `freemocap_sample_data` standing in for three l
 in each of them, a lost and a restarted server, refused requests, Cancel, no cameras, no board, a damaged old
 calibration, closing the view and recording before live tracking is up, and a board held still for the ground plane (one
 frame repeated; neither reference recording has a still board). Also with one of the owner's recordings of four cameras,
-one of them upright, and with those four twice to see eight in the window. Not tried: real cameras, a slower computer.
+one of them upright, and with those four twice to see eight in the window. Twice also through SkellyCam's own camera
+processes, settings and recorder, where only `cv2.VideoCapture` gave the recording instead of a camera: with two cameras
+turned by 90° and a second calibration after the first. Not tried: real cameras, a slower computer.
 
 ## The solver bug
 
@@ -197,6 +199,9 @@ the board still, 3 px when it moves more than 16 px per frame.
 - A board that lies still for long is in many frames. The solver takes its frames by chance, so it sees the other
   positions less. See the table above and the [notes on a solver that uses every corner](calibration-solver-plan.md).
 - After Done, the 3D view goes back to where it was before the calibration.
+- Without a ground plane a calibration stands in the frame of its first camera, and which one is first changes: SkellyCam
+  lists the cameras in the order in which their processes answer (`await_extracted_configs`). The 3D view of this mode
+  does not depend on it.
 
 ## Not covered
 

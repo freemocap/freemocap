@@ -26,7 +26,7 @@ export interface CalibrationConfig {
 
 export const SceneCalibrationSchema = z.object({
     /** `index` is the one the camera goes by now, `color` as #rrggbb the one around its image. */
-    cameras: z.array(CalibrationCameraDataSchema.extend({color: z.string()})),
+    cameras: z.array(CalibrationCameraDataSchema.extend({index: z.number().int().nullable(), color: z.string()})),
 });
 export type SceneCalibration = z.infer<typeof SceneCalibrationSchema>;
 export const CalibrationSceneSchema = z.object({

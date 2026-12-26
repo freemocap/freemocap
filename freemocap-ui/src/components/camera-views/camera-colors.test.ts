@@ -20,3 +20,11 @@ test('a calibrated camera goes by the index, and so the color, of the live camer
     assert.deepEqual(currentCameraIndices(calibrated, [live('usb-2', 2, 'left'), live('usb-5', 5, 'right')], [{id: 'left', index: 6}]),
         [2, 5], 'the server matched them by geometry');
 });
+
+test('a calibrated camera that is gone keeps its index, unless another camera goes by that now', () => {
+    const calibrated = [{id: 'left', index: 0}, {id: 'middle', index: 1}, {id: 'right', index: 2}];
+    assert.deepEqual(currentCameraIndices(calibrated, [], [{id: 'middle', index: 1}, {id: 'right', index: 2}]), [0, 1, 2]);
+    assert.deepEqual(currentCameraIndices(calibrated, [], [{id: 'middle', index: 0}, {id: 'right', index: 1}]), [null, 0, 1]);
+    assert.deepEqual(currentCameraIndices(calibrated, [], [{id: 'new', index: 0}]), [null, 1, 2]);
+    assert.equal(cameraColor(null), 'var(--color-text-help)');
+});

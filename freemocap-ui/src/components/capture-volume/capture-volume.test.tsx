@@ -115,6 +115,13 @@ test('a connected camera that was not calibrated is named', () => {
     assert.match(text(panel), /Calibrated Age 1 day Cameras 3 4 Reprojection/, 'the server found out which camera is which');
 });
 
+test('a calibrated camera that is unplugged does not take the number of another one', () => {
+    load(1);
+    store.dispatch(detectCameras.fulfilled([camera('b', 0, 'connected'), camera('c', 1, 'connected')], 'detect', undefined));
+    assert.match(text(panel), /Calibrated Age 1 day Cameras 0 1 – Reprojection/);
+    assert.match(html(panel), /title="Not connected"/);
+});
+
 test('the notice stays out of the way of one camera and of the calibration view', () => {
     connect('a');
     assert.equal(text(notice), '');

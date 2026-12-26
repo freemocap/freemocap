@@ -31,8 +31,8 @@ export interface CaptureVolume {
     calibration: LoadedCalibration | null;
     ageMs: number;
     check: CalibrationCheck | null;
-    /** Indices, lowest first. */
-    calibratedCameras: number[];
+    /** Indices, lowest first, then a null for each camera that is gone. */
+    calibratedCameras: (number | null)[];
     uncoveredCameras: number[];
     /** Any of them may be the one that no longer stands as calibrated. */
     suspects: SuspectedCamera[];
@@ -50,15 +50,16 @@ export function useCaptureVolume(): CaptureVolume {
     return useMemo(() => {
         const live = isLive ? layout.cameras : [], check = isLive ? layout.calibrationCheck : null;
         const connected = connectedCameras.map(({id}) => id);
-        const indexOf = new Map(cameras.map(({id, index}) => [id, index]));
-        const indices = (ids: string[]) => ids.map(id => indexOf.get(id) ?? 0).sort((a, b) => a - b);
+        const uncovered = calibration ? uncoveredCameras(calibration, connected, live) : [];
         const health = calibrationHealth({calibration, isKnown, connected, live, check, now});
         return {
             health, step: nextStep(connected.length, health), connectedCount: connected.length, calibration, check,
             ageMs: calibration ? Math.max(0, now - calibratedAt(calibration)) : 0,
-            calibratedCameras: calibration ? currentCameraIndices(calibration.cameras, live, cameras).sort((a, b) => a - b) : [],
-            uncoveredCameras: calibration ? indices(uncoveredCameras(calibration, connected, live)) : [],
-            suspects: (check?.nudges ?? []).map(nudge => ({...nudge, index: indexOf.get(nudge.camera_id) ?? 0})),
+            calibratedCameras: calibration ? currentCameraIndices(calibration.cameras, live, cameras)
+                .sort((a, b) => (a ?? Infinity) - (b ?? Infinity)) : [],
+            uncoveredCameras: connectedCameras.filter(({id}) => uncovered.includes(id)).map(({index}) => index).sort((a, b) => a - b),
+            suspects: (check?.nudges ?? []).flatMap(nudge =>
+                connectedCameras.filter(({id}) => id === nudge.camera_id).map(({index}) => ({...nudge, index}))),
         };
     }, [calibration, isKnown, cameras, connectedCameras, isLive, layout, now]);
 }

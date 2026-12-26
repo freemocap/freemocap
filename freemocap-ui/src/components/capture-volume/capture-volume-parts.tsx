@@ -14,9 +14,11 @@ export function CalibrateButton({isNext = false}: {isNext?: boolean}) {
     </button>;
 }
 
-/** A camera by its number, beside the color of its image. */
-export function CameraMark({index, name = false}: {index: number; name?: boolean}) {
-    return <span className="capture-volume-camera"><i style={{background: cameraColor(index)}}/>{name ? `Camera ${index}` : index}</span>;
+/** A camera by its number, beside the color of its image. One without a number is not there. */
+export function CameraMark({index, name = false}: {index: number | null; name?: boolean}) {
+    return <span className="capture-volume-camera" title={index === null ? 'Not connected' : undefined}>
+        <i style={{background: cameraColor(index)}}/>{name ? `Camera ${index}` : index ?? '–'}
+    </span>;
 }
 
 /** Hovering tells how to turn the camera back. A click keeps that open while someone is at the camera. */

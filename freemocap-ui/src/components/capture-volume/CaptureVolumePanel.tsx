@@ -25,7 +25,7 @@ function Facts() {
     return <div className="capture-volume-facts">
         <Row label="Age" isPoor={health === CalibrationHealth.Old}
             title={`${new Date(calibratedAt(calibration)).toLocaleString()}\n${calibration.path}`}>{ageText(ageMs)}</Row>
-        <Row label="Cameras">{calibratedCameras.map(index => <CameraMark key={index} index={index}/>)}</Row>
+        <Row label="Cameras">{calibratedCameras.map((index, i) => <CameraMark key={i} index={index}/>)}</Row>
         {health === CalibrationHealth.Unmatched && <Row label="Not calibrated" isPoor>
             {uncoveredCameras.map(index => <CameraMark key={index} index={index}/>)}
         </Row>}

@@ -18,10 +18,10 @@ export function useReferenceFrameForwarder(
     const selection = useRecordingSelection();
     const cameras = !isLive && selection ? selection.cameras ?? NO_CAMERAS : calibration?.cameras;
     // As one string, so that a change of any other camera setting does not send the scene again.
-    const indices = useAppSelector(state => currentCameraIndices(
-        cameras ?? NO_CAMERAS, isLive ? state.cameraLayout.cameras : [], isLive ? selectCameras(state) : []).join());
+    const indices = useAppSelector(state => JSON.stringify(currentCameraIndices(
+        cameras ?? NO_CAMERAS, isLive ? state.cameraLayout.cameras : [], isLive ? selectCameras(state) : [])));
     useEffect(() => {
-        const current = indices.split(',').map(Number);
+        const current: (number | null)[] = JSON.parse(indices);
         const shown = cameras?.map((camera, i) => ({...camera, index: current[i], color: resolvedColor(cameraColor(current[i]))}));
         target.postMessage({
             type: 'calibrationScene',

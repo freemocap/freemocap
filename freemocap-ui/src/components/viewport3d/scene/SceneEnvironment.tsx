@@ -2,8 +2,9 @@ import { Grid } from "@react-three/drei";
 import { useViewportState } from "./ViewportStateContext";
 
 /** Scene lighting (always on — lit materials go black without it) plus the
- *  toggleable floor grid and origin axes. */
-export function SceneEnvironment() {
+ *  toggleable floor grid and origin axes. The grid stands for the ground plane, so
+ *  it is not drawn while there is none. */
+export function SceneEnvironment({ hasGroundPlane }: { hasGroundPlane: boolean }) {
     const { visibility } = useViewportState();
 
     return (
@@ -11,7 +12,7 @@ export function SceneEnvironment() {
             <ambientLight intensity={0.6} />
             <directionalLight position={[3e3, 3e3, 3e3]} intensity={0.5} />
             <directionalLight position={[-3e3, -2e3, -3e3]} intensity={0.3} />
-            {visibility.floorGrid && (
+            {visibility.floorGrid && hasGroundPlane && (
                 <>
                     <Grid
                         renderOrder={-1}

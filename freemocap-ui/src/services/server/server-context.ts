@@ -1,6 +1,8 @@
 import type {DiagnosticsFrame, DiagnosticsCallback} from './transport/TransportService';
 import { createContext, useContext } from 'react';
+import type { CalibrationCaptureStore } from './server-helpers/calibration-capture-store';
 import type { FramerateStore } from './server-helpers/framerate-store';
+import type { LiveBoardCheck } from './server-helpers/live-board-check';
 import type { LogStore } from './server-helpers/log-store';
 import type { KeypointsCallback, KeypointsFrame, ModelFramesCallback, ModelsCallback } from '@/components/viewport3d/KeypointsSourceContext';
 import type { ResolvedModelFrame } from './transport/frame-types';
@@ -24,6 +26,10 @@ export interface ServerContextValue {
     subscribeToKeypoints: (cb: KeypointsCallback) => () => void;
     getLatestKeypoints: () => KeypointsFrame | null;
     setOverlayVisibility: (charuco: boolean, skeleton: boolean) => void;
+    /** The calibration being recorded, and what the view needs to show it on the videos. */
+    calibrationCapture: CalibrationCaptureStore;
+    boardCheck: LiveBoardCheck;
+    setBoardView: (view: {enabled: boolean; traces: boolean}) => void;
     /** The static model definitions, emitted only when the model set changes. */
     subscribeToModels: (cb: ModelsCallback) => () => void;
     getModels: () => ModelDefinition[] | null;

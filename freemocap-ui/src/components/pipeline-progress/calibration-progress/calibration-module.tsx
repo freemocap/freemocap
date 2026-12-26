@@ -25,6 +25,7 @@ import {
   loadMostRecentCalibration,
   selectLoadedCalibration,
 } from "@/store/slices/calibration";
+import { openCalibrationMode } from "@/store/slices/calibration-mode";
 import { selectIsLoading } from "@/store/slices/cameras/cameras-selectors";
 import { selectPipelineError } from "@/store/slices/realtime";
 import { getTimestampString } from "@/store/slices/recording/getTimestampString";
@@ -66,12 +67,7 @@ const CalibrationModule = ({
     config,
     error,
     isLoading,
-    isRecording,
-    recordingProgress,
-    updateCalibrationConfig,
     setManualRecordingPath,
-    dispatchStartCalibrationRecording,
-    dispatchStopCalibrationRecording,
     calibrateSelectedRecording,
     clearError,
   } = useCalibration();
@@ -79,9 +75,6 @@ const CalibrationModule = ({
   const [showCalibrationSettings, setShowCalibrationSettings] = useState(false);
   const [calibrationSource, setCalibrationSource] =
     useState<CalibrationSource>("record");
-  const isStopping = isRecording && isLoading;
-  const [recordingStartTime, setRecordingStartTime] = useState<number | null>(null);
-  const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [showImportVideosModal, setShowImportVideosModal] = useState(false);
 
   const location = useLocation();
@@ -89,7 +82,7 @@ const CalibrationModule = ({
   useCalibrationTomlLoader(appMode === 'streaming' && appModeOverride === undefined);
   const showsReferenceFrame = appMode === 'streaming' && presentation === 'panel' && appModeOverride === undefined;
   const referenceFrameControls = <>
-    <CalibrationAlignmentSettings disabled={isLoading || isRecording}/>
+    <CalibrationAlignmentSettings disabled={isLoading}/>
     {showsReferenceFrame
         ? <CalibrationReferenceFrame calibrationPath={loadedCalibration?.path ?? null}/>
         : null}
@@ -102,7 +95,7 @@ const CalibrationModule = ({
   const advancedDisclosureRef = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (pipelineError && advancedDisclosureRef.current) advancedDisclosureRef.current.open = true;
-  }, [pipelineError, isRecording, isCalibratedProp, loadedCalibration]);
+  }, [pipelineError, isCalibratedProp, loadedCalibration]);
   const advancedCalibrationControls = (
     <details ref={advancedDisclosureRef} className="settings-disclosure">
       <summary>{showsReferenceFrame ? "Alignment and reference frame" : "Alignment"}</summary>
@@ -110,60 +103,6 @@ const CalibrationModule = ({
     </details>
   );
   const panelTitle = appModeOverride === undefined ? 'Capture volume' : 'Calibration';
-
-  // Cycling calibration messages during recording
-  const calibrationMessages = [
-    "Hold up the calibration board",
-    "Check all cameras have a clear view",
-    "Recording in progress",
-  ];
-  const [messageIndex, setMessageIndex] = useState(0);
-
-  useEffect(() => {
-    if (!isRecording) {
-      setMessageIndex(0);
-      setRecordingStartTime(null);
-      return;
-    }
-    const interval = setInterval(() => {
-      setMessageIndex((prev) => (prev + 1) % calibrationMessages.length);
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [isRecording, calibrationMessages.length]);
-
-  // Track recording start time for timestamp
-  useEffect(() => {
-    if (isRecording && !recordingStartTime) {
-      setRecordingStartTime(Date.now());
-      setElapsedSeconds(0);
-    }
-    if (!isRecording) {
-      setRecordingStartTime(null);
-      setElapsedSeconds(0);
-    }
-  }, [isRecording]);
-
-  // Update elapsed time every second during recording
-  useEffect(() => {
-    if (!isRecording) return;
-    
-    const interval = setInterval(() => {
-      if (recordingStartTime) {
-        const currentElapsed = Math.floor((Date.now() - recordingStartTime) / 1000);
-        setElapsedSeconds(currentElapsed);
-      }
-    }, 1000);
-    
-    return () => clearInterval(interval);
-  }, [isRecording, recordingStartTime]);
-
-  // Format elapsed time as MM:SS
-  const formatElapsedTime = (totalSeconds: number): string => {
-    const minutes = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
-    const seconds = (totalSeconds % 60).toString().padStart(2, '0');
-    return `${minutes}:${seconds}`;
-  };
-
 
   const isCalibrated = isCalibratedProp ?? !!loadedCalibration;
 
@@ -196,8 +135,8 @@ const CalibrationModule = ({
   const handleRecordAndCalibrate = useCallback(() => {
     setCalibrationSource("record");
     dispatch(calibrationAutoLoadDismissed(null));
-    dispatchStartCalibrationRecording();
-  }, [dispatch, dispatchStartCalibrationRecording]);
+    dispatch(openCalibrationMode());
+  }, [dispatch]);
 
   const handleOpenImportVideos = useCallback(() => {
     setShowImportVideosModal(true);
@@ -314,82 +253,6 @@ const CalibrationModule = ({
       defaultNameTag="imported_calibration"
     />
   );
-
-  // Recording in progress
-  if (isRecording) {
-    return (
-      <>
-      {importVideosModal}
-    
-      <div data-onboarding="calibration:what-is-calibration" className="calibration-module-recording flex flex-col p-1 bg-middark br-2 pos-rel gap-1 min-w-0 w-full">
-        <SubactionHeader text={panelTitle}/>
-        {errorBanner}
-        <div className="flex flex-row items-center min-w-0 w-full">
-          <div className="flex flex-col flex-1 justify-content-space-between items-center min-w-0 w-full">
-            <div className="flex flex-row flex-1 justify-content-space-between items-center w-full">
-              <div className="flex flex-row  gap-1 items-center min-w-0 w-full text-nowrap">
-                <span className="icon icon-size-20 calibrating-icon"></span>
-                <SubactionHeader
-                  className="text-white calibration-header-shimmer text-nowrap"
-                  text={isStopping ? "Stopping..." : calibrationMessages[messageIndex]}
-                />
-              </div>
-
-              <div className="flex flex-row items-center gap-2">
-                {/* TODO: recordingProgress doesn't update during recording, fix and re-enable
-                <span className="text md text-gray p-1">
-                  {recordingProgress.toFixed(0)}%
-                </span>
-                */}
-                {calibrationHelp}
-              </div>
-            </div>
-            {/* TODO: recordingProgress doesn't update during recording, fix and re-enable
-            <div className="calibration-progress-columns w-full overflow-hidden br-1 flex items-end">
-              {Array.from({ length: 26 }).map((_, index) => {
-                const isActive = (index / 26) * 100 <= recordingProgress;
-                return (
-                  <div key={index} className={isActive ? "is-active" : ""} />
-                );
-              })}
-            </div>
-            */}
-          </div>
-        </div>
-        <div className="charuco-settings-action-container while-recording flex flex-row items-center gap-1">
-          {charucoTags.map((tag) => (
-            <span
-              key={tag}
-              className="text-gray tag text-nowrap text md text-align-left"
-            >
-              {tag}
-            </span>
-          ))}
-        </div>
-  
-        <div className="stop-calibration flex flex-row flex-1 justify-content-space-between items-center w-full">
-          <ButtonSm
-            iconClass=""
-            text={
-              isStopping 
-                ? "Stopping..." 
-                : recordingStartTime 
-                  ? `Stop Recording & Calibrate ${formatElapsedTime(elapsedSeconds)}` 
-                  : "Stop Recording & Calibrate"
-            }
-            className="accent button min-w-full full-width-text-center"
-            onClick={() => {
-              dispatchStopCalibrationRecording();
-            }}
-            tooltip={true}
-            tooltipText="Stop Recording & Calibrate"
-            tooltipPosition="pos-top"
-          />
-        </div>
-      </div>
-      </>
-    );
-  }
 
   if (presentation === 'settings') {
     return <>

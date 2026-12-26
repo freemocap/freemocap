@@ -3,6 +3,7 @@ import type {RootState} from '@/store/root-state-types';
 import {serverDisconnected, serverStateReceived} from '@/store/slices/connection/connection-slice';
 import {isCalibrationCapture} from '@/store/slices/connection/connection-types';
 import {stopCalibrationRecording} from '@/store/slices/calibration/calibration-thunks';
+import type {LoadedCalibration} from '@/store/slices/calibration/calibration-types';
 import {selectActivePipelines, taskSnapshotReceived, type PipelineProgress} from '@/store/slices/pipelines/pipelines-slice';
 
 /** The view that takes over the window while calibrating. What the server says decides what it shows; only whether it
@@ -15,7 +16,7 @@ export interface CalibrationModeState {
     recordingPath: string | null;
     /** This connection has not yet said whether the server is calibrating, which reopens the view after a reload. */
     firstState: boolean;
-    /** The view was not opened by hand on this connection, so a calibration that is already running belongs to it. */
+    /** It is not known which recording the view is about, so a calibration that is running belongs to it. */
     rejoining: boolean;
 }
 
@@ -65,6 +66,11 @@ export const calibrationModeSlice = createSlice({
             .addCase(stopCalibrationRecording.fulfilled, (state, action) => {
                 state.recordingPath = action.payload.recording_path ?? state.recordingPath;
             })
+            // What the server says from here on decides whether it still records, calibrates or neither.
+            .addCase(stopCalibrationRecording.rejected, (state) => {
+                state.recordingPath = null;
+                state.rejoining = true;
+            })
             .addCase(taskSnapshotReceived, (state, action) => {
                 if (!state.rejoining || state.recordingPath !== null) return;
                 const running = action.payload.tasks.findLast(
@@ -95,6 +101,13 @@ export const selectCalibrationJob = createSelector(
     (pipelines, path): PipelineProgress | null => path === null ? null : Object.values(pipelines).findLast(pipeline =>
         pipeline.pipelineType === 'calibration' && pipeline.cameraId === null && samePath(pipeline.recordingPath, path)) ?? null,
 );
+
+/** The calibration that was made from this view's recording, as soon as it is loaded. */
+export const selectFinishedCalibration = (state: RootState): LoadedCalibration | null => {
+    const {recordingPath} = state.calibrationMode, {loadedCalibration} = state.calibration;
+    if (recordingPath === null || loadedCalibration === null) return null;
+    return samePath(loadedCalibration.path.replace(/[\\/][^\\/]*$/, ''), recordingPath) ? loadedCalibration : null;
+};
 
 export const selectCalibrationPhase = (state: RootState): CalibrationPhase => {
     if (state.calibration.isRecording) return CalibrationPhase.Recording;

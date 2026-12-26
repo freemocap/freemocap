@@ -1,0 +1,383 @@
+/* The view that takes over the window while calibrating. Its tint and its one added color are in color.css. */
+
+.calibration-title-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 48px;
+  padding: 0 16px;
+  background: var(--color-calibration);
+  color: var(--color-text-primary);
+}
+
+.calibration-title-bar h1 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.calibration-title-bar span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--gray-300);
+  font: 500 12px/20px var(--font-mono);
+}
+
+.calibration-title-bar button {
+  flex: none;
+  margin-left: auto;
+  height: 28px;
+  padding: 0 14px;
+  border: 1px solid var(--color-white-alpha-45);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: 600 13px/26px var(--font-sans);
+  cursor: pointer;
+}
+
+.calibration-title-bar button:hover {
+  background: var(--color-white-alpha-10);
+}
+
+/* ---------- sidebar ---------- */
+
+.calibration-sidebar {
+  height: 100%;
+  overflow: hidden auto;
+  background: var(--color-surface-ground);
+  color: var(--color-text-primary);
+  font: 500 13px/18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.calibration-sidebar section {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--color-border-hairline-strong);
+}
+
+.calibration-sidebar > :first-child {
+  border-top: 0;
+}
+
+.calibration-sidebar h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 6px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.calibration-sidebar h3 span {
+  color: var(--color-text-help);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.calibration-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+}
+
+.calibration-row > :first-child {
+  color: var(--color-text-muted);
+}
+
+.calibration-capture {
+  display: grid;
+  gap: 14px;
+  padding: 16px 16px 18px;
+}
+
+.calibration-capture.is-pair {
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.calibration-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-control);
+  border-radius: 4px;
+  background: var(--color-surface-control);
+  color: var(--color-text-primary);
+  font: 600 14px/18px var(--font-sans);
+  cursor: pointer;
+}
+
+.calibration-action:hover {
+  background: var(--color-surface-hover);
+}
+
+.calibration-capture:not(.is-pair) > .calibration-action:not(.is-stop)::before,
+.calibration-recording > :first-child::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-record-dot);
+}
+
+.calibration-action.is-stop {
+  border-color: transparent;
+  background: var(--color-danger);
+}
+
+.calibration-action.is-stop:hover {
+  background: var(--red-600);
+}
+
+.calibration-action.is-done {
+  border-color: transparent;
+  background: var(--color-calibration);
+}
+
+.calibration-action.is-done:hover {
+  background: var(--color-calibration-hover);
+}
+
+.calibration-action[aria-busy="true"] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.calibration-title-bar button:focus-visible,
+.calibration-action:focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 2px;
+}
+
+.calibration-recording {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.calibration-recording > :first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.calibration-recording > :first-child::before {
+  width: 8px;
+  height: 8px;
+}
+
+.calibration-recording time {
+  font: 500 20px/24px var(--font-mono);
+  letter-spacing: -0.02em;
+}
+
+.calibration-problem {
+  margin: 0;
+  padding: 0 16px 14px;
+  color: var(--color-danger-text);
+}
+
+.calibration-stages .calibration-row > :first-child {
+  color: var(--color-text-help);
+}
+
+.calibration-stages [aria-current="step"] .calibration-row > :first-child {
+  color: var(--color-text-primary);
+}
+
+/* ---------- tables ---------- */
+
+.calibration-sidebar table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.calibration-sidebar thead th {
+  padding: 3px 0;
+  color: var(--color-text-help);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  text-align: right;
+  vertical-align: bottom;
+}
+
+.calibration-sidebar tbody th {
+  padding: 0;
+  color: var(--color-text-muted);
+  font-weight: 500;
+  text-align: left;
+}
+
+.calibration-sidebar td {
+  height: 28px;
+  padding: 0;
+  text-align: right;
+}
+
+.calibration-camera-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.calibration-camera-name i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.calibration-cameras col:nth-child(1) { width: 29%; }
+.calibration-cameras col:nth-child(2) { width: 14%; }
+.calibration-cameras col:nth-child(3) { width: 22%; }
+.calibration-cameras col:nth-child(4) { width: 16%; }
+.calibration-cameras col:nth-child(5) { width: 19%; }
+
+.calibration-cameras tbody :is(th, td) {
+  border-top: 1px solid var(--color-border-hairline-strong);
+}
+
+.calibration-cameras thead th[colspan] {
+  padding: 0;
+}
+
+.calibration-cameras thead th[colspan] span {
+  display: inline-block;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--color-white-alpha-22);
+  white-space: nowrap;
+}
+
+.calibration-cameras :is(thead tr:last-child th, tbody td):nth-child(2) {
+  text-align: center;
+}
+
+.calibration-board-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--color-border-control);
+}
+
+.calibration-board-dot.is-seen {
+  background: var(--color-success);
+  box-shadow: none;
+}
+
+.calibration-sidebar .calibration-pairs {
+  border-collapse: separate;
+  border-spacing: 0 2px;
+}
+
+.calibration-pairs thead th {
+  padding: 0 0 2px;
+  text-align: center;
+}
+
+.calibration-pairs td {
+  border-left: 2px solid var(--color-surface-ground);
+  text-align: center;
+}
+
+/* ---------- board settings ---------- */
+
+.calibration-sidebar .setting-select-input {
+  flex: none;
+  width: 92px;
+}
+
+.calibration-sidebar .setting-select-input select {
+  height: 26px;
+  padding: 0 24px 0 8px;
+  border-radius: 4px;
+  box-shadow: none;
+  font-size: 13px;
+}
+
+.calibration-sidebar .setting-select-input::after {
+  right: 9px;
+}
+
+.calibration-sidebar .input-with-unit {
+  width: 64px;
+  height: 26px;
+  padding: 0 8px;
+  border-color: var(--color-border-control);
+  background: var(--color-surface-control);
+}
+
+.calibration-sidebar .input-with-unit input {
+  color: var(--color-text-primary);
+  font-size: 13px;
+  text-align: right;
+}
+
+.calibration-squares {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.calibration-squares .input-with-unit {
+  width: 44px;
+}
+
+.calibration-sidebar .icon.toggle-container.on {
+  background-color: var(--color-calibration-line);
+}
+
+/* ---------- videos ---------- */
+
+.calibration-tile {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px 8px;
+  border: 2px solid;
+  border-radius: 6px;
+  color: var(--color-text-primary);
+  font: 600 13px/18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px var(--overlay-75);
+  pointer-events: none;
+}
+
+.calibration-tile::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--overlay-50);
+  border-radius: 6px;
+}
+
+.calibration-tile.is-seen::before {
+  display: none;
+}
+
+.calibration-tile span + span {
+  font-weight: 500;
+}

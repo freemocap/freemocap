@@ -4,7 +4,9 @@ import {RenderCommand, RenderEvent, type ScheduledRenderMessage} from './render-
 // until the client explicitly presents or releases them.
 
 import { OverlayManager } from "@/services/server/server-helpers/image-overlay/overlay-renderer-factory";
+import { BoardOverlayRenderer } from "@/services/server/server-helpers/image-overlay/board-overlay-renderer";
 import type { SkeletonObservation } from "@/services/server/server-helpers/image-overlay/skeleton-types";
+import type { CornerTrace } from "@/services/server/transport/message-contract";
 
 // tsconfig uses the DOM lib (no WebWorker lib); cast self for postMessage.
 const workerScope = self as unknown as Worker;
@@ -18,6 +20,9 @@ let renderScheduled = false;
 // This worker handles exactly one camera. Observations belong to each image.
 const overlayManager = new OverlayManager();
 let skeletonEnabled = true;
+// Set while the calibration view shows only the board.
+let boardOverlay: BoardOverlayRenderer | null = null;
+let trace: CornerTrace | null = null;
 
 interface InitMessage { type: "init"; canvas: OffscreenCanvas; }
 interface FrameMessage {
@@ -28,7 +33,9 @@ interface FrameMessage {
     skeleton: SkeletonObservation | null;
 }
 interface VisibilityMessage { type: "visibility"; charuco: boolean; skeleton: boolean; }
-type InboundMessage = InitMessage | FrameMessage | VisibilityMessage | ScheduledRenderMessage;
+interface BoardViewMessage { type: "boardView"; enabled: boolean; pixelRatio: number; }
+interface TraceMessage { type: "trace"; trace: CornerTrace | null; }
+type InboundMessage = InitMessage | FrameMessage | VisibilityMessage | BoardViewMessage | TraceMessage | ScheduledRenderMessage;
 const preparedImages = new Map<number, ImageBitmap>();
 
 self.addEventListener("message", (event: MessageEvent) => {
@@ -63,6 +70,15 @@ self.addEventListener("message", (event: MessageEvent) => {
         case "visibility":
             skeletonEnabled = msg.skeleton;
             break;
+        case "boardView":
+            boardOverlay = msg.enabled ? boardOverlay ?? new BoardOverlayRenderer() : null;
+            boardOverlay?.setPixelRatio(msg.pixelRatio);
+            boardOverlay?.setTrace(trace);
+            break;
+        case "trace":
+            trace = msg.trace;
+            boardOverlay?.setTrace(trace);
+            break;
     }
 });
 
@@ -85,9 +101,10 @@ function handleFrame(
     // in the decode worker's Promise.all. Frame-dropping (setPending) means
     // stale pixel buffers are discarded before ever touching the GPU.
     createRawBitmap(pixelBuffer, width, height).then((rawBitmap) => {
-        if (skeletonObs) {
-            overlayManager
-                .processFrame(rawBitmap, null, skeletonObs)
+        const composited = boardOverlay ? boardOverlay.compositeFrame(rawBitmap, skeleton)
+            : skeletonObs ? overlayManager.processFrame(rawBitmap, null, skeletonObs) : null;
+        if (composited) {
+            composited
                 .then((composite) => setPending(composite))
                 .catch((err) => {
                     rawBitmap.close();

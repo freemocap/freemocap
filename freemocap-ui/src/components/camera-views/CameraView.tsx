@@ -10,6 +10,8 @@ interface CameraViewProps {
     cameraId: string;
     scale?: number;
     maxWidth?: boolean;
+    /** Leave out the camera's ID and frame rates. */
+    imageOnly?: boolean;
 }
 
 /** How often (ms) to update the FPS display text. 4Hz is plenty for a number readout. */
@@ -23,7 +25,7 @@ const FPS_UPDATE_INTERVAL_MS = 1000;
  *
  * Zoom is provided by useZoomTransform (scroll-to-zoom, drag-to-pan, pinch-to-zoom).
  */
-export const CameraView: React.FC<CameraViewProps> = memo(({cameraIndex, cameraId, scale, maxWidth }) => {
+export const CameraView: React.FC<CameraViewProps> = memo(({cameraIndex, cameraId, scale, maxWidth, imageOnly = false }) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const displayFpsRef = useRef<HTMLSpanElement>(null);
     const serverFpsRef = useRef<HTMLSpanElement>(null);
@@ -88,7 +90,7 @@ export const CameraView: React.FC<CameraViewProps> = memo(({cameraIndex, cameraI
                     style={canvasStyle}
                 />
             </div>
-            <div
+            {!imageOnly && <div
                 className="pos-abs bottom-8 left-8 br-1"
                 style={{
                     backgroundColor: 'rgba(0, 0, 0, 0.75)',
@@ -113,13 +115,14 @@ export const CameraView: React.FC<CameraViewProps> = memo(({cameraIndex, cameraI
                     </ProgressiveTooltip>
                     <span style={{ color: '#aaa' }}>fps</span>
                 </div>
-            </div>
+            </div>}
         </div>
     );
 }, (prevProps, nextProps) => {
     return prevProps.cameraId === nextProps.cameraId &&
         prevProps.scale === nextProps.scale &&
-        prevProps.maxWidth === nextProps.maxWidth;
+        prevProps.maxWidth === nextProps.maxWidth &&
+        prevProps.imageOnly === nextProps.imageOnly;
 });
 
 CameraView.displayName = 'CameraView';

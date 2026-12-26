@@ -1,4 +1,5 @@
 import type { SkeletonObservation } from "@/services/server/server-helpers/image-overlay/skeleton-types";
+import type { CornerTrace } from "@/services/server/transport/message-contract";
 
 export interface CanvasWorker {
     worker: Worker;
@@ -15,6 +16,8 @@ export class CanvasManager {
     // Overlay visibility applies to ALL camera workers. Stored so a worker
     // created mid-stream (camera added) gets current state right after init.
     private visibility: { charuco: boolean; skeleton: boolean } = { charuco: true, skeleton: true };
+    private boardView = false;
+    private readonly traces = new Map<string, CornerTrace>();
 
     /**
      * Set or update the canvas for a camera.
@@ -48,6 +51,8 @@ export class CanvasManager {
             // Give the freshly-created worker the current overlay state so a camera
             // added mid-stream composites correctly without waiting for the next toggle.
             worker.postMessage({ type: 'visibility', charuco: this.visibility.charuco, skeleton: this.visibility.skeleton });
+            worker.postMessage(this.boardViewMessage());
+            worker.postMessage({ type: 'trace', trace: this.traces.get(cameraId) ?? null });
 
             this.workers.set(cameraId, {
                 worker,
@@ -204,6 +209,31 @@ export class CanvasManager {
         for (const { worker, initialized } of this.workers.values()) {
             if (initialized) worker.postMessage({ type: "visibility", charuco, skeleton });
         }
+    }
+
+    /** Show only the image, the board corners and where they have been, for calibrating. */
+    public setBoardView(enabled: boolean): void {
+        this.boardView = enabled;
+        for (const { worker, initialized } of this.workers.values()) {
+            if (initialized) worker.postMessage(this.boardViewMessage());
+        }
+    }
+
+    /** Null clears it. The decoder hands out the same bytes for as long as they do not change. */
+    public setTrace(cameraId: string, trace: CornerTrace | null): void {
+        if (this.traces.get(cameraId)?.bits === trace?.bits) return;
+        if (trace) this.traces.set(cameraId, trace);
+        else this.traces.delete(cameraId);
+        const workerInfo = this.workers.get(cameraId);
+        if (workerInfo?.initialized) workerInfo.worker.postMessage({ type: "trace", trace });
+    }
+
+    public clearTraces(): void {
+        for (const cameraId of [...this.traces.keys()]) this.setTrace(cameraId, null);
+    }
+
+    private boardViewMessage() {
+        return { type: "boardView", enabled: this.boardView, pixelRatio: window.devicePixelRatio || 1 };
     }
 
     private recordWorkerError(cameraId: string): void {

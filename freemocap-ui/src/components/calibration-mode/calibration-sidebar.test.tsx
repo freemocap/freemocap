@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import {test, beforeEach} from 'node:test';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {Provider} from 'react-redux';
+import {store} from '@/store';
+import {ServerContext, type ServerContextValue} from '@/services/server/server-context';
+import {CalibrationCaptureStore} from '@/services/server/server-helpers/calibration-capture-store';
+import {LiveBoardCheck} from '@/services/server/server-helpers/live-board-check';
+import type {CalibrationCapture} from '@/services/server/transport/message-contract';
+import {startCalibrationRecording, stopCalibrationRecording} from '@/store/slices/calibration';
+import {calibrationLoadedFromBundle} from '@/store/slices/calibration/calibration-slice';
+import type {CalibrationMetadata, LoadedCalibration} from '@/store/slices/calibration/calibration-types';
+import {calibrationModeOpened} from '@/store/slices/calibration-mode';
+import {serverDisconnected, serverStateReceived} from '@/store/slices/connection/connection-slice';
+import {PipelinePhase, taskSnapshotReceived} from '@/store/slices/pipelines/pipelines-slice';
+import {CalibrationSidebar, Stages} from './CalibrationSidebar';
+import {CalibrationTitleBar} from './CalibrationTitleBar';
+
+const PATH = 'C:\\recordings\\walk_calibration';
+const calibrationCapture = new CalibrationCaptureStore();
+const boardCheck = new LiveBoardCheck();
+const context = {connectedCameraIds: ['a', 'b', 'c'], calibrationCapture, boardCheck} as unknown as ServerContextValue;
+const text = (element: React.ReactNode) => renderToStaticMarkup(
+    <Provider store={store}><ServerContext.Provider value={context}>{element}</ServerContext.Provider></Provider>)
+    .replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+const markup = () => renderToStaticMarkup(
+    <Provider store={store}><ServerContext.Provider value={context}><CalibrationSidebar/></ServerContext.Provider></Provider>);
+
+const metadata = (errors: number[]): CalibrationMetadata => ({
+    board: {squares_x: 7, squares_y: 5, square_length_mm: 58, marker_length_ratio: .8, aruco_dictionary_enum: 2, aruco_marker_length_mm: 46.4},
+    reprojection_error_px: .4,
+    camera_reprojection_errors: errors.map((median_px, i) => ({camera_id: 'abc'[i], corners: 100, median_px, p90_px: 3 * median_px})),
+    camera_shared_views: errors.map((_, i) => ({camera_id: 'abc'[i], frames: 100 + i})),
+    camera_pair_shared_views: [{camera_ids: ['a', 'b'], frames: 45}, {camera_ids: ['a', 'c'], frames: 142}, {camera_ids: ['b', 'c'], frames: 152}],
+    initial_cost: 0, final_cost: .4, n_iterations: 0, solver_time_seconds: 1, n_observations_used: 1, n_observations_rejected: 0,
+    aligned: false, solver_method: null, recording_info: null, alignment_method: null, alignment_recording_id: null,
+    alignment_result: null, transformation_history: [],
+});
+const calibration = (path: string, errors: number[]): LoadedCalibration => ({path, mtimeMs: 1, cameras: [], metadata: metadata(errors)});
+const recordingState = () => store.dispatch(serverStateReceived({server_pid: 1, timestamp: 1000, state: {camera_groups: {}, realtime_pipelines: [],
+    capture: {kind: 'calibration', recording_name: 'walk_calibration', recording_path: PATH, started_at: 993}}}));
+const idleState = () => store.dispatch(serverStateReceived({server_pid: 1, timestamp: 1010, state: {camera_groups: {}, realtime_pipelines: []}}));
+
+beforeEach(() => {
+    store.dispatch(serverDisconnected());
+    store.dispatch(calibrationModeOpened({realtimeWasOn: true}));
+    store.dispatch(calibrationLoadedFromBundle(null));
+});
+
+test('ready: one button records, and without a calibration there is no error to show', () => {
+    assert.match(text(<CalibrationTitleBar/>), /^Calibration Close$/);
+    const shown = text(<CalibrationSidebar/>);
+    assert.match(shown, /^Record Calibration Cameras Board Camera 0 Camera 1 Camera 2 Charuco board/);
+    assert.doesNotMatch(shown, /Reprojection|Shared views/);
+    store.dispatch(calibrationLoadedFromBundle(calibration('C:\\old.toml', [.4])));
+    assert.match(text(<CalibrationSidebar/>), /Current calibration Reprojection error, px Board Median 90th pct\. Camera 0 – –/);
+});
+
+test('recording: the counts and errors of every camera and every pair once', async () => {
+    recordingState();
+    calibrationCapture.receive({
+        board: {squares_x: 7, squares_y: 5, square_length_mm: 58, seen: true},
+        cameras: [['a', 135, 2.04], ['b', 84, undefined], ['c', 181, 1.8]].map(([id, shared_views, median_error_px]) => ({
+            id, shared_views, median_error_px, p90_error_px: undefined, sees_board: id === 'a', placed: true,
+            trace: {cell_px: 4, columns: 1, rows: 1, bits: new Uint8Array(1)}, position_estimates: new Uint8Array()})),
+        pairs: [{camera_ids: ['a', 'b'], shared_views: 38}, {camera_ids: ['a', 'c'], shared_views: 135}, {camera_ids: ['b', 'c'], shared_views: 84}],
+        ground_plane: {still_frames: 4, longest_still_frames: 6, needed_frames: 10, applied: false},
+    } as CalibrationCapture);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.match(text(<CalibrationTitleBar/>), /^Calibration walk_calibration$/, 'nothing but the red button ends a recording');
+    const shown = text(<CalibrationSidebar/>);
+    assert.match(shown, /^Recording 00:07 Stop Recording & Calibrate Ground plane Status Not set Board stationary 4 \/ 10 frames/);
+    assert.match(shown, /Camera 0 135 2\.0 – Camera 1 84 – – Camera 2 181 1\.8 –/);
+    assert.match(shown, /Shared views per camera pair of 200 Camera 0 Camera 1 Camera 1 38 Camera 2 135 84 Charuco board Squares 7 × 5 Square length 58 mm$/);
+    assert.equal(markup().match(/Sees the board/g)?.length, 1);
+});
+
+test('the button says the same while the server works on it, and stays usable after it failed', () => {
+    recordingState();
+    const button = () => /<button[^>]*is-stop[^>]*>([^<]*)</.exec(markup())!;
+    store.dispatch(stopCalibrationRecording.pending('stop', undefined));
+    assert.match(button()[0], /aria-busy="true"/);
+    assert.equal(button()[1], 'Stop Recording &amp; Calibrate');
+    store.dispatch(stopCalibrationRecording.rejected(new Error('busy'), 'stop', undefined, 'busy'));
+    assert.match(button()[0], /aria-busy="false"/);
+    assert.doesNotMatch(button()[0], /disabled/);
+    store.dispatch(startCalibrationRecording.rejected(new Error('no cameras'), 'start', undefined, 'no cameras'));
+    idleState();
+    assert.match(markup(), /aria-busy="false">Record Calibration</);
+});
+
+test('calibrating: the steps in order, with the one at work', () => {
+    assert.match(text(<Stages phase={undefined}/>), /Detect points in camera videos Running Calibrate cameras Save results$/);
+    assert.match(text(<Stages phase={PipelinePhase.SETTING_UP}/>), /videos Running Calibrate cameras Save/);
+    assert.match(text(<Stages phase={PipelinePhase.SOLVING}/>), /videos Done Calibrate cameras Running Save results$/);
+    assert.match(text(<Stages phase={PipelinePhase.SAVING}/>), /videos Done Calibrate cameras Done Save results Running$/);
+});
+
+test('calibrated: the numbers of this recording, never those of the calibration before', () => {
+    store.dispatch(calibrationLoadedFromBundle(calibration('C:\\recordings\\earlier\\earlier.toml', [9, 9, 9])));
+    recordingState();
+    idleState();
+    store.dispatch(taskSnapshotReceived({server_instance_id: '00000000-0000-4000-8000-000000000007', revision: 1, recording_owners: [], tasks: [{
+        task_id: 'job', revision: 1, task_type: 'calibration', status: 'complete', operations: [], timing: null, cameras: [],
+        recording: {base_directory: 'C:\\recordings', recording_name: 'walk_calibration', full_path: PATH},
+        progress: {phase: 'complete', progress_fraction: 1, detail: ''},
+        created_at: '2026-12-26T00:00:00Z', updated_at: '2026-12-26T00:00:00Z'}]}));
+    assert.match(text(<CalibrationSidebar/>), /^Record Again Done$/);
+    store.dispatch(calibrationLoadedFromBundle(calibration(`${PATH}\\walk_calibration.toml`, [.31, .36, .3])));
+    const shown = text(<CalibrationSidebar/>);
+    assert.match(shown, /^Record Again Done Ground plane Status Not set Cameras/);
+    assert.match(shown, /Camera 0 100 0\.3 0\.9 Camera 1 101 0\.4 1\.1 Camera 2 102 0\.3 0\.9/);
+    assert.match(shown, /Camera 1 45 Camera 2 142 152/);
+    assert.match(text(<CalibrationTitleBar/>), /^Calibration walk_calibration$/);
+});

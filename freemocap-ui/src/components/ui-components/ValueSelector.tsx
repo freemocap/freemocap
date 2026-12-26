@@ -30,7 +30,7 @@ interface InputWithUnitProps {
     empty?: boolean;
 }
 
-const InputWithUnit: React.FC<InputWithUnitProps> = ({
+export const InputWithUnit: React.FC<InputWithUnitProps> = ({
     value,
     onChange,
     unit = "",

@@ -1,5 +1,5 @@
 import type {AppThunk} from '@/store/root-state-types';
-import {pipelineDismissed} from '@/store/slices/pipelines/pipelines-slice';
+import {pipelineDismissed, pipelineSnackbarHidden} from '@/store/slices/pipelines/pipelines-slice';
 import {stopPipeline} from '@/store/slices/pipelines/pipelines-thunks';
 import {applyRealtimePipeline, closePipeline} from '@/store/slices/realtime/realtime-thunks';
 import {
@@ -16,7 +16,14 @@ export const openCalibrationMode = (): AppThunk => (dispatch, getState) => {
 export const closeCalibrationMode = (): AppThunk => (dispatch, getState) => {
     const state = getState(), job = selectCalibrationJob(state);
     if (!state.calibrationMode.open) return;
-    if (job?.completedAt !== undefined) dispatch(pipelineDismissed(job.basePipelineId));
+    if (job?.completedAt !== undefined) {
+        // It was on show here. The progress window has nothing to add about it.
+        dispatch(pipelineDismissed(job.basePipelineId));
+        const {activePipelines, dismissedBasePipelineIds} = getState().pipelines;
+        if (Object.values(activePipelines).every(({basePipelineId}) => dismissedBasePipelineIds.includes(basePipelineId))) {
+            dispatch(pipelineSnackbarHidden());
+        }
+    }
     dispatch(calibrationModeClosed());
     if (state.calibrationMode.realtimeWasOn) void dispatch(applyRealtimePipeline(state.realtime.pipelineConfig));
     else void dispatch(closePipeline());

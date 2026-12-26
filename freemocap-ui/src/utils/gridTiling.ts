@@ -83,6 +83,32 @@ export function computeOptimalTiling(
 }
 
 /**
+ * The tiling that shows images of a known shape as large as possible.
+ *
+ * @param aspect  Width of an image divided by its height
+ */
+export function tilingForImages(
+    n: number,
+    containerWidth: number,
+    containerHeight: number,
+    margin: [number, number],
+    aspect: number,
+): Tiling {
+    let best: Tiling = {cols: 1, rows: 1}, widest = 0;
+    for (let cols = 1; cols <= n; cols++) {
+        const rows = Math.ceil(n / cols);
+        const cellW = (containerWidth - margin[0] * (cols - 1)) / cols;
+        const cellH = (containerHeight - margin[1] * (rows - 1)) / rows;
+        const imageW = Math.min(cellW, cellH * aspect);
+        if (imageW > widest) {
+            widest = imageW;
+            best = {cols, rows};
+        }
+    }
+    return best;
+}
+
+/**
  * Build a tiling from a manual column count.
  */
 export function tilingFromColumns(n: number, cols: number): Tiling {

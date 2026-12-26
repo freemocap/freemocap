@@ -1,15 +1,18 @@
-import React, {useMemo} from "react";
+import React, {useEffect, useMemo} from "react";
 import ReactGridLayout, {noCompactor} from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 import {CameraViewWithOverlay} from "./CameraViewWithOverlay";
-import {useServer} from "@/services/server/ServerContextProvider";
-import {useTranslation} from "react-i18next";
 import {useAppSelector} from "@/store/hooks";
 import {selectAutoApply, selectCameras, selectIsLoading} from "@/store/slices/cameras/cameras-selectors";
 import {selectIsAnyRecording} from "@/store/slices/recording/recording-slice";
 import {useGridLayout} from "@/hooks/useGridLayout";
 import CameraEmptyState from "@/components/ui-components/camerasEmptyState";
+import {CalibrationTile} from "@/components/calibration-mode/CalibrationTile";
+import {calibrationCameras} from "@/components/calibration-mode/calibration-cameras";
+import {useSortedCameras} from "@/hooks/useSortedCameras";
+import {useServer} from "@/services/server/server-context";
+import {CalibrationPhase, selectCalibrationModeOpen, selectCalibrationPhase} from "@/store/slices/calibration-mode";
 
 interface CameraViewsGridProps {
     manualColumns: number | null;
@@ -17,24 +20,25 @@ interface CameraViewsGridProps {
 }
 
 export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns, resetKey }) => {
-    const { connectedCameraIds } = useServer();
-    const { t } = useTranslation();
+    const {setBoardView} = useServer();
+    const isCalibrating = useAppSelector(selectCalibrationModeOpen);
+    const phase = useAppSelector(selectCalibrationPhase);
+    const showsTraces = phase === CalibrationPhase.Recording || phase === CalibrationPhase.Calibrating;
+    useEffect(() => setBoardView({enabled: isCalibrating, traces: isCalibrating && showsTraces}),
+        [setBoardView, isCalibrating, showsTraces]);
     const isRecording = useAppSelector(selectIsAnyRecording);
     const isLoading = useAppSelector(selectIsLoading);
     const isAutoApply = useAppSelector(selectAutoApply);
     const cameras = useAppSelector(selectCameras);
 
-    const sortedCameraIds = useMemo(() => {
-        const indexByCameraId = new Map<string, number>();
-        for (const cam of cameras) {
-            indexByCameraId.set(cam.id, cam.index);
-        }
-        return [...connectedCameraIds].sort((a, b) => {
-            const idxA = indexByCameraId.get(a) ?? Infinity;
-            const idxB = indexByCameraId.get(b) ?? Infinity;
-            return idxA - idxB;
-        });
-    }, [connectedCameraIds, cameras]);
+    // Portrait and landscape cameras need different tiles, and a board has to be recognizable in all of them.
+    const imageAspect = useAppSelector(state => {
+        const size = state.cameraLayout.cameras?.[0]?.image_size;
+        return isCalibrating && size ? size[0] / size[1] : undefined;
+    });
+    const sortedCameras = useSortedCameras();
+    const sortedCameraIds = useMemo(() => sortedCameras.map(({id}) => id), [sortedCameras]);
+    const colored = useMemo(() => calibrationCameras(sortedCameras), [sortedCameras]);
 
     const configFingerprint = useMemo(() => {
         return cameras
@@ -55,6 +59,7 @@ export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns,
         itemIds: sortedCameraIds,
         margin: [4, 4],
         manualColumns,
+        imageAspect,
         resetKey,
         measureParent: true,
         extraResetDeps: [configFingerprint],
@@ -89,21 +94,22 @@ export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns,
                 compactor={noCompactor}
                 {...gridHandlers}
             >
-                {sortedCameraIds.map((cameraId) => {
+                {sortedCameraIds.map((cameraId, position) => {
                     const cam = cameras.find(c => c.id === cameraId);
                     return (
                         <div
                             key={cameraId}
                             className="streaming-page-camera-feed-item overflow-hidden br-2"
                             style={{
-                                border: isRecording
+                                border: isRecording && !isCalibrating
                                     ? "2px solid var(--color-danger)"
                                     : "2px solid transparent",
                                 transition: "border 0.3s ease, box-shadow 0.3s ease",
-                                ...(isRecording ? {animation: 'recordingBorderPulse 3s infinite ease-in-out'} : {}),
+                                ...(isRecording && !isCalibrating ? {animation: 'recordingBorderPulse 3s infinite ease-in-out'} : {}),
                             }}
                         >
-                            <CameraViewWithOverlay cameraIndex={cam?.index ?? -1} cameraId={cameraId} isLoading={isLoading} isAutoApply={isAutoApply} />
+                            <CameraViewWithOverlay cameraIndex={cam?.index ?? -1} cameraId={cameraId} isLoading={isLoading} isAutoApply={isAutoApply} imageOnly={isCalibrating} />
+                            {isCalibrating && <CalibrationTile camera={colored[position]} />}
                         </div>
                     );
                 })}

@@ -3,6 +3,7 @@ import type {Layout, LayoutItem} from 'react-grid-layout';
 import {
     type Tiling,
     computeOptimalTiling,
+    tilingForImages,
     tilingFromColumns,
     buildLayout,
 } from '@/utils/gridTiling';
@@ -26,6 +27,8 @@ export interface UseGridLayoutOptions {
     margin?: [number, number];
     /** null = auto-optimize tiling, number = force N columns. Default: null */
     manualColumns?: number | null;
+    /** Width divided by height of the images in the grid: show them as large as possible. Default: unknown */
+    imageAspect?: number;
     /** Increment to force a full layout reset. Default: 0 */
     resetKey?: number;
     /** If true, observe the PARENT of containerRef (avoids ResizeObserver feedback
@@ -71,6 +74,7 @@ export function useGridLayout(options: UseGridLayoutOptions): UseGridLayoutResul
         gridCols = DEFAULT_GRID_COLS,
         margin = DEFAULT_MARGIN,
         manualColumns = null,
+        imageAspect,
         resetKey = 0,
         measureParent = true,
         minRowHeight = DEFAULT_MIN_ROW_HEIGHT,
@@ -106,14 +110,16 @@ export function useGridLayout(options: UseGridLayoutOptions): UseGridLayoutResul
     const tiling = useMemo(() => {
         const candidate = manualColumns !== null
             ? tilingFromColumns(itemIds.length, manualColumns)
-            : computeOptimalTiling(itemIds.length, width, height, margin);
+            : imageAspect
+                ? tilingForImages(itemIds.length, width, height, margin, imageAspect)
+                : computeOptimalTiling(itemIds.length, width, height, margin);
         const prev = prevTilingRef.current;
         if (candidate.cols === prev.cols && candidate.rows === prev.rows) {
             return prev;
         }
         prevTilingRef.current = candidate;
         return candidate;
-    }, [itemIds.length, width, height, manualColumns, margin]);
+    }, [itemIds.length, width, height, manualColumns, imageAspect, margin]);
 
     // ── Layout state ────────────────────────────────────────────────────────
 

@@ -12,6 +12,7 @@ import { CalibrationBoardMode, type CalibrationConfig, type SceneCalibration } f
 import {CalibrationSceneSchema} from '@/store/slices/calibration/calibration-types';
 import type { ResolvedModelFrame } from "@/services/server/transport/frame-types";
 import type { ModelDefinition } from "@/services/server/transport/message-contract";
+import type { CalibrationView } from "./helpers/calibration-view";
 import { DEFAULT_VISIBILITY, type ViewportVisibility } from "./helpers/viewport3d-types";
 import type { PackedKeypointsFrame, KeypointsFrame, KeypointsSource, ModelFramesCallback, ModelsCallback } from "./KeypointsSourceContext";
 import {PresentationBuffer} from './presentation-buffer';
@@ -67,6 +68,7 @@ const calibChan = makeChannel<SceneCalibration | null>(null, {replayOnSubscribe:
 const calibConfigChan = makeChannel<CalibrationConfig>(DEFAULT_CALIBRATION_CONFIG, {replayOnSubscribe: true});
 const visibilityChan = makeChannel<ViewportVisibility>(DEFAULT_VISIBILITY);
 const referenceTransformChan = makeChannel<number[] | null>(null, {replayOnSubscribe: true});
+const calibrationViewChan = makeChannel<CalibrationView | null>(null, {replayOnSubscribe: true});
 
 // One-shot command channels (fit/reset camera)
 const fitCameraChan = makeChannel<KeypointsFrame | null>(null);
@@ -87,6 +89,8 @@ export const workerDataStore: Omit<KeypointsSource, 'getLatestKeypoints'> & {
     getReferenceTransform: () => number[] | null;
     subscribeToCalibrationConfig: (cb: Listener<CalibrationConfig>) => () => void;
     getCalibrationConfig: () => CalibrationConfig;
+    subscribeToCalibrationView: (cb: Listener<CalibrationView | null>) => () => void;
+    getCalibrationView: () => CalibrationView | null;
     subscribeToVisibility: (cb: Listener<ViewportVisibility>) => () => void;
     getVisibility: () => ViewportVisibility;
     subscribeToFitCamera: (cb: Listener<KeypointsFrame | null>) => () => void;
@@ -125,6 +129,10 @@ export const workerDataStore: Omit<KeypointsSource, 'getLatestKeypoints'> & {
     // Calibration config (charuco board dims, etc.)
     subscribeToCalibrationConfig: calibConfigChan.subscribe,
     getCalibrationConfig: calibConfigChan.getLatest,
+
+    // What takes the place of the normal scene while calibrating
+    subscribeToCalibrationView: calibrationViewChan.subscribe,
+    getCalibrationView: calibrationViewChan.getLatest,
 
     // Viewport visibility toggles
     subscribeToVisibility: visibilityChan.subscribe,
@@ -188,6 +196,9 @@ export const workerDataStore: Omit<KeypointsSource, 'getLatestKeypoints'> & {
                 break;
             case "calibrationConfig":
                 calibConfigChan.dispatch(data as CalibrationConfig);
+                break;
+            case "calibrationView":
+                calibrationViewChan.dispatch(data as CalibrationView | null);
                 break;
             case "visibility":
                 visibilityChan.dispatch(data as ViewportVisibility);

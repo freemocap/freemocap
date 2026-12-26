@@ -11,7 +11,10 @@ import {ReferenceFrame} from './scene/ReferenceFrame';
 import {KeypointsRenderer} from "./renderers/KeypointsRenderer";
 import {FaceRenderer} from "@/components/viewport3d/renderers/FaceRenderer";
 import {ModelConnectionRenderer} from "@/components/viewport3d/renderers/ModelConnectionRenderer";
+import {CalibrationCameraRenderer} from "@/components/viewport3d/renderers/CalibrationCameraRenderer";
 import {MocapCameraRenderer} from "@/components/viewport3d/renderers/MocapCameraRenderer";
+import {CalibrationFraming} from "./scene/CalibrationFraming";
+import {useCalibrationView} from "./WorkerDataContext";
 import {CenterOfMassRenderer} from "@/components/viewport3d/renderers/CenterOfMassRenderer";
 import {RigidBodyBoneRenderer} from "@/components/viewport3d/renderers/RigidBodyBoneRenderer";
 import {SkellyMeshRenderer} from "./renderers/SkellyMeshRenderer";
@@ -38,6 +41,7 @@ function DataInvalidator() {
             workerDataStore.subscribeToVisibility(() => invalidate()),
             workerDataStore.subscribeToCalibration(() => invalidate()),
             workerDataStore.subscribeToReferenceTransform(() => invalidate()),
+            workerDataStore.subscribeToCalibrationView(() => invalidate()),
         ];
         return () => unsubs.forEach(fn => fn());
     }, [invalidate, subscribeToKeypoints, subscribeToModelFrames]);
@@ -106,6 +110,7 @@ interface ThreeJsSceneProps {
 
 export function ThreeJsScene({ cameraControlsRef }: ThreeJsSceneProps) {
     const { visibility } = useViewportState();
+    const calibrationView = useCalibrationView();
 
     return (
         <>
@@ -114,13 +119,14 @@ export function ThreeJsScene({ cameraControlsRef }: ThreeJsSceneProps) {
                 Gated out of production so it adds zero per-frame overhead. */}
             {import.meta.env.DEV && <FrameProfiler />}
             <SceneCamera controlsRef={cameraControlsRef} />
-            <SceneEnvironment />
+            {calibrationView && <CalibrationFraming view={calibrationView} />}
+            <SceneEnvironment hasGroundPlane={calibrationView?.onGroundPlane ?? true} />
             <ReferenceFrame />
             <KeypointsRenderer />
             {visibility.centerOfMass && <CenterOfMassRenderer />}
             {visibility.boneLines && <ModelConnectionRenderer />}
             {(visibility.face || visibility.faceConnections) && <FaceRenderer />}
-            {visibility.cameras && <MocapCameraRenderer />}
+            {visibility.cameras && (calibrationView ? <CalibrationCameraRenderer view={calibrationView} /> : <MocapCameraRenderer />)}
             {visibility.bones && <RigidBodyBoneRenderer />}
             {visibility.skellyMesh && <SkellyMeshRenderer />}
             {visibility.segmentAxes && <SegmentAxesRenderer />}

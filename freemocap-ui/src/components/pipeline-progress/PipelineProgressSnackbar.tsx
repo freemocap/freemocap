@@ -10,6 +10,7 @@ import {
     selectSnackbarVisible,
 } from '@/store/slices/pipelines';
 import {stopAllPipelines} from '@/store/slices/pipelines/pipelines-thunks';
+import {selectCalibrationModeOpen} from '@/store/slices/calibration-mode';
 import PipelineGroupCard from './PipelineGroupCard';
 import IconButton from '@/components/ui-components/IconButton';
 
@@ -37,7 +38,9 @@ export default function PipelineProgressSnackbar() {
     const dispatch = useAppDispatch();
     const groups = useAppSelector(selectGroupedPipelinesAll);
     const activeCount = useAppSelector(selectActiveBasePipelineCount);
-    const open = useAppSelector(selectSnackbarVisible);
+    // The calibration view shows its own progress in its sidebar.
+    const isCalibrating = useAppSelector(selectCalibrationModeOpen);
+    const open = useAppSelector(selectSnackbarVisible) && !isCalibrating;
     const cancellationError = useAppSelector(state => state.pipelines.cancellationError);
     const dismissedIds = useAppSelector(selectDismissedBasePipelineIds);
     const [collapsed, setCollapsed] = React.useState(false);

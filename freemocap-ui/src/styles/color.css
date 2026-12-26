@@ -79,6 +79,8 @@
   --gray-200-alpha-10: rgba(255, 255, 255, 0.5);
   --gray-200-alpha-20: rgba(255, 255, 255, 0.2);
   --gray-300-alpha-10: rgba(192, 198, 199, 0.1);
+  --color-white-alpha-10: rgba(255, 255, 255, 0.1);
+  --color-white-alpha-22: rgba(255, 255, 255, 0.22);
   --color-white-alpha-40: rgba(255, 255, 255, 0.4);
   --color-white-alpha-45: rgba(255, 255, 255, 0.45);
   --color-text-secondary-alpha-10: rgba(206, 211, 211, 0.1);
@@ -390,6 +392,45 @@
   --color-icon-dim: var(--gray-600);
   --color-icon-primary: var(--color-text-primary);
   --color-icon-active: var(--color-info-strong);
+
+  /* ========================================
+     CALIBRATION VIEW
+     ======================================== */
+
+  /* One blue says that the window is for calibrating: the title bar, and lighter on dark grounds. */
+  --color-calibration: #28496f;
+  --color-calibration-hover: #315a88;
+  --color-calibration-line: #6d97c8;
+  --color-shared-views: #4d86c8;
+
+  /* Cameras: the qualitative colors of MATLAB's lines colormap (R2025a), in its order. */
+  --camera-1: #1171be;
+  --camera-2: #dd5400;
+  --camera-3: #edb120;
+  --camera-4: #8516d1;
+  --camera-5: #3baa32;
+  --camera-6: #2fbeef;
+  --camera-7: #d1048b;
+}
+
+/* While calibrating the greys take the design system's Night ink tint, a step darker around the videos. */
+:root[data-calibration] {
+  --gray-900: #161a23;
+  --gray-800: #1d212b;
+  --gray-700: #272b36;
+  --gray-600: #484c58;
+  --gray-500: #767982;
+  --gray-400: #bbbdc3;
+  --gray-300: #c2c5cb;
+  --gray-200: #d0d2d8;
+  --gray-100: #e2e4e9;
+
+  --color-surface-ground: #131720;
+  --color-surface-raised: #1d212b;
+  --color-surface-control: #272b35;
+  --color-border-control: #71757d;
+  --color-text-help: #92949a;
+  --color-text-inactive: #909299;
 }
 
 /* ========================================

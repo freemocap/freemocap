@@ -4,6 +4,8 @@ import {store} from '@/store';
 import {CalibrationBoardMode, type LoadedCalibration} from '@/store/slices/calibration/calibration-types';
 import {calibrationConfigUpdated, calibrationLoadedFromBundle} from '@/store/slices/calibration/calibration-slice';
 import {serverDisconnected, serverStateReceived} from '@/store/slices/connection/connection-slice';
+import {stopCalibrationRecording} from '@/store/slices/calibration/calibration-thunks';
+import {taskSnapshotReceived} from '@/store/slices/pipelines/pipelines-slice';
 import {applyRealtimePipeline, pipelineConfigUpdated} from '@/store/slices/realtime';
 import {defaultRealtimePipelineConfig} from '@/store/slices/realtime/realtime-types';
 import {closeCalibrationMode, openCalibrationMode, selectCalibrationModeOpen} from '.';
@@ -65,6 +67,31 @@ test('real-time that was on before goes back to the user\'s own settings', async
     await settled();
     assert.deepEqual(applies().map(body => body.boardOnly), [true, false]);
     assert.ok(!sent.some(request => request.method === 'DELETE'));
+});
+
+test('a calibration the view has shown does not come up again in the progress window', async () => {
+    const job = (id: string, status: 'running' | 'complete', task_type: 'calibration' | 'mocap' = 'calibration') => ({
+        task_id: id, revision: 1, task_type, status, operations: [], timing: null, cameras: [],
+        recording: {base_directory: '/r', recording_name: id, full_path: `/r/${id}`},
+        progress: {phase: status === 'running' ? 'running_solver' : 'complete', progress_fraction: null, detail: ''},
+        created_at: '2026-12-26T00:00:00Z', updated_at: '2026-12-26T00:00:00Z',
+    });
+    let revision = 100;
+    const jobs = (...tasks: ReturnType<typeof job>[]) => store.dispatch(taskSnapshotReceived(
+        {server_instance_id: '00000000-0000-4000-8000-000000000009', revision: ++revision, recording_owners: [], tasks}));
+    for (const other of [false, true]) {
+        store.dispatch(openCalibrationMode());
+        store.dispatch(stopCalibrationRecording.fulfilled({success: true, recording_path: '/r/calibration'}, 'stop', undefined));
+        const rest = other ? [job('mocap', 'running', 'mocap')] : [];
+        jobs(job('calibration', 'running'), ...rest);
+        jobs(job('calibration', 'complete'), ...rest);
+        store.dispatch(closeCalibrationMode());
+        const {snackbarVisible, dismissedBasePipelineIds} = store.getState().pipelines;
+        assert.ok(dismissedBasePipelineIds.includes('calibration'));
+        assert.equal(snackbarVisible, other, 'the window stays for other jobs only');
+        await settled();
+        jobs();
+    }
 });
 
 test('the view opens and closes even when the server refuses', async () => {

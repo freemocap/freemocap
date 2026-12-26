@@ -7,6 +7,7 @@ import { ThreeJsCanvas } from "@/components/viewport3d/ThreeJsCanvas";
 import { SettingsOverlay } from "@/components/ui-components/SettingsOverlay";
 import {useAppSelector} from '@/store';
 import {selectLoadedCalibration} from '@/store/slices/calibration';
+import {selectCalibrationModeOpen} from '@/store/slices/calibration-mode';
 
 export type LayoutDirection = "vertical" | "horizontal";
 
@@ -22,6 +23,7 @@ export interface CameraSettings {
 
 export const StreamingViewPage = () => {
   const calibration = useAppSelector(selectLoadedCalibration);
+  const isCalibrating = useAppSelector(selectCalibrationModeOpen);
   const [resetKey, setResetKey] = useState<number>(0);
   const [settings, setSettings] = useState<CameraSettings>({
     columns: null,
@@ -45,11 +47,11 @@ export const StreamingViewPage = () => {
   return (
     <React.Fragment>
       <div className="streaming-page p-1 flex flex-col pos-rel flex-1 h-full w-full">
-        <SettingsOverlay
+        {!isCalibrating && <SettingsOverlay
           settings={settings}
           onSettingsChange={handleSettingsChange}
           onResetLayout={handleResetLayout}
-        />
+        />}
 
         <div className="flex-1 overflow-hidden">
           {settings.show3dView ? (

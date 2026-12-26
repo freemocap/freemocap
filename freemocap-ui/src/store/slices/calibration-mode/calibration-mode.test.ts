@@ -114,6 +114,17 @@ test('a stop that fails leaves the recording as it is', () => {
     assert.equal(store.getState().calibration.error, 'busy');
 });
 
+test('a stop that failed although the recording did end leads back to ready, or to the job if there is one', () => {
+    for (const started of [false, true]) {
+        serverState({capture: {}});
+        store.dispatch(stopCalibrationRecording.rejected(new Error('disk full'), 'stop', undefined, 'disk full'));
+        serverState();
+        assert.equal(phase(), CalibrationPhase.Ready);
+        if (started) jobs(['job', 'running']);
+        assert.equal(phase(), started ? CalibrationPhase.Calibrating : CalibrationPhase.Ready);
+    }
+});
+
 test('leaving a calibration that never got a job leads back to ready', () => {
     serverState({capture: {}});
     serverState();

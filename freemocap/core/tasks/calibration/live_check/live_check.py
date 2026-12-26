@@ -313,11 +313,12 @@ class LiveCalibrationCheck:
         if is_high and found.is_high:
             self._suspects = {nudge.camera_id for nudge in found.nudges} or set(found.camera_ids)
         checked = set() if is_high or was_high or self.latest is None else set(self.latest.checked_camera_ids)
+        # Two cameras never show that they fit: one may be turned towards or away from the other.
+        if not found.is_high and len(found.camera_ids) > 2:
+            checked |= set(found.camera_ids)
         self.latest = CalibrationCheck(
             reprojection_error_px=found.reprojection_error_px, is_high=is_high,
-            checked_camera_ids=() if is_high else tuple(
-                camera_id for camera_id in self._bound
-                if camera_id in checked or (camera_id in found.camera_ids and not found.is_high)),
+            checked_camera_ids=() if is_high else tuple(camera_id for camera_id in self._bound if camera_id in checked),
             nudges=(found.nudges if found.is_high else self.latest.nudges) if is_high else (),
         )
 

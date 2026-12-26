@@ -337,6 +337,19 @@ def test_a_camera_that_is_nudged_back_only_halfway_keeps_the_alarm(clock: Clock)
         assert clock.check.latest.is_high is is_high
 
 
+def test_two_cameras_are_never_seen_to_fit(tmp_path: Path) -> None:
+    """One of them may be turned towards the other without raising their error."""
+    cameras = cameras_around(12)[:2]
+    check = LiveCalibrationCheck(calibration=loaded(cameras, tmp_path / "calibration.toml"))
+    clock = Clock(check)
+    clock.play(frames_of(cameras, seen_by(cameras)), seconds=4)
+    assert check.latest.reprojection_error_px < 2 and not check.latest.is_high and check.latest.checked_camera_ids == ()
+    for degrees, is_high in ((5.0, True), (0.0, False)):
+        clock.play(frames_of(cameras, seen_by(one_turned(cameras, 1, up=degrees))), seconds=8)
+        assert check.latest.is_high is is_high and check.latest.checked_camera_ids == ()
+    check.close()
+
+
 def test_a_capture_clock_that_starts_over_does_not_end_the_check(clock: Clock) -> None:
     cameras = cameras_around(3)
     clock.now = 5000.0

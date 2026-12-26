@@ -4,7 +4,7 @@ import asyncio
 from dataclasses import dataclass
 from types import SimpleNamespace
 from threading import Condition
-from threading import Event
+from threading import Event, Timer
 from queue import Queue
 from unittest.mock import AsyncMock, Mock
 
@@ -16,6 +16,7 @@ from starlette.websockets import WebSocket
 from freemocap.api.websocket import websocket_server
 from freemocap.api.websocket.websocket_server import WebsocketServer
 from freemocap.app.freemocap_application import FreemocapApplication
+from freemocap.core.pipeline.realtime import realtime_pipeline
 from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
 from freemocap.core.pipeline.realtime.realtime_pipeline import RealtimePipeline
 from freemocap.core.pipeline.realtime.startup_status import RealtimeStartupStatus
@@ -323,7 +324,22 @@ def completed_output(pipeline, number):
                 camera_node_outputs={"camera": SimpleNamespace(skeleton_observation=SimpleNamespace(stages={}))})
 
 
+async def test_a_result_that_arrives_just_after_its_ready_event_is_returned_by_the_same_wait(server):
+    pipeline = retained_pipeline(server)
+    server._app.camera_group_manager.camera_groups = {"capture": CameraPayload(id="capture", frame_number=100)}
+    pipeline.aggregation_output_subscription.put(completed_output(pipeline, 1))
+    pipeline.result_ready_event.set()
+    await server._await_next_frame()
+
+    output = completed_output(pipeline, 2)
+    pipeline.result_ready_event.set()
+    Timer(0.01, pipeline.aggregation_output_subscription.put, [output]).start()
+    frame = await server._await_next_frame()
+    assert frame is not None and frame.aggregator_output is output
+
+
 async def test_ready_event_before_subscriber_delivery_never_interleaves_preview(server, monkeypatch):
+    monkeypatch.setattr(realtime_pipeline, "RESULT_DELIVERY_S", 0.0)
     clock = [100.0]
     monkeypatch.setattr(websocket_server, "time", SimpleNamespace(perf_counter=lambda: clock[0]))
     pipeline = retained_pipeline(server)

@@ -60,6 +60,9 @@ from freemocap.pubsub.pubsub_topics import (
 
 logger = logging.getLogger(__name__)
 
+RESULT_DELIVERY_S = 0.05
+"""The longest a result takes from its ready event to this process, which it reaches through a queue and a thread."""
+
 
 class RealtimePipelineState(BaseModel):
     """Serializable snapshot of pipeline state (for API responses)."""
@@ -563,7 +566,16 @@ class RealtimePipeline:
         timeout. Used by the websocket relay to avoid spinning on a polling
         loop while the aggregator is processing the next frame.
         """
-        return await asyncio.to_thread(self.result_ready_event.wait, timeout)
+        return await asyncio.to_thread(self._wait_for_result, timeout)
+
+    def _wait_for_result(self, timeout: float) -> bool:
+        if not self.result_ready_event.wait(timeout):
+            return False
+        # The event overtakes the result it announces. Coming back without it costs the caller a frame.
+        give_up_at = time.perf_counter() + RESULT_DELIVERY_S
+        while self.aggregation_output_subscription.empty() and time.perf_counter() < give_up_at:
+            time.sleep(0.0005)
+        return True
 
     def get_latest_aggregator_output(
         self,

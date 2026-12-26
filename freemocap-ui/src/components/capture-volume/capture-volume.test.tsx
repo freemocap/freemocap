@@ -16,6 +16,8 @@ import {CalibrationNotice} from './CalibrationNotice';
 import {CaptureVolumePanel} from './CaptureVolumePanel';
 
 Object.assign(globalThis, {localStorage: {getItem: () => null, setItem: () => undefined}});
+// The store asks the server for live tracking by itself. That must not reach an app that happens to run.
+globalThis.fetch = async () => { throw new TypeError('no server'); };
 
 const DAY = 86_400_000;
 const html = (element: React.ReactNode) => renderToStaticMarkup(<Provider store={store}>{element}</Provider>);

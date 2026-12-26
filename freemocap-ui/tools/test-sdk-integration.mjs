@@ -1,6 +1,7 @@
 import {build} from 'esbuild';
 import {readdirSync,mkdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
+import {pathToFileURL} from 'node:url';
 const output='../.test-artifacts/sdk-integration';
 mkdirSync(output,{recursive:true});
 const specialized=new Set(['camera-server-settings.test.ts','camera-control-requests.test.ts','operation-progress.test.tsx',
@@ -17,4 +18,5 @@ const commands=[['--test',...outputs],
  ['tools/test-camera-settings.mjs',`${output}/camera-control-requests.test.cjs`,'src/store/slices/cameras/camera-control-requests.test.ts'],
  ['src/components/pipeline-progress/run-operation-progress-tests.mjs'],
  ['src/components/realtime-processing/run-realtime-processing-tests.mjs']];
-for(const command of commands){const result=spawnSync(process.execPath,command,{stdio:'inherit'});if(result.status!==0)process.exit(result.status??1);}
+const env={...process.env,NODE_OPTIONS:`${process.env.NODE_OPTIONS??''} --import=${pathToFileURL('tools/forbid-requests.mjs')}`};
+for(const command of commands){const result=spawnSync(process.execPath,command,{stdio:'inherit',env});if(result.status!==0)process.exit(result.status??1);}

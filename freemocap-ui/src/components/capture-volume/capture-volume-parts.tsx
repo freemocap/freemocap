@@ -24,7 +24,7 @@ export function BumpedOrMoved({suspect, children, side}: {suspect: SuspectedCame
     return <button type="button" className="capture-volume-suspect">
         {children}
         <TooltipSurface className={`capture-volume-nudge elevated-sharp pos-${side}`}>
-            Nudge it {nudgeText(suspect)}, seen from behind the camera. Reprojection error after that: {suspect.reprojection_error_px.toFixed(1)} px.
+            Nudge it {nudgeText(suspect)}, seen from behind the camera. Reprojection error after that: {suspect.reprojection_error_px.toFixed(1)}&nbsp;px.
         </TooltipSurface>
     </button>;
 }

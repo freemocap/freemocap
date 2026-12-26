@@ -65,8 +65,9 @@ export const CameraExtrinsicsSchema = z.object({
 /** How a live camera was matched to the loaded calibration. `unmatched` is a normal
  *  state, not an error - cameras get replugged and the calibration on hand often does not
  *  describe them. Such a camera still streams images and 2D overlays (its `image_size` is
- *  live and correct); it just carries no intrinsics/extrinsics and cannot be triangulated. */
-export const CameraCalibrationMatchSchema = z.enum(["exact", "index", "geometry", "unmatched"]);
+ *  live and correct); it just carries no intrinsics/extrinsics and cannot be triangulated.
+ *  `estimated` comes from the calibration that is being recorded right now. */
+export const CameraCalibrationMatchSchema = z.enum(["exact", "index", "geometry", "estimated", "unmatched"]);
 export type CameraCalibrationMatch = z.infer<typeof CameraCalibrationMatchSchema>;
 
 /** The frame's `cameras` array describes EVERY live camera, not just the calibrated ones,
@@ -232,6 +233,52 @@ export const PipelineDiagnosticsSchema = z.object({
 });
 export type PipelineDiagnostics = z.infer<typeof PipelineDiagnosticsSchema>;
 
+/** Where in one camera's image board corners have been seen: a bitmap over the full-resolution image with one bit
+ *  per `cell_px` square cell, rows first, highest bit first. */
+export const CornerTraceSchema = z.object({
+  cell_px: z.number().int().positive(),
+  columns: z.number().int().positive(),
+  rows: z.number().int().positive(),
+  bits: z.instanceof(Uint8Array),
+}).refine(trace => trace.bits.byteLength === Math.ceil(trace.columns * trace.rows / 8), 'Trace byte length does not match its cells');
+export type CornerTrace = z.infer<typeof CornerTraceSchema>;
+
+const FramesSchema = z.number().int().nonnegative();
+/** The calibration being recorded, complete in every frame. A shared view is a frame in which cameras saw the board
+ *  together. The errors belong to the estimate made while recording, not to the finished calibration. */
+export const CalibrationCaptureSchema = z.object({
+  board: z.object({
+    squares_x: z.number().int().positive(),
+    squares_y: z.number().int().positive(),
+    square_length_mm: z.number().positive(),
+    /** False until a camera has seen this board: its size may still turn out to be another one. */
+    seen: z.boolean(),
+  }),
+  cameras: z.array(z.object({
+    id: z.string(),
+    sees_board: z.boolean(),
+    shared_views: FramesSchema,
+    /** Whether the frame's `cameras` say where this camera is. */
+    placed: z.boolean(),
+    trace: CornerTraceSchema,
+    /** Little-endian float32 x, y, z in mm, one position per frame used, in the same frame as `cameras`. */
+    position_estimates: z.instanceof(Uint8Array).refine(bytes => bytes.byteLength % 12 === 0, 'Positions need three float32 each'),
+    median_error_px: z.number().nonnegative().optional(),
+    p90_error_px: z.number().nonnegative().optional(),
+  })),
+  pairs: z.array(z.object({camera_ids: z.tuple([z.string(), z.string()]), shared_views: FramesSchema})),
+  /** Absent when the calibration is not to be aligned to the board. */
+  ground_plane: z.object({
+    still_frames: FramesSchema,
+    longest_still_frames: FramesSchema,
+    needed_frames: FramesSchema,
+    applied: z.boolean(),
+  }).optional(),
+  /** Why the estimate stopped. The recording and the finished calibration do not depend on it. */
+  problem: z.string().optional(),
+});
+export type CalibrationCapture = z.infer<typeof CalibrationCaptureSchema>;
+
 export const FrameMessageSchema = z.object({
   kind: z.literal("frame"),
   ...ENVELOPE,
@@ -246,6 +293,7 @@ export const FrameMessageSchema = z.object({
   // an image-less frame.
   image: z.instanceof(Uint8Array).optional(),
   diagnostics: PipelineDiagnosticsSchema.optional(),
+  calibration_capture: CalibrationCaptureSchema.optional(),
 });
 export type FrameMessage = z.infer<typeof FrameMessageSchema>;
 
@@ -302,8 +350,17 @@ export const AppStateMessageSchema = z.object({
         camera_group_id: z.string(),
         camera_ids: z.array(z.string()),
         alive: z.boolean(),
+        /** Only the calibration board is tracked, whatever the settings say. */
+        board_only: z.boolean().default(false),
       }),
     ),
+    /** A recording that ends in more than a set of videos. `started_at` is in unix seconds, by the server's clock. */
+    capture: z.object({
+      kind: z.string(),
+      recording_name: z.string(),
+      recording_path: z.string(),
+      started_at: z.number(),
+    }).nullish(),
   }),
 });
 

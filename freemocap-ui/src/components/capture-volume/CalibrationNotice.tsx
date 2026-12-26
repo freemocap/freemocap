@@ -2,7 +2,7 @@ import {useEffect, useState} from 'react';
 import IconButton from '@/components/ui-components/IconButton';
 import {useAppSelector} from '@/store/hooks';
 import {selectCalibrationModeOpen} from '@/store/slices/calibration-mode';
-import {ageText, CalibrationHealth} from './calibration-health';
+import {ageText, calibratedAt, CalibrationHealth} from './calibration-health';
 import {BumpedOrMoved, CalibrateButton, CameraMark, isPoor} from './capture-volume-parts';
 import {useCaptureVolume, type CaptureVolume} from './useCalibrationHealth';
 
@@ -24,8 +24,8 @@ export function CalibrationNotice() {
     const isCalibrating = useAppSelector(selectCalibrationModeOpen);
     const [dismissed, setDismissed] = useState<Partial<Record<CalibrationHealth, string>>>({});
     const {health, calibration, connectedCount} = volume;
-    // The same problem of another calibration is news again.
-    const subject = `${calibration?.path} ${calibration?.mtimeMs}`;
+    // The same problem of another calibration is news again. Saving a ground plane does not make it another one.
+    const subject = calibration ? `${calibration.path} ${calibratedAt(calibration)}` : 'none';
     useEffect(() => {
         // So is a high error that was gone: a camera has been bumped again.
         if (health !== CalibrationHealth.HighError) setDismissed(earlier => ({...earlier, [CalibrationHealth.HighError]: undefined}));

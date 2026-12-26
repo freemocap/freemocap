@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -46,6 +48,8 @@ def test_processing_blocks_calibration_edits_and_blender_launch(tmp_path, monkey
     def unexpected(*args, **kwargs):
         raise AssertionError('Busy recording must not be read or changed')
     monkeypatch.setattr(calibration, '_save_calibration_transform', unexpected)
+    monkeypatch.setattr(calibration, 'get_freemocap_app', lambda: SimpleNamespace(
+        posthoc_pipeline_manager=SimpleNamespace(only_annotates_videos=lambda task_id: False)))
     monkeypatch.setattr(blender, '_open_in_blender', unexpected)
     from freemocap.core.tasks.calibration.shared.calibration_transform import CalibrationTransform, CalibrationTransformType
     request = CalibrationUpdateRequest(path=recording.full_path / 'calibration.toml',

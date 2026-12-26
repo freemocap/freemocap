@@ -56,6 +56,13 @@ def make_pipeline(*, node: Mock | None) -> RealtimePipeline:
     return pipeline
 
 
+def test_live_tracking_of_some_cameras_does_not_cover_a_calibration_of_all() -> None:
+    pipeline = make_pipeline(node=None)
+    assert pipeline.covers(['selected'])
+    assert not pipeline.covers(None)
+    assert not pipeline.covers(['selected', 'excluded'])
+
+
 def published(pipeline: RealtimePipeline, topic: type) -> list:
     return [call.args[1] if len(call.args) > 1 else call.kwargs['message'] for call in pipeline.pubsub.publish.call_args_list
             if (call.args[0] if call.args else call.kwargs['topic_type']) is topic]

@@ -109,6 +109,28 @@ async def test_a_board_that_was_chosen_is_not_replaced(server: FakeServer) -> No
     assert server.create_posthoc_calibration_pipeline.await_args.kwargs["calibration_config"] == chosen
 
 
+async def test_a_live_view_that_starts_during_the_recording_joins_in_once(server: FakeServer) -> None:
+    server.calibration_recording.poll_s = 0.01
+    server.live.alive = False
+    await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    await asyncio.sleep(0.05)
+    assert server.calls == ["record"]
+    server.live.alive = True
+    await asyncio.sleep(0.1)
+    assert server.calls == ["record", "board only"]
+    server.live.begin_calibration_capture.assert_called_once_with(recording_info=server.recording_info, config=AUTO)
+    await server.calibration_recording.stop(config=AUTO)
+    assert server.calls[2:] == ["stop", "save detections", "calibrate"]
+
+
+async def test_a_live_view_that_cannot_follow_is_asked_once(server: FakeServer) -> None:
+    server.calibration_recording.poll_s = 0.01
+    server.live.begin_calibration_capture.side_effect = ValueError("busy")
+    await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    await asyncio.sleep(0.1)
+    server.live.begin_calibration_capture.assert_called_once()
+
+
 async def test_a_recording_that_cannot_start_leaves_the_live_view_as_it_was(server: FakeServer) -> None:
     server.start_recording_all.side_effect = CameraStateConflict("No open cameras to record")
     with pytest.raises(CameraStateConflict):

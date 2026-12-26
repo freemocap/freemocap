@@ -235,7 +235,9 @@ class FreemocapApplication:
     ) -> RealtimePipeline:
         for pipeline in list(self.realtime_pipeline_manager.pipelines.values()):
             self._check_startup_stop()
-            if not pipeline.alive:
+            # Live tracking can be limited to some cameras, but every one of them has to be calibrated.
+            is_other_task = board_only != pipeline.tracking.board_only
+            if not pipeline.alive or (is_other_task and not pipeline.covers(realtime_camera_ids)):
                 self.startup_status.phase("stopping_pipeline")
                 await asyncio.to_thread(self.realtime_pipeline_manager.stop_pipeline, pipeline_id=pipeline.id)
                 continue

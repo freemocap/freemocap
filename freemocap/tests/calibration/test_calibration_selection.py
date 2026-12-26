@@ -65,3 +65,24 @@ def test_unreadable_selection_does_not_retain_previous_geometry(tmp_path: Path) 
     with pytest.raises(FileNotFoundError):
         tracker.check_for_update()
     assert not tracker.is_valid
+
+
+def test_while_calibrating_an_unreadable_calibration_is_done_without(tmp_path: Path) -> None:
+    source = build_loaded_tracker().calibration
+    assert source is not None
+    damaged, missing = tmp_path / 'damaged.toml', tmp_path / 'missing.toml'
+    damaged.write_text('this = is not [ a calibration', encoding='utf-8')
+    tracker = CalibrationStateTracker.create_and_try_load(calibration_toml_path=damaged, is_required=False)
+    assert not tracker.is_valid
+    assert not tracker.check_for_update(), 'the same file is not read again and again'
+    assert tracker.set_source_path(calibration_toml_path=missing)
+    assert not tracker.is_valid and not tracker.check_for_update()
+    tracker.begin_estimate()
+    tracker.end_estimate()
+    assert not tracker.is_valid
+    source.save_toml(path=missing)
+    assert tracker.check_for_update()
+    assert tracker.is_valid
+    tracker.is_required = True
+    with pytest.raises(ValueError):
+        tracker.set_source_path(calibration_toml_path=damaged)

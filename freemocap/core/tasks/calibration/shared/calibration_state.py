@@ -81,7 +81,7 @@ class CalibrationStateTracker:
          calibration is invalidated. A single bad frame does not kill 3D.
       4. check_for_update() polls the calibration file mtime and reloads
          if the file has changed. Unreadable calibration invalidates geometry
-         and raises an error.
+         and raises an error, unless the calibration is not required.
     """
 
     def __init__(self) -> None:
@@ -111,18 +111,23 @@ class CalibrationStateTracker:
         self._calibration_generation: int = 0
         # Set while a calibration is being recorded: cameras come from `install_estimate`, not from the file.
         self._estimating: bool = False
+        self.is_required: bool = True
 
         # self._timer = PipelineStageTimer(name="CalibrationStateTracker")
 
     @classmethod
-    def create_and_try_load(cls, calibration_toml_path: Path | None = None) -> "CalibrationStateTracker":
+    def create_and_try_load(
+        cls, calibration_toml_path: Path | None = None, *, is_required: bool = True,
+    ) -> "CalibrationStateTracker":
         """Create a tracker and optimistically try to load a calibration.
 
         Args:
             calibration_toml_path: Explicit calibration TOML to load from.
                 If None, use and watch the latest successful calibration.
+            is_required: Whether a calibration that cannot be read is an error.
         """
         tracker = cls()
+        tracker.is_required = is_required
         tracker._configured_path = calibration_toml_path
         tracker._try_load_latest()
         return tracker
@@ -392,7 +397,7 @@ class CalibrationStateTracker:
         try:
             mtime = path.stat().st_mtime
         except FileNotFoundError:
-            if self._configured_path is not None:
+            if self._configured_path is not None and self.is_required:
                 self._invalidate()
                 raise
             if self.is_valid:
@@ -421,7 +426,7 @@ class CalibrationStateTracker:
         """Attempt to load calibration from an anipose-format TOML file.
 
         On success, replaces the current calibration state.
-        On failure, invalidates calibration and propagates the error.
+        On failure, invalidates calibration and propagates the error if the calibration is required.
 
         Returns:
             True if calibration was loaded successfully.
@@ -452,7 +457,11 @@ class CalibrationStateTracker:
             return True
         except Exception:
             self._invalidate()
-            raise
+            if self.is_required:
+                raise
+            logger.exception(f"Cannot read the calibration {path}; going on without it")
+            self._calibration_file_mtime = path.stat().st_mtime if path.exists() else None
+            return False
 
     def try_angulate(
         self,

@@ -38,6 +38,7 @@ def test_the_calibration_view_tracks_only_the_board_against_the_loaded_calibrati
     assert not aggregator.center_of_mass_enabled
     # A camera that was moved has to show in the error instead of being dropped from the triangulation.
     assert not aggregator.triangulation_config.use_outlier_rejection
+    assert not aggregator.calibration_required, "a damaged old calibration must not keep anyone from making a new one"
     assert aggregator.reference_transform == chosen.aggregator_config.reference_transform
     assert chosen.camera_node_config.skeleton_tracking_enabled, "the user's settings were changed"
 

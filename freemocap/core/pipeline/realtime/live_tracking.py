@@ -47,6 +47,8 @@ class LiveTracking:
             })
             aggregator = aggregator.model_copy(update={
                 "triangulation_enabled": True, "skeleton_fitting_enabled": True, "center_of_mass_enabled": False,
+                # The one from before is only there to compare with, and may be the reason to make another.
+                "calibration_required": False,
                 # A camera that fits badly has to show in the error, not be dropped from the triangulation.
                 "triangulation_config": aggregator.triangulation_config.model_copy(update={"use_outlier_rejection": False}),
             })

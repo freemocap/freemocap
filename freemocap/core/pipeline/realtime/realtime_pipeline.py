@@ -220,6 +220,10 @@ class RealtimePipeline:
     def camera_configs(self) -> CameraConfigs:
         return self.camera_group.configs
 
+    def covers(self, camera_ids: list[CameraIdString] | None) -> bool:
+        """Whether it tracks exactly these cameras. None stands for all that are connected."""
+        return set(self.camera_ids) == set(self.camera_configs if camera_ids is None else camera_ids)
+
     @classmethod
     def create(
             cls,

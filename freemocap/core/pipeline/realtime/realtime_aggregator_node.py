@@ -409,6 +409,7 @@ class RealtimeAggregatorNode(AggregatorNode):
             calibration_toml_path=Path(_configured_calib_path)
             if _configured_calib_path
             else None,
+            is_required=aggregator_config.calibration_required,
         )
         calibration.set_reference_transform(reference_transform=aggregator_config.reference_transform)
         # The live camera set this pipeline owns, with the structured index each
@@ -558,6 +559,7 @@ class RealtimeAggregatorNode(AggregatorNode):
                         f"RealtimeAggregationNode [{camera_group_id}] received config update"
                     )
                     # Honor a live change to the calibration source path.
+                    calibration.is_required = aggregator_config.calibration_required
                     _updated_calib_path = aggregator_config.calibration_toml_path
                     if calibration.set_source_path(
                         Path(_updated_calib_path) if _updated_calib_path else None

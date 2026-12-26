@@ -40,6 +40,7 @@ class CalibrationRecording:
     def __init__(self, app: Any) -> None:  # FreemocapApplication, which creates this
         self._app = app
         self._active: ActiveCalibrationRecording | None = None
+        self._asked_to_follow: set[str] = set()
         self._lock = asyncio.Lock()
         self.poll_s = 0.5
         self.watching: asyncio.Task | None = None
@@ -60,23 +61,18 @@ class CalibrationRecording:
         async with self._lock:
             if self._active is not None:
                 raise CameraStateConflict("A calibration is already being recorded")
-            joined = []
-            for pipeline in self._live_pipelines():
-                try:
-                    await asyncio.to_thread(
-                        pipeline.begin_calibration_capture, recording_info=recording_info, config=config)
-                    joined.append(pipeline)
-                except Exception:
-                    logger.exception(f"The live view [{pipeline.id}] cannot follow this calibration recording")
+            self._asked_to_follow.clear()
+            following = [pipeline for pipeline in self._live_pipelines()
+                         if await self._follow(pipeline, recording_info=recording_info, config=config)]
             try:
                 await self._app.start_recording_all(recording_info=recording_info)
             except BaseException:
-                for pipeline in joined:
+                for pipeline in following:
                     await self._leave(pipeline, recording_info=recording_info, keep_detections=False)
                 raise
             self._active = ActiveCalibrationRecording(
                 recording_info=recording_info, config=config, started_at=time.time())
-            self.watching = asyncio.create_task(self._end_when_stopped_elsewhere(self._active))
+            self.watching = asyncio.create_task(self._watch(self._active))
 
     async def stop(self, *, config: PosthocCalibrationPipelineConfig) -> StoppedCalibrationRecording | None:
         async with self._lock:
@@ -121,6 +117,17 @@ class CalibrationRecording:
     def _live_pipelines(self) -> list[RealtimePipeline]:
         return [pipeline for pipeline in self._app.realtime_pipeline_manager.pipelines.values() if pipeline.alive]
 
+    async def _follow(
+        self, pipeline: RealtimePipeline, *, recording_info: RecordingInfo, config: PosthocCalibrationPipelineConfig,
+    ) -> bool:
+        self._asked_to_follow.add(pipeline.id)
+        try:
+            await asyncio.to_thread(pipeline.begin_calibration_capture, recording_info=recording_info, config=config)
+        except Exception:
+            logger.exception(f"The live view [{pipeline.id}] cannot follow this calibration recording")
+            return False
+        return True
+
     @staticmethod
     async def _leave(
         pipeline: RealtimePipeline, *, recording_info: RecordingInfo, keep_detections: bool,
@@ -132,8 +139,9 @@ class CalibrationRecording:
             logger.exception(f"The live view [{pipeline.id}] did not go back to its settings from before the calibration")
             return None
 
-    async def _end_when_stopped_elsewhere(self, active: ActiveCalibrationRecording) -> None:
-        """SkellyCam has a stop of its own, and closing the cameras stops a recording too."""
+    async def _watch(self, active: ActiveCalibrationRecording) -> None:
+        """SkellyCam has a stop of its own, closing the cameras stops a recording too, and live tracking takes seconds to
+        start, so that the recording can have begun before it."""
         was_recording = False
         while self._app.should_continue:
             await asyncio.sleep(self.poll_s)
@@ -141,6 +149,12 @@ class CalibrationRecording:
                 return
             if self._cameras_are_recording():
                 was_recording = True
+                late = [pipeline for pipeline in self._live_pipelines() if pipeline.id not in self._asked_to_follow]
+                if late:
+                    async with self._lock:
+                        if self._active is active:
+                            for pipeline in late:
+                                await self._follow(pipeline, recording_info=active.recording_info, config=active.config)
             elif was_recording and not self._lock.locked():
                 try:
                     await self.stop(config=active.config)

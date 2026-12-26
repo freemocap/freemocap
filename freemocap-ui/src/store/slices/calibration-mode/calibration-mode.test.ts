@@ -3,11 +3,13 @@ import {test, beforeEach} from 'node:test';
 import {store} from '@/store';
 import {serverDisconnected, serverStateReceived} from '@/store/slices/connection/connection-slice';
 import {taskSnapshotReceived} from '@/store/slices/pipelines/pipelines-slice';
+import {calibrationLoadedFromBundle} from '@/store/slices/calibration/calibration-slice';
 import {startCalibrationRecording, stopCalibrationRecording} from '@/store/slices/calibration/calibration-thunks';
+import type {LoadedCalibration} from '@/store/slices/calibration/calibration-types';
 import type {TaskRegistrySnapshot} from '@/services/server/transport/message-contract';
 import {
     CalibrationPhase, calibrationModeClosed, calibrationModeOpened, calibrationRecordingLeft,
-    selectCalibrationJob, selectCalibrationModeOpen, selectCalibrationPhase,
+    selectCalibrationJob, selectCalibrationModeOpen, selectCalibrationPhase, selectFinishedCalibration,
 } from '.';
 
 const PATH = 'C:\\recordings\\2026-12-26_calibration';
@@ -58,6 +60,31 @@ test('one calibration goes from ready through recording and calibrating to its r
     jobs(['first', 'complete']);
     assert.equal(phase(), CalibrationPhase.Calibrated);
     assert.equal(selectCalibrationJob(store.getState())?.basePipelineId, 'first');
+});
+
+test('a recordings folder that is reached through a link or a mapped drive is one folder', () => {
+    const linked = 'M:\\recordings\\2026-12-26_calibration', real = '\\\\server\\share\\recordings\\2026-12-26_calibration';
+    store.dispatch(calibrationModeOpened({realtimeWasOn: false}));
+    serverState({boardOnly: true, capture: {path: linked}});
+    store.dispatch(stopCalibrationRecording.fulfilled({success: true, recording_path: real}, 'stop', undefined));
+    serverState({boardOnly: true});
+    jobs(['other', 'complete', 'M:\\recordings\\another_calibration'], ['linked', 'complete', linked]);
+    assert.equal(selectCalibrationJob(store.getState())?.basePipelineId, 'linked');
+    assert.equal(phase(), CalibrationPhase.Calibrated);
+    store.dispatch(calibrationLoadedFromBundle({path: `${real}\\2026-12-26_calibration.toml`} as LoadedCalibration));
+    assert.notEqual(selectFinishedCalibration(store.getState()), null);
+    store.dispatch(calibrationLoadedFromBundle({path: 'M:\\recordings\\another_calibration\\another.toml'} as LoadedCalibration));
+    assert.equal(selectFinishedCalibration(store.getState()), null);
+    store.dispatch(calibrationLoadedFromBundle(null));
+});
+
+test('a recording that ended without becoming a job leads back to ready in every window, with the reason', () => {
+    store.dispatch(calibrationModeOpened({realtimeWasOn: false}));
+    serverState({boardOnly: true, capture: {}});
+    serverState({boardOnly: true});
+    assert.equal(phase(), CalibrationPhase.Calibrating);
+    jobs(['never started', 'failed']);
+    assert.equal(phase(), CalibrationPhase.Ready);
 });
 
 test('the recording time counts from the server\'s start by this window\'s clock', () => {

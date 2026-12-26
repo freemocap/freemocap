@@ -93,20 +93,21 @@ export type CalibrationPhase = (typeof CalibrationPhase)[keyof typeof Calibratio
 export const selectCalibrationModeOpen = (state: RootState): boolean => state.calibrationMode.open;
 export const selectCalibrationModeRecordingPath = (state: RootState): string | null => state.calibrationMode.recordingPath;
 
-const samePath = (a: string, b: string): boolean => a.replaceAll('\\', '/') === b.replaceAll('\\', '/');
+/** Through a link or a mapped drive one folder has several paths, but always the same name. */
+const nameOf = (path: string): string => path.split(/[\\/]/).filter(Boolean).at(-1) ?? '';
 
 /** The newest job that calibrates this view's recording. */
 export const selectCalibrationJob = createSelector(
     [selectActivePipelines, selectCalibrationModeRecordingPath],
     (pipelines, path): PipelineProgress | null => path === null ? null : Object.values(pipelines).findLast(pipeline =>
-        pipeline.pipelineType === 'calibration' && pipeline.cameraId === null && samePath(pipeline.recordingPath, path)) ?? null,
+        pipeline.pipelineType === 'calibration' && pipeline.cameraId === null && nameOf(pipeline.recordingPath) === nameOf(path)) ?? null,
 );
 
 /** The calibration that was made from this view's recording, as soon as it is loaded. */
 export const selectFinishedCalibration = (state: RootState): LoadedCalibration | null => {
     const {recordingPath} = state.calibrationMode, {loadedCalibration} = state.calibration;
     if (recordingPath === null || loadedCalibration === null) return null;
-    return samePath(loadedCalibration.path.replace(/[\\/][^\\/]*$/, ''), recordingPath) ? loadedCalibration : null;
+    return nameOf(loadedCalibration.path.replace(/[\\/][^\\/]*$/, '')) === nameOf(recordingPath) ? loadedCalibration : null;
 };
 
 export const selectCalibrationPhase = (state: RootState): CalibrationPhase => {

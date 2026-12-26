@@ -18,12 +18,13 @@ const original = globalThis.fetch;
 const settled = () => new Promise(resolve => setTimeout(resolve, 5));
 let busy = false, asked: string[] = [], revision = 0;
 
-function jobs(status: 'running' | 'complete' | 'failed', annotating: boolean, task_type: 'calibration' | 'mocap' = 'calibration'): void {
+function jobs(status: 'running' | 'complete' | 'failed', annotating: boolean, task_type: 'calibration' | 'mocap' = 'calibration',
+    task_id = `${task_type} job`): void {
     busy = annotating;
     const snapshot: TaskRegistrySnapshot = {
         server_instance_id: '00000000-0000-4000-8000-00000000000a', revision: ++revision,
         recording_owners: annotating ? [{recording, operation: 'calibration', owner_id: 'job'}] : [],
-        tasks: [{task_id: `${task_type} job`, revision, task_type, status, recording, operations: [], timing: null, cameras: [],
+        tasks: [{task_id, revision, task_type, status, recording, operations: [], timing: null, cameras: [],
             progress: {phase: status === 'running' ? 'running_solver' : status, progress_fraction: null, detail: ''},
             created_at: '2026-12-26T00:00:00Z', updated_at: '2026-12-26T00:00:00Z'}],
     } as unknown as TaskRegistrySnapshot;
@@ -44,6 +45,16 @@ beforeEach(() => {
     };
 });
 after(() => {globalThis.fetch = original;});
+
+test('a calibration that was finished before this window connected changes nothing here', async () => {
+    jobs('complete', false);
+    await settled();
+    assert.ok(!asked.some(path => path.startsWith('/freemocap/calibration/')), 'what the server uses is asked for elsewhere');
+    // One that began and ended between two messages is new, though this window never saw it run.
+    jobs('complete', false, 'calibration', 'second job');
+    await settled();
+    assert.equal(asked.filter(path => path === '/freemocap/calibration/content').length, 1);
+});
 
 test('a finished calibration is loaded while its videos are still being annotated, and only once', async () => {
     jobs('running', true);

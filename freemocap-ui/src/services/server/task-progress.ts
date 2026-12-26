@@ -23,6 +23,7 @@ export function applyTaskSnapshot(
         }
     }
     const sameServer = before.serverInstanceId === snapshot.server_instance_id;
+    const isFirstSnapshot = !sameServer || before.registryRevision < 0;
     for (const task of snapshot.tasks) {
         if (!task.recording || (task.task_type !== PipelineType.MOCAP && task.task_type !== PipelineType.CALIBRATION)) continue;
         const recording = task.recording;
@@ -34,7 +35,9 @@ export function applyTaskSnapshot(
         );
         const blocked = snapshot.recording_owners.some(owner => owner.recording.full_path === recording.full_path);
         const wasBlocked = before.recordingOwners.some(owner => owner.recording.full_path === recording.full_path);
-        if (task.status === 'complete' && !previouslyTerminal && task.task_type === PipelineType.CALIBRATION) {
+        // What had ended before this window connected is no news. Loading it would send this window's settings to the server.
+        const isNews = previous === undefined ? !isFirstSnapshot : !previouslyTerminal;
+        if (task.status === 'complete' && isNews && task.task_type === PipelineType.CALIBRATION) {
             void dispatch(loadCalibrationForRecording(recording.full_path));
         }
         if (task.status === 'complete' && !blocked && (!previouslyTerminal || wasBlocked)) {

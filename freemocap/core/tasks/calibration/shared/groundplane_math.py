@@ -10,6 +10,9 @@ Used by calibration ground plane alignment.
 import numpy as np
 from numpy.typing import NDArray
 
+STILL_MM_PER_FRAME = 2.0
+MIN_STILL_FRAMES = 10
+
 
 class CharucoVisibilityError(RuntimeError):
     """Raised when too few charuco corners are observed in the stable window to estimate the board."""
@@ -26,9 +29,9 @@ class CharucoGeometryError(RuntimeError):
 def find_stable_window(
     charuco_3d: NDArray[np.float64],
     *,
-    velocity_threshold: float = 2.0,
+    velocity_threshold: float = STILL_MM_PER_FRAME,
     min_visible_corners_per_frame: int = 3,
-    min_run_frames: int = 10,
+    min_run_frames: int = MIN_STILL_FRAMES,
 ) -> tuple[int, int]:
     """Find the longest contiguous run of frames over which the board is still.
 
@@ -236,9 +239,9 @@ def estimate_board_groundplane(
     *,
     board_points: NDArray[np.float64],
     camera_centers: NDArray[np.float64],
-    velocity_threshold: float = 2.0,
+    velocity_threshold: float = STILL_MM_PER_FRAME,
     min_visible_corners_per_frame: int = 3,
-    min_run_frames: int = 10,
+    min_run_frames: int = MIN_STILL_FRAMES,
     min_observations_per_corner: int = 3,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """Estimate the board ground-plane pose robustly from triangulated corners.

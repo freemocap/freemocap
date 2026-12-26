@@ -43,6 +43,7 @@ from freemocap.core.streaming.rest_geometry import (
     ModelPresentation,
 )
 from freemocap.core.tasks.calibration.live_capture.capture_status import CalibrationCaptureStatus  # noqa: TC001 - evaluated by beartype
+from freemocap.core.tasks.calibration.live_check.check_status import CalibrationCheck  # noqa: TC001 - evaluated by beartype
 from freemocap.core.tasks.calibration.shared.camera_extrinsics import CameraExtrinsics  # noqa: TC001 - evaluated by beartype
 from freemocap.core.tasks.calibration.shared.camera_intrinsics import CameraIntrinsics  # noqa: TC001 - evaluated by beartype
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel  # noqa: TC001 - evaluated by beartype
@@ -565,6 +566,8 @@ class FrameMessage:
     image: bytes | bytearray | memoryview | None = None
     diagnostics: PipelineDiagnostics | None = None
     calibration_capture: CalibrationCaptureStatus | None = None
+    calibration_check: CalibrationCheck | None = None
+    """How well the calibration behind `cameras` fits. None until enough was seen of it."""
 
 
 # - Append / telemetry kinds -

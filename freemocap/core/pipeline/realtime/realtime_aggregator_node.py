@@ -85,6 +85,7 @@ from freemocap.core.tasks.calibration.shared.calibration_state import (
 )
 from freemocap.core.tasks.calibration.camera_matching.live_matching import LiveGeometryMatcher
 from freemocap.core.tasks.calibration.live_capture.live_capture import LiveCapture
+from freemocap.core.tasks.calibration.live_check.live_check import LiveCalibrationCheck
 from skellytracker.core.data_primitives.observation import Observation
 from freemocap.core.tasks.triangulation.helpers.angulation_result import (
     AngulationResult,
@@ -433,6 +434,7 @@ class RealtimeAggregatorNode(AggregatorNode):
 
         filter_config = aggregator_config.realtime_filter_config
         geometry_matcher = LiveGeometryMatcher(calibration=calibration, camera_indices=live_camera_indices)
+        calibration_check = LiveCalibrationCheck(calibration=calibration)
         live_capture: LiveCapture | None = None
 
         hand_association = HandAssociation()
@@ -951,6 +953,17 @@ class RealtimeAggregatorNode(AggregatorNode):
                     skeleton_set.reset()
                     hand_states.clear()
                     skeleton_observability_logged.clear()
+                checks_calibration = live_capture is None and aggregator_config.triangulation_enabled
+                if checks_calibration:
+                    calibration_check.update(
+                        # Hands alone are not measured: which one is which is not certain from one camera to the next.
+                        observations=matching_observations if detector_type != "mediapipe_hands" else {
+                            source: output.charuco_observation for source, output in frame_n_outputs.items()
+                            if isinstance(output, CameraNodeOutputMessage) and output.charuco_observation is not None
+                        },
+                        minimum_visibility=aggregator_config.camera_matching.minimum_point_visibility,
+                        elapsed_seconds=time.perf_counter(),
+                    )
                 point_channels: list[ChannelValues] = []
                 raw_keypoints = ChannelValues.empty(component_names=SPATIAL_COMPONENTS)
                 reprojection_diagnostics: list[NamedReprojectionDiagnostics] = []
@@ -1171,6 +1184,7 @@ class RealtimeAggregatorNode(AggregatorNode):
                         ),
                         calibration_applicable=calibration.is_applicable(),
                         calibration_capture=live_capture.status() if live_capture is not None else None,
+                        calibration_check=calibration_check.latest if checks_calibration else None,
                     ),
                 )
                 # Mark the slot as full and not-yet-consumed; the consumer
@@ -1192,6 +1206,7 @@ class RealtimeAggregatorNode(AggregatorNode):
             if timing_reporter is not None:
                 timing_reporter.join(timeout=2.0)
             geometry_matcher.close()
+            calibration_check.close()
             if live_capture is not None:
                 # The live view was stopped in the middle of the recording, which itself goes on.
                 _save_detections(live_capture=live_capture, publication=detections_saved_pub)

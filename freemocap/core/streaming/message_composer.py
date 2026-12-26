@@ -161,6 +161,7 @@ class MessageComposition:
             image=frame_ctx.image_payload,
             diagnostics=diagnostics,
             calibration_capture=aggregation.calibration_capture if aggregation is not None else None,
+            calibration_check=aggregation.calibration_check if aggregation is not None else None,
         )
 
 

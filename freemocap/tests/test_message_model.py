@@ -107,6 +107,18 @@ def test_a_frame_says_everything_about_the_calibration_being_recorded():
     assert "calibration_capture" not in cbor2.loads(encode_message(FrameMessage()))
 
 
+def test_the_check_of_the_loaded_calibration_travels_with_its_nudges() -> None:
+    from freemocap.core.tasks.calibration.live_check.check_status import CalibrationCheck, CameraNudge
+    nudge = CameraNudge(camera_id="b", right_degrees=1.5, up_degrees=-0.25, clockwise_degrees=0.0, reprojection_error_px=2.5)
+    check = CalibrationCheck(reprojection_error_px=7.5, is_high=True, checked_camera_ids=(), nudges=(nudge,))
+    assert cbor2.loads(encode_message(FrameMessage(calibration_check=check)))["calibration_check"] == {
+        "reprojection_error_px": 7.5, "is_high": True, "checked_camera_ids": [],
+        "nudges": [{"camera_id": "b", "right_degrees": 1.5, "up_degrees": -0.25, "clockwise_degrees": 0.0,
+                    "reprojection_error_px": 2.5}],
+    }
+    assert "calibration_check" not in cbor2.loads(encode_message(FrameMessage()))
+
+
 def test_a_pipeline_that_tracks_only_the_board_says_so() -> None:
     state = {"realtime_pipelines": [
         {"id": "a", "camera_group_id": "g", "camera_ids": ["0"], "alive": True, "board_only": True},

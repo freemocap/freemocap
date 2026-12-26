@@ -54,6 +54,7 @@ from freemocap.core.tasks.calibration.live_capture.capture_status import (
     CapturedGroundPlane,
     CornerTraceImage,
 )
+from freemocap.core.tasks.calibration.live_check.check_status import CalibrationCheck, CameraNudge
 
 FIXTURE_DIR = Path(__file__).parent
 
@@ -203,6 +204,18 @@ def build_calibration_frame_message() -> bytes:
     ))
 
 
+def build_checked_frame_message() -> bytes:
+    """A frame of live tracking with a calibration that no longer fits, because one camera was bumped."""
+    return encode_message(FrameMessage(
+        envelope=MessageEnvelope(timestamp=3.5), frame_number=101,
+        calibration_check=CalibrationCheck(
+            reprojection_error_px=7.5, is_high=True, checked_camera_ids=(),
+            nudges=(CameraNudge(camera_id="cam-golden-1", right_degrees=1.25, up_degrees=-0.5, clockwise_degrees=0.0,
+                                reprojection_error_px=2.5),),
+        ),
+    ))
+
+
 def build_calibration_state_message() -> bytes:
     return encode_message(AppStateMessage(
         envelope=MessageEnvelope(timestamp=2.5), server_pid=4242,
@@ -224,6 +237,7 @@ MESSAGES = {
     "message_frame_golden.bin": build_frame_message,
     "message_calibration_frame_golden.bin": build_calibration_frame_message,
     "message_calibration_state_golden.bin": build_calibration_state_message,
+    "message_calibration_check_golden.bin": build_checked_frame_message,
 }
 
 

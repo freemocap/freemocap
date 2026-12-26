@@ -25,6 +25,7 @@ from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoard
 from freemocap.core.pipeline.realtime.hand_observations import HandObservation
 from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
 from freemocap.core.tasks.calibration.live_capture.capture_status import CalibrationCaptureStatus
+from freemocap.core.tasks.calibration.live_check.check_status import CalibrationCheck
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
 from freemocap.core.tasks.calibration.shared.calibration_update import CalibrationUpdateRequest
 from freemocap.core.tasks.calibration.shared.loaded_calibration import LoadedCalibration
@@ -157,6 +158,8 @@ class AggregationNodeOutputMessage(TopicMessageABC):
     expected mode (2D-only) — not an error."""
     calibration_capture: CalibrationCaptureStatus | None = None
     """Set while a calibration is being recorded."""
+    calibration_check: CalibrationCheck | None = None
+    """How well the loaded calibration fits what the cameras see, once enough of it was seen."""
 
     def __post_init__(self) -> None:
         if self.frame_number < 0:

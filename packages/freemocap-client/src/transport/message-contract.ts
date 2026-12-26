@@ -279,6 +279,29 @@ export const CalibrationCaptureSchema = z.object({
 });
 export type CalibrationCapture = z.infer<typeof CalibrationCaptureSchema>;
 
+/** The turn that brings a camera back to where the calibration has it, seen from behind the camera. */
+export const CameraNudgeSchema = z.object({
+  camera_id: z.string(),
+  right_degrees: z.number(),
+  up_degrees: z.number(),
+  clockwise_degrees: z.number(),
+  /** What the median error of all cameras would be after it. */
+  reprojection_error_px: z.number().nonnegative(),
+});
+export type CameraNudge = z.infer<typeof CameraNudgeSchema>;
+
+/** How well the loaded calibration fits what the cameras saw together in the last seconds. */
+export const CalibrationCheckSchema = z.object({
+  /** Median. */
+  reprojection_error_px: z.number().nonnegative(),
+  is_high: z.boolean(),
+  /** The cameras that took part in a check since the calibration was loaded, or since its error was last high. */
+  checked_camera_ids: z.array(z.string()),
+  /** While the error is high: the cameras of which a single turn would explain it, the likeliest first. */
+  nudges: z.array(CameraNudgeSchema),
+});
+export type CalibrationCheck = z.infer<typeof CalibrationCheckSchema>;
+
 export const FrameMessageSchema = z.object({
   kind: z.literal("frame"),
   ...ENVELOPE,
@@ -294,6 +317,8 @@ export const FrameMessageSchema = z.object({
   image: z.instanceof(Uint8Array).optional(),
   diagnostics: PipelineDiagnosticsSchema.optional(),
   calibration_capture: CalibrationCaptureSchema.optional(),
+  /** Absent until enough was seen of the calibration that `cameras` comes from. */
+  calibration_check: CalibrationCheckSchema.optional(),
 });
 export type FrameMessage = z.infer<typeof FrameMessageSchema>;
 

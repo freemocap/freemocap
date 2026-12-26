@@ -26,13 +26,6 @@ def average_poses(poses: NDArray[np.float64]) -> NDArray[np.float64]:
     flat = poses[:, :3, :3].reshape(len(poses), 9)
     middle = poses[np.median(flat @ flat.T, axis=1).argmax(), :3, :3]
     turns, shifts = Rotation.from_matrix(middle.T @ poses[:, :3, :3]).as_rotvec(), poses[:, :3, 3]
-
-    def mean_of(kept: NDArray[np.bool_]) -> NDArray[np.float64]:
-        mean = np.eye(4)
-        mean[:3, :3] = middle @ cv2.Rodrigues(turns[kept].mean(axis=0))[0]
-        mean[:3, 3] = shifts[kept].mean(axis=0)
-        return mean
-
     kept = np.ones(len(poses), dtype=bool)
     if len(poses) > 3:
         features = np.hstack([turns, shifts])
@@ -40,7 +33,7 @@ def average_poses(poses: NDArray[np.float64]) -> NDArray[np.float64]:
         spread[spread == 0] = 1.0
         clusters = fcluster(linkage(features / spread, method="ward"), t=max(len(poses) // 10, 3), criterion="maxclust")
         kept = clusters == np.bincount(clusters).argmax()
-    current = mean_of(kept)
+    current = _mean_pose(middle, turns[kept], shifts[kept])
     for threshold in (0.5, 0.3, 0.15, 0.1):
         refined = current
         for _ in range(3):
@@ -49,7 +42,7 @@ def average_poses(poses: NDArray[np.float64]) -> NDArray[np.float64]:
             if not kept.any():
                 kept = np.zeros(len(poses), dtype=bool)
                 kept[np.argsort(distance)[:max(len(poses) // 2, 3)]] = True
-            updated = mean_of(kept)
+            updated = _mean_pose(middle, turns[kept], shifts[kept])
             step = np.abs(updated - refined).max()
             refined = updated
             if step < 0.001:
@@ -58,6 +51,15 @@ def average_poses(poses: NDArray[np.float64]) -> NDArray[np.float64]:
             break
         current = refined
     return current
+
+
+def _mean_pose(
+    middle: NDArray[np.float64], turns: NDArray[np.float64], shifts: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    mean = np.eye(4)
+    mean[:3, :3] = middle @ cv2.Rodrigues(turns.mean(axis=0))[0]
+    mean[:3, 3] = shifts.mean(axis=0)
+    return mean
 
 
 def triangulate(directions: NDArray[np.float64], world_to_camera: NDArray[np.float64]) -> NDArray[np.float64]:

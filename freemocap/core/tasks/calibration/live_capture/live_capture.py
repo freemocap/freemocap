@@ -153,11 +153,11 @@ class LiveCapture:
             ))
         return tuple(cameras)
 
-    def status(self) -> CalibrationCaptureStatus:
-        def error_px(index: int, column: int) -> float | None:
-            value = float(self._errors_px[index, column])
-            return value if np.isfinite(value) else None
+    def _error_px(self, index: int, column: int) -> float | None:
+        value = float(self._errors_px[index, column])
+        return value if np.isfinite(value) else None
 
+    def status(self) -> CalibrationCaptureStatus:
         placed, shared, pairs = self._calibration.placed, self._calibration.shared_views, self._calibration.pair_views
         return CalibrationCaptureStatus(
             board=CapturedBoard(
@@ -169,7 +169,7 @@ class LiveCapture:
                     id=camera_id, sees_board=bool(self._sees_board[index]), shared_views=int(shared[index]),
                     placed=bool(placed[index]), trace=self._traces[index].image(),
                     position_estimates=self._position_estimates[index],
-                    median_error_px=error_px(index, 0), p90_error_px=error_px(index, 1),
+                    median_error_px=self._error_px(index, 0), p90_error_px=self._error_px(index, 1),
                 )
                 for index, camera_id in enumerate(self._ids)
             ),

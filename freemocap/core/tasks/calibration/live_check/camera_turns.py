@@ -61,21 +61,13 @@ class SharedPoints:
 
     def best_turn(self, camera: int, *, start_degrees: NDArray[np.float64] | None = None) -> CameraTurn:
         """Gauss-Newton on the three angles of one camera, its place unchanged, with the points placed anew each time."""
-        others_normal = self._normal.sum(axis=0) - self._normal[camera]
-        others_target = self._target.sum(axis=0) - self._target[camera]
-        rotations, translations = self._rotations.copy(), self._translations.copy()
-        place = -self._rotations[camera].T @ self._translations[camera]
-
-        def misses(turn: NDArray[np.float64]) -> NDArray[np.float64]:
-            rotations[camera] = cv2.Rodrigues(turn)[0] @ self._rotations[camera]
-            translations[camera] = -rotations[camera] @ place
-            normal, target = self._equations_of(camera, rotations[camera], translations[camera])
-            return self._misses(_solve(others_normal + normal, others_target + target), rotations, translations)
-
+        others = self._normal.sum(axis=0) - self._normal[camera], self._target.sum(axis=0) - self._target[camera]
         turn = np.zeros(3) if start_degrees is None else np.deg2rad(start_degrees)
-        errors = misses(turn)
+        errors = self._misses_after(camera, turn, others=others)
         # Over a few degrees the slopes hardly change, and working them out is most of the cost.
-        slopes = np.stack([(misses(turn + probe) - errors) / PROBE_RAD for probe in PROBE_RAD * np.eye(3)], axis=-1)
+        slopes = np.stack([
+            (self._misses_after(camera, turn + probe, others=others) - errors) / PROBE_RAD for probe in PROBE_RAD * np.eye(3)
+        ], axis=-1)
         for _ in range(MAX_STEPS):
             # Cauchy: the further off a point is, the less it pulls. Nearly half of them may be made up.
             size = np.linalg.norm(errors, axis=-1)
@@ -84,12 +76,22 @@ class SharedPoints:
             step = np.linalg.lstsq(
                 np.einsum("cnki,cnkj->ij", trusted, slopes), -np.einsum("cnki,cnk->i", trusted, errors), rcond=1e-9)[0]
             turn = turn + step
-            errors = misses(turn)
+            errors = self._misses_after(camera, turn, others=others)
             if np.linalg.norm(step) < SMALLEST_STEP_RAD:
                 break
         errors_px = np.full((len(self._seen), *self._shared.shape), np.nan)
         errors_px[:, self._shared] = np.where(self._seen, np.linalg.norm(errors, axis=-1), np.nan)
         return CameraTurn(camera=camera, degrees=np.rad2deg(turn), error_px=self._median(errors), errors_px=errors_px)
+
+    def _misses_after(
+        self, camera: int, turn: NDArray[np.float64], *, others: tuple[NDArray[np.float64], NDArray[np.float64]],
+    ) -> NDArray[np.float64]:
+        """Everyone's misses once one camera is turned on the spot. `others` is what the pixels of the rest say about the points."""
+        rotations, translations = self._rotations.copy(), self._translations.copy()
+        rotations[camera] = cv2.Rodrigues(turn)[0] @ self._rotations[camera]
+        translations[camera] = rotations[camera] @ self._rotations[camera].T @ self._translations[camera]
+        normal, target = self._equations_of(camera, rotations[camera], translations[camera])
+        return self._misses(_solve(others[0] + normal, others[1] + target), rotations, translations)
 
     def _equations(self) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Per camera and point, what its pixel says about the point: normal @ point = target, in least squares."""

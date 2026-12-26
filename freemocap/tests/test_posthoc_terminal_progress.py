@@ -1,11 +1,13 @@
 """Task snapshots are replayable and independent of socket lifetimes."""
 
 import multiprocessing
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import cbor2
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from skellycam.core.recorders.videos.recording_info import RecordingInfo
@@ -13,6 +15,7 @@ from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from freemocap.core.pipeline.inference_service import InferenceService
 
 from freemocap.api.http.posthoc.tasks_router import tasks_router
+from freemocap.core.pipeline.posthoc.pipeline_phases import PosthocPipelineType
 from freemocap.core.pipeline.posthoc.posthoc_pipeline_manager import (
     PosthocPipelineManager,
 )
@@ -25,6 +28,7 @@ from freemocap.core.pipeline.posthoc.task_snapshot import (
     TaskRegistrySnapshot,
 )
 from freemocap.core.streaming.message_model import ProgressMessage, encode_message
+from freemocap.core.tasks.background_task_state import BackgroundTaskState
 from freemocap.system.recording_structure.recording_structure import RecordingStructure
 
 
@@ -101,6 +105,51 @@ def test_evicted_failure_remains_available_to_http_and_multiple_clients(
             TaskRegistrySnapshot.model_validate(client.get("/posthoc/tasks").json())
             == snapshot
         )
+
+
+@pytest.mark.parametrize("kind", ["calibration", "mocap"])
+def test_a_running_job_can_be_cancelled_over_http(tmp_path: Path, kind: str) -> None:
+    manager = PosthocPipelineManager(
+        inference_service=Mock(spec=InferenceService),
+        global_kill_flag=multiprocessing.Value("b", False),
+        worker_registry=Mock(spec=WorkerRegistry),
+    )
+    recording = RecordingStructure(base_directory=tmp_path, recording_name="recording")
+    manager.registry.register(task_id="task", task_type=kind, recording=recording)
+    during: list[TaskRegistrySnapshot] = []
+
+    def end_the_workers() -> None:
+        # What the live view sends while workers that are still loading take their time to end.
+        def ask() -> None:
+            manager.refresh_progress()
+            during.append(manager.task_snapshot())
+
+        pipeline.alive = False
+        asking = threading.Thread(target=ask, daemon=True)
+        asking.start()
+        asking.join(timeout=2)
+
+    pipeline = Mock(started=True, alive=True, pipeline_type=PosthocPipelineType(kind),
+                    shutdown=Mock(side_effect=end_the_workers))
+    pipeline.get_progress_messages.return_value = pipeline.drain_and_get_messages.return_value = [
+        AggregatorNodeProgressMessage(pipeline_id="task", phase="failed", detail="Frame collection stopped")]
+    manager.pipelines["task"] = pipeline
+    manager.access.reserve(recording=recording, task_id="task")
+    api = FastAPI()
+    api.include_router(tasks_router)
+    app = SimpleNamespace(
+        posthoc_pipeline_manager=manager,
+        sync_job_manager=SimpleNamespace(task_state=BackgroundTaskState()),
+    )
+    with (
+        patch("freemocap.api.http.posthoc.tasks_router.get_freemocap_app", return_value=app),
+        TestClient(api) as client,
+    ):
+        response = client.post("/tasks/task/cancel")
+    assert response.status_code == 200 and response.json()["status"] == "cancelled"
+    pipeline.shutdown.assert_called_once()
+    assert [(snapshot.tasks[0].status, len(snapshot.recording_owners)) for snapshot in during] == [("running", 1)]
+    assert not manager.pipelines and not manager.task_snapshot().recording_owners
 
 
 def test_terminal_history_is_bounded_without_pruning_running_tasks(

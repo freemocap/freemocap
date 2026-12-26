@@ -1,3 +1,4 @@
+import {matchesByIndex} from '@/components/camera-views/camera-colors';
 import type {CalibratedCamera, CalibrationCheck, CameraNudge} from '@/services/server/transport/message-contract';
 import type {LoadedCalibration} from '@/store/slices/calibration/calibration-types';
 
@@ -23,17 +24,14 @@ interface ConnectedCamera {
 }
 
 /** The connected cameras that the calibration says nothing about. The server matches either all cameras or none, so
- *  when it matched none, their IDs tell which ones are missing. Before live tracking runs this expects what the server
- *  will do: without any ID it knows, it goes by the index. */
+ *  when it matched none, their IDs tell which ones are missing. */
 export function uncoveredCameras<Camera extends ConnectedCamera>(
     {cameras}: LoadedCalibration, connected: readonly Camera[], live: readonly CalibratedCamera[],
 ): Camera[] {
+    if (live.length === 0 && matchesByIndex(cameras, connected)) return [];
     const covered = new Set(cameras.map(({id}) => id));
     for (const {id, match_kind} of live) if (match_kind !== 'unmatched') covered.add(id);
-    const uncovered = connected.filter(({id}) => !covered.has(id));
-    const goesByIndex = live.length === 0 && uncovered.length === connected.length
-        && connected.every(({index}) => cameras.some(camera => camera.index === index));
-    return goesByIndex ? [] : uncovered;
+    return connected.filter(({id}) => !covered.has(id));
 }
 
 export function calibratedAt({metadata, mtimeMs}: LoadedCalibration): number {

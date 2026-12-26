@@ -51,8 +51,8 @@ test('a camera the calibration does not cover is found by its ID, or by what the
     assert.deepEqual(uncoveredCameras(calibration(0), usb, [live('usb1', 'unmatched'), live('usb2', 'unmatched')]), usb);
 });
 
-test('without any ID it knows, the server goes by the index, so that is expected before live tracking runs', () => {
-    assert.deepEqual(uncoveredCameras(calibration(0), [{id: 'usb1', index: 1}, {id: 'usb2', index: 2}], []), []);
+test('before live tracking runs, the server is expected to match by the index when it can', () => {
+    assert.deepEqual(uncoveredCameras(calibration(0), [{id: 'a', index: 0}, {id: 'usb', index: 2}], []), []);
     const beyond = [{id: 'usb1', index: 1}, {id: 'usb2', index: 7}];
     assert.deepEqual(uncoveredCameras(calibration(0), beyond, []), beyond);
 });

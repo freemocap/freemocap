@@ -13,23 +13,32 @@ interface IdentifiedCamera {
     index: number;
 }
 
+/** Whether live tracking will match these cameras to a calibration by index, as the server does when it does not know all
+ *  of their IDs: every one of them or none, and none that is in the place of another one of them
+ *  (`bind_calibration_to_live_cameras`). */
+export function matchesByIndex(calibrated: readonly IdentifiedCamera[], cameras: readonly IdentifiedCamera[]): boolean {
+    const isThere = (id: string) => cameras.some(camera => camera.id === id);
+    return cameras.some(({id}) => !calibrated.some(camera => camera.id === id)) && cameras.every(({id, index}) => {
+        const candidate = calibrated.find(camera => camera.index === index);
+        return candidate !== undefined && (candidate.id === id || !isThere(candidate.id));
+    });
+}
+
 /** The index each camera of a calibration goes by now: that of the live camera the server matched it to, otherwise of
  *  the camera with the same ID, which may be connected at another index than back then. One that is gone keeps the index
- *  it had, or has none when another camera goes by that now. If all of them are gone they are matched by that index. */
+ *  it had, or has none when another camera goes by that now. */
 export function currentCameraIndices(
     calibrated: readonly IdentifiedCamera[], live: readonly CalibratedCamera[], known: readonly IdentifiedCamera[],
 ): (number | null)[] {
+    if (live.length === 0 && matchesByIndex(calibrated, known)) return calibrated.map(({index}) => index);
     const isTaken = (id: string, index: number, cameras: readonly IdentifiedCamera[]) =>
         cameras.some(camera => camera.id !== id && camera.index === index);
-    const found = calibrated.map(({id}) => ({
-        matched: live.find(({calibration_camera_id}) => calibration_camera_id === id), detected: known.find(camera => camera.id === id),
-    }));
-    const isAnyFound = found.some(({matched, detected}) => matched ?? detected);
-    return calibrated.map(({id, index}, i) => {
-        const {matched, detected} = found[i];
+    return calibrated.map(({id, index}) => {
+        const matched = live.find(({calibration_camera_id}) => calibration_camera_id === id);
         if (matched) return matched.index;
+        const detected = known.find(camera => camera.id === id);
         const now = detected?.index ?? index;
-        return isAnyFound && isTaken(id, now, detected ? live : [...live, ...known]) ? null : now;
+        return isTaken(id, now, detected ? live : [...live, ...known]) ? null : now;
     });
 }
 

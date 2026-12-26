@@ -13,6 +13,6 @@ export function CalibrationTile({camera}: {camera: CalibrationCamera}) {
     const isRecording = useAppSelector(selectCalibrationPhase) === CalibrationPhase.Recording;
     return <div className={`calibration-tile ${seesBoard ? 'is-seen' : ''}`} style={{borderColor: camera.color}}>
         <span>Camera {camera.label}</span>
-        {isRecording && sharedViews !== null && <span>{sharedViews} shared views</span>}
+        {isRecording && sharedViews !== null && <span>{sharedViews}<small> shared views</small></span>}
     </div>;
 }

@@ -8,7 +8,7 @@ function CameraName({camera, short = false}: {camera: CalibrationCamera; short?:
 }
 
 function BoardMark({seen, isStarting}: {seen: boolean | null; isStarting: boolean}) {
-    if (seen === null) return isStarting ? <i className="icon icon-size-12 loader-icon" role="img" aria-label="Starting"/> : '–';
+    if (seen === null) return isStarting ? <i className="calibration-starting" role="img" aria-label="Starting"/> : '–';
     return <i className={`calibration-board-dot ${seen ? 'is-seen' : ''}`} role="img"
         aria-label={seen ? 'Sees the board' : 'Does not see the board'}/>;
 }

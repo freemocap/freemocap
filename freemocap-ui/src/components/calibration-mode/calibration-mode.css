@@ -279,10 +279,15 @@
   box-shadow: inset 0 0 0 1px var(--color-border-control);
 }
 
-.calibration-cameras .loader-icon {
+.calibration-starting {
   display: inline-block;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--color-white-alpha-22);
+  border-top-color: var(--color-text-primary);
+  border-radius: 50%;
   vertical-align: middle;
-  background-size: contain;
+  animation: spin-ramp 3.6s linear infinite;
 }
 
 .calibration-board-dot.is-seen {
@@ -369,7 +374,20 @@
   font: 600 13px/18px var(--font-sans);
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 2px var(--overlay-75);
+  white-space: nowrap;
   pointer-events: none;
+  container-type: inline-size;
+}
+
+.calibration-tile small {
+  font-size: inherit;
+}
+
+/* With many cameras only the number fits. The table says what it counts. */
+@container (max-width: 185px) {
+  .calibration-tile small {
+    display: none;
+  }
 }
 
 .calibration-tile::before {

@@ -15,6 +15,7 @@ from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoard
 
 from freemocap.app.calibration_recording import CalibrationRecording
 from freemocap.app.freemocap_application import FreemocapApplication, RealtimeStartupConfigurationError
+from freemocap.core.pipeline.posthoc.posthoc_pipeline_manager import PosthocPipelineManager
 from freemocap.core.pipeline.realtime.realtime_pipeline import RealtimePipeline
 from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
 from freemocap.core.streaming.message_model import AppStateMessage, encode_message
@@ -43,10 +44,16 @@ class FakeServer:
         self.start_recording_all = AsyncMock(side_effect=self._start)
         self.stop_recording_all = AsyncMock(side_effect=self._stop)
         self.create_posthoc_calibration_pipeline = AsyncMock(side_effect=self._job)
+        self.posthoc_pipeline_manager = Mock(spec=PosthocPipelineManager)
         self.should_continue = True
         self.recording_info = recording_info
         self.calibration_recording = CalibrationRecording(self)
         self.state_while_starting_the_job = None
+
+    def reported_failure(self) -> tuple[RecordingInfo, str]:
+        report = self.posthoc_pipeline_manager.report_failed_calibration
+        report.assert_called_once()
+        return report.call_args.kwargs["recording_info"], str(report.call_args.kwargs["error"])
 
     async def _start(self, **_: object) -> None:
         self.calls.append("record")
@@ -202,6 +209,7 @@ async def test_a_job_that_cannot_start_does_not_leave_the_recording_open(server:
     with pytest.raises(RuntimeError, match="disk full"):
         await server.calibration_recording.stop(config=AUTO)
     assert server.calibration_recording.state() is None
+    assert server.reported_failure() == (server.recording_info, "disk full")
 
 
 async def test_videos_that_cannot_be_finished_do_not_leave_the_recording_open(server: FakeServer) -> None:
@@ -216,6 +224,18 @@ async def test_videos_that_cannot_be_finished_do_not_leave_the_recording_open(se
         await server.calibration_recording.stop(config=AUTO)
     assert server.calibration_recording.state() is None, "nothing is being recorded that a second stop could end"
     server.live.finish_calibration_capture.assert_awaited_once()
+    assert server.reported_failure() == (server.recording_info, "cannot write the timestamps")
+
+
+async def test_a_camera_that_drops_out_leaves_every_client_with_the_reason(server: FakeServer) -> None:
+    server.calibration_recording.poll_s = 0.01
+    await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    await asyncio.sleep(0.05)
+    server.recording = False
+    server.stop_recording_all.side_effect = RuntimeError("Cannot change camera state: camera group has stopped")
+    await asyncio.wait_for(server.calibration_recording.watching, 2)
+    assert server.calibration_recording.state() is None
+    assert server.reported_failure() == (server.recording_info, "Cannot change camera state: camera group has stopped")
 
 
 async def test_a_stop_that_fails_can_be_pressed_again(server: FakeServer) -> None:
@@ -225,6 +245,7 @@ async def test_a_stop_that_fails_can_be_pressed_again(server: FakeServer) -> Non
     with pytest.raises(RuntimeError, match="busy"):
         await server.calibration_recording.stop(config=AUTO)
     assert server.calibration_recording.state() is not None
+    server.posthoc_pipeline_manager.report_failed_calibration.assert_not_called()
     server.stop_recording_all.side_effect = working
     assert await server.calibration_recording.stop(config=AUTO) is not None
 

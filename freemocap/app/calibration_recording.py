@@ -88,6 +88,9 @@ class CalibrationRecording:
                     config = config.model_copy(update={"charuco_board": board, "board_mode": CharucoBoardMode.EXPLICIT})
                 job = await self._app.create_posthoc_calibration_pipeline(
                     recording_info=recording_info, calibration_config=config)
+            except Exception as error:
+                self._report_failure(recording_info=recording_info, error=error)
+                raise
             finally:
                 self._active = None
             return StoppedCalibrationRecording(recording_info=recording_info, job_id=job.id)
@@ -101,15 +104,20 @@ class CalibrationRecording:
             if active is None:
                 raise
             stopped = None
-        except Exception:
+        except Exception as error:
             if active is not None and not self._cameras_are_recording():
                 # The cameras have let go of the recording, so there is nothing left that a second stop could end.
                 for pipeline in self._live_pipelines():
                     await self._leave(pipeline, recording_info=active.recording_info, keep_detections=True)
                 self._active = None
+                self._report_failure(recording_info=active.recording_info, error=error)
             raise
         # Whatever stopped the cameras had the videos written to the end before it let go of them.
         return stopped or (active.recording_info if active is not None else None)
+
+    def _report_failure(self, *, recording_info: RecordingInfo, error: Exception) -> None:
+        """Every window waits for the job of a recording that has ended, not only the one that asked for the end."""
+        self._app.posthoc_pipeline_manager.report_failed_calibration(recording_info=recording_info, error=error)
 
     def _cameras_are_recording(self) -> bool:
         groups = self._app.camera_group_manager.camera_groups.values()

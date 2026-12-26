@@ -107,6 +107,20 @@ def test_evicted_failure_remains_available_to_http_and_multiple_clients(
         )
 
 
+def test_a_calibration_that_never_became_a_job_is_a_failed_task(tmp_path: Path) -> None:
+    manager = PosthocPipelineManager(
+        inference_service=Mock(spec=InferenceService),
+        global_kill_flag=multiprocessing.Value("b", False),
+        worker_registry=Mock(spec=WorkerRegistry),
+    )
+    recording = RecordingInfo(recording_directory=str(tmp_path), recording_name="calibration")
+    manager.report_failed_calibration(recording_info=recording, error=RuntimeError("camera group has stopped"))
+    manager.refresh_progress()
+    (task,), owners = manager.task_snapshot().tasks, manager.task_snapshot().recording_owners
+    assert (task.task_type, task.status, task.recording.recording_name) == ("calibration", "failed", "calibration")
+    assert task.progress.detail == "RuntimeError: camera group has stopped" and not owners
+
+
 @pytest.mark.parametrize("kind", ["calibration", "mocap"])
 def test_a_running_job_can_be_cancelled_over_http(tmp_path: Path, kind: str) -> None:
     manager = PosthocPipelineManager(

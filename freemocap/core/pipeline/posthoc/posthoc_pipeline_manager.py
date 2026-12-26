@@ -146,6 +146,21 @@ class PosthocPipelineManager(PipelineManagerABC):
             self._start_ready(pipeline=pipeline)
         return pipeline
 
+    def report_failed_calibration(self, *, recording_info: RecordingInfo, error: Exception) -> None:
+        """A recording that could not even become a job, told like any calibration that failed."""
+        task_id = str(uuid.uuid4())
+        with self.lock:
+            self.registry.register(task_id=task_id, task_type="calibration",
+                                   recording=RecordingStructure.from_recording_info(recording=recording_info))
+            self.registry.update(task_id=task_id, messages=[AggregatorNodeProgressMessage(
+                pipeline_id=task_id, phase="failed", detail=f"{type(error).__name__}: {error}")])
+
+    def only_annotates_videos(self, *, task_id: str) -> bool:
+        """A calibration that is complete keeps its recording until the videos are annotated, but not for its own file."""
+        with self.lock:
+            task = self.registry.tasks.get(task_id)
+        return task is not None and task.task_type == "calibration" and task.status == "complete"
+
     def create_mocap_pipeline(
         self,
         *,

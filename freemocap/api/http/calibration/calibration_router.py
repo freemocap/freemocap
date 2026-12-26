@@ -63,6 +63,8 @@ async def transform_calibration(request: CalibrationUpdateRequest, http_request:
         with http_request.app.state.recording_access.read(path=request.path, cancel=lambda: None):
             return await _save_calibration_transform(request)
     except RecordingBusyError as error:
+        if get_freemocap_app().posthoc_pipeline_manager.only_annotates_videos(task_id=error.owner.task_id):
+            return await _save_calibration_transform(request)
         raise HTTPException(status_code=409, detail={
             'code': 'recording_busy', 'owner': error.owner.model_dump(mode='json'),
         }) from error

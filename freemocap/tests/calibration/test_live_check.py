@@ -367,6 +367,38 @@ def test_the_last_word_stays_when_nobody_is_in_view(clock: Clock) -> None:
     assert clock.check.latest == known
 
 
+def test_a_camera_that_was_knocked_so_far_that_it_sees_nobody_is_not_called_fitting_forever(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(live_check, "MAX_FIT_AGE_S", 8.0)
+    cameras = cameras_around(4)
+    check = LiveCalibrationCheck(calibration=loaded(cameras, tmp_path / "calibration.toml"))
+    clock = Clock(check)
+    pixels = seen_by(cameras)
+    clock.play(frames_of(cameras, pixels), seconds=4)
+    assert len(check.latest.checked_camera_ids) == 4
+    pixels[3] = np.nan
+    clock.play(frames_of(cameras, pixels), seconds=6)
+    assert len(check.latest.checked_camera_ids) == 4, "it may only be out of view for a moment"
+    clock.play(frames_of(cameras, pixels), seconds=6)
+    check.close()
+    assert check.latest.checked_camera_ids == ("camera 0", "camera 1", "camera 2") and not check.latest.is_high
+
+
+def test_nobody_in_view_for_minutes_ends_only_what_was_seen_to_fit(clock: Clock) -> None:
+    cameras = cameras_around(3)
+    clock.now = 5000.0
+    clock.play(frames_of(cameras, seen_by(cameras)), seconds=4)
+    known = clock.check.latest
+    clock.now = 0.0  # the capture clock starts over
+    clock.play([], seconds=live_check.MAX_FIT_AGE_S - 5)
+    assert clock.check.latest == known
+    clock.play([], seconds=10)
+    assert clock.check.latest == replace(known, checked_camera_ids=())
+    clock.play(frames_of(cameras, seen_by(cameras)), seconds=4)
+    assert clock.check.latest.checked_camera_ids == known.checked_camera_ids
+
+
 def test_another_calibration_starts_the_check_over(clock: Clock, tracker: CalibrationStateTracker, tmp_path: Path) -> None:
     cameras = cameras_around(3)
     clock.play(frames_of(cameras, seen_by(cameras)), seconds=4)

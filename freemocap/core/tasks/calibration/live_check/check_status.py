@@ -21,6 +21,6 @@ class CalibrationCheck:
     """Median over the last seconds, on the board or on the person that the cameras saw together."""
     is_high: bool
     checked_camera_ids: tuple[str, ...]
-    """The cameras seen to fit since the calibration was loaded, or since its error was last high. Never one of only two."""
+    """The cameras seen to fit in the last minutes and since the error was last high. Never one of only two."""
     nudges: tuple[CameraNudge, ...]
     """While the error is high: the cameras of which a single turn would explain it, the likeliest first."""

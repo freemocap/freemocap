@@ -33,7 +33,7 @@ import {store} from "@/store";
 import {serverStateReceived, wsConnectionChanged, serverDisconnected, streamErrorReceived} from "@/store/slices/connection/connection-slice";
 import {modelsReceived} from "@/store/slices/model";
 import {conventionReceived} from "@/store/slices/convention";
-import {camerasReceived} from "@/store/slices/camera-layout";
+import {calibrationCheckReceived, camerasReceived} from "@/store/slices/camera-layout";
 
 import {TransportService} from "@/services/server/transport/TransportService";
 import {
@@ -178,6 +178,9 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
         subs.push(transport.subscribeToCameras((cameras) => {
             camerasRef.current = cameras;
             store.dispatch(camerasReceived(cameras));
+        }));
+        subs.push(transport.subscribeToCalibrationCheck((check) => {
+            store.dispatch(calibrationCheckReceived(check));
         }));
         subs.push(transport.subscribeToLog((record) => {
             logStoreRef.current.add(record);

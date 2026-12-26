@@ -78,7 +78,7 @@ export const CameraHeaderActions: React.FC = () => {
                     iconClass={isLoading ? '' : ''}
                     onClick={handleUpdate}
                     textColor="text-black"
-                    className={`secondary connection-idle-outline${isLoading ? ' disabled' : ''}`}
+                    className={`accent${isLoading ? ' disabled' : ''}`}
                     tooltip
                     tooltipText={t('connectCameras')}
                     tooltipPosition="pos-bottom-right"

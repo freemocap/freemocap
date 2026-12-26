@@ -7,6 +7,8 @@ interface StartStopButtonProps {
     isPending: boolean;
     countdown: number | null;
     recordingStartTime: number | null;
+    /** The cameras are connected and calibrated. */
+    isNextStep?: boolean;
     onClick: () => void;
 }
 
@@ -22,7 +24,7 @@ const formatDuration = (seconds: number): string => {
 };
 
 export const StartStopRecordingButton: React.FC<StartStopButtonProps> = ({
-    isRecording, isPending, countdown, recordingStartTime, onClick,
+    isRecording, isPending, countdown, recordingStartTime, isNextStep = false, onClick,
 }) => {
     const [recordingDuration, setRecordingDuration] = useState<number>(0);
     const {t} = useTranslation();
@@ -48,6 +50,7 @@ export const StartStopRecordingButton: React.FC<StartStopButtonProps> = ({
             className={clsx(
                 "text-nowrap flex flex-row flex-1 gap-1 br-1 button sm min-w-fit-content flex-inline text-left items-center full-width justify-center",
                 isRecording ? "record-button-active" : isPending ? "record-button-pending" : "record-button-idle",
+                isNextStep && "is-next",
             )}
             onClick={onClick}
         >

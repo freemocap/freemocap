@@ -12,6 +12,7 @@ import DropdownButton from "@/components/ui-components/DropdownButton";
 import CalibrationSettings from "./calibration-settings";
 import {useCalibrationTomlLoader} from '@/components/viewport3d/hooks/useCalibrationTomlLoader';
 import CalibrationReferenceFrame from './calibration-reference-frame';
+import {CaptureVolumePanel} from '@/components/capture-volume/CaptureVolumePanel';
 import ButtonSm from "@/components/ui-components/ButtonSm";
 import ImportVideosModal from "@/components/control-panels/mocap-control-panel/ImportVideosModal";
 import charucoBoardImage from "@/assets/images/charuco_board.webp";
@@ -267,6 +268,19 @@ const CalibrationModule = ({
         control={<ButtonSm text="Configure board…" iconClass="settings-icon" buttonType="secondary" onClick={handleToggleSettings}/>}/>
       {showCalibrationSettings && <CalibrationSettings onClose={handleCloseSettings}/>}
       {referenceFrameControls}
+    </>;
+  }
+
+  if (showsReferenceFrame) {
+    const {squares_x, squares_y, square_length_mm} = config.charucoBoard;
+    const board = config.boardMode === CalibrationBoardMode.AUTO ? 'Auto' : `${squares_x} × ${squares_y}`;
+    return <>
+      {importVideosModal}
+      <CaptureVolumePanel problem={errorBanner} help={calibrationHelp} advanced={advancedCalibrationControls}
+        menu={<DropdownButton dropdownClassName="calibration-source-menu" dropdownItems={dropdownItems}
+          buttonProps={{text: 'Load or import a calibration', rightSideIcon: 'dropdown'}}/>}
+        board={<button type="button" className="capture-volume-board" onClick={handleToggleSettings}>Board: {board}, {square_length_mm} mm</button>}/>
+      {showCalibrationSettings && <CalibrationSettings onClose={handleCloseSettings}/>}
     </>;
   }
 

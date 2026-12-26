@@ -18,6 +18,7 @@ import {
   selectCalibrationConfig,
   type LoadedCalibration,
 } from "@/store/slices/calibration/calibration-slice";
+import {CalibrationNotice} from '@/components/capture-volume/CalibrationNotice';
 import {CalibrationViewForwarder} from './hooks/CalibrationViewForwarder';
 import {useReferenceFrameForwarder} from './hooks/useReferenceFrameForwarder';
 import { type InspectionTarget, type ViewportStats } from "./helpers/viewport3d-types";
@@ -409,6 +410,7 @@ export function ThreeJsCanvas({calibration}: {calibration: LoadedCalibration | n
       
         />
         <ViewportOverlay onFitCamera={handleFit} onResetCamera={handleReset} />
+        {isLive && <CalibrationNotice />}
         <PinnedInspection />
       </div>
     </ViewportStateProvider>

@@ -445,6 +445,19 @@
   background-color: var(--color-record-dot);
 }
 
+.record-button-idle.is-next {
+  border-color: transparent;
+  background-color: var(--color-primary-fill);
+}
+
+.record-button-idle.is-next:not(:disabled):hover {
+  background-color: var(--color-primary-fill-hover);
+}
+
+.record-button-idle.is-next :is(p, .record-icon) {
+  color: var(--color-on-primary);
+}
+
 /* Recording: the only state with a red fill */
 .record-button-active {
   background-color: var(--color-record-fill);

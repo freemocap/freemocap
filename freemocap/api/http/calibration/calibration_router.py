@@ -1,6 +1,7 @@
 from skellycam.core.camera_group.camera_errors import CameraStateConflict
 from freemocap.api.http.capture.capture_models import LegacyCaptureStopped
 from freemocap.core.recording.recording_access import RecordingBusyError
+from freemocap.core.recording.recording_info import saved_recording_start
 from freemocap.core.pipeline.posthoc.pipeline_phases import PosthocPipelineType
 import json
 import logging
@@ -13,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, ConfigDict
 from skellycam.core.recorders.videos.video_filename import VIDEO_EXTENSIONS
 from skellycam.core.recorders.videos.recording_info import RecordingInfo
+from skellycam.core.timestamps.full_timestamp import FullTimestamp
 
 from freemocap.app.freemocap_application import get_freemocap_app
 from freemocap.core.tasks.calibration.calibration_task_config import PosthocCalibrationPipelineConfig
@@ -144,6 +146,7 @@ class CalibrateRecordingRequest(BaseModel):
             recording_directory=str(recording_dir.parent),
             recording_name=recording_dir.name,
             mic_device_index=-1,
+            recording_start_timestamp=saved_recording_start(recording_dir) or FullTimestamp.now(),
         )
 
     @classmethod

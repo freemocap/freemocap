@@ -29,6 +29,8 @@ interface CameraViewWithOverlayProps {
   isAutoApply: boolean;
   /** Leave out the frame rates and the camera settings. */
   imageOnly?: boolean;
+  color: string;
+  children?: React.ReactNode;
 }
 
 export const CameraViewWithOverlay: React.FC<CameraViewWithOverlayProps> = ({
@@ -37,6 +39,8 @@ export const CameraViewWithOverlay: React.FC<CameraViewWithOverlayProps> = ({
   isLoading,
   isAutoApply,
   imageOnly = false,
+  color,
+  children,
 }) => {
   const dispatch = useAppDispatch();
   const [showSettings, setShowSettings] = useState(false);
@@ -103,7 +107,7 @@ export const CameraViewWithOverlay: React.FC<CameraViewWithOverlayProps> = ({
 
   return (
     <div className="pos-rel w-full h-full">
-      <CameraView cameraIndex={cameraIndex} cameraId={cameraId} maxWidth imageOnly={imageOnly} />
+      <CameraView cameraIndex={cameraIndex} cameraId={cameraId} imageOnly={imageOnly} color={color}>{children}</CameraView>
 
       {/* Settings toggle button */}
       {!imageOnly && <div className="pos-abs top-6 right-6 z-10" ref={overlayRef}>

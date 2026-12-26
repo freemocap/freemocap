@@ -5,6 +5,8 @@ export interface CanvasWorker {
     worker: Worker;
     canvas: HTMLCanvasElement;
     initialized: boolean;
+    /** Width by height of the images it draws, null before the first one. */
+    imageAspect: number | null;
 }
 
 export class CanvasManager {
@@ -57,7 +59,8 @@ export class CanvasManager {
             this.workers.set(cameraId, {
                 worker,
                 canvas,
-                initialized: true
+                initialized: true,
+                imageAspect: null,
             });
 
             // Reset error count on successful creation
@@ -105,6 +108,7 @@ export class CanvasManager {
             return false;
         }
 
+        this.fitViewToImage(workerInfo, width / height);
         try {
             workerInfo.worker.postMessage(
                 { type: 'frame', pixelBuffer, width, height, skeleton },
@@ -116,6 +120,18 @@ export class CanvasManager {
             this.recordWorkerError(cameraId);
             return false;
         }
+    }
+
+    /** Give the camera's view the shape of the images that arrive, which the settings can only ask for. */
+    private fitViewToImage(workerInfo: CanvasWorker, aspect: number): void {
+        const {canvas, imageAspect} = workerInfo;
+        // The server scales to whole pixels, which moves the ratio by less than this.
+        if (imageAspect !== null && Math.abs(aspect / imageAspect - 1) < 0.01) return;
+        const view = canvas.closest<HTMLElement>('.camera-view');
+        if (!view) return;
+        workerInfo.imageAspect = aspect;
+        view.style.setProperty('--image-aspect', String(aspect));
+        view.classList.add('has-image');
     }
 
     /**

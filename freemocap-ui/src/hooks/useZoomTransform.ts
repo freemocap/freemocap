@@ -198,6 +198,8 @@ export function useZoomTransform(
         if (zoom !== 1 || pan.x !== 0 || pan.y !== 0) {
             style.transform = `scale(${zoom}) translate(${pan.x / zoom}px, ${pan.y / zoom}px)`;
             style.transformOrigin = '0 0';
+            // For lines that should stay as thin as they are.
+            Object.assign(style, {'--zoom': zoom});
         }
         return style;
     }, [zoom, pan]);

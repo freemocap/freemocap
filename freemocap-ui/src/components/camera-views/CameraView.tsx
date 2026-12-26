@@ -1,4 +1,4 @@
-import React, {memo, useEffect, useMemo, useRef} from 'react';
+import React, {memo, useEffect, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useServer} from '@/services/server/ServerContextProvider';
 import {backendColor, frontendColor} from '@/components/framerate-viewer/FrameRateViewer';
@@ -8,10 +8,12 @@ import {useZoomTransform} from '@/hooks/useZoomTransform';
 interface CameraViewProps {
     cameraIndex: number;
     cameraId: string;
-    scale?: number;
-    maxWidth?: boolean;
     /** Leave out the camera's ID and frame rates. */
     imageOnly?: boolean;
+    /** Drawn around the image. The camera has the same color in 3D. */
+    color: string;
+    /** Laid over the image where it is without zoom. */
+    children?: React.ReactNode;
 }
 
 /** How often (ms) to update the FPS display text. 4Hz is plenty for a number readout. */
@@ -24,8 +26,10 @@ const FPS_UPDATE_INTERVAL_MS = 1000;
  * instead of a per-component requestAnimationFrame loop.
  *
  * Zoom is provided by useZoomTransform (scroll-to-zoom, drag-to-pan, pinch-to-zoom).
+ *
+ * CanvasManager tells the view the shape of the images, so that the frame hugs the image and not the black around it.
  */
-export const CameraView: React.FC<CameraViewProps> = memo(({cameraIndex, cameraId, scale, maxWidth, imageOnly = false }) => {
+export const CameraView: React.FC<CameraViewProps> = memo(({cameraIndex, cameraId, imageOnly = false, color, children}) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const displayFpsRef = useRef<HTMLSpanElement>(null);
     const serverFpsRef = useRef<HTMLSpanElement>(null);
@@ -64,32 +68,19 @@ export const CameraView: React.FC<CameraViewProps> = memo(({cameraIndex, cameraI
         return () => clearInterval(intervalId);
     }, [cameraId, getFps, getServerFps]);
 
-    const canvasStyle = useMemo((): React.CSSProperties => {
-        if (maxWidth) {
-            return { width: '100%', height: '100%', objectFit: 'contain' };
-        }
-        if (scale !== undefined && scale !== 1.0) {
-            return { width: `${scale * 100}%`, height: `${scale * 100}%`, objectFit: 'contain' };
-        }
-        return { width: '100%', height: '100%', objectFit: 'contain' };
-    }, [scale, maxWidth]);
-
     return (
         <div
             ref={containerRef}
-            className="w-full h-full flex flex-col items-center justify-center pos-rel overflow-hidden"
-            style={{
-                backgroundColor: '#000',
-                cursor,
-            }}
+            className="camera-view"
+            style={{cursor, '--camera-color': color} as React.CSSProperties}
             {...containerHandlers}
         >
-            <div style={zoomWrapperStyle}>
-                <canvas
-                    ref={canvasRef}
-                    style={canvasStyle}
-                />
+            <div className="camera-view-stage" style={zoomWrapperStyle}>
+                <div className="camera-view-image is-framed">
+                    <canvas ref={canvasRef} />
+                </div>
             </div>
+            {children && <div className="camera-view-stage is-over"><div className="camera-view-image">{children}</div></div>}
             {!imageOnly && <div
                 className="pos-abs bottom-8 left-8 br-1"
                 style={{
@@ -118,11 +109,6 @@ export const CameraView: React.FC<CameraViewProps> = memo(({cameraIndex, cameraI
             </div>}
         </div>
     );
-}, (prevProps, nextProps) => {
-    return prevProps.cameraId === nextProps.cameraId &&
-        prevProps.scale === nextProps.scale &&
-        prevProps.maxWidth === nextProps.maxWidth &&
-        prevProps.imageOnly === nextProps.imageOnly;
 });
 
 CameraView.displayName = 'CameraView';

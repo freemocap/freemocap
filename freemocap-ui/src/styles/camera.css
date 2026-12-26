@@ -38,6 +38,52 @@
   isolation: isolate;
 }
 
+/* One camera's video. Its frame hugs the image: `--image-aspect` and `has-image` come from the images themselves,
+   see CanvasManager. */
+.camera-view {
+  --frame-width: 2px;
+  --frame-color: var(--camera-color);
+  container-type: size;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: black;
+}
+
+.camera-view-stage {
+  display: grid;
+  place-items: center;
+}
+
+.camera-view-stage.is-over {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.camera-view-image {
+  width: 100%;
+  height: 100%;
+}
+
+.camera-view.has-image .camera-view-image {
+  width: min(100cqw - 2 * var(--frame-width), (100cqh - 2 * var(--frame-width)) * var(--image-aspect));
+  height: auto;
+  aspect-ratio: var(--image-aspect);
+}
+
+.camera-view.has-image .camera-view-image.is-framed {
+  box-shadow: 0 0 0 calc(var(--frame-width) / var(--zoom, 1)) var(--frame-color);
+}
+
+.camera-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 .camera-grid-empty {
   height: 100%;
   width: 100%;

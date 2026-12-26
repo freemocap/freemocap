@@ -106,8 +106,10 @@ export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns,
                                 ...(isRecording && !isCalibrating ? {animation: 'recordingBorderPulse 3s infinite ease-in-out'} : {}),
                             }}
                         >
-                            <CameraViewWithOverlay cameraIndex={cam?.index ?? -1} cameraId={cameraId} isLoading={isLoading} isAutoApply={isAutoApply} imageOnly={isCalibrating} />
-                            {isCalibrating && <CalibrationTile camera={colored[position]} />}
+                            <CameraViewWithOverlay cameraIndex={cam?.index ?? -1} cameraId={cameraId} isLoading={isLoading} isAutoApply={isAutoApply}
+                                imageOnly={isCalibrating} color={colored[position].color}>
+                                {isCalibrating && <CalibrationTile camera={colored[position]} />}
+                            </CameraViewWithOverlay>
                         </div>
                     );
                 })}

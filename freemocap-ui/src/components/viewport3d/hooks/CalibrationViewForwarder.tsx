@@ -1,5 +1,6 @@
 import {useEffect, useRef} from 'react';
 import {useCalibrationCameras, type CalibrationCamera} from '@/components/calibration-mode/calibration-cameras';
+import {resolvedColor} from '@/components/camera-views/camera-colors';
 import {useLiveStore} from '@/hooks/useLiveStore';
 import {useServer} from '@/services/server/server-context';
 import type {CalibratedCamera, CalibrationCapture} from '@/services/server/transport/message-contract';
@@ -11,12 +12,6 @@ import type {CameraBoardCheck} from '@/services/server/server-helpers/live-board
 import type {CalibrationView, CalibrationViewCamera} from '../helpers/calibration-view';
 
 const NO_ESTIMATES = new Float32Array();
-
-/** A color from color.css as the worker, which has no style sheets, can use it. */
-function resolved(color: string): string {
-    const token = /^var\((--[\w-]+)\)$/.exec(color)?.[1];
-    return token ? getComputedStyle(document.documentElement).getPropertyValue(token).trim() : color;
-}
 
 /** The cameras whose place is known: while recording from the estimate, before from the calibration the live view
  *  uses, after from the finished one. While it is calibrated, the last estimate stays. */
@@ -47,7 +42,7 @@ export function calibrationView({phase, identities, live, livePath, capture, fin
         const [width, height] = source.image_size, {fx, fy} = source.intrinsics;
         const estimates = isRecording && capture?.cameras.find(camera => camera.id === id)?.position_estimates;
         return [{
-            id, label, color: resolved(color), seesBoard: checks[id]?.sees ?? false,
+            id, label, color: resolvedColor(color), seesBoard: checks[id]?.sees ?? false,
             position: source.world_position, orientation: source.world_orientation,
             halfView: [width / (2 * fx), height / (2 * fy)],
             positionEstimates: estimates ? new Float32Array(estimates.slice().buffer) : NO_ESTIMATES,

@@ -5,13 +5,14 @@ import {CalibrationPhase, selectCalibrationPhase} from '@/store/slices/calibrati
 import type {CalibrationCamera} from './calibration-cameras';
 import './calibration-mode.css';
 
-/** The frame around one video in the color of its camera, dimmed while the camera does not see the board. */
+/** The number of a camera and of its shared views on its image. The frame around the image is dim while the camera does
+ *  not see the board. */
 export function CalibrationTile({camera}: {camera: CalibrationCamera}) {
     const {boardCheck, calibrationCapture} = useServer();
     const seesBoard = useLiveStore(boardCheck, checks => checks[camera.id]?.sees ?? false);
     const sharedViews = useLiveStore(calibrationCapture, capture => capture?.cameras.find(({id}) => id === camera.id)?.shared_views ?? null);
     const isRecording = useAppSelector(selectCalibrationPhase) === CalibrationPhase.Recording;
-    return <div className={`calibration-tile ${seesBoard ? 'is-seen' : ''}`} style={{borderColor: camera.color}}>
+    return <div className={`calibration-tile ${seesBoard ? 'is-seen' : ''}`}>
         <span>Camera {camera.label}</span>
         {isRecording && sharedViews !== null && <span>{sharedViews}<small> shared views</small></span>}
     </div>;

@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {CalibrationSolverMethodSchema, CalibrationCreationAlignmentMethodSchema, LoadedCalibrationSchema, type CalibrationSolverMethod} from '@freemocap/client/recording';
+import {CalibrationCameraDataSchema, CalibrationSolverMethodSchema, CalibrationCreationAlignmentMethodSchema, type CalibrationSolverMethod} from '@freemocap/client/recording';
 export * from '@freemocap/client/recording';
 
 export enum CalibrationBoardMode { AUTO = "auto", EXPLICIT = "explicit" }
@@ -24,7 +24,10 @@ export interface CalibrationConfig {
     alignmentMethod: z.infer<typeof CalibrationCreationAlignmentMethodSchema> | null;
 }
 
-export const SceneCalibrationSchema = LoadedCalibrationSchema.pick({cameras: true});
+export const SceneCalibrationSchema = z.object({
+    /** `index` is the one the camera goes by now, `color` as #rrggbb the one around its image. */
+    cameras: z.array(CalibrationCameraDataSchema.extend({color: z.string()})),
+});
 export type SceneCalibration = z.infer<typeof SceneCalibrationSchema>;
 export const CalibrationSceneSchema = z.object({
     calibration: SceneCalibrationSchema.nullable(),

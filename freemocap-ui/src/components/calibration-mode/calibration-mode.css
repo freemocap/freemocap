@@ -370,22 +370,17 @@
 /* ---------- videos ---------- */
 
 .calibration-tile {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
+  height: 100%;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 8px;
   padding: 0 10px 8px;
-  border: 2px solid;
-  border-radius: 6px;
   color: var(--color-text-primary);
   font: 600 13px/18px var(--font-sans);
   font-variant-numeric: tabular-nums;
   text-shadow: 0 1px 2px var(--overlay-75);
   white-space: nowrap;
-  pointer-events: none;
   container-type: inline-size;
 }
 
@@ -400,16 +395,8 @@
   }
 }
 
-.calibration-tile::before {
-  content: "";
-  position: absolute;
-  inset: -2px;
-  border: 2px solid var(--overlay-50);
-  border-radius: 6px;
-}
-
-.calibration-tile.is-seen::before {
-  display: none;
+.camera-view:has(.calibration-tile:not(.is-seen)) {
+  --frame-color: color-mix(in srgb, var(--camera-color) 50%, transparent);
 }
 
 .calibration-tile span + span {

@@ -202,8 +202,8 @@ two cases (10 s still; a recording with the board in one place throughout) it di
 against 7. It touches none of the files in pull request #998, so it can follow step 1 directly.
 
 Give its lens a second distortion term. With `k1` alone the lens model ends inside the frame in 76 of the 96 different
-lenses saved on this machine: a tenth of the image in the middle case, over a third in the worst. Points there cannot
-be placed; triangulation counts them as not seen.
+lenses saved on this machine. Of those, the middle case loses 8% of the image and the worst 36%. Points there cannot be
+placed; triangulation counts them as not seen.
 
 Part of the leftover error is motion, most likely because the cameras do not expose at the same instant: 0.3 px with
 the board still, 3 px when it moves more than 16 px per frame.

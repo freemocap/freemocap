@@ -106,8 +106,9 @@ process on a real socket (`bench_app.py`, not in the repository). This includes 
 | Frames that reach the client | 24.3 to 24.5 fps, 81 to 82% | 29.9 fps, 99.5% | 29.7 fps, 99.1% |
 | Frame written to decoded in the client, median | 58 ms | 36 ms | 38 ms |
 
-Most of the gain is one fix that helps live tracking of any kind: the event that announces a result came before the result
-itself, the main process found nothing and slept, and the aggregator waited for it.
+Most of the gain is one fix: the event that announces a result came before the result itself, the main process found
+nothing and slept, and the aggregator waited for it. Skeleton tracking with a calibration gains little by it: 29.5 to
+29.9 fps instead of 28.5 to 29.3, three runs each through SkellyCam's camera processes.
 
 Milliseconds per frame while recording. Each block runs in its own process. The first two blocks were measured on the
 prototype of this code.

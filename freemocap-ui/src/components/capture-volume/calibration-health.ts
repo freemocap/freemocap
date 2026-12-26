@@ -14,7 +14,7 @@ export enum CalibrationHealth {
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 
-/** Cameras rarely stand untouched for longer. */
+/** Meant to become a setting. */
 const OLD_AFTER_MS = 2 * DAY;
 
 /** The connected cameras that the calibration says nothing about. The server matches either all cameras or none, so

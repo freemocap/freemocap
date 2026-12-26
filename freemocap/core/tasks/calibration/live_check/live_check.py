@@ -47,6 +47,9 @@ HIGH_ERROR = 0.002
 HOPELESS_ERROR = 0.01
 MAX_NUDGE_DEGREES = 10.0
 
+Detections = Mapping[CameraIdString, Sequence[Observation]]
+"""What each camera detected in one frame, a person and a board apart."""
+
 
 @dataclass(frozen=True, slots=True)
 class Measurement:
@@ -57,8 +60,7 @@ class Measurement:
 
 
 def measure(
-    *, cameras: Mapping[CameraIdString, CameraModel], frames: Sequence[Mapping[CameraIdString, Observation]],
-    minimum_visibility: float,
+    *, cameras: Mapping[CameraIdString, CameraModel], frames: Sequence[Detections], minimum_visibility: float,
 ) -> Measurement | None:
     """None when too few cameras saw enough of the same thing: three of them, or both if there are only two.
 
@@ -118,22 +120,21 @@ def _nudge(turn: CameraTurn, camera_id: CameraIdString) -> CameraNudge:
 
 
 def _shared_pixels(
-    *, camera_ids: tuple[CameraIdString, ...], frames: Sequence[Mapping[CameraIdString, Observation]],
-    minimum_visibility: float,
+    *, camera_ids: tuple[CameraIdString, ...], frames: Sequence[Detections], minimum_visibility: float,
 ) -> NDArray[np.float64]:
     """(cameras, frames, points, 2) of the board if as many cameras see it as see anything else, otherwise of the rest.
 
     A board corner is found ten times as precisely as a joint, and together the joints would drown it.
     """
-    names = collected_point_names(observation for frame in frames for observation in frame.values())
+    names = collected_point_names(seen for frame in frames for detected in frame.values() for seen in detected)
     pixels = np.full((len(camera_ids), len(frames), len(names), 2), np.nan)
     for index, frame in enumerate(frames):
         for camera, camera_id in enumerate(camera_ids):
-            if camera_id in frame:
-                pixels[camera, index] = aligned_coordinates(
-                    observation_arrays(frame[camera_id]), point_names=names, image_only=True,
-                    minimum_visibility=minimum_visibility, require_all=False)
-    pixels[~np.isfinite(pixels).all(axis=-1)] = np.nan
+            for seen in frame.get(camera_id, ()):
+                found = aligned_coordinates(observation_arrays(seen), point_names=names, image_only=True,
+                                            minimum_visibility=minimum_visibility, require_all=False)
+                is_found = np.isfinite(found).all(axis=-1)
+                pixels[camera, index, is_found] = found[is_found]
     of_board = np.array([name.startswith(f"{CHARUCO_STAGE_NAME}.") for name in names], dtype=bool)
     is_corner = np.array(["CharucoCorner-" in name for name in names], dtype=bool)
     corners, rest = pixels[:, :, of_board & is_corner], pixels[:, :, ~of_board]
@@ -181,7 +182,7 @@ class LiveCalibrationCheck:
 
     def _start_over(self, measured: tuple | None) -> None:
         self._measured = measured
-        self._frames: deque[tuple[float, Mapping[CameraIdString, Observation]]] = deque(maxlen=WINDOW_SAMPLES)
+        self._frames: deque[tuple[float, Detections]] = deque(maxlen=WINDOW_SAMPLES)
         self._future: Future[Measurement | None] | None = None
         self._last_check_s = -np.inf
         self._disagreeing = 0
@@ -190,9 +191,11 @@ class LiveCalibrationCheck:
         self._has_failed = False
         self.latest: CalibrationCheck | None = None
 
-    def update(
-        self, *, observations: Mapping[CameraIdString, Observation], minimum_visibility: float, elapsed_seconds: float,
-    ) -> None:
+    def update(self, *, observations: Detections, minimum_visibility: float, capture_time_s: float) -> None:
+        """Takes the points as detected: smoothing lets each camera lag by its own amount, which looks like a turned one.
+
+        By the time of capture, so that a slow computer does not shorten the movement a measurement is made of.
+        """
         binding = self._calibration.binding if self._calibration.is_applicable() else None
         cameras = {} if binding is None else {
             camera_id: camera for camera_id, camera in binding.by_live_id.items() if camera is not None
@@ -203,14 +206,17 @@ class LiveCalibrationCheck:
         if len(cameras) < 2 or self._has_failed:
             return
         self._take_in_measurement()
-        if (observations and not any(map(ambiguous_instances, observations.values()))
-                and (not self._frames or elapsed_seconds - self._frames[-1][0] >= SAMPLE_INTERVAL_S)):
-            self._frames.append((elapsed_seconds, dict(observations)))
-        while self._frames and elapsed_seconds - self._frames[0][0] > MAX_SAMPLE_AGE_S:
+        if self._frames and capture_time_s < self._frames[-1][0]:
+            self._frames.clear()
+            self._last_check_s = -np.inf
+        if (observations and not any(ambiguous_instances(seen) for detected in observations.values() for seen in detected)
+                and (not self._frames or capture_time_s - self._frames[-1][0] >= SAMPLE_INTERVAL_S)):
+            self._frames.append((capture_time_s, dict(observations)))
+        while self._frames and capture_time_s - self._frames[0][0] > MAX_SAMPLE_AGE_S:
             self._frames.popleft()
         if (self._future is None and len(self._frames) >= MIN_SAMPLES
-                and elapsed_seconds - self._last_check_s >= CHECK_INTERVAL_S):
-            self._last_check_s = elapsed_seconds
+                and capture_time_s - self._last_check_s >= CHECK_INTERVAL_S):
+            self._last_check_s = capture_time_s
             self._future = self._executor.submit(
                 measure, cameras=cameras, frames=[frame for _, frame in self._frames], minimum_visibility=minimum_visibility)
 

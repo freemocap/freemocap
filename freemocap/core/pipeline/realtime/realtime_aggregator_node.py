@@ -955,14 +955,17 @@ class RealtimeAggregatorNode(AggregatorNode):
                     skeleton_observability_logged.clear()
                 checks_calibration = live_capture is None and aggregator_config.triangulation_enabled
                 if checks_calibration:
+                    # Hands alone are not measured: which one is which is not certain from one camera to the next.
+                    person_is_measured = detector_type != "mediapipe_hands"
                     calibration_check.update(
-                        # Hands alone are not measured: which one is which is not certain from one camera to the next.
-                        observations=matching_observations if detector_type != "mediapipe_hands" else {
-                            source: output.charuco_observation for source, output in frame_n_outputs.items()
-                            if isinstance(output, CameraNodeOutputMessage) and output.charuco_observation is not None
+                        observations={
+                            source: tuple(seen for seen in (
+                                output.raw_skeleton_observation if person_is_measured else None, output.charuco_observation,
+                            ) if seen is not None)
+                            for source, output in frame_n_outputs.items() if isinstance(output, CameraNodeOutputMessage)
                         },
                         minimum_visibility=aggregator_config.camera_matching.minimum_point_visibility,
-                        elapsed_seconds=time.perf_counter(),
+                        capture_time_s=frame_time,
                     )
                 point_channels: list[ChannelValues] = []
                 raw_keypoints = ChannelValues.empty(component_names=SPATIAL_COMPONENTS)

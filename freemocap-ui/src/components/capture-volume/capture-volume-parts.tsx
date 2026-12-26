@@ -1,6 +1,6 @@
 import {cameraColor} from '@/components/camera-views/camera-colors';
 import TooltipSurface from '@/components/ui-components/TooltipSurface';
-import {CalibrationHealth, NextStep, nudgeText} from './calibration-health';
+import {CalibrationHealth, nudgeText} from './calibration-health';
 import {useCalibrateCaptureVolume, type SuspectedCamera} from './useCalibrationHealth';
 import './capture-volume.css';
 
@@ -13,8 +13,6 @@ export function CalibrateButton({isNext = false}: {isNext?: boolean}) {
         Calibrate Capture Volume
     </button>;
 }
-
-export const isNextStep = (step: NextStep): boolean => step === NextStep.Calibrate;
 
 /** A camera by its number, beside the color of its image. */
 export function CameraMark({index, name = false}: {index: number; name?: boolean}) {

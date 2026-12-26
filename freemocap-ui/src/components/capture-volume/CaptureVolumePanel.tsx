@@ -1,6 +1,6 @@
 import type {ReactNode} from 'react';
-import {ageText, calibratedAt, CalibrationHealth} from './calibration-health';
-import {BumpedOrMoved, CalibrateButton, CameraMark, isNextStep, isPoor} from './capture-volume-parts';
+import {ageText, calibratedAt, CalibrationHealth, NextStep} from './calibration-health';
+import {BumpedOrMoved, CalibrateButton, CameraMark, isPoor} from './capture-volume-parts';
 import {useCaptureVolume} from './useCalibrationHealth';
 
 const STATES: Record<CalibrationHealth, string> = {
@@ -53,7 +53,7 @@ export function CaptureVolumePanel({problem, help, menu, board, advanced}: {
             {STATES[health] && <strong className={tone(health)}>{STATES[health]}</strong>}
         </header>
         <Facts/>
-        <CalibrateButton isNext={isNextStep(step)}/>
+        <CalibrateButton isNext={step === NextStep.Calibrate}/>
         <div className="capture-volume-more">{menu}{board}</div>
         {advanced}
     </section>;

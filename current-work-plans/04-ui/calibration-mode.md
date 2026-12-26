@@ -98,9 +98,12 @@ The 3D view itself is never replaced. The first line that applies counts:
 
 ### The live check
 
-`core/tasks/calibration/live_check/`, in the aggregator. It keeps the last 3 s of observations, 15 samples 0.2 s apart. Once
+`core/tasks/calibration/live_check/`, in the aggregator. It keeps the last 3 s of detections, 15 samples 0.2 s apart. Once
 a second a thread of its own measures them; the last word stays until there is a newer one or another calibration.
 
+- The samples go by the time of capture. Taken by the clock on a slow computer they covered half a second, and someone
+  moving one way past cameras that are milliseconds apart looked like a turned camera (1 to 2 of 106 windows, none of 102
+  with 3 s). They are the points as detected, before smoothing, which lets every camera lag by its own amount.
 - Measured on the board if as many cameras see it as see the person, otherwise on up to 40 points that lie far apart in
   the images. The 64 surest points, which the camera matcher uses, are mostly face and hands: one small spot, drawn
   differently from each side, that asks for turns of 0.4 to 2.6° where there is nothing to turn.
@@ -113,14 +116,17 @@ a second a thread of its own measures them; the last word stays until there is a
 - Three cameras have to see it, or both if there are two. Turning one camera towards or away from the only other one does
   not change the reprojection error at all.
 
-Checked on 2D keypoints that were saved before, with one camera turned in the calibration:
+Checked with one camera turned in the calibration, on what live tracking detects in the reference recording and on the
+saved 2D keypoints of another:
 
 | | `freemocap_sample_data`, 3 cameras, someone walking | One of the owner's recordings, 4 cameras, someone at a desk |
 |---|---|---|
-| nothing turned | high in 0 of 21 windows; 2.1 to 5.6 px | 0 of 32; 5.4 to 10.4 px |
-| 1° | high 100%, that camera named first 98% | 78%, 78% |
-| 2° | 100%, 100% | 100%, 100% |
-| nudge off by, median and 95% | 0.4°, 0.6° | 0.7°, 1.5 to 2° |
+| nothing turned | high in 0 of 102 windows; 2.6 to 5.3 px | 0 of 32; 5.3 to 10.3 px |
+| 1° | high 88%, that camera named first 85% | 78%, 78% |
+| 2° | 100%, 98% | 100%, 100% |
+| nudge off by, median and 95% | 0.4°, 0.6° | 0.6°, 1.6 to 2° |
+
+`test_realtime_pipeline.py` replays both reference recordings through the live pipeline and expects no alarm.
 
 A camera whose images come a whole frame late raises no alarm with a person, nor with a moving board: that is what the
 3 px are for. In the browser, with 1.4° right and 0.5° up put into the calibration of the middle camera, the hint asked for

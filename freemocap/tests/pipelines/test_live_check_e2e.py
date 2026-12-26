@@ -10,7 +10,6 @@ from skellytracker.core.tracker.tracker_state import TrackerState
 
 from freemocap.core.pipeline.posthoc.video_group_helper import VideoGroupHelper
 from freemocap.core.tasks.calibration.anipose_calibration.run_anipose_calibration import run_anipose_calibration
-from freemocap.core.tasks.calibration.live_check import live_check
 from freemocap.core.tasks.calibration.shared.calibration_result import CalibrationResult
 from freemocap.core.tracking.tracker_factory import build_charuco_tracker
 from freemocap.tests.calibration.test_camera_turns import turned
@@ -42,11 +41,9 @@ def calibration(synchronized_videos_dir, charuco_board_7x5, tmp_path_factory) ->
 @pytest.mark.e2e
 @pytest.mark.parametrize("bump", [0.0, 3.0])
 def test_the_live_view_says_whether_the_calibration_fits(
-    bump: float, calibration, synchronized_videos_dir, charuco_board_7x5, tmp_path, monkeypatch,
+    bump: float, calibration, synchronized_videos_dir, charuco_board_7x5, tmp_path,
 ) -> None:
     """The cameras stand still in the videos, so a turned camera in the calibration is one that was bumped since."""
-    monkeypatch.setattr(live_check, "SAMPLE_INTERVAL_S", 0.0)
-    monkeypatch.setattr(live_check, "CHECK_INTERVAL_S", 0.0)
     cameras = [turned(camera, up=bump) if index == 1 else camera for index, camera in enumerate(calibration.cameras)]
     path = tmp_path / "calibration.toml"
     calibration.model_copy(update={"cameras": cameras}).save_toml(path)

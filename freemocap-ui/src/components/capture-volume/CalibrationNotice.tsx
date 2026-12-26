@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import IconButton from '@/components/ui-components/IconButton';
 import {useAppSelector} from '@/store/hooks';
 import {selectCalibrationModeOpen} from '@/store/slices/calibration-mode';
@@ -22,14 +22,18 @@ function Reason({health, ageMs, check, uncoveredCameras, suspects, connectedCoun
 export function CalibrationNotice() {
     const volume = useCaptureVolume();
     const isCalibrating = useAppSelector(selectCalibrationModeOpen);
-    const [dismissed, setDismissed] = useState('');
+    const [dismissed, setDismissed] = useState<Partial<Record<CalibrationHealth, string>>>({});
     const {health, calibration, connectedCount} = volume;
-    // Another problem, or another calibration, is news again.
-    const subject = `${health} ${calibration?.path} ${calibration?.mtimeMs}`;
-    if (isCalibrating || connectedCount === 1 || dismissed === subject || !(isPoor(health) || health === CalibrationHealth.None)) return null;
+    // The same problem of another calibration is news again.
+    const subject = `${calibration?.path} ${calibration?.mtimeMs}`;
+    useEffect(() => {
+        // So is a high error that was gone: a camera has been bumped again.
+        if (health !== CalibrationHealth.HighError) setDismissed(earlier => ({...earlier, [CalibrationHealth.HighError]: undefined}));
+    }, [health]);
+    if (isCalibrating || connectedCount === 1 || dismissed[health] === subject || !(isPoor(health) || health === CalibrationHealth.None)) return null;
     return <div className="capture-volume-notice" role="region" aria-label="Calibration">
         <div><Reason {...volume}/></div>
         <CalibrateButton/>
-        <IconButton icon="close-icon" ariaLabel="Dismiss" onClick={() => setDismissed(subject)}/>
+        <IconButton icon="close-icon" ariaLabel="Dismiss" onClick={() => setDismissed({...dismissed, [health]: subject})}/>
     </div>;
 }

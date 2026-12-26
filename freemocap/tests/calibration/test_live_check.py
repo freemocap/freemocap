@@ -31,17 +31,17 @@ def observation(pixels: np.ndarray, *, stage: str = "body", names: tuple[str, ..
     )})
 
 
-def frames_of(cameras: Sequence[CameraModel], pixels: np.ndarray, **kwargs: object) -> list[dict[str, Observation]]:
-    return [{camera.id: observation(pixels[index, frame], **kwargs) for index, camera in enumerate(cameras)}
+Frame = Mapping[str, tuple[Observation, ...]]
+
+
+def frames_of(cameras: Sequence[CameraModel], pixels: np.ndarray, **kwargs: object) -> list[Frame]:
+    return [{camera.id: (observation(pixels[index, frame], **kwargs),) for index, camera in enumerate(cameras)}
             for frame in range(pixels.shape[1])]
 
 
-def both(first: Sequence[Mapping[str, Observation]], second: Sequence[Mapping[str, Observation]]) -> list[dict[str, Observation]]:
-    return [{
-        camera_id: Observation(frame_number=0, image_size=IMAGE_SIZE[::-1],
-                               stages={**frame[camera_id].stages, **other[camera_id].stages})
-        for camera_id in frame
-    } for frame, other in zip(first, second, strict=True)]
+def both(first: Sequence[Frame], second: Sequence[Frame]) -> list[Frame]:
+    return [{camera_id: frame[camera_id] + other[camera_id] for camera_id in frame}
+            for frame, other in zip(first, second, strict=True)]
 
 
 def by_id(cameras: Sequence[CameraModel]) -> dict[str, CameraModel]:
@@ -124,7 +124,7 @@ def test_legs_a_detector_makes_up_behind_a_desk_do_not_matter() -> None:
     cameras = cameras_around(4)
     rng = np.random.default_rng(5)
 
-    def at_a_desk(rig: Sequence[CameraModel]) -> list[dict[str, Observation]]:
+    def at_a_desk(rig: Sequence[CameraModel]) -> list[Frame]:
         body = seen_by(rig, points=25)
         legs = rng.uniform([200, 400], [1000, 700], (4, 1, 12, 2)) + rng.normal(0, 5, (4, body.shape[1], 12, 2))
         names = tuple(f"body point {index}" for index in range(25)) + tuple(f"leg {index}" for index in range(12))
@@ -186,10 +186,10 @@ class Clock:
     def __init__(self, check: LiveCalibrationCheck) -> None:
         self.check, self.now = check, 0.0
 
-    def play(self, frames: Sequence[Mapping[str, Observation]], *, seconds: float) -> None:
+    def play(self, frames: Sequence[Frame], *, seconds: float) -> None:
         for index in range(int(seconds * 30)):
             self.check.update(observations=frames[index // 6 % len(frames)] if frames else {},
-                              minimum_visibility=0.5, elapsed_seconds=self.now)
+                              minimum_visibility=0.5, capture_time_s=self.now)
             self.now += 1 / 30
             if self.check._future is not None:
                 self.check._future.exception(timeout=10)
@@ -252,6 +252,15 @@ def test_the_alarm_ends_only_when_the_bumped_camera_is_seen_to_fit(tmp_path: Pat
     assert not check.latest.is_high
 
 
+def test_a_capture_clock_that_starts_over_does_not_end_the_check(clock: Clock) -> None:
+    cameras = cameras_around(3)
+    clock.now = 5000.0
+    clock.play(frames_of(cameras, seen_by(cameras)), seconds=4)
+    clock.now = 0.0
+    clock.play(frames_of(cameras, seen_by(one_turned(cameras, 1, up=3.0))), seconds=8)
+    assert clock.check.latest.is_high
+
+
 def test_the_last_word_stays_when_nobody_is_in_view(clock: Clock) -> None:
     cameras = cameras_around(3)
     clock.play(frames_of(cameras, seen_by(cameras)), seconds=4)
@@ -285,7 +294,7 @@ def test_frames_with_two_people_are_skipped(clock: Clock) -> None:
     cameras = cameras_around(3)
     frames = frames_of(cameras, seen_by(cameras))
     for frame in frames:
-        frame["camera 1"].stages["body"].bounding_boxes = [BoundingBox(0, 0, 10, 10), BoundingBox(20, 0, 30, 10)]
+        frame["camera 1"][0].stages["body"].bounding_boxes = [BoundingBox(0, 0, 10, 10), BoundingBox(20, 0, 30, 10)]
     clock.play(frames, seconds=4)
     assert clock.check.latest is None
 

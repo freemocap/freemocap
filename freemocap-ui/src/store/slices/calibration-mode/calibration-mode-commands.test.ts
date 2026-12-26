@@ -7,7 +7,9 @@ import {detectCameras} from '@/store/slices/cameras/cameras-thunks';
 import {createDefaultCameraConfig} from '@/store/slices/cameras/cameras-types';
 import {serverDisconnected, serverStateReceived} from '@/store/slices/connection/connection-slice';
 import type {CaptureSnapshot} from '@/store/slices/connection/connection-types';
-import {restoreCalibrationSelection, stopCalibrationRecording} from '@/store/slices/calibration/calibration-thunks';
+import {
+    loadCalibrationForRecording, restoreCalibrationSelection, stopCalibrationRecording,
+} from '@/store/slices/calibration/calibration-thunks';
 import {taskSnapshotReceived} from '@/store/slices/pipelines/pipelines-slice';
 import {applyRealtimePipeline, pipelineConfigUpdated} from '@/store/slices/realtime';
 import {defaultRealtimePipelineConfig} from '@/store/slices/realtime/realtime-types';
@@ -189,6 +191,22 @@ test('the view looks for the board that is being held up, not only for the one o
     store.dispatch(calibrationConfigUpdated({alignmentMethod: null}));
     await settled();
     assert.equal(applies().length, requests, 'the ground plane has nothing to do with what is tracked');
+});
+
+test('a new calibration starts without the manual offset that was meant for the one before', async () => {
+    const offset = {matrix: [1, 0, 0, 500, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]};
+    store.dispatch(calibrationLoadedFromBundle(calibration([7, 5])));
+    store.dispatch(pipelineConfigUpdated({...defaultRealtimePipelineConfig,
+        aggregator_config: {...defaultRealtimePipelineConfig.aggregator_config, reference_transform: offset}}));
+    serverSays([live]);
+    store.dispatch(openCalibrationMode());
+    await settled();
+    assert.deepEqual(applies().at(-1)!.realtimeConfig.aggregator_config.reference_transform, offset, 'the loaded one is still in use');
+    store.dispatch(loadCalibrationForRecording.pending('load', '/r/walk'));
+    store.dispatch(loadCalibrationForRecording.fulfilled({...calibration([7, 5]), path: '/r/walk/walk.toml'}, 'load', '/r/walk'));
+    await settled();
+    assert.equal(applies().at(-1)!.realtimeConfig.aggregator_config.calibration_toml_path, '/r/walk/walk.toml');
+    assert.equal(applies().at(-1)!.realtimeConfig.aggregator_config.reference_transform, null);
 });
 
 test('outside the view, live tracking uses the board of the calibration, and recognizes one when there is none', async () => {

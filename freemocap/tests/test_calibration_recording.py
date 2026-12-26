@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock
 import cbor2
 import pytest
 from skellycam.core.camera_group.camera_errors import CameraStateConflict
+from skellycam.core.camera_group.rust_camera_group import RustCameraGroup
 from skellycam.core.recorders.videos.recording_info import RecordingInfo
 from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
 
@@ -30,7 +31,10 @@ class FakeServer:
 
     def __init__(self, recording_info: RecordingInfo) -> None:
         self.calls: list[str] = []
-        self.group = SimpleNamespace(recording_in_progress=False)
+        self.recording = False
+        # Rust cameras tell less about themselves than Python ones.
+        self.group = Mock(spec=RustCameraGroup)
+        self.group.to_state.side_effect = lambda: SimpleNamespace(recording_in_progress=self.recording)
         self.camera_group_manager = SimpleNamespace(camera_groups={"group": self.group})
         self.live = Mock(spec=RealtimePipeline, alive=True, id="live")
         self.live.begin_calibration_capture.side_effect = lambda **_: self.calls.append("board only")
@@ -46,13 +50,13 @@ class FakeServer:
 
     async def _start(self, **_: object) -> None:
         self.calls.append("record")
-        self.group.recording_in_progress = True
+        self.recording = True
 
     async def _stop(self) -> RecordingInfo:
-        if not self.group.recording_in_progress:
+        if not self.recording:
             raise CameraStateConflict("No recording is running")
         self.calls.append("stop")
-        self.group.recording_in_progress = False
+        self.recording = False
         return self.recording_info
 
     async def _finish(self, *, keep_detections: bool, **_: object) -> CharucoBoardDefinition | None:
@@ -163,7 +167,7 @@ async def test_a_recording_that_is_stopped_elsewhere_is_calibrated_too(server: F
     await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
     await asyncio.sleep(0.05)
     assert server.calls == ["board only", "record"]
-    server.group.recording_in_progress = False
+    server.recording = False
     if who == "closed cameras":
         server.camera_group_manager.camera_groups.clear()
         server.stop_recording_all.side_effect = None
@@ -185,7 +189,7 @@ async def test_a_recording_that_was_stopped_here_is_not_stopped_again(server: Fa
 
 async def test_pressing_stop_after_it_was_stopped_elsewhere_still_calibrates(server: FakeServer) -> None:
     await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
-    server.group.recording_in_progress = False
+    server.recording = False
     stopped = await server.calibration_recording.stop(config=AUTO)
     assert stopped.recording_info == server.recording_info and server.calls[-1] == "calibrate"
     with pytest.raises(CameraStateConflict):
@@ -204,7 +208,7 @@ async def test_videos_that_cannot_be_finished_do_not_leave_the_recording_open(se
     await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
 
     async def fail_after_the_cameras_let_go() -> None:
-        server.group.recording_in_progress = False
+        server.recording = False
         raise RuntimeError("cannot write the timestamps")
 
     server.stop_recording_all.side_effect = fail_after_the_cameras_let_go

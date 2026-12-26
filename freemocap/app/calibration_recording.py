@@ -112,7 +112,8 @@ class CalibrationRecording:
         return stopped or (active.recording_info if active is not None else None)
 
     def _cameras_are_recording(self) -> bool:
-        return any(group.recording_in_progress for group in self._app.camera_group_manager.camera_groups.values())
+        groups = self._app.camera_group_manager.camera_groups.values()
+        return any(group.to_state().recording_in_progress for group in groups)
 
     def _live_pipelines(self) -> list[RealtimePipeline]:
         return [pipeline for pipeline in self._app.realtime_pipeline_manager.pipelines.values() if pipeline.alive]

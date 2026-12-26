@@ -13,7 +13,7 @@ function Reason({health, ageMs, check, uncoveredCameras, suspects, connectedCoun
         : <>Not in this calibration: {uncoveredCameras.map(index => <CameraMark key={index} index={index} name/>)}</>}</span>;
     return <>
         <span>Reprojection error is high: {check?.reprojection_error_px.toFixed(1)} px</span>
-        {suspects.map(suspect => <span key={suspect.camera_id}><CameraMark index={suspect.index} name/><BumpedOrMoved suspect={suspect}>bumped or moved?</BumpedOrMoved></span>)}
+        {suspects.map(suspect => <span key={suspect.camera_id}><CameraMark index={suspect.index} name/><BumpedOrMoved suspect={suspect} side="bottom">bumped or moved?</BumpedOrMoved></span>)}
         {suspects.length === 0 && <span>Cameras bumped or moved?</span>}
     </>;
 }
@@ -27,7 +27,7 @@ export function CalibrationNotice() {
     // Another problem, or another calibration, is news again.
     const subject = `${health} ${calibration?.path} ${calibration?.mtimeMs}`;
     if (isCalibrating || connectedCount === 1 || dismissed === subject || !(isPoor(health) || health === CalibrationHealth.None)) return null;
-    return <div className="capture-volume-notice" role="status">
+    return <div className="capture-volume-notice" role="region" aria-label="Calibration">
         <div><Reason {...volume}/></div>
         <CalibrateButton/>
         <IconButton icon="close-icon" ariaLabel="Dismiss" onClick={() => setDismissed(subject)}/>

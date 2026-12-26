@@ -11,7 +11,7 @@ from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
 
 MAX_STEPS = 8
 PROBE_RAD = 1e-4
-SMALLEST_STEP_RAD = 1e-4
+SMALLEST_STEP_RAD = 3e-4
 MIN_DEPTH_MM = 1.0
 
 
@@ -23,8 +23,8 @@ class CameraTurn:
     """What brings it back to where the calibration has it, about its own axes: up, right and clockwise, seen from behind."""
     error_px: float
     """The median reprojection error of all cameras after it."""
-    point_errors_px: NDArray[np.float64]
-    """The same per point, infinite for a point that no two cameras saw together."""
+    errors_px: NDArray[np.float64]
+    """(cameras, frames, points), NaN where a camera did not see the point together with another."""
 
 
 class SharedPoints:
@@ -44,8 +44,7 @@ class SharedPoints:
         if not shared.any():
             raise ValueError("No point is seen by two cameras")
         self._seen = seen[:, shared]
-        self._points = np.tile(np.arange(pixels.shape[2]), pixels.shape[1])[shared]
-        self._point_count = pixels.shape[2]
+        self._shared = shared.reshape(pixels.shape[1:3])
         self._directions = np.where(self._seen[..., None], directions[:, shared], 0.0)
         self._focal_px = np.array([[camera.intrinsics.fx, camera.intrinsics.fy] for camera in cameras])
         self._rotations = np.stack([camera.extrinsics.rotation_matrix for camera in cameras])
@@ -75,27 +74,22 @@ class SharedPoints:
 
         turn = np.zeros(3) if start_degrees is None else np.deg2rad(start_degrees)
         errors = misses(turn)
+        # Over a few degrees the slopes hardly change, and working them out is most of the cost.
+        slopes = np.stack([(misses(turn + probe) - errors) / PROBE_RAD for probe in PROBE_RAD * np.eye(3)], axis=-1)
         for _ in range(MAX_STEPS):
             # Cauchy: the further off a point is, the less it pulls. Nearly half of them may be made up.
             size = np.linalg.norm(errors, axis=-1)
             scale = max(1.5 * float(np.median(size[self._seen])), 1e-9)
-            trust = 1.0 / np.sqrt(1.0 + (size / scale) ** 2)[..., None]
-            slopes = np.stack([
-                ((misses(turn + probe) - errors) * trust).ravel() / PROBE_RAD for probe in PROBE_RAD * np.eye(3)
-            ], axis=-1)
-            step = np.linalg.lstsq(slopes.T @ slopes, -slopes.T @ (errors * trust).ravel(), rcond=1e-9)[0]
+            trusted = slopes / (1.0 + (size / scale) ** 2)[..., None, None]
+            step = np.linalg.lstsq(
+                np.einsum("cnki,cnkj->ij", trusted, slopes), -np.einsum("cnki,cnk->i", trusted, errors), rcond=1e-9)[0]
             turn = turn + step
             errors = misses(turn)
             if np.linalg.norm(step) < SMALLEST_STEP_RAD:
                 break
-        size = np.where(self._seen, np.linalg.norm(errors, axis=-1), np.nan)
-        return CameraTurn(
-            camera=camera, degrees=np.rad2deg(turn), error_px=self._median(errors),
-            point_errors_px=np.array([
-                np.nanmedian(size[:, self._points == point]) if (self._points == point).any() else np.inf
-                for point in range(self._point_count)
-            ]),
-        )
+        errors_px = np.full((len(self._seen), *self._shared.shape), np.nan)
+        errors_px[:, self._shared] = np.where(self._seen, np.linalg.norm(errors, axis=-1), np.nan)
+        return CameraTurn(camera=camera, degrees=np.rad2deg(turn), error_px=self._median(errors), errors_px=errors_px)
 
     def _equations(self) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Per camera and point, what its pixel says about the point: normal @ point = target, in least squares."""

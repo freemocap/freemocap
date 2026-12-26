@@ -1,23 +1,26 @@
 # Calibration view
 
-2026-12-26. Built on `jon/calibration-ui-redesign`, which starts at 4c0a8bbb. "Set up calibration", "Record calibration
-videos" opens it. It takes the whole window until the calibration is done.
+2026-12-26. Built on `jon/calibration-ui-redesign`, which starts at 4c0a8bbb. "Calibrate Capture Volume" opens it. It
+takes the whole window until the calibration is done. [How the calibration shows from the outside](#from-the-outside)
+is described below.
 
 ## Owner decisions
 
 - Guided capture in the live view. The videos and the 3D view stay; a title bar and the sidebar say that this is
   calibration and nothing else.
-- Every camera has one color, on its video, in the tables and in 3D: MATLAB's `lines`
+- Every camera has one color, around its image, in the tables and in 3D, in the normal view too: MATLAB's `lines`
   ([orderedcolors](https://www.mathworks.com/help/matlab/ref/orderedcolors.html), R2025a values; the older purple and dark
-  red have too little contrast on black).
+  red have too little contrast on black). It goes by the camera's index, so it stays when other cameras come and go
+  (`camera-colors.ts`). The frame hugs the image, never the black around it: `CanvasManager` gives the view the shape of
+  the images that arrive.
 - Live detections are reused. After Stop, only frames that live tracking missed are detected.
 - **Reprojection error is the measure of quality.** Camera positions are for looking at.
 - **Nothing is remembered per camera between calibrations.** `camera_id` is 16 bits of a hash of the USB device
   path (SkellyCam `detect_cameras_devices.py:64`), so it names the port. Two swapped cameras keep their IDs.
 - **Only the user stops a capture.** Automatic stopping is a separate design, to be worked out together.
 - The solver starts from the detections. The videos are annotated afterwards.
-- Show the numbers; do not name a bad camera. Turning the third camera of `freemocap_sample_data` by 0.5° leaves it at
-  3.8 px and puts the second at 4.6.
+- In this view, show the numbers and do not name a bad camera. Turning the third camera of `freemocap_sample_data` by
+  0.5° leaves it at 3.8 px and puts the second at 4.6. From the outside a camera is named, by the turn that would fix it.
 
 ## The four states
 
@@ -73,8 +76,63 @@ Each row is its own process, so each has its own 33.3 ms per frame. None was add
   only from a board that comes out about as large as it is.
 - If the estimate throws, the message says so in `problem`. Counting, recording and the finished calibration go on.
 
+## From the outside
+
+The section "Capture volume" of the sidebar and a notice over the 3D view say the same (`components/capture-volume/`).
+The 3D view itself is never replaced. The first line that applies counts:
+
+| What is known | Section | Notice |
+|---|---|---|
+| no calibration | Not calibrated | No calibration |
+| a connected camera is not in it | Cameras don't match, and which | Not in this calibration: Camera 5 |
+| live tracking measures a high error | High reprojection error; Camera 1: Bumped or moved? | the same, with the error |
+| it was recorded more than 2 days ago (`OLD_AFTER_MS`) and not seen to fit all cameras since | Old calibration, its age | Calibration is 12 days old |
+| otherwise | Calibrated | none |
+
+- Age is the time since the calibration was recorded. The time of the file changes when its ground plane is saved.
+- The error is what live tracking measures. Without that, it is the calibration's own, "when calibrated".
+- Hovering "Bumped or moved?" gives the nudge: "1.2° right and 0.6° down, seen from behind the camera", and the error
+  after it. A click keeps it open, and it follows the camera about once a second.
+- One button is filled at a time: Connect Cameras, Calibrate Capture Volume, Start Recording. None is ever blocked. A
+  single camera needs no calibration, so nothing asks for one.
+
+### The live check
+
+`core/tasks/calibration/live_check/`, in the aggregator. It keeps the last 3 s of observations, 15 samples 0.2 s apart. Once
+a second a thread of its own measures them; the last word stays until there is a newer one or another calibration.
+
+- Measured on the board if as many cameras see it as see the person, otherwise on up to 40 points that lie far apart in
+  the images. The 64 surest points, which the camera matcher uses, are mostly face and hands: one small spot, drawn
+  differently from each side, that asks for turns of 0.4 to 2.6° where there is nothing to turn.
+- For each camera, the turn on the spot that lowers the error of all cameras most (`camera_turns.py`: Gauss-Newton,
+  Cauchy loss, points placed anew at every step). The error per camera would name the wrong one, since cameras share it.
+- **High** means that the best turn is 0.6° or more, takes away at least 20% of the error, and the error is above 0.2% of
+  the image diagonal, 3 px at 1280×720. Or that it is above 1%, 15 px, whatever the turn. Two checks in a row must agree.
+- Points that no turn makes agree are left out. A pose detector is just as sure of legs behind a desk, but puts them
+  somewhere else in every image; with them the error read 16 px instead of 8.
+- Three cameras have to see it, or both if there are two. Turning one camera towards or away from the only other one does
+  not change the reprojection error at all.
+
+Checked on 2D keypoints that were saved before, with one camera turned in the calibration:
+
+| | `freemocap_sample_data`, 3 cameras, someone walking | One of the owner's recordings, 4 cameras, someone at a desk |
+|---|---|---|
+| nothing turned | high in 0 of 21 windows; 2.1 to 5.6 px | 0 of 32; 5.4 to 10.4 px |
+| 1° | high 100%, that camera named first 98% | 78%, 78% |
+| 2° | 100%, 100% | 100%, 100% |
+| nudge off by, median and 95% | 0.4°, 0.6° | 0.7°, 1.5 to 2° |
+
+A camera whose images come a whole frame late raises no alarm with a person, nor with a moving board: that is what the
+3 px are for. In the browser, with 1.4° right and 0.5° up put into the calibration of the middle camera, the hint asked for
+1.1 to 1.2° right and 0.6 to 0.7° down.
+
+It takes 18 ms for three cameras, 28 to 34 for five, 49 to 61 for eight, once a second. With three cameras 29.8 of 30 fps
+reach the client, with and without it.
+
 ## Messages
 
+- `frame.calibration_check`: error, whether it is high, the cameras seen to fit, the nudges. Absent until enough was seen,
+  and while a calibration is recorded.
 - `frame.calibration_capture`: board, cameras (sees the board, shared views, errors, trace as one bit per cell, estimated
   positions), pairs, ground plane, problem. Complete in every message while a calibration is recorded, absent otherwise.
 - `app_state.capture`: `{kind, recording_name, recording_path, started_at}` while one is recorded.
@@ -200,13 +258,18 @@ the board still, 3 px when it moves more than 16 px per frame.
 - A board that lies still for long is in many frames. The solver takes its frames by chance, so it sees the other
   positions less. See the table above and the [notes on a solver that uses every corner](calibration-solver-plan.md).
 - After Done, the 3D view goes back to where it was before the calibration.
+- The live check knows turns only. A camera pushed 100 mm sideways is answered with the turn that helps most, which
+  leaves 2 to 7 px; pushed 10 mm it goes unnoticed. A camera turned about its own line of sight barely raises the error: 3°
+  gave 2.5 px in a simulation. With several cameras bumped it says so without a nudge.
+- It needs Real-time processing and a person or the board in view. Hands alone are not measured, nor two people.
+- Videos in Playback have no colored frame yet: the server does not say which camera a video is from.
 - Without a ground plane a calibration stands in the frame of its first camera, and which one is first changes: SkellyCam
   lists the cameras in the order in which their processes answer (`await_extracted_configs`). The 3D view of this mode
   does not depend on it.
 
 ## Not covered
 
-- The check that a loaded calibration still fits. It is the existing geometry matcher and needs its own tuning.
+- A setting for the age from which a calibration is old.
 - Automatic stopping, and a playback view for calibrations.
 - `freemocap-ui/prototypes/calibration-mode` predates these decisions: it stops by itself and shows position
   numbers.

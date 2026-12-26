@@ -97,17 +97,18 @@ def _best_turns(*, cameras: Sequence[CameraModel], pixels: NDArray[np.float64]) 
     """
     points = SharedPoints(cameras=cameras, pixels=pixels)
     turns = [points.best_turn(camera) for camera in range(len(cameras))]
-    best = min((turn.point_errors_px for turn in turns), key=_agreed_error)
-    agreeing = best <= 3 * _agreed_error(best) + 1
+    best = min((turn.errors_px for turn in turns), key=_agreed_error)
+    per_point = np.array([np.median(seen[np.isfinite(seen)]) for seen in best.reshape(-1, best.shape[-1]).T])
+    agreeing = per_point <= 3 * _agreed_error(best) + 1
     if not agreeing.all():
         points = SharedPoints(cameras=cameras, pixels=pixels[:, :, agreeing])
         turns = [points.best_turn(turn.camera, start_degrees=turn.degrees) for turn in turns]
     return points.error_px(), sorted(turns, key=lambda turn: turn.error_px)
 
 
-def _agreed_error(point_errors_px: NDArray[np.float64]) -> float:
-    """What the better half of the points agree on."""
-    return float(np.quantile(point_errors_px, 0.3, method="higher"))
+def _agreed_error(errors_px: NDArray[np.float64]) -> float:
+    """The median of the better half or so: what stays when the other points are made up."""
+    return float(np.quantile(errors_px[np.isfinite(errors_px)], 0.3))
 
 
 def _nudge(turn: CameraTurn, camera_id: CameraIdString) -> CameraNudge:

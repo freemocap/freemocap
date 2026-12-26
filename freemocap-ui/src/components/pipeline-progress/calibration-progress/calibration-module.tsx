@@ -178,10 +178,11 @@ const CalibrationModule = ({
   /**
    * Whether the "Record and Calibrate" option should appear in the dropdown.
    *
-   * - Streaming mode: show "Record and Calibrate" (real-time recording is possible).
+   * - Streaming mode: show "Record and Calibrate" (real-time recording is possible), except in the sidebar, which
+   *   has a button of its own for it.
    * - Playback mode: hide "Record and Calibrate" (not applicable when playing back videos).
    */
-  const shouldShowRecordAndCalibrate = appMode === "streaming";
+  const shouldShowRecordAndCalibrate = appMode === "streaming" && !showsReferenceFrame;
 
   /**
    * Build the dropdown items for the calibration dropdown.

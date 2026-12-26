@@ -33,7 +33,7 @@ function Facts() {
             {(check ?? calibration.metadata).reprojection_error_px.toFixed(1)} px{!check && <small> when calibrated</small>}
         </Row>
         {isHigh && suspects.map(suspect => <Row key={suspect.camera_id} label={<CameraMark index={suspect.index} name/>} isPoor>
-            <BumpedOrMoved suspect={suspect}>Bumped or moved?</BumpedOrMoved>
+            <BumpedOrMoved suspect={suspect} side="right">Bumped or moved?</BumpedOrMoved>
         </Row>)}
         {isHigh && suspects.length === 0 && <Row label="Cameras" isPoor>Bumped or moved?</Row>}
     </div>;

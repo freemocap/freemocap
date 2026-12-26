@@ -22,10 +22,10 @@ export function CameraMark({index, name = false}: {index: number; name?: boolean
 }
 
 /** Hovering tells how to turn the camera back. A click keeps that open while someone is at the camera. */
-export function BumpedOrMoved({suspect, children}: {suspect: SuspectedCamera; children: string}) {
+export function BumpedOrMoved({suspect, children, side}: {suspect: SuspectedCamera; children: string; side: 'right' | 'bottom'}) {
     return <button type="button" className="capture-volume-suspect">
         {children}
-        <TooltipSurface className="capture-volume-nudge elevated-sharp pos-right">
+        <TooltipSurface className={`capture-volume-nudge elevated-sharp pos-${side}`}>
             Nudge it {nudgeText(suspect)}, seen from behind the camera. Reprojection error after that: {suspect.reprojection_error_px.toFixed(1)} px.
         </TooltipSurface>
     </button>;

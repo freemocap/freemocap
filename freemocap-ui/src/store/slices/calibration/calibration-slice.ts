@@ -134,6 +134,8 @@ export const calibrationSlice = createSlice({
     extraReducers: (builder) => {
         builder.addCase(serverDisconnected, (state) => {
             state.loadRequestId = null;
+            // Without an answer nothing is known about the calibration the server uses, so ask the next one.
+            state.mostRecentLoadAttempted = state.loadedCalibration !== null;
             state.isSaving = false;
             state.isLoading = false;
             state.isRecording = false;

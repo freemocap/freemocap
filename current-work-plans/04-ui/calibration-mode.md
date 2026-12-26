@@ -86,7 +86,7 @@ The 3D view itself is never replaced. The first line that applies counts:
 | no calibration | Not calibrated | No calibration |
 | a connected camera is not in it | Cameras don't match, and which | Not in this calibration: Camera 5 |
 | live tracking measures a high error | High reprojection error; Camera 1: Bumped or moved? | the same, with the error |
-| it was recorded more than 2 days ago (`OLD_AFTER_MS`) and not seen to fit all cameras since | Old calibration, its age | Calibration is 12 days old |
+| it was recorded more than 2 days ago (`OLD_AFTER_MS`) and not seen to fit all cameras in the last 5 minutes | Old calibration, its age | Calibration is 12 days old |
 | otherwise | Calibrated | none |
 
 - Age is the time since the recording it was made from, however late that was calibrated. The time of the file changes when
@@ -94,8 +94,8 @@ The 3D view itself is never replaced. The first line that applies counts:
 - The error is what live tracking measures, and it stays while the cameras are paused. Without that, it is the calibration's
   own, "when calibrated".
 - Cameras go by the index and the color they have now. One that is gone keeps its old index, or shows as – without a color
-  if another camera has that index now. Which cameras are in a calibration goes by their IDs or, if it knows none of them,
-  by their index: that is how the server matches them.
+  if another camera has that index now. Until live tracking says which cameras are in the calibration, the section expects
+  what the server will do (`matchesByIndex`): go by the IDs or, if it does not know all of them, by the indices.
 - Hovering "Bumped or moved?" gives the nudge: "1.2° right and 0.6° down, seen from behind the camera", and the error
   after it. A click keeps it open, and it follows the camera about once a second.
 - One button is filled at a time: Connect Cameras, Calibrate Capture Volume, Start Recording. None is ever blocked. A
@@ -105,7 +105,8 @@ The 3D view itself is never replaced. The first line that applies counts:
 
 `core/tasks/calibration/live_check/`, in the aggregator. It keeps the last 3 s of detections, 15 samples 0.2 s apart. Once
 a second a thread of its own measures them; the last word stays until there is a newer one or the cameras stand to each
-other in another way. Another ground plane does not start it over.
+other in another way. Another ground plane does not start it over. Only "seen to fit" ends after 5 minutes: a camera that was
+knocked so far that it sees nobody any more is not measured.
 
 - The samples go by the time of capture. Taken by the clock on a slow computer they covered half a second, and someone
   moving one way past cameras that are milliseconds apart looked like a turned camera (1 to 2 of 106 windows, none of 102
@@ -144,6 +145,11 @@ one with a camera turned. For three or more cameras, in every combination:
 | all cameras elsewhere | after 3 s, no camera named | after 3 s |
 | nudge off by, median and 95% | 0.4°, 0.6° | 0.5°, 1.6° |
 
+A third recording raised an alarm: three cameras, one named with 0.6 to 0.7°, 5.7 to 6.4 px. Its calibration was made an hour
+before from a small board and has 1.6 px of its own. Solved again three times from the same video, it puts that camera 0.4,
+0.5 and 0.7° from where the person has it, so at least part of this is the calibration and not a bump. The check cannot tell
+the two apart, and calibrating again helps with both.
+
 On the board, 23 recordings with the calibrations made from them raised no alarm in any of 155 sets of two to four cameras.
 Where three cameras saw it held still, 1° raised one in 153 of 154 cases, with the right camera first.
 
@@ -153,7 +159,7 @@ With two cameras an alarm needs about 2° up or down; turned towards or away fro
 In the browser, with 1.4° right and 0.5° up put into the calibration of the middle camera, the hint asked for 1.1 to 1.2°
 right and 0.6 to 0.7° down. A camera whose images come a whole frame late raises no alarm.
 
-It takes 17 ms for three cameras, 31 for five, 54 for eight, once a second; while the error is high 29, 55 and 93. With three
+It takes 16 ms for three cameras, 29 for five, 51 for eight, once a second; while the error is high 27, 54 and 90. With three
 cameras 29.4 to 29.8 of 30 fps reach the client, with and without it.
 
 ## Messages

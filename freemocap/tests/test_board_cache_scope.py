@@ -2,17 +2,13 @@ import pickle
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
 
-import numpy as np
 from skellytracker.core import DetectionStageConfig, TrackerConfig
 from skellytracker.core.data_primitives.observation import Observation, StageObservation
 from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition, CharucoDetectorConfig
 from skellytracker.core.detectors.keypoint_detectors.rtmpose import RTMPoseDetectorConfig
-from skellytracker.core.tracker.tracker_state import TrackerState
-from skellytracker.core.tracker.tracker import Tracker
 
-from freemocap.core.pipeline.posthoc.video_node import CACHE_FILENAME, _get_observation, _load_cache_by_connection_frame
+from freemocap.core.pipeline.posthoc.video_node import CACHE_FILENAME, _load_cache_by_connection_frame
 
 
 class BoardCacheScopeTests(unittest.TestCase):
@@ -39,18 +35,6 @@ class BoardCacheScopeTests(unittest.TestCase):
                         recording_path=recording_path, camera_id="camera", detector_config=config,
                     )
                     self.assertIsNone(cache)
-                    detected = Observation(frame_number=0, image_size=(24, 32), stages={
-                        "body": StageObservation(name="body"), "charuco": StageObservation(name="charuco"),
-                    })
-                    state = TrackerState()
-                    tracker = Mock(spec=Tracker)
-                    tracker.process_image.return_value = detected, state
-                    result, _ = _get_observation(
-                        frame_number=0, image=np.zeros((24, 32, 3), dtype=np.uint8),
-                        tracker=tracker, state=state, cache=cache,
-                    )
-                    tracker.process_image.assert_called_once()
-                    self.assertIs(result, detected)
 
     def test_board_only_cache_requires_matching_stage_structure(self) -> None:
         board = CharucoBoardDefinition.create_letter_size_5x3()

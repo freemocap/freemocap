@@ -3,6 +3,7 @@ from pathlib import Path
 from multiprocessing import Value
 from unittest.mock import Mock
 
+import numpy as np
 import pytest
 
 from freemocap.core.pipeline.posthoc import video_node as module
@@ -32,7 +33,7 @@ def test_video_setup_failure_reports_and_cleans_up(monkeypatch, failure):
         video_progress_pub=progress, shutdown_self_flag=Value('b', False),
         recording_path=Path('/tmp/recording'), save_annotated_video=False,
         annotation_input=module.AnnotationInput.RAW, pipeline_id='setup-test',
-        pipeline_type=module.PosthocPipelineType.CALIBRATION)
+        pipeline_type=module.PosthocPipelineType.CALIBRATION, aggregation_finished=Mock(spec=module.Event))
     messages = [call.args[0] for call in progress.put.call_args_list]
     assert messages[-1].phase == module.VideoNodePhase.FAILED
     expected = 'Failed to open video file' if failure == 'open' else f'{failure} failed'
@@ -64,7 +65,8 @@ def test_video_publication_requires_complete_processing(monkeypatch, outcome):
     if outcome in ('empty', 'unreadable_codec'):
         reader.read.side_effect = [(False, None)]
     else:
-        reader.read.side_effect = [(True, object()), (False, None)]
+        reader.read.side_effect = [(True, np.zeros((480, 640, 3), dtype=np.uint8)), (False, None)]
+    tracker.process_image.return_value = Mock(spec=module.Observation), Mock(spec=module.TrackerState)
     monkeypatch.setattr(module, 'build_configured_tracker', Mock(return_value=tracker))
     monkeypatch.setattr(module, '_build_recording_frame_cache', Mock(return_value=None))
     monkeypatch.setattr(module.cv2, 'VideoCapture', Mock(return_value=reader))
@@ -76,14 +78,13 @@ def test_video_publication_requires_complete_processing(monkeypatch, outcome):
             self.close = annotation.close
 
     monkeypatch.setattr(module, 'AnnotationVideoOutput', StubAnnotationOutput)
-    monkeypatch.setattr(module, '_get_observation', Mock(return_value=(Mock(spec=module.Observation), Mock(spec=module.TrackerState))))
     progress, ipc = Mock(spec=module.TopicPublicationQueue), Mock(spec=module.PipelineIPC, should_continue=True)
     module.VideoNode._run(camera_id='camera', video_path=Path('/tmp/camera.mp4'),
         detector_config=Mock(spec=module.TrackerConfig), ipc=ipc, video_output_pub=Mock(spec=module.TopicPublicationQueue),
         video_progress_pub=progress, shutdown_self_flag=Value('b', outcome == 'cancelled'),
         recording_path=Path('/tmp/recording'), save_annotated_video=True,
         annotation_input=module.AnnotationInput.RAW, pipeline_id='processing-test',
-        pipeline_type=module.PosthocPipelineType.CALIBRATION)
+        pipeline_type=module.PosthocPipelineType.CALIBRATION, aggregation_finished=Mock(spec=module.Event))
     messages = [call.args[0] for call in progress.put.call_args_list]
     phases = [message.phase for message in messages]
     if outcome == 'complete':

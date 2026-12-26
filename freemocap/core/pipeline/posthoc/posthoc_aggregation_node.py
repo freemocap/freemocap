@@ -21,6 +21,7 @@ import logging
 import multiprocessing
 from dataclasses import dataclass
 from multiprocessing.sharedctypes import Synchronized
+from multiprocessing.synchronize import Event
 from pathlib import Path
 from typing import Callable
 
@@ -86,6 +87,7 @@ class PosthocAggregationNode(AggregatorNode):
             worker_registry: WorkerRegistry,
             ipc: PipelineIPC,
             pubsub: PubSubTopicManager,
+            aggregation_finished: Event,
     ) -> "PosthocAggregationNode":
         _progress_queue: multiprocessing.queues.Queue = multiprocessing.Queue()
         shutdown_self_flag, worker = cls._create_worker(
@@ -103,6 +105,7 @@ class PosthocAggregationNode(AggregatorNode):
                 video_metadata=video_metadata,
                 ipc=ipc,
                 aggregator_progress_pub=_progress_queue,
+                aggregation_finished=aggregation_finished,
                 video_node_output_subscription=pubsub.get_subscription(
                     VideoNodeOutputTopic,
                 ),
@@ -126,6 +129,7 @@ class PosthocAggregationNode(AggregatorNode):
             shutdown_self_flag: Synchronized,
             video_node_output_subscription: TopicSubscriptionQueue,
             aggregator_progress_pub: TopicPublicationQueue,
+            aggregation_finished: Event,
     ) -> None:
 
         rec_path = Path(recording_info.full_recording_path)
@@ -295,6 +299,7 @@ class PosthocAggregationNode(AggregatorNode):
             # The error has already been surfaced via the progress message so the frontend can
             # display a meaningful message to the user.
         finally:
+            aggregation_finished.set()
             if not _error_occurred:
                 aggregator_progress_pub.put(AggregatorNodeProgressMessage(
                     pipeline_id=pipeline_id,

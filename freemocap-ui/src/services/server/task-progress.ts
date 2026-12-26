@@ -34,13 +34,12 @@ export function applyTaskSnapshot(
         );
         const blocked = snapshot.recording_owners.some(owner => owner.recording.full_path === recording.full_path);
         const wasBlocked = before.recordingOwners.some(owner => owner.recording.full_path === recording.full_path);
+        if (task.status === 'complete' && !previouslyTerminal && task.task_type === PipelineType.CALIBRATION) {
+            void dispatch(loadCalibrationForRecording(recording.full_path));
+        }
         if (task.status === 'complete' && !blocked && (!previouslyTerminal || wasBlocked)) {
             void dispatch(fetchPlaybackBundle({recordingId: recording.recording_name,
                 recordingParentDirectory: recording.base_directory}));
-            if (task.task_type === PipelineType.CALIBRATION) {
-                void dispatch(loadCalibrationForRecording({recordingId: recording.recording_name,
-                    recordingParentDirectory: recording.base_directory}));
-            }
         }
         const isTerminal = !['queued', 'running'].includes(task.status);
         const alreadyDismissed = sameServer && Boolean(before.dismissedBasePipelineIds?.includes(task.task_id));

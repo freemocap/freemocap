@@ -38,13 +38,16 @@ class AnnotationVideoEncodingTests(unittest.TestCase):
                 queues = [multiprocessing.Queue(), multiprocessing.Queue()]
                 renderer = Mock(spec=KeypointAnnotator)
                 renderer.annotate.side_effect = lambda image, observation: image
+                tracker = Mock()
+                tracker.process_image.return_value = Observation(frame_number=0, image_size=(64, 64)), TrackerState()
                 try:
-                    with patch("freemocap.core.pipeline.posthoc.video_node.build_configured_tracker"), patch("freemocap.core.pipeline.posthoc.video_node._build_recording_frame_cache", return_value=None), patch("freemocap.core.pipeline.posthoc.video_node.build_observation_annotator", return_value=renderer), patch("freemocap.core.pipeline.posthoc.video_node._get_observation", return_value=(Observation(frame_number=0, image_size=(64, 64)), TrackerState())):
+                    with patch("freemocap.core.pipeline.posthoc.video_node.build_configured_tracker", return_value=tracker), patch("freemocap.core.pipeline.posthoc.video_node._build_recording_frame_cache", return_value=None), patch("freemocap.core.pipeline.posthoc.video_node.build_observation_annotator", return_value=renderer):
                         VideoNode._run(camera_id="camera", video_path=raw, detector_config=TrackerConfig(stages=[]),
                             ipc=ipc, video_output_pub=queues[0], video_progress_pub=queues[1],
                             shutdown_self_flag=multiprocessing.Value('b', False), recording_path=folder,
                             save_annotated_video=True, annotation_input=mode,
-                            pipeline_id="test", pipeline_type=PosthocPipelineType.CALIBRATION)
+                            pipeline_id="test", pipeline_type=PosthocPipelineType.CALIBRATION,
+                            aggregation_finished=multiprocessing.Event())
                     ipc.shutdown_pipeline.assert_not_called()
                     with av.open(str(annotated)) as container:
                         self.assertEqual(container.streams.video[0].codec_context.name, "h264")

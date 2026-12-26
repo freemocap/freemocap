@@ -12,6 +12,9 @@ import {
     selectCalibrationJob, selectCalibrationModeOpen, selectCalibrationPhase, selectFinishedCalibration,
 } from '.';
 
+// The store asks the server for live tracking by itself. That must not reach an app that happens to run.
+globalThis.fetch = async () => { throw new TypeError('no server'); };
+
 const PATH = 'C:\\recordings\\2026-12-26_calibration';
 const SERVER = '00000000-0000-4000-8000-00000000000';
 let revision = 0;

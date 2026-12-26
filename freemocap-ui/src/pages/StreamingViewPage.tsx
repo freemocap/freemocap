@@ -54,7 +54,7 @@ export const StreamingViewPage = () => {
         />}
 
         <div className="flex-1 overflow-hidden">
-          {settings.show3dView ? (
+          {settings.show3dView || isCalibrating ? (
             <PanelGroup
               key={`main-panels-${resetKey}-${settings.layoutDirection}`}
               direction={settings.layoutDirection}

@@ -2,6 +2,7 @@ import {useEffect, useState, type ReactNode} from 'react';
 import {useLiveStore} from '@/hooks/useLiveStore';
 import {useServer} from '@/services/server/server-context';
 import {useAppDispatch, useAppSelector} from '@/store/hooks';
+import type {RootState} from '@/store/root-state-types';
 import {
     selectCalibrationConfig, selectCalibrationIsLoading, selectLoadedCalibration, startCalibrationRecording,
     stopCalibrationRecording,
@@ -59,16 +60,19 @@ function RecordButton({label}: {label: string}) {
     </button>;
 }
 
+const selectIsTrackingLive = (state: RootState): boolean => state.realtime.isConnected || state.realtime.applyPending;
+
 function Ready() {
     const {boardCheck} = useServer();
     const cameras = useCalibrationCameras();
     const calibration = useAppSelector(selectLoadedCalibration);
     const checks = useLiveStore(boardCheck);
+    const isStarting = useAppSelector(selectIsTrackingLive) && Object.keys(checks).length === 0;
     useEffect(() => boardCheck.clearErrors(), [boardCheck, calibration]);
     return <>
         <div className="calibration-capture"><RecordButton label="Record Calibration"/></div>
         {cameras.length > 0 && <CameraTable title={calibration ? 'Current calibration' : 'Cameras'}
-            rows={liveRows(cameras, checks, calibration !== null)}/>}
+            rows={liveRows(cameras, checks, calibration !== null)} isStarting={isStarting}/>}
         <BoardSettings/>
     </>;
 }
@@ -89,6 +93,7 @@ function Recording() {
     const cameras = useCalibrationCameras();
     const capture = useLiveStore(calibrationCapture);
     const busy = useAppSelector(selectCalibrationIsLoading);
+    const isStarting = useAppSelector(selectIsTrackingLive) && capture === null;
     const wanted = useAppSelector(selectCalibrationConfig).minSharedViewsPerCamera;
     return <>
         <div className="calibration-capture">
@@ -99,7 +104,7 @@ function Recording() {
             </button>
         </div>
         <CapturedGroundPlane showsProgress/>
-        <CameraTable title="Cameras" rows={recordingRows(cameras, capture)}/>
+        <CameraTable title="Cameras" rows={recordingRows(cameras, capture)} isStarting={isStarting}/>
         {capture?.problem && <p className="calibration-problem" role="alert">{capture.problem}</p>}
         <PairTable cameras={cameras} pairs={capturedPairs(capture)} wanted={wanted}/>
         {capture && <Board {...capture.board}/>}
@@ -158,6 +163,8 @@ const PANELS: Record<CalibrationPhase, () => ReactNode> = {
 };
 
 export function CalibrationSidebar() {
+    const {boardCheck} = useServer();
     const Panel = PANELS[useAppSelector(selectCalibrationPhase)];
+    useEffect(() => boardCheck.clear(), [boardCheck]);
     return <div className="calibration-sidebar br-2"><Panel/></div>;
 }

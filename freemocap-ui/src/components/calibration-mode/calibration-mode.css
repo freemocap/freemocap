@@ -279,6 +279,12 @@
   box-shadow: inset 0 0 0 1px var(--color-border-control);
 }
 
+.calibration-cameras .loader-icon {
+  display: inline-block;
+  vertical-align: middle;
+  background-size: contain;
+}
+
 .calibration-board-dot.is-seen {
   background: var(--color-success);
   box-shadow: none;

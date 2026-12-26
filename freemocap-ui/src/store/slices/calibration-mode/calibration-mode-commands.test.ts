@@ -3,18 +3,28 @@ import {test, afterEach, beforeEach} from 'node:test';
 import {store} from '@/store';
 import {CalibrationBoardMode, type LoadedCalibration} from '@/store/slices/calibration/calibration-types';
 import {calibrationConfigUpdated, calibrationLoadedFromBundle} from '@/store/slices/calibration/calibration-slice';
+import {detectCameras} from '@/store/slices/cameras/cameras-thunks';
+import {createDefaultCameraConfig} from '@/store/slices/cameras/cameras-types';
 import {serverDisconnected, serverStateReceived} from '@/store/slices/connection/connection-slice';
-import {stopCalibrationRecording} from '@/store/slices/calibration/calibration-thunks';
+import type {CaptureSnapshot} from '@/store/slices/connection/connection-types';
+import {restoreCalibrationSelection, stopCalibrationRecording} from '@/store/slices/calibration/calibration-thunks';
 import {taskSnapshotReceived} from '@/store/slices/pipelines/pipelines-slice';
 import {applyRealtimePipeline, pipelineConfigUpdated} from '@/store/slices/realtime';
 import {defaultRealtimePipelineConfig} from '@/store/slices/realtime/realtime-types';
 import {closeCalibrationMode, openCalibrationMode, selectCalibrationModeOpen} from '.';
+
+Object.assign(globalThis, {localStorage: {getItem: () => null, setItem: () => undefined}});
 
 interface Sent {method: string; path: string; body: any}
 const original = globalThis.fetch;
 let sent: Sent[] = [];
 const settled = () => new Promise(resolve => setTimeout(resolve, 5));
 const applies = () => sent.filter(request => request.path === '/freemocap/realtime/apply').map(request => request.body);
+
+const live = {id: 'live', camera_group_id: 'group', camera_ids: ['0'], alive: true};
+const serverSays = (realtime_pipelines: typeof live[], capture: CaptureSnapshot | null = null, server_pid = 1) =>
+    store.dispatch(serverStateReceived({server_pid, state: {realtime_pipelines, capture, camera_groups: {group: {
+        id: 'group', configs: {'0': createDefaultCameraConfig('0', 0, 'Camera')}, cameras: {}, alive: true, recording_in_progress: capture !== null, paused: false}}}}));
 
 const calibration = (squares: [number, number]): LoadedCalibration => ({path: `C:/calibrations/${squares.join('x')}.toml`, mtimeMs: 1, cameras: [], metadata: {
     board: {squares_x: squares[0], squares_y: squares[1], square_length_mm: 58, marker_length_ratio: .8, aruco_dictionary_enum: 2, aruco_marker_length_mm: 46.4},
@@ -33,6 +43,7 @@ beforeEach(() => {
         return new Response(path.includes('most-recent') ? 'null' : '{}', {status: 200});
     };
     store.dispatch(serverDisconnected());
+    serverSays([]);
     store.dispatch(pipelineConfigUpdated(defaultRealtimePipelineConfig));
     store.dispatch(calibrationConfigUpdated({boardMode: CalibrationBoardMode.AUTO,
         charucoBoard: {squares_x: 5, squares_y: 3, square_length_mm: 61}}));
@@ -59,13 +70,13 @@ test('opening the view starts real-time on the board alone, and closing it stops
 });
 
 test('real-time that was on before goes back to the user\'s own settings', async () => {
-    store.dispatch(serverStateReceived({server_pid: 1, state: {camera_groups: {}, realtime_pipelines: [
-        {id: 'live', camera_group_id: 'group', camera_ids: ['0'], alive: true}]}}));
+    serverSays([live]);
     store.dispatch(openCalibrationMode());
     await settled();
     store.dispatch(closeCalibrationMode());
     await settled();
     assert.deepEqual(applies().map(body => body.boardOnly), [true, false]);
+    assert.deepEqual(applies().map(body => body.realtimeCameraIds), [null, ['0']], 'every camera has to be calibrated');
     assert.ok(!sent.some(request => request.method === 'DELETE'));
 });
 
@@ -103,6 +114,61 @@ test('the view opens and closes even when the server refuses', async () => {
     store.dispatch(closeCalibrationMode());
     await settled();
     assert.equal(selectCalibrationModeOpen(store.getState()), false);
+});
+
+test('a calibration that is still loading or cannot be read does not keep the board from being tracked', async () => {
+    store.dispatch(restoreCalibrationSelection.pending('restore', undefined));
+    store.dispatch(openCalibrationMode());
+    await settled();
+    assert.deepEqual(applies().map(body => [body.boardOnly, body.realtimeConfig.aggregator_config.calibration_toml_path]), [[true, null]]);
+    assert.equal(store.getState().realtime.error, null);
+    store.dispatch(closeCalibrationMode());
+    store.dispatch(serverDisconnected());
+    serverSays([]);
+    const answer = globalThis.fetch;
+    globalThis.fetch = async (input, init) => String(input).includes('most-recent')
+        ? new Response(JSON.stringify({detail: 'Invalid TOML'}), {status: 422}) : answer(input, init);
+    await settled();
+    sent = [];
+    store.dispatch(openCalibrationMode());
+    await settled();
+    assert.deepEqual(applies().map(body => body.boardOnly), [true]);
+    assert.equal(store.getState().realtime.error, null);
+});
+
+test('without cameras there is nothing to calibrate, and connecting them is enough to go on', async () => {
+    store.dispatch(detectCameras.fulfilled([], 'detect', undefined));
+    store.dispatch(openCalibrationMode());
+    assert.equal(selectCalibrationModeOpen(store.getState()), false);
+    assert.match(store.getState().calibration.error ?? '', /cameras/);
+    serverSays([]);
+    store.dispatch(openCalibrationMode());
+    assert.equal(selectCalibrationModeOpen(store.getState()), true);
+    assert.equal(store.getState().calibration.error, null);
+    await settled();
+});
+
+test('a restarted server tracks the board again for the view that is still open, once', async () => {
+    store.dispatch(openCalibrationMode());
+    await settled();
+    sent = [];
+    store.dispatch(serverDisconnected());
+    serverSays([], null, 2);
+    serverSays([], null, 2);
+    await settled();
+    assert.deepEqual(applies().map(body => body.boardOnly), [true]);
+    for (const untouched of [
+        () => serverSays([live], null, 3),
+        () => serverSays([], {kind: 'calibration', recording_name: 'walk', recording_path: '/r/walk', started_at: 1}, 4),
+        () => { store.dispatch(closeCalibrationMode()); serverSays([], null, 5); },
+    ]) {
+        await settled();
+        sent = [];
+        store.dispatch(serverDisconnected());
+        untouched();
+        await settled();
+        assert.deepEqual(applies(), []);
+    }
 });
 
 test('the view looks for the board that is being held up, not only for the one of the loaded calibration', async () => {

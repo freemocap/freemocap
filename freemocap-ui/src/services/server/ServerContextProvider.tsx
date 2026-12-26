@@ -192,6 +192,7 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
                 store.dispatch(serverDisconnected());
                 store.dispatch(wsConnectionChanged(true));
             }
+            if (!message.state.realtime_pipelines?.some(({alive}) => alive)) boardCheck.clear();
             const recording = message.state.capture?.recording_path;
             if (recording !== undefined && recording !== store.getState().connection.capture?.recordingPath) {
                 calibrationCapture.clear();
@@ -241,6 +242,7 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
                 modelsRef.current = null;
                 camerasRef.current = null;
                 setConnectedCameraIds([]);
+                boardCheck.clear();
                 transport.reset();
                 store.dispatch(serverDisconnected());
             }

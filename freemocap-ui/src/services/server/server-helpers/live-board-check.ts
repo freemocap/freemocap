@@ -22,7 +22,8 @@ function percentile(sorted: Float32Array, share: number): number {
     return sorted[below] + (position - below) * (sorted[above] - sorted[below]);
 }
 
-/** Which cameras see the board right now, and how well the loaded calibration fits it. */
+/** Which cameras see the board right now, and how well the loaded calibration fits it. A camera that live tracking has
+ *  not looked at yet is left out. */
 export class LiveBoardCheck {
     private readonly sees = new Map<string, boolean>();
     private readonly errorsPx = new Map<string, number[][]>();
@@ -59,6 +60,12 @@ export class LiveBoardCheck {
             });
         }
         this.notifier.changed();
+    }
+
+    /** Live tracking has stopped, or it is another one. */
+    clear(): void {
+        this.sees.clear();
+        this.clearErrors();
     }
 
     /** Another calibration was loaded. */

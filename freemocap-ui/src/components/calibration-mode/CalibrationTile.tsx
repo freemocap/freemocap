@@ -9,10 +9,10 @@ import './calibration-mode.css';
 export function CalibrationTile({camera}: {camera: CalibrationCamera}) {
     const {boardCheck, calibrationCapture} = useServer();
     const seesBoard = useLiveStore(boardCheck, checks => checks[camera.id]?.sees ?? false);
-    const sharedViews = useLiveStore(calibrationCapture, capture => capture?.cameras.find(({id}) => id === camera.id)?.shared_views ?? 0);
+    const sharedViews = useLiveStore(calibrationCapture, capture => capture?.cameras.find(({id}) => id === camera.id)?.shared_views ?? null);
     const isRecording = useAppSelector(selectCalibrationPhase) === CalibrationPhase.Recording;
     return <div className={`calibration-tile ${seesBoard ? 'is-seen' : ''}`} style={{borderColor: camera.color}}>
         <span>Camera {camera.label}</span>
-        {isRecording && <span>{sharedViews} shared views</span>}
+        {isRecording && sharedViews !== null && <span>{sharedViews} shared views</span>}
     </div>;
 }

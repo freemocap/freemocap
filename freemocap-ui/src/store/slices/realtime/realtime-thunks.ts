@@ -42,13 +42,15 @@ export const applyRealtimePipeline = createAsyncThunk<
     async (realtimeConfig, {getState, dispatch}) => {
         const boardOnly = getState().calibrationMode.open;
         const isDlc = !boardOnly && realtimeConfig.camera_node_config.detector_type === 'dlc';
-        if ((!isDlc || realtimeConfig.aggregator_config.triangulation_enabled) && getState().calibration.loadRequestId) throw new Error('Wait for the selected calibration to finish loading.');
+        // A new calibration does not depend on the one before, which may be the very reason to make it.
+        const needsCalibration = !boardOnly && (!isDlc || realtimeConfig.aggregator_config.triangulation_enabled);
+        if (needsCalibration && getState().calibration.loadRequestId) throw new Error('Wait for the selected calibration to finish loading.');
         // Null is the product's default-calibration selection. The backend also
         // resolves null independently; load it here to keep the displayed file
         // and board definition in agreement before submitting the live config.
-        if (!isDlc && !selectLoadedCalibration(getState())) {
+        if (!isDlc && !selectLoadedCalibration(getState()) && !getState().calibration.loadRequestId) {
             const selection = await dispatch(loadRealtimeCalibrationDefault());
-            if (loadRealtimeCalibrationDefault.rejected.match(selection) && !selectLoadedCalibration(getState())) {
+            if (needsCalibration && loadRealtimeCalibrationDefault.rejected.match(selection) && !selectLoadedCalibration(getState())) {
                 throw new Error(selection.payload ?? selection.error.message ?? 'Could not load the most recent calibration.');
             }
         }
@@ -62,8 +64,9 @@ export const applyRealtimePipeline = createAsyncThunk<
         const selectedCameraConfigs = selectSelectedCameraConfigs(getState());
         const cameraConfigs = Object.keys(selectedCameraConfigs).length > 0 ? selectedCameraConfigs : null;
         const realtimeEnabledIds = Object.keys(selectRealtimeEnabledCameraConfigs(getState()));
-        const realtimeCameraIds = realtimeEnabledIds.length > 0 ? realtimeEnabledIds : null;
-        if ((!isDlc || realtimeConfig.aggregator_config.triangulation_enabled) && getState().calibration.loadRequestId) throw new Error('Wait for the selected calibration to finish loading.');
+        // Whatever is chosen for live tracking, a calibration is of every camera.
+        const realtimeCameraIds = !boardOnly && realtimeEnabledIds.length > 0 ? realtimeEnabledIds : null;
+        if (needsCalibration && getState().calibration.loadRequestId) throw new Error('Wait for the selected calibration to finish loading.');
         const calibrationTomlPath = selectLoadedCalibration(getState())?.path ?? null;
 
         const configWithBoard = realtimeExecutionSettings({

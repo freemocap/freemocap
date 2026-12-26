@@ -5,6 +5,7 @@ import "react-resizable/css/styles.css";
 import {CameraViewWithOverlay} from "./CameraViewWithOverlay";
 import {useAppSelector} from "@/store/hooks";
 import {selectAutoApply, selectCameras, selectIsLoading} from "@/store/slices/cameras/cameras-selectors";
+import {imageAspect} from "@/store/slices/cameras/cameras-types";
 import {selectIsAnyRecording} from "@/store/slices/recording/recording-slice";
 import {useGridLayout} from "@/hooks/useGridLayout";
 import CameraEmptyState from "@/components/ui-components/camerasEmptyState";
@@ -31,13 +32,10 @@ export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns,
     const isAutoApply = useAppSelector(selectAutoApply);
     const cameras = useAppSelector(selectCameras);
 
-    // Portrait and landscape cameras need different tiles, and a board has to be recognizable in all of them.
-    const imageAspect = useAppSelector(state => {
-        const size = state.cameraLayout.cameras?.[0]?.image_size;
-        return isCalibrating && size ? size[0] / size[1] : undefined;
-    });
     const sortedCameras = useSortedCameras();
     const sortedCameraIds = useMemo(() => sortedCameras.map(({id}) => id), [sortedCameras]);
+    // Portrait and landscape cameras need different tiles, and a board has to be recognizable in all of them.
+    const firstCamera = isCalibrating ? cameras.find(({id}) => id === sortedCameraIds[0]) : undefined;
     const colored = useMemo(() => calibrationCameras(sortedCameras), [sortedCameras]);
 
     const configFingerprint = useMemo(() => {
@@ -59,7 +57,7 @@ export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns,
         itemIds: sortedCameraIds,
         margin: [4, 4],
         manualColumns,
-        imageAspect,
+        imageAspect: firstCamera && imageAspect(firstCamera.actualConfig),
         resetKey,
         measureParent: true,
         extraResetDeps: [configFingerprint],

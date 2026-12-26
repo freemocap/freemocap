@@ -6,6 +6,7 @@ import {store} from '@/store';
 import {ServerContext, type ServerContextValue} from '@/services/server/server-context';
 import {CalibrationCaptureStore} from '@/services/server/server-helpers/calibration-capture-store';
 import {LiveBoardCheck} from '@/services/server/server-helpers/live-board-check';
+import {OverlayLayer, type OverlayFrame} from '@/services/server/transport/frame-types';
 import type {CalibrationCapture} from '@/services/server/transport/message-contract';
 import {startCalibrationRecording, stopCalibrationRecording} from '@/store/slices/calibration';
 import {calibrationLoadedFromBundle} from '@/store/slices/calibration/calibration-slice';
@@ -13,6 +14,8 @@ import type {CalibrationMetadata, LoadedCalibration} from '@/store/slices/calibr
 import {calibrationModeOpened} from '@/store/slices/calibration-mode';
 import {serverDisconnected, serverStateReceived} from '@/store/slices/connection/connection-slice';
 import {PipelinePhase, taskSnapshotReceived} from '@/store/slices/pipelines/pipelines-slice';
+import {applyRealtimePipeline} from '@/store/slices/realtime';
+import {defaultRealtimePipelineConfig} from '@/store/slices/realtime/realtime-types';
 import {CalibrationSidebar, Stages} from './CalibrationSidebar';
 import {CalibrationTitleBar} from './CalibrationTitleBar';
 
@@ -50,10 +53,36 @@ beforeEach(() => {
 test('ready: one button records, and without a calibration there is no error to show', () => {
     assert.match(text(<CalibrationTitleBar/>), /^Calibration Close$/);
     const shown = text(<CalibrationSidebar/>);
-    assert.match(shown, /^Record Calibration Cameras Board Camera 0 Camera 1 Camera 2 Charuco board/);
+    assert.match(shown, /^Record Calibration Cameras Board Camera 0 – Camera 1 – Camera 2 – Charuco board/);
     assert.doesNotMatch(shown, /Reprojection|Shared views/);
     store.dispatch(calibrationLoadedFromBundle(calibration('C:\\old.toml', [.4])));
-    assert.match(text(<CalibrationSidebar/>), /Current calibration Reprojection error, px Board Median 90th pct\. Camera 0 – –/);
+    assert.match(text(<CalibrationSidebar/>), /Current calibration Reprojection error, px Board Median 90th pct\. Camera 0 – – –/);
+});
+
+test('ready: a camera is not said to miss the board before live tracking has looked for it', async () => {
+    const marks = () => markup().match(/aria-label="(Starting|Sees the board|Does not see the board)"|<td>–<\/td>/g);
+    const overlay = (cameraId: string, corners: number) => ({cameraId, layer: OverlayLayer.DETECTIONS, frameNumber: 1, columns: ['x'],
+        names: Array.from({length: 8}, (_, i) => `CharucoCorner-${i}`),
+        data: Float32Array.from({length: 8}, (_, i) => i < corners ? i : NaN)}) as unknown as OverlayFrame;
+    store.dispatch(applyRealtimePipeline.pending('apply', defaultRealtimePipelineConfig));
+    assert.deepEqual(marks(), Array(3).fill('aria-label="Starting"'));
+    boardCheck.addOverlay(overlay('a', 8));
+    boardCheck.addOverlay(overlay('b', 0));
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.deepEqual(marks(), ['aria-label="Sees the board"', 'aria-label="Does not see the board"', '<td>–</td>'],
+        'a camera that live tracking leaves out is not starting for ever');
+    boardCheck.clear();
+    store.dispatch(applyRealtimePipeline.rejected(new Error('no GPU'), 'apply', defaultRealtimePipelineConfig));
+    await new Promise(resolve => setTimeout(resolve, 120));
+    assert.deepEqual(marks(), Array(3).fill('<td>–</td>'));
+});
+
+test('recording without live tracking says that nothing is known, and counts as soon as it joins in', () => {
+    calibrationCapture.clear();
+    recordingState();
+    assert.match(text(<CalibrationSidebar/>), /Calibrate Cameras .*Camera 0 – – – – Camera 1 .* Camera 1 – Camera 2 – –$/);
+    store.dispatch(applyRealtimePipeline.pending('apply', defaultRealtimePipelineConfig));
+    assert.equal(markup().match(/aria-label="Starting"/g)?.length, 3);
 });
 
 test('recording: the counts and errors of every camera and every pair once', async () => {

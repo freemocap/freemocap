@@ -2,13 +2,20 @@ import type {AppThunk} from '@/store/root-state-types';
 import {pipelineDismissed, pipelineSnackbarHidden} from '@/store/slices/pipelines/pipelines-slice';
 import {stopPipeline} from '@/store/slices/pipelines/pipelines-thunks';
 import {applyRealtimePipeline, closePipeline} from '@/store/slices/realtime/realtime-thunks';
+import {calibrationErrorCleared, calibrationErrorReceived} from '@/store/slices/calibration/calibration-slice';
+import {selectCameras} from '@/store/slices/cameras/cameras-selectors';
 import {
     calibrationModeClosed, calibrationModeOpened, calibrationRecordingLeft, selectCalibrationJob,
 } from './calibration-mode-slice';
 
 /** While the view is open, `applyRealtimePipeline` tracks only the board and leaves the user's settings alone. */
 export const openCalibrationMode = (): AppThunk => (dispatch, getState) => {
-    const {isConnected, applyPending, pipelineConfig} = getState().realtime;
+    const state = getState(), {isConnected, applyPending, pipelineConfig} = state.realtime;
+    if (selectCameras(state).every(camera => !camera.selected && camera.connectionStatus !== 'connected')) {
+        dispatch(calibrationErrorReceived('Connect the cameras first.'));
+        return;
+    }
+    dispatch(calibrationErrorCleared());
     dispatch(calibrationModeOpened({realtimeWasOn: isConnected || applyPending}));
     void dispatch(applyRealtimePipeline(pipelineConfig));
 };

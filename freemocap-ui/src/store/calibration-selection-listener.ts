@@ -5,6 +5,7 @@ import {applyRealtimePipeline} from './slices/realtime/realtime-thunks';
 import {restoreCalibrationSelection, loadRealtimeCalibrationDefault} from './slices/calibration/calibration-thunks';
 import {saveCalibrationTransform} from './slices/calibration/calibration-save';
 import {selectActiveRecordingFullPath} from './slices/active-recording/active-recording-slice';
+import {serverStateReceived} from './slices/connection/connection-slice';
 import {calibrationConfigUpdated, recordingCalibrationDefaultReset} from './slices/calibration/calibration-slice';
 
 export const calibrationSelectionListenerMiddleware = createListenerMiddleware();
@@ -19,6 +20,13 @@ startListening({
     predicate: (action, current, previous) => calibrationConfigUpdated.match(action) && current.calibrationMode.open
         && (current.calibration.config.boardMode !== previous.calibration.config.boardMode
             || !snapshotEqual(current.calibration.config.charucoBoard, previous.calibration.config.charucoBoard)),
+    effect: (_, api) => { void api.dispatch(applyRealtimePipeline(api.getState().realtime.pipelineConfig)); },
+});
+// A server that was restarted knows nothing yet of the view that is still open here.
+startListening({
+    predicate: (action, current, previous) => serverStateReceived.match(action) && previous.calibrationMode.firstState
+        && current.calibrationMode.open && !current.calibration.isRecording
+        && !current.realtime.isConnected && !current.realtime.applyPending,
     effect: (_, api) => { void api.dispatch(applyRealtimePipeline(api.getState().realtime.pipelineConfig)); },
 });
 startListening({

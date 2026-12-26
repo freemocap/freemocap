@@ -7,7 +7,15 @@ function CameraName({camera, short = false}: {camera: CalibrationCamera; short?:
     </span>;
 }
 
-export function CameraTable({title, rows}: {title: string; rows: readonly CameraRow[]}) {
+function BoardMark({seen, isStarting}: {seen: boolean | null; isStarting: boolean}) {
+    if (seen === null) return isStarting ? <i className="icon icon-size-12 loader-icon" role="img" aria-label="Starting"/> : '–';
+    return <i className={`calibration-board-dot ${seen ? 'is-seen' : ''}`} role="img"
+        aria-label={seen ? 'Sees the board' : 'Does not see the board'}/>;
+}
+
+export function CameraTable({title, rows, isStarting = false}: {
+    title: string; rows: readonly CameraRow[]; isStarting?: boolean;
+}) {
     const showsBoard = rows.some(row => row.seesBoard !== undefined);
     const showsViews = rows.some(row => row.sharedViews !== undefined);
     const showsError = rows.some(row => row.medianPx !== undefined);
@@ -24,9 +32,8 @@ export function CameraTable({title, rows}: {title: string; rows: readonly Camera
             </thead>
             <tbody>{rows.map(({camera, seesBoard, sharedViews, medianPx, p90Px}) => <tr key={camera.id}>
                 <th scope="row"><CameraName camera={camera}/></th>
-                <td>{showsBoard && <i className={`calibration-board-dot ${seesBoard ? 'is-seen' : ''}`} role="img"
-                    aria-label={seesBoard ? 'Sees the board' : 'Does not see the board'}/>}</td>
-                <td>{showsViews && sharedViews}</td>
+                <td>{showsBoard && <BoardMark seen={seesBoard ?? null} isStarting={isStarting}/>}</td>
+                <td>{showsViews && (sharedViews ?? '–')}</td>
                 <td>{showsError && formatPx(medianPx)}</td>
                 <td>{showsError && formatPx(p90Px)}</td>
             </tr>)}</tbody>
@@ -36,7 +43,7 @@ export function CameraTable({title, rows}: {title: string; rows: readonly Camera
 
 /** Every pair once: each camera against the ones before it. */
 export function PairTable({cameras, pairs, wanted}: {
-    cameras: readonly CalibrationCamera[]; pairs: readonly PairViews[]; wanted: number;
+    cameras: readonly CalibrationCamera[]; pairs: readonly PairViews[] | null; wanted: number;
 }) {
     if (cameras.length < 2) return null;
     const columns = cameras.slice(0, -1), short = cameras.length > 4;
@@ -48,6 +55,7 @@ export function PairTable({cameras, pairs, wanted}: {
                 <th scope="row"><CameraName camera={row} short={short}/></th>
                 {columns.map((column, position) => {
                     if (position > above) return <td key={column.id}/>;
+                    if (pairs === null) return <td key={column.id}>–</td>;
                     const views = sharedViewsOf(pairs, row.id, column.id);
                     const share = Math.round(10 + 62 * Math.min(1, views / wanted));
                     return <td key={column.id} style={{background: `color-mix(in srgb, var(--color-shared-views) ${share}%, transparent)`}}>{views}</td>;

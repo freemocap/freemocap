@@ -106,6 +106,9 @@ export const calibrationSlice = createSlice({
         calibrationProgressUpdated: (state, action: PayloadAction<number>) => {
             state.recordingProgress = action.payload;
         },
+        calibrationErrorReceived: (state, action: PayloadAction<string>) => {
+            state.error = action.payload;
+        },
         calibrationErrorCleared: (state) => {
             state.error = null;
         },
@@ -243,6 +246,7 @@ export const {
     recordingCalibrationDefaultReset,
     calibrationConfigUpdated,
     calibrationProgressUpdated,
+    calibrationErrorReceived,
     calibrationErrorCleared,
     calibrationDirectoryInfoUpdated,
     calibrationPipelineProgressReceived,

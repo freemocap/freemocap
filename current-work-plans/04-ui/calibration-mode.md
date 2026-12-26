@@ -171,12 +171,12 @@ Fixed on this branch by step 1. It was in the code, not in old files: shown on t
 view of all three cameras. Error in px over every corner of the original recording: median / median of the worst
 camera / 90th percentile. Ranges are two or three runs.
 
-| Held still | Today says | Today | Step 1 | Step 5, throwaway |
+| Held still | Today says | Today | Step 1 | Step 5, tested, not built |
 |---|---|---|---|---|
-| no | 0.38 | 0.36 / 0.4 / 1.1 | 0.32 / 0.4 / 1.1 | 0.33 / 0.4 / 1.1 |
-| 1 s | 0.32 | 2.3 / 2.6 / 5.7 | 0.5 / 0.7 / 1.4 to 1.7 | 0.35 / 0.4 / 1.1 |
-| 3 s | 0.28 | 1.5 / 4.1 / 8 to 9 | 0.6 to 1.1 / 0.7 to 1.5 / 2 to 6 | 0.37 / 0.4 / 1.2 |
-| 10 s | 0.24 | 5.7 / 13.4 / 21 | 1.3 to 1.5 / 1.6 to 2.2 / 4 to 8 | 1.3 / 2.7 / 6.4, not converged |
+| no | 0.38 | 0.36 / 0.4 / 1.1 | 0.32 / 0.4 / 1.1 | 0.32 / 0.4 / 1.0 |
+| 1 s | 0.32 | 2.3 / 2.6 / 5.7 | 0.5 / 0.7 / 1.4 to 1.7 | 0.34 / 0.4 / 1.1 |
+| 3 s | 0.28 | 1.5 / 4.1 / 8 to 9 | 0.6 to 1.1 / 0.7 to 1.5 / 2 to 6 | 0.35 / 0.4 / 1.1 |
+| 10 s | 0.24 | 5.7 / 13.4 / 21 | 1.3 to 1.5 / 1.6 to 2.2 / 4 to 8 | 0.39 / 0.5 / 1.2 |
 
 **Step 1** gives every corner a camera pair shares the same chance to be drawn: `resample_points` alone changes. The
 reference recordings as they are hold 123 and 671 corners that all three cameras saw. That is why no test failed.
@@ -196,14 +196,15 @@ The owner's 25 saved calibrations and the two reference recordings, geometric me
 **What step 1 leaves.** The final solve drops corners above the 75th percentile of the worst pair, or 1 px if that is
 larger. When a still board makes up more than three quarters of what the camera pairs share, the rest is dropped.
 
-**Step 5** has no sample and no such cut. The corners sit exactly on the rigid board, every detection counts, and
-outliers weigh less. Over the 27 recordings the 90th percentile is better than today in 14 and worse in 1. Not ready: in
-two cases (10 s still; a recording with the board in one place throughout) it did not converge, and it takes 13 s
-against 7. It touches none of the files in pull request #998, so it can follow step 1 directly.
+**Step 5** has no sample and no such cut: every detection counts, and outliers weigh less. The corners of a frame sit on
+one rigid board, whose real shape is found too, because boards bend by about a millimeter. Over the 27 recordings the
+90th percentile is better than with step 1 in 17 and worse in none, the median better in 8 and worse in 2, and it settles
+in all of them in a third of the time. The [plan](calibration-solver-plan.md) has the numbers and the code.
 
-Give its lens a second distortion term. With `k1` alone the lens model ends inside the frame in 76 of the 96 different
-lenses saved on this machine. Of those, the middle case loses 8% of the image and the worst 36%. Points there cannot be
-placed; triangulation counts them as not seen.
+It gives every lens a second distortion term. With `k1` alone the lens model ends inside the frame in 76 of the 96
+different lenses saved on this machine. Of those, the middle case loses 8% of the image and the worst 36%. Points there
+cannot be placed; triangulation counts them as not seen. With two terms it is 12 of the 92 lenses in the 27 recordings
+instead of 77, and the worst loses 12%.
 
 Part of the leftover error is motion, most likely because the cameras do not expose at the same instant: 0.3 px with
 the board still, 3 px when it moves more than 16 px per frame.
@@ -266,7 +267,7 @@ with the cameras alone. A fix of its own; step 3 needs it to hold 30 fps.
 | 2. Server knows what is recording; detections kept and reused | any stop ends a calibration as a calibration, also after a refresh; no recorded frame lacks a detection |
 | 3. Live estimate in the aggregator, `calibration_capture` in the frame | 29 fps or more on `freemocap_sample_data`, measured as above |
 | 4. Sidebar, traces, cameras and cloud in 3D | works through refresh, reconnect and server restart |
-| 5. Solver without a sample | error lower on the saved recordings, worse on none, still board or not |
+| 5. Solver without a sample. [Plan](calibration-solver-plan.md), waiting for a yes | error lower on the saved recordings, worse on none, still board or not. Tested: true of the 90th percentile; the median gets worse in two |
 
 No step needs live cameras. The engine is tested by replaying saved corner arrays with fixed expected counts and
 errors; steps 2 and 3 with `MockCameraGroup` playing the reference recordings through the real pipeline.
@@ -279,6 +280,7 @@ errors; steps 2 and 3 with `MockCameraGroup` playing the reference recordings th
   `RecordingControlPanel.tsx`, `useMenuActions.ts`.
 - Step 3: `TransportService.ts`, `websocket_server.py`, `charuco_board_ops.py`.
 - Step 4: `en-english.json`; and `openapi.json` and `schema.ts`, both generated.
+- Step 5: `charuco_board_ops.py`, where it deletes a function 35 lines below the edit there. Git merges both.
 
 Most of its edits there add lines. Two meet ours: the stop button (it hides the main button per window, we let the
 server say what is recording) and the detection block in `camera_node.py`. It also moves to OpenCV 5.1, which its author

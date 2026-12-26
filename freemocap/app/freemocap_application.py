@@ -195,6 +195,12 @@ class FreemocapApplication:
                 self.startup_status.stopped("Startup request stopped; the existing pipeline remains running")
         return True
 
+    async def stop_realtime_pipelines(self) -> None:
+        """End live processing, also one that still waits for its cameras and would come up after the stop."""
+        await self.stop_realtime_startup()
+        async with self._realtime_lifecycle_lock:
+            await asyncio.to_thread(self.realtime_pipeline_manager.shutdown)
+
     async def _stop_created_startup_pipeline(self) -> None:
         async with self._realtime_lifecycle_lock:
             pipeline_id = self.startup_status.snapshot()["pipeline_id"]

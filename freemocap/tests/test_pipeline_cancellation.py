@@ -5,7 +5,7 @@ import multiprocessing
 from pathlib import Path
 from freemocap.system.recording_structure.recording_structure import RecordingStructure
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -44,7 +44,8 @@ def test_cancellation_scope_and_wrong_task_rejection() -> None:
     manager.access.reserve(recording=RecordingStructure(base_directory=Path("."), recording_name="geometry"), task_id=calibration.id)
     realtime = Mock()
     sync = Mock()
-    application = SimpleNamespace(posthoc_pipeline_manager=manager, realtime_pipeline_manager=realtime, sync_job_manager=sync)
+    application = SimpleNamespace(posthoc_pipeline_manager=manager, realtime_pipeline_manager=realtime, sync_job_manager=sync,
+                                  stop_realtime_pipelines=AsyncMock())
     api = FastAPI()
     api.include_router(mocap_router)
     api.include_router(calibration_router)
@@ -52,7 +53,7 @@ def test_cancellation_scope_and_wrong_task_rejection() -> None:
         "freemocap.api.http.calibration.calibration_router.get_freemocap_app", return_value=application
     ), TestClient(api) as client:
         assert client.delete("/mocap/realtime/pipelines").status_code == 200
-        realtime.shutdown.assert_called_once()
+        application.stop_realtime_pipelines.assert_awaited_once_with()
         mocap.shutdown.assert_not_called()
         calibration.shutdown.assert_not_called()
         sync.shutdown.assert_not_called()

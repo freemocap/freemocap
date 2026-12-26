@@ -83,6 +83,26 @@ async def test_calibrating_tracks_every_camera_and_afterwards_only_the_chosen_on
     assert app.realtime_pipeline_manager.stop_pipeline.called is not same_cameras
 
 
+async def test_stopping_live_processing_also_stops_a_start_that_waits_for_its_cameras():
+    app, connected = application(), asyncio.Event()
+
+    async def connect(**_):
+        await connected.wait()
+        return object()
+
+    app.camera_group_manager.create_or_update_camera_group = connect
+    starting = asyncio.create_task(apply(app))
+    await asyncio.sleep(0.01)
+    stopping = asyncio.create_task(app.stop_realtime_pipelines())
+    await asyncio.sleep(0.01)
+    connected.set()
+    with pytest.raises(RealtimeStartupStopped):
+        await starting
+    await stopping
+    app.realtime_pipeline_manager.create_pipeline.assert_not_called()
+    app.realtime_pipeline_manager.shutdown.assert_called_once_with()
+
+
 async def test_settings_never_replace_a_pipeline_that_tracks_the_same_things():
     app, existing = application(), pipeline()
     existing.tracking = LiveTracking(settings=RealtimePipelineConfig())

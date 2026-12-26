@@ -460,8 +460,8 @@ def cancel_realtime_pipeline(pipeline_id: str) -> None:
 
 
 @mocap_router.delete("/realtime/pipelines")
-def cancel_realtime_pipelines() -> None:
-    get_freemocap_app().realtime_pipeline_manager.shutdown()
+async def cancel_realtime_pipelines() -> None:
+    await get_freemocap_app().stop_realtime_pipelines()
 
 
 @mocap_router.delete("/synchronization/jobs/{job_id}")

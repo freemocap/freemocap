@@ -2,8 +2,10 @@
 
 import time
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 from skellytracker.core.data_primitives.bounding_box import BoundingBox
@@ -11,6 +13,7 @@ from skellytracker.core.data_primitives.keypoints import Keypoints
 from skellytracker.core.data_primitives.observation import Observation, StageObservation
 from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
 
+from freemocap.core.reconstruction.reference_transform import ReferenceTransform
 from freemocap.core.tasks.calibration.live_check import live_check
 from freemocap.core.tasks.calibration.live_check.live_check import LiveCalibrationCheck, measure
 from freemocap.core.tasks.calibration.shared.calibration_result import CalibrationResult
@@ -73,11 +76,22 @@ def test_the_bumped_camera_is_named_with_the_way_back() -> None:
     assert nudge.reprojection_error_px < 0.7 * found.reprojection_error_px
 
 
-def test_of_two_cameras_side_by_side_either_one_may_be_the_bumped_one() -> None:
+def test_two_cameras_show_only_an_error_that_nobody_is_ever_detected_with() -> None:
+    """Some turn lowers the error of two cameras whatever is the matter with it."""
     cameras = cameras_around(12)[:2]
-    found = measure(cameras=by_id(cameras), minimum_visibility=0.5,
-                    frames=frames_of(cameras, seen_by(one_turned(cameras, 1, up=2.0))))
-    assert found.is_high and {nudge.camera_id for nudge in found.nudges} == {"camera 0", "camera 1"}
+    for degrees, is_high in ((0.0, False), (1.0, False), (4.0, True)):
+        found = measure(cameras=by_id(cameras), minimum_visibility=0.5,
+                        frames=frames_of(cameras, seen_by(one_turned(cameras, 1, up=degrees))))
+        assert found.is_high is is_high and found.nudges == ()
+
+
+def test_two_cameras_show_a_smaller_error_on_a_board() -> None:
+    cameras = cameras_around(12)[:2]
+    for degrees, is_high in ((0.0, False), (1.0, True)):
+        corners = seen_by(one_turned(cameras, 1, up=degrees), noise_px=0.2)
+        found = measure(cameras=by_id(cameras), minimum_visibility=0.5,
+                        frames=frames_of(cameras, corners, stage="charuco", names=CORNERS))
+        assert found.is_high is is_high and found.nudges == ()
 
 
 def test_a_few_pixels_are_not_called_high_even_if_a_turn_explains_them() -> None:
@@ -105,6 +119,16 @@ def test_the_board_is_measured_instead_of_the_person_when_as_many_cameras_see_it
     board = frames_of(cameras, corners, stage="charuco", names=CORNERS)
     found = measure(cameras=by_id(cameras), frames=both(person, board), minimum_visibility=0.5)
     assert found.reprojection_error_px > 2 and len(found.camera_ids) == 3
+
+
+def test_a_board_that_is_carried_past_is_not_measured() -> None:
+    """Cameras are some milliseconds apart, so each of them sees it in another place."""
+    cameras = cameras_around(3)
+    corners = seen_by(cameras, noise_px=0.2) + 60 * np.arange(15)[:, None, None]
+    board = frames_of(cameras, corners, stage="charuco", names=CORNERS)
+    assert measure(cameras=by_id(cameras), frames=board, minimum_visibility=0.5) is None
+    person = frames_of(cameras, seen_by(cameras, noise_px=4.0))
+    assert measure(cameras=by_id(cameras), frames=both(person, board), minimum_visibility=0.5).reprojection_error_px > 2
 
 
 def test_a_face_full_of_points_does_not_outweigh_the_body() -> None:
@@ -135,6 +159,46 @@ def test_legs_a_detector_makes_up_behind_a_desk_do_not_matter() -> None:
     found = measure(cameras=by_id(cameras), frames=at_a_desk(one_turned(cameras, 3, right=2.0)), minimum_visibility=0.5)
     assert found.is_high and found.nudges[0].camera_id == "camera 3"
     assert found.nudges[0].right_degrees == pytest.approx(-2.0, abs=0.3)
+
+
+def test_a_camera_that_saw_only_points_nobody_agrees_with_is_left_out() -> None:
+    cameras = cameras_around(4)
+    rng = np.random.default_rng(5)
+    body = seen_by(cameras)
+    body[3] = np.nan
+    legs = rng.uniform([200, 400], [1000, 700], (4, 1, 12, 2)) + rng.normal(0, 5, (4, body.shape[1], 12, 2))
+    names = BODY + tuple(f"leg {index}" for index in range(12))
+    found = measure(cameras=by_id(cameras), minimum_visibility=0.5,
+                    frames=frames_of(cameras, np.concatenate([body, legs], axis=2), names=names))
+    assert found.camera_ids == ("camera 0", "camera 1", "camera 2") and not found.is_high
+
+
+def test_a_camera_that_saw_the_person_only_past_the_reach_of_its_lens_model_is_left_out() -> None:
+    cameras = cameras_around(4)
+    lens = cameras[1].intrinsics.model_copy(update={"k1": -0.6})
+    cameras[1] = cameras[1].model_copy(update={"intrinsics": lens})
+    pixels = seen_by(cameras)
+    pixels[1] = pixels[1] - pixels[1].mean(axis=(0, 1)) + [1400, 360]
+    assert np.isnan(lens.directions(pixels[1].reshape(-1, 2))).all()
+    found = measure(cameras=by_id(cameras), frames=frames_of(cameras, pixels), minimum_visibility=0.5)
+    assert found.camera_ids == ("camera 0", "camera 2", "camera 3")
+
+
+@pytest.mark.parametrize("count", [2, 3, 4])
+def test_cameras_that_follow_different_people_are_not_measured(count: int) -> None:
+    """There is no position of the cameras to each other in which they would see the same person."""
+    cameras = cameras_around(count)
+    pixels = seen_by(cameras)
+    pixels[1] = seen_by(cameras)[1, ::-1, ::-1]
+    assert measure(cameras=by_id(cameras), frames=frames_of(cameras, pixels), minimum_visibility=0.5) is None
+
+
+def test_an_alarm_ends_only_well_below_what_raises_it() -> None:
+    cameras = cameras_around(3)
+    small, none = (frames_of(cameras, seen_by(one_turned(cameras, 1, right=degrees))) for degrees in (0.5, 0.0))
+    assert not measure(cameras=by_id(cameras), frames=small, minimum_visibility=0.5).is_high
+    assert measure(cameras=by_id(cameras), frames=small, minimum_visibility=0.5, was_high=True).is_high
+    assert not measure(cameras=by_id(cameras), frames=none, minimum_visibility=0.5, was_high=True).is_high
 
 
 def test_unsure_points_and_cameras_that_see_too_little_are_left_out() -> None:
@@ -231,20 +295,23 @@ def test_the_check_follows_a_camera_that_is_bumped_and_nudged_back(clock: Clock)
     assert len(clock.check.latest.checked_camera_ids) == 3
 
 
-def test_one_odd_measurement_raises_no_alarm(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("answers", ["high fits", "high nothing high nothing"])
+def test_only_two_high_measurements_in_a_row_raise_an_alarm(
+    clock: Clock, monkeypatch: pytest.MonkeyPatch, answers: str,
+) -> None:
     cameras = cameras_around(3)
     clock.play(frames_of(cameras, seen_by(cameras)), seconds=4)
     calm = clock.check.latest
-    real, calls = live_check.measure, []
+    real, coming = live_check.measure, answers.split()
 
-    def once_high(**kwargs: object):
-        calls.append(None)
+    def scripted(**kwargs: object) -> live_check.Measurement | None:
         found = real(**kwargs)
-        return live_check.Measurement(found.reprojection_error_px, True, found.camera_ids, ()) if len(calls) == 1 else found
+        answer = coming.pop(0) if coming else "fits"
+        return None if answer == "nothing" else replace(found, is_high=answer == "high")
 
-    monkeypatch.setattr(live_check, "measure", once_high)
-    clock.play(frames_of(cameras, seen_by(cameras)), seconds=3)
-    assert len(calls) >= 2 and not clock.check.latest.is_high
+    monkeypatch.setattr(live_check, "measure", scripted)
+    clock.play(frames_of(cameras, seen_by(cameras)), seconds=6)
+    assert not coming and not clock.check.latest.is_high
     assert clock.check.latest.checked_camera_ids == calm.checked_camera_ids
 
 
@@ -261,6 +328,13 @@ def test_the_alarm_ends_only_when_the_bumped_camera_is_seen_to_fit(tmp_path: Pat
     clock.play(frames_of(cameras, seen_by(cameras)), seconds=8)
     check.close()
     assert not check.latest.is_high
+
+
+def test_a_camera_that_is_nudged_back_only_halfway_keeps_the_alarm(clock: Clock) -> None:
+    cameras = cameras_around(3)
+    for degrees, is_high in ((0.5, False), (2.0, True), (0.5, True), (0.0, False)):
+        clock.play(frames_of(cameras, seen_by(one_turned(cameras, 1, right=degrees))), seconds=8)
+        assert clock.check.latest.is_high is is_high
 
 
 def test_a_capture_clock_that_starts_over_does_not_end_the_check(clock: Clock) -> None:
@@ -290,6 +364,19 @@ def test_another_calibration_starts_the_check_over(clock: Clock, tracker: Calibr
     assert clock.check.latest is None
     clock.play(frames_of(cameras, seen_by(cameras)), seconds=8)
     assert clock.check.latest.nudges[0].camera_id == "camera 0"
+
+
+def test_another_ground_plane_does_not_start_the_check_over(clock: Clock, tracker: CalibrationStateTracker) -> None:
+    """The cameras stand to each other as before."""
+    cameras = cameras_around(3)
+    clock.play(frames_of(cameras, seen_by(one_turned(cameras, 1, right=3.0))), seconds=8)
+    known = clock.check.latest
+    moved = np.eye(4)
+    moved[:3, :3], moved[:3, 3] = cv2.Rodrigues(np.array([0.1, 0.0, 0.3]))[0], (10.0, 250.0, -40.0)
+    assert tracker.set_reference_transform(reference_transform=ReferenceTransform(matrix=tuple(moved.ravel().tolist())))
+    tracker.bind_live_cameras(live_camera_indices={camera.id: camera.index for camera in cameras})
+    clock.play([], seconds=0.1)
+    assert known.is_high and clock.check.latest == known
 
 
 def test_a_calibration_of_other_cameras_is_not_measured(clock: Clock, tracker: CalibrationStateTracker) -> None:

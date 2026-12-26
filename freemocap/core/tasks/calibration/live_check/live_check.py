@@ -13,6 +13,7 @@ from skellytracker.core.data_primitives.observation import Observation
 
 from freemocap.core.tasks.calibration.live_check.camera_turns import CameraTurn, SharedPoints
 from freemocap.core.tasks.calibration.live_check.check_status import CalibrationCheck, CameraNudge
+from freemocap.core.tasks.calibration.live_check.same_person import see_the_same_person
 from freemocap.core.tasks.calibration.shared.calibration_state import CalibrationStateTracker
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
 from freemocap.core.tracking.observation_arrays import (
@@ -37,14 +38,19 @@ MIN_SHARED_POINTS = 30
 MIN_SHARE = 1 / 3
 MAX_POINTS = 40
 MIN_DISTANCE = 0.02
+# Share of the image diagonal from one sample to the next.
+MAX_BOARD_STEP = 0.02
 
-# Errors as a share of the image diagonal, so 3 and 15 px at 1280 x 720. All set on recordings of real cameras: a
-# calibration that fits never gets there, and with one camera turned by 1 degree a person nearly always shows it.
+# Errors as a share of the image diagonal: at 1280 x 720 that is 3, 15 and 4 px. All set on recordings of real cameras:
+# a calibration that fits never gets there, and with one of three cameras turned by 1 degree it always does.
 HIGH_TURN_DEGREES = 0.6
 HIGH_IMPROVEMENT = 0.2
 HIGH_ERROR = 0.002
-# Several cameras at once: no single turn helps, but nobody is ever detected this badly.
+# Several cameras at once: no single turn helps, but no person is ever detected this badly, and no board.
 HOPELESS_ERROR = 0.01
+HOPELESS_BOARD_ERROR = 0.003
+# An alarm ends at two thirds of all these, or a small bump would switch it on and off.
+ENDS_AT = 2 / 3
 MAX_NUDGE_DEGREES = 10.0
 
 Detections = Mapping[CameraIdString, Sequence[Observation]]
@@ -61,46 +67,61 @@ class Measurement:
 
 def measure(
     *, cameras: Mapping[CameraIdString, CameraModel], frames: Sequence[Detections], minimum_visibility: float,
+    was_high: bool = False,
 ) -> Measurement | None:
-    """None without enough points that three cameras saw at once, or both if there are only two.
+    """None without enough points that three cameras saw at once, or both if there are only two, or of different people.
 
     A camera turned towards or away from the only other one that sees a point does not raise its error at all.
     """
     views = max(2, min(3, len(cameras)))
-    board, rest = _detected_pixels(camera_ids=tuple(cameras), frames=frames, minimum_visibility=minimum_visibility)
-    # A board corner is found ten times as precisely as a joint, and together the joints would drown it.
-    seen_by = [len(_seen_together(pixels, views=views)[0]) for pixels in (board, rest)]
-    pixels = board if seen_by[0] >= max(seen_by[1], views) else rest
     models = list(cameras.values())
     diagonals = np.array([np.hypot(*camera.image_size) for camera in models])
-    seeing, together = _seen_together(pixels, views=views)
-    seeing, pixels = _seen_together(pixels[:, :, _points_apart(together, diagonals[seeing])], views=views)
-    if len(seeing) < views:
+    board, rest = _detected_pixels(cameras=cameras, frames=frames, minimum_visibility=minimum_visibility)
+    board = _held_still(board, diagonals)
+    # A board corner is found ten times as precisely as a joint, and together the joints would drown it.
+    seen_by = [len(_seen_together(pixels, views=views)[0]) for pixels in (board, rest)]
+    is_board = seen_by[0] >= max(seen_by[1], views)
+    seeing, together = _seen_together(board if is_board else rest, views=views)
+    kept, pixels = _seen_together(together[:, :, _points_apart(together, diagonals[seeing])], views=views)
+    seeing = seeing[kept]
+    fit = _best_turns(cameras=[models[index] for index in seeing], pixels=pixels, views=views)
+    if fit is None:
         return None
-    error_px, turns = _best_turns(cameras=[models[index] for index in seeing], pixels=pixels)
-    diagonal = float(diagonals[seeing].mean())
-    high_px, hopeless_px = HIGH_ERROR * diagonal, HOPELESS_ERROR * diagonal
+    error_px, fitted, turns = fit
+    camera_ids = tuple(tuple(cameras)[index] for index in seeing[fitted])
+    diagonal, best = float(diagonals[seeing[fitted]].mean()), turns[0]
+    ease = ENDS_AT if was_high else 1.0
+    hopeless_px = (HOPELESS_BOARD_ERROR if is_board else HOPELESS_ERROR) * diagonal
     explained = (
-        error_px >= high_px and turns[0].error_px <= (1 - HIGH_IMPROVEMENT) * error_px
-        and np.linalg.norm(turns[0].degrees) >= HIGH_TURN_DEGREES
+        # Some turn lowers the error of two cameras whatever is the matter with it.
+        len(camera_ids) > 2 and error_px >= ease * HIGH_ERROR * diagonal
+        and best.error_px <= min((1 - ease * HIGH_IMPROVEMENT) * error_px, hopeless_px)
+        and np.linalg.norm(best.degrees) >= ease * HIGH_TURN_DEGREES
     )
-    ids = tuple(tuple(cameras)[index] for index in seeing)
+    is_high = bool(explained or error_px > ease * hopeless_px)
+    if is_high and not is_board and not see_the_same_person(cameras=[models[index] for index in seeing], pixels=pixels):
+        return None
     return Measurement(
-        reprojection_error_px=error_px, is_high=bool(explained or error_px > hopeless_px), camera_ids=ids,
+        reprojection_error_px=error_px, is_high=is_high, camera_ids=camera_ids,
         nudges=tuple(
-            _nudge(turn, ids[turn.camera]) for turn in turns
-            if turn.error_px <= min(1.15 * turns[0].error_px + 0.05, hopeless_px)
+            _nudge(turn, camera_ids[turn.camera]) for turn in turns
+            if turn.error_px <= min(1.15 * best.error_px + 0.05, hopeless_px)
             and np.linalg.norm(turn.degrees) <= MAX_NUDGE_DEGREES
         ) if explained else (),
     )
 
 
-def _best_turns(*, cameras: Sequence[CameraModel], pixels: NDArray[np.float64]) -> tuple[float, list[CameraTurn]]:
-    """The error as it is and the best turn of each camera, the best camera first, without the points nobody really saw.
+def _best_turns(
+    *, cameras: Sequence[CameraModel], pixels: NDArray[np.float64], views: int,
+) -> tuple[float, NDArray[np.int64], list[CameraTurn]] | None:
+    """The error as it is, the cameras that share enough points, and the best turn of each, the best camera first.
 
-    A pose detector is just as sure of legs behind a desk, but puts them somewhere else in every image. No turn makes
-    such points agree, while it does for all the others at once.
+    Without the points nobody really saw. A pose detector is just as sure of legs behind a desk, but puts them somewhere
+    else in every image. No turn makes such points agree, while it does for all the others at once.
     """
+    fitted = np.arange(len(cameras))
+    if len(fitted) < views:
+        return None
     points = SharedPoints(cameras=cameras, pixels=pixels)
     turns = [points.best_turn(camera) for camera in range(len(cameras))]
     best = min((turn.errors_px for turn in turns), key=_agreed_error)
@@ -109,9 +130,12 @@ def _best_turns(*, cameras: Sequence[CameraModel], pixels: NDArray[np.float64]) 
     ])
     agreeing = per_point <= 3 * _agreed_error(best) + 1
     if not agreeing.all():
-        points = SharedPoints(cameras=cameras, pixels=pixels[:, :, agreeing])
-        turns = [points.best_turn(turn.camera, start_degrees=turn.degrees) for turn in turns]
-    return points.error_px(), sorted(turns, key=lambda turn: turn.error_px)
+        fitted, pixels = _seen_together(pixels[:, :, agreeing], views=views)
+        if len(fitted) < views:
+            return None
+        points = SharedPoints(cameras=[cameras[index] for index in fitted], pixels=pixels)
+        turns = [points.best_turn(camera, start_degrees=turns[index].degrees) for camera, index in enumerate(fitted)]
+    return points.error_px(), fitted, sorted(turns, key=lambda turn: turn.error_px)
 
 
 def _agreed_error(errors_px: NDArray[np.float64]) -> float:
@@ -126,21 +150,36 @@ def _nudge(turn: CameraTurn, camera_id: CameraIdString) -> CameraNudge:
 
 
 def _detected_pixels(
-    *, camera_ids: tuple[CameraIdString, ...], frames: Sequence[Detections], minimum_visibility: float,
+    *, cameras: Mapping[CameraIdString, CameraModel], frames: Sequence[Detections], minimum_visibility: float,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """(cameras, frames, points, 2) of the corners of the board, and of everything else but its markers."""
+    """(cameras, frames, points, 2) of the corners of the board, and of everything else but its markers.
+
+    Without those past the reach of a lens model: they say nothing about where a camera looks.
+    """
     names = collected_point_names(seen for frame in frames for detected in frame.values() for seen in detected)
-    pixels = np.full((len(camera_ids), len(frames), len(names), 2), np.nan)
+    pixels = np.full((len(cameras), len(frames), len(names), 2), np.nan)
     for index, frame in enumerate(frames):
-        for camera, camera_id in enumerate(camera_ids):
+        for camera, camera_id in enumerate(cameras):
             for seen in frame.get(camera_id, ()):
                 found = aligned_coordinates(observation_arrays(seen), point_names=names, image_only=True,
                                             minimum_visibility=minimum_visibility, require_all=False)
                 is_found = np.isfinite(found).all(axis=-1)
                 pixels[camera, index, is_found] = found[is_found]
+    for camera, detected in zip(cameras.values(), pixels, strict=True):
+        directions = camera.intrinsics.directions(detected.reshape(-1, 2)).reshape(detected.shape)
+        detected[~np.isfinite(directions).all(axis=-1)] = np.nan
     of_board = np.array([name.startswith(f"{CHARUCO_STAGE_NAME}.") for name in names], dtype=bool)
     is_corner = np.array(["CharucoCorner-" in name for name in names], dtype=bool)
     return pixels[:, :, of_board & is_corner], pixels[:, :, ~of_board]
+
+
+def _held_still(board: NDArray[np.float64], diagonals: NDArray[np.float64]) -> NDArray[np.float64]:
+    """Without the corners of a board on the move: cameras some milliseconds apart see them in different places."""
+    steps = np.linalg.norm(np.diff(board, axis=1), axis=-1) / diagonals[:, None, None]
+    is_still = np.zeros(board.shape[:3], dtype=bool)
+    is_still[:, 1:] |= steps <= MAX_BOARD_STEP
+    is_still[:, :-1] |= steps <= MAX_BOARD_STEP
+    return np.where(is_still[..., None], board, np.nan)
 
 
 def _seen_together(pixels: NDArray[np.float64], *, views: int) -> tuple[NDArray[np.int64], NDArray[np.float64]]:
@@ -184,16 +223,30 @@ def _points_apart(pixels: NDArray[np.float64], diagonals: NDArray[np.float64]) -
     return candidates[chosen]
 
 
+def _rig(cameras: Sequence[CameraModel]) -> NDArray[np.float64]:
+    """All that the reprojection error depends on: the lenses, and how the cameras stand to the first one.
+
+    The ground plane is not part of it.
+    """
+    turns = [camera.extrinsics.rotation_matrix @ cameras[0].extrinsics.rotation_matrix.T for camera in cameras]
+    return np.array([np.concatenate([
+        camera.intrinsics.to_param_array(), turn.ravel(),
+        camera.extrinsics.translation - turn @ cameras[0].extrinsics.translation,
+    ]) for camera, turn in zip(cameras, turns, strict=True)])
+
+
 class LiveCalibrationCheck:
     """Measures the last seconds once a second in a thread of its own. Its last word stays until there is a newer one."""
 
     def __init__(self, *, calibration: CalibrationStateTracker) -> None:
         self._calibration = calibration
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="CalibrationCheck")
-        self._start_over(None)
+        self._generation = -1
+        self._bound: dict[CameraIdString, CameraIdString] = {}
+        self._rig = np.empty(0)
+        self._start_over()
 
-    def _start_over(self, measured: tuple | None) -> None:
-        self._measured = measured
+    def _start_over(self) -> None:
         self._frames: deque[tuple[float, Detections]] = deque(maxlen=WINDOW_SAMPLES)
         self._future: Future[Measurement | None] | None = None
         self._last_check_s = -np.inf
@@ -212,9 +265,12 @@ class LiveCalibrationCheck:
         cameras = {} if binding is None else {
             camera_id: camera for camera_id, camera in binding.by_live_id.items() if camera is not None
         }
-        measured = (self._calibration.generation, tuple((camera_id, camera.id) for camera_id, camera in cameras.items()))
-        if measured != self._measured:
-            self._start_over(measured)
+        bound = {camera_id: camera.id for camera_id, camera in cameras.items()}
+        if (self._calibration.generation, bound) != (self._generation, self._bound):
+            rig = _rig(tuple(cameras.values()))
+            if bound != self._bound or not np.allclose(rig, self._rig, rtol=0, atol=1e-3):
+                self._start_over()
+            self._generation, self._bound, self._rig = self._calibration.generation, bound, rig
         if len(cameras) < 2:
             return
         self._take_in_measurement()
@@ -230,7 +286,8 @@ class LiveCalibrationCheck:
                 and capture_time_s - self._last_check_s >= CHECK_INTERVAL_S):
             self._last_check_s = capture_time_s
             self._future = self._executor.submit(
-                measure, cameras=cameras, frames=[frame for _, frame in self._frames], minimum_visibility=minimum_visibility)
+                measure, cameras=cameras, frames=[frame for _, frame in self._frames], minimum_visibility=minimum_visibility,
+                was_high=self.latest is not None and self.latest.is_high)
 
     def _take_in_measurement(self) -> None:
         if self._future is None or not self._future.done():
@@ -244,6 +301,7 @@ class LiveCalibrationCheck:
             self._has_failed = True
             return
         if found is None:
+            self._disagreeing = 0
             return
         was_high = self.latest is not None and self.latest.is_high
         if was_high and not found.is_high and not self._suspects <= set(found.camera_ids):
@@ -258,7 +316,7 @@ class LiveCalibrationCheck:
         self.latest = CalibrationCheck(
             reprojection_error_px=found.reprojection_error_px, is_high=is_high,
             checked_camera_ids=() if is_high else tuple(
-                camera_id for camera_id, _ in self._measured[1]
+                camera_id for camera_id in self._bound
                 if camera_id in checked or (camera_id in found.camera_ids and not found.is_high)),
             nudges=(found.nudges if found.is_high else self.latest.nudges) if is_high else (),
         )

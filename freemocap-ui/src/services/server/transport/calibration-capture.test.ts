@@ -54,7 +54,7 @@ test('subscribers get the capture with every frame and learn when it is over', (
     const seen: Array<CalibrationCapture | null> = [];
     service.subscribeToCalibrationCapture(capture => seen.push(capture));
     received(service, plainFrame());
-    assert.deepEqual(seen, [], 'nothing to say while no calibration is recorded');
+    assert.equal(seen.length, 0, 'nothing to say while no calibration is recorded');
     received(service, calibrationFrame());
     received(service, calibrationFrame());
     received(service, plainFrame());

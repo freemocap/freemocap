@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import {test, afterEach, beforeEach} from 'node:test';
+import {store} from '@/store';
+import {CalibrationBoardMode, type LoadedCalibration} from '@/store/slices/calibration/calibration-types';
+import {calibrationConfigUpdated, calibrationLoadedFromBundle} from '@/store/slices/calibration/calibration-slice';
+import {serverDisconnected, serverStateReceived} from '@/store/slices/connection/connection-slice';
+import {applyRealtimePipeline, pipelineConfigUpdated} from '@/store/slices/realtime';
+import {defaultRealtimePipelineConfig} from '@/store/slices/realtime/realtime-types';
+import {closeCalibrationMode, openCalibrationMode, selectCalibrationModeOpen} from '.';
+
+interface Sent {method: string; path: string; body: any}
+const original = globalThis.fetch;
+let sent: Sent[] = [];
+const settled = () => new Promise(resolve => setTimeout(resolve, 5));
+const applies = () => sent.filter(request => request.path === '/freemocap/realtime/apply').map(request => request.body);
+
+const calibration = (squares: [number, number]): LoadedCalibration => ({path: `C:/calibrations/${squares.join('x')}.toml`, mtimeMs: 1, cameras: [], metadata: {
+    board: {squares_x: squares[0], squares_y: squares[1], square_length_mm: 58, marker_length_ratio: .8, aruco_dictionary_enum: 2, aruco_marker_length_mm: 46.4},
+    reprojection_error_px: .4, camera_reprojection_errors: [], camera_shared_views: [], camera_pair_shared_views: [],
+    initial_cost: 0, final_cost: .4, n_iterations: 0, solver_time_seconds: 1, n_observations_used: 1, n_observations_rejected: 0,
+    aligned: false, solver_method: null, recording_info: null, alignment_method: null, alignment_recording_id: null,
+    alignment_result: null, transformation_history: [],
+}});
+
+beforeEach(() => {
+    globalThis.fetch = async (input, init) => {
+        const path = new URL(String(input)).pathname, body = init?.body ? JSON.parse(String(init.body)) : undefined;
+        sent.push({method: init?.method ?? 'GET', path, body});
+        if (path === '/freemocap/realtime/apply') return new Response(JSON.stringify(
+            {pipeline_id: 'live', camera_group_id: 'group', resolved_config: body.realtimeConfig}), {status: 200});
+        return new Response(path.includes('most-recent') ? 'null' : '{}', {status: 200});
+    };
+    store.dispatch(serverDisconnected());
+    store.dispatch(pipelineConfigUpdated(defaultRealtimePipelineConfig));
+    store.dispatch(calibrationConfigUpdated({boardMode: CalibrationBoardMode.AUTO,
+        charucoBoard: {squares_x: 5, squares_y: 3, square_length_mm: 61}}));
+    store.dispatch(calibrationLoadedFromBundle(null));
+    sent = [];
+});
+afterEach(async () => {
+    store.dispatch(closeCalibrationMode());
+    await settled();
+    globalThis.fetch = original;
+});
+
+test('opening the view starts real-time on the board alone, and closing it stops what it started', async () => {
+    store.dispatch(openCalibrationMode());
+    assert.equal(selectCalibrationModeOpen(store.getState()), true);
+    await settled();
+    assert.deepEqual(applies().map(body => body.boardOnly), [true]);
+    assert.equal(applies()[0].realtimeConfig.camera_node_config.skeleton_tracking_enabled, true, 'the settings go along as they are');
+    assert.equal(store.getState().realtime.pipelineConfig.camera_node_config.skeleton_tracking_enabled, true);
+    store.dispatch(closeCalibrationMode());
+    await settled();
+    assert.equal(selectCalibrationModeOpen(store.getState()), false);
+    assert.deepEqual([sent.at(-1)!.method, sent.at(-1)!.path], ['DELETE', '/freemocap/realtime/pipelines']);
+});
+
+test('real-time that was on before goes back to the user\'s own settings', async () => {
+    store.dispatch(serverStateReceived({server_pid: 1, state: {camera_groups: {}, realtime_pipelines: [
+        {id: 'live', camera_group_id: 'group', camera_ids: ['0'], alive: true}]}}));
+    store.dispatch(openCalibrationMode());
+    await settled();
+    store.dispatch(closeCalibrationMode());
+    await settled();
+    assert.deepEqual(applies().map(body => body.boardOnly), [true, false]);
+    assert.ok(!sent.some(request => request.method === 'DELETE'));
+});
+
+test('the view opens and closes even when the server refuses', async () => {
+    globalThis.fetch = async () => new Response(JSON.stringify({detail: 'No cameras'}), {status: 500});
+    store.dispatch(openCalibrationMode());
+    await settled();
+    assert.equal(selectCalibrationModeOpen(store.getState()), true);
+    assert.match(store.getState().realtime.error ?? '', /No cameras|calibration/);
+    store.dispatch(closeCalibrationMode());
+    await settled();
+    assert.equal(selectCalibrationModeOpen(store.getState()), false);
+});
+
+test('the view looks for the board that is being held up, not only for the one of the loaded calibration', async () => {
+    store.dispatch(calibrationLoadedFromBundle(calibration([7, 5])));
+    store.dispatch(openCalibrationMode());
+    await settled();
+    const auto = applies().at(-1)!.realtimeConfig.camera_node_config;
+    assert.deepEqual([auto.charuco_board_mode, auto.charuco_board.squares_x, auto.charuco_board.square_length_mm], ['auto', 7, 61],
+        'the last board is the best guess, the square length is the one entered for the next recording');
+    store.dispatch(calibrationConfigUpdated({boardMode: CalibrationBoardMode.EXPLICIT,
+        charucoBoard: {squares_x: 9, squares_y: 6, square_length_mm: 30}}));
+    await settled();
+    const entered = applies().at(-1)!;
+    assert.equal(entered.boardOnly, true);
+    assert.deepEqual([entered.realtimeConfig.camera_node_config.charuco_board_mode,
+        entered.realtimeConfig.camera_node_config.charuco_board.squares_x], ['explicit', 9]);
+    const requests = applies().length;
+    store.dispatch(calibrationConfigUpdated({alignmentMethod: null}));
+    await settled();
+    assert.equal(applies().length, requests, 'the ground plane has nothing to do with what is tracked');
+});
+
+test('outside the view, live tracking uses the board of the calibration, and recognizes one when there is none', async () => {
+    await store.dispatch(applyRealtimePipeline(store.getState().realtime.pipelineConfig));
+    let camera = applies().at(-1)!.realtimeConfig.camera_node_config;
+    assert.deepEqual([applies().at(-1)!.boardOnly, camera.charuco_board_mode, camera.charuco_board.squares_x], [false, 'auto', 5]);
+    store.dispatch(calibrationLoadedFromBundle(calibration([7, 5])));
+    await settled();
+    camera = applies().at(-1)!.realtimeConfig.camera_node_config;
+    assert.deepEqual([camera.charuco_board_mode, camera.charuco_board.squares_x, camera.charuco_board.square_length_mm], ['explicit', 7, 58]);
+    const requests = applies().length;
+    store.dispatch(calibrationConfigUpdated({charucoBoard: {squares_x: 9, squares_y: 6, square_length_mm: 30}}));
+    await settled();
+    assert.equal(applies().length, requests, 'the board for the next recording does not touch live tracking');
+});

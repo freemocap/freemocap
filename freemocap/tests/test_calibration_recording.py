@@ -1,6 +1,7 @@
 """A calibration recording from its first video frame to the job that calibrates it, whoever stops it."""
 
 import asyncio
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -78,6 +79,7 @@ async def test_the_live_view_joins_before_the_first_frame_is_recorded(server: Fa
     assert state["kind"] == "calibration" and state["recording_name"] == "calibration"
     assert Path(state["recording_path"]) == Path(server.recording_info.recording_directory) / "calibration"
     message = AppStateMessage.from_state_dict(server_pid=1, state={"camera_groups": {}, "capture": state})
+    assert message.envelope.timestamp == pytest.approx(time.time(), abs=5), "a client needs our clock to count the time"
     assert cbor2.loads(encode_message(message))["state"]["capture"] == state
 
 

@@ -16,6 +16,7 @@ cbor2 import. Only encode_message touches cbor2.
 from __future__ import annotations
 
 import struct
+import time
 from dataclasses import dataclass, field, fields, is_dataclass
 from enum import Enum, StrEnum
 from typing import Any, ClassVar, Protocol, runtime_checkable
@@ -736,7 +737,9 @@ class AppStateMessage:
     @classmethod
     def from_state_dict(cls, *, server_pid: int, state: dict[str, Any]) -> "AppStateMessage":
         from freemocap.system.tracker_capabilities import mediapipe_unavailable_reason
-        return cls(server_pid=server_pid, state=AppStateSnapshot.from_state_dict(state),
+        # Clients count the time of a capture from its `started_at`, for which they need this clock.
+        return cls(envelope=MessageEnvelope(timestamp=time.time()),
+                   server_pid=server_pid, state=AppStateSnapshot.from_state_dict(state),
                    mediapipe_unavailable_reason=mediapipe_unavailable_reason())
 
 

@@ -3,7 +3,8 @@ import {createSelector, createSlice, isAnyOf, PayloadAction} from '@reduxjs/tool
 import {RootState} from '../../root-state-types';
 import {loadFromStorage} from '@/store/persistence';
 import {saveCalibrationTransform} from './calibration-save';
-import {serverDisconnected} from '@/store/slices/connection/connection-slice';
+import {serverDisconnected, serverStateReceived} from '@/store/slices/connection/connection-slice';
+import {isCalibrationCapture} from '@/store/slices/connection/connection-types';
 import {
     calibrateRecording,
     loadCalibrationForRecording,
@@ -135,6 +136,10 @@ export const calibrationSlice = createSlice({
             state.isRecording = false;
             state.recordingProgress = 0;
             state.error = null;
+        });
+        // The server says what is being recorded, also when another window started or stopped it.
+        builder.addCase(serverStateReceived, (state, action) => {
+            state.isRecording = isCalibrationCapture(action.payload.state.capture);
         });
         builder
             .addCase(saveCalibrationTransform.pending, (state) => {

@@ -3702,6 +3702,12 @@ export interface components {
              */
             realtimeCameraIds?: string[] | null;
             /**
+             * Boardonly
+             * @description Track only the calibration board. realtimeConfig stays what GET /config reports and what runs again after.
+             * @default false
+             */
+            boardOnly?: boolean;
+            /**
              * @description Configuration for the realtime processing pipeline
              * @example {
              *       "aggregator_config": {

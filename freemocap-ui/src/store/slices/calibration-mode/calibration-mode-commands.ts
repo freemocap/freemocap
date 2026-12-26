@@ -1,0 +1,30 @@
+import type {AppThunk} from '@/store/root-state-types';
+import {pipelineDismissed} from '@/store/slices/pipelines/pipelines-slice';
+import {stopPipeline} from '@/store/slices/pipelines/pipelines-thunks';
+import {applyRealtimePipeline, closePipeline} from '@/store/slices/realtime/realtime-thunks';
+import {
+    calibrationModeClosed, calibrationModeOpened, calibrationRecordingLeft, selectCalibrationJob,
+} from './calibration-mode-slice';
+
+/** While the view is open, `applyRealtimePipeline` tracks only the board and leaves the user's settings alone. */
+export const openCalibrationMode = (): AppThunk => (dispatch, getState) => {
+    const {isConnected, applyPending, pipelineConfig} = getState().realtime;
+    dispatch(calibrationModeOpened({realtimeWasOn: isConnected || applyPending}));
+    void dispatch(applyRealtimePipeline(pipelineConfig));
+};
+
+export const closeCalibrationMode = (): AppThunk => (dispatch, getState) => {
+    const state = getState(), job = selectCalibrationJob(state);
+    if (!state.calibrationMode.open) return;
+    if (job?.completedAt !== undefined) dispatch(pipelineDismissed(job.basePipelineId));
+    dispatch(calibrationModeClosed());
+    if (state.calibrationMode.realtimeWasOn) void dispatch(applyRealtimePipeline(state.realtime.pipelineConfig));
+    else void dispatch(closePipeline());
+};
+
+/** Give up on the calibration of the recording just made. Its videos stay. */
+export const cancelCalibration = (): AppThunk => (dispatch, getState) => {
+    const job = selectCalibrationJob(getState());
+    if (job && job.completedAt === undefined) void dispatch(stopPipeline(job.basePipelineId));
+    dispatch(calibrationRecordingLeft());
+};

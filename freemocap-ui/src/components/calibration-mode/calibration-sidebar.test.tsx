@@ -14,10 +14,14 @@ import type {CalibrationMetadata, LoadedCalibration} from '@/store/slices/calibr
 import {calibrationModeOpened} from '@/store/slices/calibration-mode';
 import {serverDisconnected, serverStateReceived, wsConnectionChanged} from '@/store/slices/connection/connection-slice';
 import {PipelinePhase, taskSnapshotReceived} from '@/store/slices/pipelines/pipelines-slice';
+import {detectCameras} from '@/store/slices/cameras/cameras-thunks';
+import {createDefaultCameraConfig, type Camera} from '@/store/slices/cameras/cameras-types';
 import {applyRealtimePipeline} from '@/store/slices/realtime';
 import {defaultRealtimePipelineConfig} from '@/store/slices/realtime/realtime-types';
 import {CalibrationSidebar, Stages} from './CalibrationSidebar';
 import {CalibrationTitleBar} from './CalibrationTitleBar';
+
+Object.assign(globalThis, {localStorage: {getItem: () => null, setItem: () => undefined}});
 
 const PATH = 'C:\\recordings\\walk_calibration';
 const calibrationCapture = new CalibrationCaptureStore();
@@ -87,6 +91,23 @@ test('ready: a camera is not said to miss the board before live tracking has loo
     store.dispatch(applyRealtimePipeline.rejected(new Error('no GPU'), 'apply', defaultRealtimePipelineConfig));
     await new Promise(resolve => setTimeout(resolve, 120));
     assert.deepEqual(marks(), Array(3).fill('<td>–</td>'));
+});
+
+test('ready: cameras that are still being connected are listed as starting', () => {
+    const camera = (id: string, index: number, selected = true): Camera => {
+        const config = createDefaultCameraConfig(id, index, 'Camera');
+        return {id, index, name: 'Camera', actualConfig: config, desiredConfig: config, hasConfigMismatch: false,
+            connectionStatus: 'available', selected, realtimeEnabled: true, deviceInfo: {}};
+    };
+    store.dispatch(detectCameras.fulfilled([camera('b', 2), camera('unused', 0, false), camera('a', 1)], 'detect', undefined));
+    const shown = () => renderToStaticMarkup(<Provider store={store}><ServerContext.Provider value={{...context, connectedCameraIds: []}}>
+        <CalibrationSidebar/></ServerContext.Provider></Provider>).match(/Camera \d|Starting/g);
+    assert.equal(shown(), null);
+    store.dispatch(applyRealtimePipeline.pending('apply', defaultRealtimePipelineConfig));
+    assert.deepEqual(shown(), ['Camera 1', 'Starting', 'Camera 2', 'Starting']);
+    store.dispatch(applyRealtimePipeline.rejected(new Error('unplugged'), 'apply', defaultRealtimePipelineConfig));
+    assert.equal(shown(), null);
+    store.dispatch(detectCameras.fulfilled([], 'detect', undefined));
 });
 
 test('recording without live tracking says that nothing is known, and counts as soon as it joins in', () => {

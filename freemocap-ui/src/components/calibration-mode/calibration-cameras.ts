@@ -1,5 +1,7 @@
 import {useMemo} from 'react';
 import {useSortedCameras} from '@/hooks/useSortedCameras';
+import {useAppSelector} from '@/store/hooks';
+import {selectSelectedCameras} from '@/store/slices/cameras/cameras-selectors';
 
 /** A camera the way the whole view shows it: on its video, in the tables and in 3D. */
 export interface CalibrationCamera {
@@ -18,7 +20,11 @@ export function calibrationCameras(cameras: ReadonlyArray<{id: string; index: nu
     }));
 }
 
+/** The cameras on show, or the chosen ones while they are still being connected. */
 export function useCalibrationCameras(): CalibrationCamera[] {
-    const cameras = useSortedCameras();
-    return useMemo(() => calibrationCameras(cameras), [cameras]);
+    const onShow = useSortedCameras();
+    const chosen = useAppSelector(selectSelectedCameras);
+    const isStarting = useAppSelector(state => state.realtime.applyPending);
+    return useMemo(() => calibrationCameras(onShow.length === 0 && isStarting
+        ? chosen.toSorted((a, b) => a.index - b.index) : onShow), [onShow, chosen, isStarting]);
 }

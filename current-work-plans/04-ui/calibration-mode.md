@@ -69,7 +69,8 @@ Each row is its own process, so each has its own 33.3 ms per frame. None was add
   `cv2.solvePnP` per camera, a robust average per pair, strongest pairs first. Same math as `get_initial_extrinsics`.
 - The lens comes from this capture only: `cv2.calibrateCamera` in a background thread, from 4 kept frames on and again
   each time there are 1.5 times as many, up to 40.
-- The ground plane is set once the board has lain still for 10 frames, by the rule the finished calibration uses.
+- The ground plane is set once the board has lain still for 10 frames, by the rule the finished calibration uses, and
+  only from a board that comes out about as large as it is.
 - If the estimate throws, the message says so in `problem`. Counting, recording and the finished calibration go on.
 
 ## Messages
@@ -128,7 +129,8 @@ prototype of this code.
 Walked through in a browser with `freemocap_sample_data` standing in for three live cameras: all four states, a reload in
 each of them, a server restart, refused requests, Cancel, no cameras, no board, a damaged old calibration, recording before
 live tracking is up, and a board held still for the ground plane (one frame repeated; neither reference recording has a
-still board). Not tried: more than three cameras, real cameras, a slower computer.
+still board). Also with one of the owner's recordings of four cameras, one of them upright, and with those four twice to
+see eight in the window. Not tried: real cameras, a slower computer.
 
 ## The solver bug
 

@@ -40,9 +40,8 @@ def _pair_cost(*, request: CameraMatchingRequest, edge: tuple[int, int], cameras
         pixels=request.pixels[list(edge), int(validation)::2],
         config=request.config,
     ))
-    if fitness.mean_cost is None:
-        raise ValueError("Supported matching edge unexpectedly lacks usable observations")
-    return fitness.mean_cost
+    # None: too little of what the sources saw lies within these lenses. 1.0 is the worst a pairing can score.
+    return 1.0 if fitness.mean_cost is None else fitness.mean_cost
 
 
 def match_camera_geometry(*, request: CameraMatchingRequest) -> CameraMatchingResult:

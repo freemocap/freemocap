@@ -19,10 +19,15 @@ interface IdentifiedCamera {
 export function currentCameraIndices(
     calibrated: readonly IdentifiedCamera[], live: readonly CalibratedCamera[], known: readonly IdentifiedCamera[],
 ): (number | null)[] {
-    const taken = new Set([...live, ...known].map(({index}) => index));
-    return calibrated.map(({id, index}) =>
-        live.find(({calibration_camera_id}) => calibration_camera_id === id)?.index ?? known.find(camera => camera.id === id)?.index
-        ?? (taken.has(index) ? null : index));
+    const isTaken = (id: string, index: number, cameras: readonly IdentifiedCamera[]) =>
+        cameras.some(camera => camera.id !== id && camera.index === index);
+    return calibrated.map(({id, index}) => {
+        const matched = live.find(({calibration_camera_id}) => calibration_camera_id === id);
+        if (matched) return matched.index;
+        const detected = known.find(camera => camera.id === id);
+        const now = detected?.index ?? index;
+        return isTaken(id, now, detected ? live : [...live, ...known]) ? null : now;
+    });
 }
 
 /** A color from color.css as a worker, which has no style sheets, can use it. */

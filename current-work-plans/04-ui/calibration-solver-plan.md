@@ -1,6 +1,9 @@
-# Calibration solver: build plan
+# Calibration solver: notes on an exploration
 
-2026-12-25. Not built, waiting for a yes. All code below has run in a throwaway copy of this branch, with the results given.
+2026-12-25. Not built, and not part of the calibration UI. The code below ran in a throwaway copy only. Nothing here has been
+tested against ground truth: the recordings have none, and the known answers are simulated. Test it on the Qualisys
+validation recordings, in millimeters, before building it. Sub-pixel differences in the tables say nothing about accuracy;
+1 px is about 2 mm at the board in the reference recordings.
 
 **Goal:** the cameras come out right from every detected corner, also when the board is held still, is bent, or never
 comes near the image edge.

@@ -199,7 +199,7 @@ larger. When a still board makes up more than three quarters of what the camera 
 **Step 5** has no sample and no such cut: every detection counts, and outliers weigh less. The corners of a frame sit on
 one rigid board, whose real shape is found too, because boards bend by about a millimeter. Over the 27 recordings the
 90th percentile is better than with step 1 in 17 and worse in none, the median better in 8 and worse in 2, and it settles
-in all of them in a third of the time. The [plan](calibration-solver-plan.md) has the numbers and the code.
+in all of them in a third of the time. The [notes](calibration-solver-plan.md) have the numbers and the code.
 
 It gives every lens a second distortion term. With `k1` alone the lens model ends inside the frame in 76 of the 96
 different lenses saved on this machine. Of those, the middle case loses 8% of the image and the worst 36%. Points there
@@ -267,7 +267,7 @@ with the cameras alone. A fix of its own; step 3 needs it to hold 30 fps.
 | 2. Server knows what is recording; detections kept and reused | any stop ends a calibration as a calibration, also after a refresh; no recorded frame lacks a detection |
 | 3. Live estimate in the aggregator, `calibration_capture` in the frame | 29 fps or more on `freemocap_sample_data`, measured as above |
 | 4. Sidebar, traces, cameras and cloud in 3D | works through refresh, reconnect and server restart |
-| 5. Solver without a sample. [Plan](calibration-solver-plan.md), waiting for a yes | error lower on the saved recordings, worse on none, still board or not. Tested: true of the 90th percentile; the median gets worse in two |
+| 5. Solver without a sample. [Notes](calibration-solver-plan.md); needs a test against ground truth first | error lower on the saved recordings, worse on none, still board or not. Tested: true of the 90th percentile; the median gets worse in two |
 
 No step needs live cameras. The engine is tested by replaying saved corner arrays with fixed expected counts and
 errors; steps 2 and 3 with `MockCameraGroup` playing the reference recordings through the real pipeline.

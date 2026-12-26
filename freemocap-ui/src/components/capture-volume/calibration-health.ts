@@ -17,12 +17,23 @@ const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 /** Meant to become a setting. */
 const OLD_AFTER_MS = 2 * DAY;
 
+interface ConnectedCamera {
+    id: string;
+    index: number;
+}
+
 /** The connected cameras that the calibration says nothing about. The server matches either all cameras or none, so
- *  when it matched none, their IDs tell which ones are missing. */
-export function uncoveredCameras(calibration: LoadedCalibration, connected: readonly string[], live: readonly CalibratedCamera[]): string[] {
-    const covered = new Set(calibration.cameras.map(({id}) => id));
+ *  when it matched none, their IDs tell which ones are missing. Before live tracking runs this expects what the server
+ *  will do: without any ID it knows, it goes by the index. */
+export function uncoveredCameras<Camera extends ConnectedCamera>(
+    {cameras}: LoadedCalibration, connected: readonly Camera[], live: readonly CalibratedCamera[],
+): Camera[] {
+    const covered = new Set(cameras.map(({id}) => id));
     for (const {id, match_kind} of live) if (match_kind !== 'unmatched') covered.add(id);
-    return connected.filter(id => !covered.has(id));
+    const uncovered = connected.filter(({id}) => !covered.has(id));
+    const goesByIndex = live.length === 0 && uncovered.length === connected.length
+        && connected.every(({index}) => cameras.some(camera => camera.index === index));
+    return goesByIndex ? [] : uncovered;
 }
 
 export function calibratedAt({metadata, mtimeMs}: LoadedCalibration): number {
@@ -33,7 +44,7 @@ export function calibratedAt({metadata, mtimeMs}: LoadedCalibration): number {
 export function calibrationHealth({calibration, isKnown, connected, live, check, now}: {
     calibration: LoadedCalibration | null;
     isKnown: boolean;
-    connected: readonly string[];
+    connected: readonly ConnectedCamera[];
     live: readonly CalibratedCamera[];
     check: CalibrationCheck | null;
     now: number;
@@ -43,7 +54,7 @@ export function calibrationHealth({calibration, isKnown, connected, live, check,
     if (connected.length > 1) {
         if (uncoveredCameras(calibration, connected, live).length > 0) return CalibrationHealth.Unmatched;
         if (check?.is_high) return CalibrationHealth.HighError;
-        if (check && connected.every(id => check.checked_camera_ids.includes(id))) return CalibrationHealth.Good;
+        if (check && connected.every(({id}) => check.checked_camera_ids.includes(id))) return CalibrationHealth.Good;
     }
     return now - calibratedAt(calibration) > OLD_AFTER_MS ? CalibrationHealth.Old : CalibrationHealth.Good;
 }

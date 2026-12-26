@@ -43,13 +43,12 @@ export function useCaptureVolume(): CaptureVolume {
     const calibration = useAppSelector(selectLoadedCalibration);
     const isKnown = useAppSelector(state => state.calibration.mostRecentLoadAttempted && state.calibration.loadRequestId === null);
     const cameras = useAppSelector(selectCameras);
-    const connectedCameras = useAppSelector(selectConnectedCameras);
+    const connected = useAppSelector(selectConnectedCameras);
     const isLive = useAppSelector(selectIsPipelineConnected);
     const layout = useAppSelector(state => state.cameraLayout);
     const now = useNow();
     return useMemo(() => {
         const live = isLive ? layout.cameras : [], check = isLive ? layout.calibrationCheck : null;
-        const connected = connectedCameras.map(({id}) => id);
         const uncovered = calibration ? uncoveredCameras(calibration, connected, live) : [];
         const health = calibrationHealth({calibration, isKnown, connected, live, check, now});
         return {
@@ -57,11 +56,11 @@ export function useCaptureVolume(): CaptureVolume {
             ageMs: calibration ? Math.max(0, now - calibratedAt(calibration)) : 0,
             calibratedCameras: calibration ? currentCameraIndices(calibration.cameras, live, cameras)
                 .sort((a, b) => (a ?? Infinity) - (b ?? Infinity)) : [],
-            uncoveredCameras: connectedCameras.filter(({id}) => uncovered.includes(id)).map(({index}) => index).sort((a, b) => a - b),
+            uncoveredCameras: uncovered.map(({index}) => index).sort((a, b) => a - b),
             suspects: (check?.nudges ?? []).flatMap(nudge =>
-                connectedCameras.filter(({id}) => id === nudge.camera_id).map(({index}) => ({...nudge, index}))),
+                connected.filter(({id}) => id === nudge.camera_id).map(({index}) => ({...nudge, index}))),
         };
-    }, [calibration, isKnown, cameras, connectedCameras, isLive, layout, now]);
+    }, [calibration, isKnown, cameras, connected, isLive, layout, now]);
 }
 
 export function useCalibrateCaptureVolume(): () => void {

@@ -10,10 +10,11 @@ const calibration = (ageMs: number, ids = ['a', 'b', 'c']): LoadedCalibration =>
     path: 'calibration.toml', mtimeMs: NOW, cameras: ids.map(camera),
     metadata: {recording_info: {recording_start_timestamp: {unix_timestamp_utc: (NOW - ageMs) / 1000}}} as LoadedCalibration['metadata'],
 });
+const connected = (...ids: string[]) => ids.map(id => ({id, index: 'abcdef'.indexOf(id)}));
 const check = (extra: Partial<CalibrationCheck> = {}): CalibrationCheck =>
     ({reprojection_error_px: 3, is_high: false, checked_camera_ids: ['a', 'b', 'c'], nudges: [], ...extra});
 const health = (extra: Partial<Parameters<typeof calibrationHealth>[0]> = {}) => calibrationHealth(
-    {calibration: calibration(HOUR), isKnown: true, connected: ['a', 'b', 'c'], live: [], check: null, now: NOW, ...extra});
+    {calibration: calibration(HOUR), isKnown: true, connected: connected('a', 'b', 'c'), live: [], check: null, now: NOW, ...extra});
 
 test('without a calibration there is nothing to judge', () => {
     assert.equal(health({calibration: null}), CalibrationHealth.None);
@@ -41,17 +42,24 @@ test('a high error counts more than any age', () => {
 
 test('a camera the calibration does not cover is found by its ID, or by what the server says', () => {
     const live = (id: string, match_kind: CalibratedCamera['match_kind']) => ({id, match_kind}) as CalibratedCamera;
-    assert.deepEqual(uncoveredCameras(calibration(0), ['a', 'd'], []), ['d']);
-    assert.equal(health({connected: ['a', 'b', 'd']}), CalibrationHealth.Unmatched);
+    assert.deepEqual(uncoveredCameras(calibration(0), connected('a', 'd'), []), connected('d'));
+    assert.equal(health({connected: connected('a', 'b', 'd')}), CalibrationHealth.Unmatched);
     // The server gives up on all cameras when one is missing. Only that one is news.
-    assert.deepEqual(uncoveredCameras(calibration(0), ['a', 'd'], [live('a', 'unmatched'), live('d', 'unmatched')]), ['d']);
-    assert.deepEqual(uncoveredCameras(calibration(0), ['usb1', 'usb2'], [live('usb1', 'geometry'), live('usb2', 'geometry')]), [],
-        'other IDs, but the same cameras');
+    assert.deepEqual(uncoveredCameras(calibration(0), connected('a', 'd'), [live('a', 'unmatched'), live('d', 'unmatched')]), connected('d'));
+    const usb = [{id: 'usb1', index: 1}, {id: 'usb2', index: 2}];
+    assert.deepEqual(uncoveredCameras(calibration(0), usb, [live('usb1', 'geometry'), live('usb2', 'geometry')]), [], 'other IDs, but the same cameras');
+    assert.deepEqual(uncoveredCameras(calibration(0), usb, [live('usb1', 'unmatched'), live('usb2', 'unmatched')]), usb);
+});
+
+test('without any ID it knows, the server goes by the index, so that is expected before live tracking runs', () => {
+    assert.deepEqual(uncoveredCameras(calibration(0), [{id: 'usb1', index: 1}, {id: 'usb2', index: 2}], []), []);
+    const beyond = [{id: 'usb1', index: 1}, {id: 'usb2', index: 7}];
+    assert.deepEqual(uncoveredCameras(calibration(0), beyond, []), beyond);
 });
 
 test('one camera needs no calibration, so none is asked for', () => {
-    assert.equal(health({connected: ['d']}), CalibrationHealth.Good);
-    assert.equal(health({calibration: null, connected: ['d']}), CalibrationHealth.None);
+    assert.equal(health({connected: connected('d')}), CalibrationHealth.Good);
+    assert.equal(health({calibration: null, connected: connected('d')}), CalibrationHealth.None);
 });
 
 test('one step comes next: connect, then calibrate, then record', () => {

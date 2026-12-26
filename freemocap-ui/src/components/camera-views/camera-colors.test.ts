@@ -25,12 +25,14 @@ test('a calibrated camera that is gone keeps its index, unless another camera go
     const calibrated = [{id: 'left', index: 0}, {id: 'middle', index: 1}, {id: 'right', index: 2}];
     assert.deepEqual(currentCameraIndices(calibrated, [], [{id: 'middle', index: 1}, {id: 'right', index: 2}]), [0, 1, 2]);
     assert.deepEqual(currentCameraIndices(calibrated, [], [{id: 'middle', index: 0}, {id: 'right', index: 1}]), [null, 0, 1]);
-    assert.deepEqual(currentCameraIndices(calibrated, [], [{id: 'new', index: 0}]), [null, 1, 2]);
+    assert.deepEqual(currentCameraIndices(calibrated, [], [{id: 'new', index: 0}, {id: 'right', index: 2}]), [null, 1, 2]);
     const live = (id: string, index: number, calibration_camera_id: string | null) => ({id, index, calibration_camera_id}) as CalibratedCamera;
     const before = [{id: 'left', index: 0}, {id: 'middle', index: 1}, {id: 'right', index: 2}];
     assert.deepEqual(currentCameraIndices(calibrated, [live('middle', 0, 'middle'), live('right', 1, 'right')], before), [null, 0, 1],
         'the list of cameras is from before it was unplugged');
     assert.deepEqual(currentCameraIndices(calibrated, [live('left', 0, null), live('new', 1, null)], before), [0, null, 2],
         'the server matched none of them');
+    assert.deepEqual(currentCameraIndices(calibrated, [], [{id: 'usb1', index: 0}, {id: 'usb2', index: 1}]), [0, 1, 2],
+        'without any ID it knows, the server goes by the index');
     assert.equal(cameraColor(null), 'var(--color-text-help)');
 });

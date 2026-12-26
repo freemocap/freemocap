@@ -15,18 +15,21 @@ interface IdentifiedCamera {
 
 /** The index each camera of a calibration goes by now: that of the live camera the server matched it to, otherwise of
  *  the camera with the same ID, which may be connected at another index than back then. One that is gone keeps the index
- *  it had, or has none when another camera goes by that now. */
+ *  it had, or has none when another camera goes by that now. If all of them are gone they are matched by that index. */
 export function currentCameraIndices(
     calibrated: readonly IdentifiedCamera[], live: readonly CalibratedCamera[], known: readonly IdentifiedCamera[],
 ): (number | null)[] {
     const isTaken = (id: string, index: number, cameras: readonly IdentifiedCamera[]) =>
         cameras.some(camera => camera.id !== id && camera.index === index);
-    return calibrated.map(({id, index}) => {
-        const matched = live.find(({calibration_camera_id}) => calibration_camera_id === id);
+    const found = calibrated.map(({id}) => ({
+        matched: live.find(({calibration_camera_id}) => calibration_camera_id === id), detected: known.find(camera => camera.id === id),
+    }));
+    const isAnyFound = found.some(({matched, detected}) => matched ?? detected);
+    return calibrated.map(({id, index}, i) => {
+        const {matched, detected} = found[i];
         if (matched) return matched.index;
-        const detected = known.find(camera => camera.id === id);
         const now = detected?.index ?? index;
-        return isTaken(id, now, detected ? live : [...live, ...known]) ? null : now;
+        return isAnyFound && isTaken(id, now, detected ? live : [...live, ...known]) ? null : now;
     });
 }
 

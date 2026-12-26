@@ -96,6 +96,16 @@ def test_a_board_that_lay_still_becomes_the_ground_plane() -> None:
     np.testing.assert_allclose(positions(live.world_to_camera), positions(recording.world_to_camera), atol=90)
 
 
+def test_a_board_that_does_not_come_out_as_it_is_never_becomes_the_ground_plane() -> None:
+    one = simulated_recording(cameras=1, on_the_ground=30)
+    # Two cameras in one place see no depth, so the board can come out anywhere, and the cameras with it.
+    recording = SimulatedRecording(corners_px=np.repeat(one.corners_px, 2, axis=0),
+                                   world_to_camera=np.repeat(one.world_to_camera, 2, axis=0))
+    live = play(recording, still_corners_px=np.nanmean(recording.corners_px[:, :30], axis=1))
+    assert live.placed.all() and not live.on_ground_plane
+    assert np.abs(positions(live.world_to_camera)).max() < 200
+
+
 def test_every_kept_view_gives_one_position_estimate_near_the_camera() -> None:
     recording = simulated_recording(cameras=4)
     live = play(recording)

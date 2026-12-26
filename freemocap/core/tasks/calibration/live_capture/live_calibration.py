@@ -29,6 +29,10 @@ FIRST_LENS_VIEWS = 4
 ENOUGH_LENS_VIEWS = 40
 MAX_LENS_VIEWS_PER_SOLVE = 25
 MAX_SCORED_FRAMES_PER_CAMERA = 40
+# How far, in parts of the board's length, its corners may come out from a flat board of the right size. In 25 calibration
+# recordings of three and four cameras it settled at 0.13 or less. Without depth they come out anywhere, and the ground
+# plane would take all cameras with it.
+MAX_GROUND_ERROR = 0.2
 FIRST_FOCAL_LENGTH = 0.75  # of the longest image side
 LENS_FLAGS = (
     cv2.CALIB_USE_INTRINSIC_GUESS | cv2.CALIB_FIX_ASPECT_RATIO | cv2.CALIB_FIX_PRINCIPAL_POINT
@@ -279,6 +283,9 @@ class LiveCalibration:
         try:
             rotation, origin = fit_board_pose_kabsch(self._board[solved], points[solved])
         except CharucoGeometryError:
+            return None
+        off_mm = np.linalg.norm(points[solved] - (self._board[solved] @ rotation.T + origin), axis=1)
+        if np.median(off_mm) > MAX_GROUND_ERROR * np.ptp(self._board, axis=0).max():
             return None
         centers = invert_poses(self.world_to_camera[self.placed])[:, :3, 3]
         ground = np.eye(4)

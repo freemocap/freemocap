@@ -675,6 +675,8 @@ class RealtimePipelineSnapshot:
     camera_group_id: CameraGroupIdString = ""
     camera_ids: tuple[CameraIdString, ...] = ()
     alive: bool = False
+    board_only: bool = False
+    """Only the calibration board is tracked, whatever the settings say: a calibration view is open somewhere."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -714,6 +716,7 @@ class AppStateSnapshot:
                 camera_group_id=CameraGroupIdString(pipeline.get("camera_group_id", "")),
                 camera_ids=tuple(CameraIdString(c) for c in pipeline.get("camera_ids", ())),
                 alive=bool(pipeline.get("alive", False)),
+                board_only=bool(pipeline.get("board_only", False)),
             )
             for pipeline in state.get("realtime_pipelines", [])
         )

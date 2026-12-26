@@ -24,6 +24,7 @@ from freemocap.core.pipeline.realtime.realtime_pipeline import RealtimePipeline
 from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
 from freemocap.core.pipeline.realtime.realtime_skeleton_inference_node import RealtimeSkeletonInferenceNode
 from freemocap.core.tasks.calibration.calibration_task_config import PosthocCalibrationPipelineConfig
+from freemocap.core.tasks.mocap.realtime_filtering.realtime_filter_config import RealtimeFilterConfig
 from freemocap.pubsub.pubsub_topics import (
     CalibrationDetectionsSavedMessage,
     CalibrationRecordingStateTopic,
@@ -70,6 +71,7 @@ def test_a_capture_tracks_only_the_board_in_every_frame() -> None:
     pipeline = make_pipeline(node=Mock(is_alive=True))
     before = pipeline.config
     pipeline.begin_calibration_capture(recording_info=RECORDING, config=SEVEN_BY_FIVE)
+    assert pipeline.settings == before, "a window opened now has to get the user's settings, not the board-only ones"
     camera, aggregator = pipeline.config.camera_node_config, pipeline.config.aggregator_config
     assert not camera.skeleton_tracking_enabled and camera.charuco_tracking_enabled and camera.charuco_every_frame
     assert camera.charuco_board == SEVEN_BY_FIVE.charuco_board
@@ -84,6 +86,31 @@ def test_a_capture_tracks_only_the_board_in_every_frame() -> None:
     message = published(pipeline, CalibrationRecordingStateTopic)[0]
     assert message.is_active and message.align_to_ground_plane and message.recording_info is RECORDING
     assert message.image_sizes == {'selected': (720, 1280)}
+
+
+async def test_the_calibration_view_tracks_only_the_board_before_and_after_a_recording() -> None:
+    pipeline = make_pipeline(node=Mock(is_alive=True))
+    chosen = pipeline.config
+    pipeline.update_config(chosen, board_only=True)
+    assert pipeline.settings == chosen and not pipeline.config.camera_node_config.skeleton_tracking_enabled
+    pipeline.begin_calibration_capture(recording_info=RECORDING, config=SEVEN_BY_FIVE)
+    await pipeline.finish_calibration_capture(recording_info=RECORDING, keep_detections=False)
+    assert pipeline.settings == chosen and not pipeline.config.camera_node_config.skeleton_tracking_enabled
+    assert pipeline.config.camera_node_config.charuco_board == chosen.camera_node_config.charuco_board
+    pipeline.update_config(chosen, board_only=False)
+    assert pipeline.config == chosen
+
+
+async def test_settings_changed_during_a_recording_apply_after_it_too() -> None:
+    pipeline = make_pipeline(node=Mock(is_alive=True))
+    pipeline.begin_calibration_capture(recording_info=RECORDING, config=SEVEN_BY_FIVE)
+    smoother = pipeline.settings.model_copy(deep=True)
+    smoother.aggregator_config.realtime_filter_config = RealtimeFilterConfig(gap_duration_s=0.6)
+    pipeline.update_config(smoother)
+    assert pipeline.config.camera_node_config.charuco_board == SEVEN_BY_FIVE.charuco_board
+    assert pipeline.config.aggregator_config.realtime_filter_config.gap_duration_s == 0.6
+    await pipeline.finish_calibration_capture(recording_info=RECORDING, keep_detections=False)
+    assert pipeline.config == smoother
 
 
 def test_auto_starts_from_the_board_of_the_live_view_and_the_measured_square() -> None:

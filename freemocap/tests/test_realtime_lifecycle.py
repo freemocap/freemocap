@@ -14,7 +14,7 @@ async def test_filter_adjustments_survive_a_calibration_recording():
     pipeline = make_pipeline(node=Mock(is_alive=True))
     recording = RecordingInfo(recording_directory='/tmp/recordings', recording_name='calibration')
     pipeline.begin_calibration_capture(recording_info=recording, config=PosthocCalibrationPipelineConfig())
-    adjusted = pipeline.config.model_copy(deep=True)
+    adjusted = pipeline.settings.model_copy(deep=True)
     requested = adjusted.aggregator_config.realtime_filter_config = RealtimeFilterConfig(gap_duration_s=0.5, segment_retention_s=0.5)
     pipeline.update_config(adjusted)
     await pipeline.finish_calibration_capture(recording_info=recording, timeout_s=0.1)

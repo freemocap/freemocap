@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 
+from freemocap.app.calibration_recording import CalibrationRecording
 from freemocap.app.freemocap_application import (
     FreemocapApplication, RealtimeStartupStopped,
 )
@@ -32,6 +33,7 @@ def application():
     app.camera_group_manager = SimpleNamespace(
         backend="python", create_or_update_camera_group=AsyncMock(return_value=object()),
     )
+    app.calibration_recording = CalibrationRecording(app)
     return app
 
 
@@ -59,7 +61,7 @@ async def test_saved_legacy_tensorrt_settings_reach_safe_provider_factory():
     app.camera_group_manager.create_or_update_camera_group.assert_not_awaited()
     app.realtime_pipeline_manager.create_pipeline.assert_not_called()
     app.realtime_pipeline_manager.update_pipeline_config.assert_called_once_with(
-        pipeline_id=existing.id, new_config=config,
+        pipeline_id=existing.id, new_config=config, board_only=False,
     )
 
 

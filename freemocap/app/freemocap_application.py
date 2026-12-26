@@ -136,6 +136,7 @@ class FreemocapApplication:
             camera_configs: CameraConfigs,
             pipeline_config: RealtimePipelineConfig,
             realtime_camera_ids: list[CameraIdString] | None = None,
+            board_only: bool = False,
     ) -> RealtimePipeline:
         if self.calibration_recording.state() is not None:
             raise RealtimeStartupConfigurationError("Stop the calibration recording before changing the processing settings.")
@@ -148,7 +149,7 @@ class FreemocapApplication:
             self._startup_pipeline_owned = False
             operation = asyncio.create_task(self._apply_realtime_pipeline(
                 camera_configs=camera_configs, pipeline_config=pipeline_config,
-                realtime_camera_ids=realtime_camera_ids,
+                realtime_camera_ids=realtime_camera_ids, board_only=board_only,
             ))
             self._realtime_startup_operation = operation
             try:
@@ -212,12 +213,12 @@ class FreemocapApplication:
 
     async def _apply_realtime_pipeline(
         self, *, camera_configs: CameraConfigs, pipeline_config: RealtimePipelineConfig,
-        realtime_camera_ids: list[CameraIdString] | None,
+        realtime_camera_ids: list[CameraIdString] | None, board_only: bool,
     ) -> RealtimePipeline:
         try:
             return await self._apply_realtime_pipeline_steps(
                 camera_configs=camera_configs, pipeline_config=pipeline_config,
-                realtime_camera_ids=realtime_camera_ids,
+                realtime_camera_ids=realtime_camera_ids, board_only=board_only,
             )
         except RealtimeStartupStopped:
             self.startup_status.stopped(
@@ -230,7 +231,7 @@ class FreemocapApplication:
 
     async def _apply_realtime_pipeline_steps(
         self, *, camera_configs: CameraConfigs, pipeline_config: RealtimePipelineConfig,
-        realtime_camera_ids: list[CameraIdString] | None,
+        realtime_camera_ids: list[CameraIdString] | None, board_only: bool,
     ) -> RealtimePipeline:
         for pipeline in list(self.realtime_pipeline_manager.pipelines.values()):
             self._check_startup_stop()
@@ -240,7 +241,7 @@ class FreemocapApplication:
                 continue
             self.startup_status.phase("updating_pipeline")
             await asyncio.to_thread(self.realtime_pipeline_manager.update_pipeline_config,
-                                    pipeline_id=pipeline.id, new_config=pipeline_config)
+                                    pipeline_id=pipeline.id, new_config=pipeline_config, board_only=board_only)
             self._check_startup_stop()
             self.startup_status.pipeline_created(pipeline.id)
             return pipeline
@@ -261,6 +262,7 @@ class FreemocapApplication:
                 camera_group=capture,
                 pipeline_config=pipeline_config,
                 realtime_camera_ids=realtime_camera_ids,
+                board_only=board_only,
             )
         except BaseException:
             await asyncio.to_thread(capture.close_transport)
@@ -328,6 +330,7 @@ class FreemocapApplication:
                     "camera_group_id": pipeline.camera_group_id,
                     "camera_ids": list(pipeline.camera_ids),
                     "alive": pipeline.alive,
+                    "board_only": pipeline.tracking.board_only,
                     "error": pipeline.failure,
                 }
                 for pipeline in self.realtime_pipeline_manager.pipelines.values()

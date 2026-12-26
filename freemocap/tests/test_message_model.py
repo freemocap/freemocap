@@ -5,6 +5,8 @@ import cbor2
 import pytest
 
 from freemocap.core.streaming.message_model import (
+    AppStateMessage,
+    AppStateSnapshot,
     ChannelBlock,
     ChannelKind,
     CoordinateConvention,
@@ -103,3 +105,12 @@ def test_a_frame_says_everything_about_the_calibration_being_recorded():
         "ground_plane": {"still_frames": 0, "longest_still_frames": 4, "needed_frames": 10, "applied": False},
     }
     assert "calibration_capture" not in cbor2.loads(encode_message(FrameMessage()))
+
+
+def test_a_pipeline_that_tracks_only_the_board_says_so() -> None:
+    state = {"realtime_pipelines": [
+        {"id": "a", "camera_group_id": "g", "camera_ids": ["0"], "alive": True, "board_only": True},
+        {"id": "b", "camera_group_id": "g", "camera_ids": ["1"], "alive": True},
+    ]}
+    wire = cbor2.loads(encode_message(AppStateMessage(state=AppStateSnapshot.from_state_dict(state))))
+    assert [pipeline["board_only"] for pipeline in wire["state"]["realtime_pipelines"]] == [True, False]

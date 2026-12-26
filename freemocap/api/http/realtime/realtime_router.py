@@ -63,7 +63,7 @@ def _running_pipeline() -> RealtimePipeline | None:
 def temporal_config_status() -> TemporalConfigStatus:
     pipeline = _running_pipeline()
     return TemporalConfigStatus(
-        requested=pipeline.config.aggregator_config.realtime_filter_config if pipeline else None,
+        requested=pipeline.settings.aggregator_config.realtime_filter_config if pipeline else None,
         applied=pipeline.applied_filter_config if pipeline else None,
     )
 
@@ -78,7 +78,7 @@ def update_temporal_config(config: RealtimeFilterConfig) -> TemporalConfigStatus
     pipeline = _running_pipeline()
     if pipeline is None:
         raise HTTPException(status_code=409, detail="No running realtime pipeline")
-    updated = pipeline.config.model_copy(deep=True)
+    updated = pipeline.settings.model_copy(deep=True)
     updated.aggregator_config.realtime_filter_config = config
     try:
         pipeline.update_config(updated)
@@ -89,11 +89,14 @@ def update_temporal_config(config: RealtimeFilterConfig) -> TemporalConfigStatus
 
 @realtime_router.get("/config", response_model_by_alias=False)
 def running_pipeline_config() -> RealtimePipelineConfig | None:
-    """Read the running configuration without applying client defaults."""
+    """Read the settings of the running pipeline without applying client defaults.
+
+    While calibrating, the pipeline tracks only the board. These are the settings it goes back to.
+    """
     pipelines = [pipeline for pipeline in get_freemocap_app().realtime_pipeline_manager.pipelines.values() if pipeline.alive]
     if len(pipelines) > 1:
         raise HTTPException(status_code=409, detail="Multiple running pipelines require an explicit pipeline selection")
-    return pipelines[0].config if pipelines else None
+    return pipelines[0].settings if pipelines else None
 
 
 class RealtimePipelineConnectRequest(BaseModel):
@@ -111,6 +114,11 @@ class RealtimePipelineConnectRequest(BaseModel):
         alias="realtimeConfig",
         examples=[RealtimePipelineConfig()],
     )
+    board_only: bool = Field(
+        default=False,
+        alias="boardOnly",
+        description="Track only the calibration board. realtimeConfig stays what GET /config reports and what runs again after.",
+    )
 
 class RealtimePipelineCreateResponse(BaseModel):
     resolved_config: RealtimePipelineConfig
@@ -123,7 +131,7 @@ class RealtimePipelineCreateResponse(BaseModel):
     @classmethod
     def from_pipeline(cls, pipeline: RealtimePipeline) -> "RealtimePipelineCreateResponse":
         return cls(
-            resolved_config=pipeline.config,
+            resolved_config=pipeline.settings,
             camera_group_id=pipeline.camera_group.id,
             pipeline_id=pipeline.id,
         )
@@ -169,7 +177,8 @@ async def pipeline_apply_endpoint(
 
         pipeline = await app.create_or_update_realtime_pipeline(pipeline_config=request.realtime_config,
                                                                                 camera_configs=camera_configs,
-                                                                                realtime_camera_ids=request.realtime_camera_ids,)
+                                                                                realtime_camera_ids=request.realtime_camera_ids,
+                                                                                board_only=request.board_only)
         response = RealtimePipelineCreateResponse.from_pipeline(pipeline=pipeline)
         logger.api("Applied realtime pipeline %s to camera group %s", response.pipeline_id, response.camera_group_id)
         return response

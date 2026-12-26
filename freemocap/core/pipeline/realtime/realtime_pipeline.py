@@ -15,7 +15,8 @@ import multiprocessing.synchronize
 import threading
 import time
 import uuid
-from dataclasses import dataclass, field
+from _thread import RLock as RLockType
+from dataclasses import dataclass, field, replace
 from skellytracker.core.tracker.tracker_presets import DlcTrackerMetadata, dlc_tracker_metadata
 from queue import Empty
 
@@ -30,6 +31,7 @@ from skellycam.core.types.type_overloads import CameraIdString, CameraGroupIdStr
 from freemocap.core.pipeline.inference_service import InferenceService
 from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC
 from freemocap.core.pipeline.realtime.camera_node import CameraNode
+from freemocap.core.pipeline.realtime.live_tracking import LiveTracking
 from freemocap.core.pipeline.realtime.realtime_aggregator_node import RealtimeAggregatorNode
 from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
 from freemocap.core.pipeline.realtime.realtime_skeleton_inference_node import (
@@ -92,14 +94,23 @@ class RealtimePipeline:
     started: bool = False
     tracker_metadata: DlcTrackerMetadata | None = None
     _latest_aggregation_output: AggregationNodeOutputMessage | None = None
-    # What to go back to when the calibration recording ends. None while there is none.
-    _pre_calibration_config: RealtimePipelineConfig | None = None
+    # `config` is what the workers run, derived from this. None as long as it is exactly the user's settings.
+    _tracking: LiveTracking | None = None
     _detections_saved_subscription: TopicSubscriptionQueue | None = None
     _board_recognized_subscription: TopicSubscriptionQueue | None = None
-    # Commands and the recognized board change the config from different threads.
-    _config_lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
+    # Commands and the recognized board change what is tracked from different threads.
+    _config_lock: RLockType = field(default_factory=threading.RLock, repr=False)
     _calibration_update_subscription: TopicSubscriptionQueue | None = None
     _calibration_update_task: asyncio.Task[LoadedCalibration] | None = None
+
+    @property
+    def tracking(self) -> LiveTracking:
+        return self._tracking or LiveTracking(settings=self.config)
+
+    @property
+    def settings(self) -> RealtimePipelineConfig:
+        """What the user chose. While calibrating, something else runs."""
+        return self.tracking.settings
 
     @property
     def calibration_update_pending(self) -> bool:
@@ -119,7 +130,7 @@ class RealtimePipeline:
     ) -> LoadedCalibration:
         if self.calibration_update_pending:
             raise ValueError("A calibration save is already in progress.")
-        if self._pre_calibration_config is not None:
+        if self.tracking.calibration is not None:
             raise ValueError("Finish calibration recording before saving a transform.")
         if not self.alive:
             raise ValueError("The realtime pipeline is no longer running.")
@@ -165,9 +176,11 @@ class RealtimePipeline:
                 raise ValueError(result.error)
             if result.calibration is None:
                 raise ValueError("The worker returned no saved calibration.")
-            config = self.config.model_copy(deep=True)
-            config.aggregator_config.reference_transform = None
-            self.config = config
+            with self._config_lock:
+                settings = self.settings.model_copy(deep=True)
+                settings.aggregator_config.reference_transform = None
+                self._tracking = replace(self.tracking, settings=settings)
+                self.config = self._tracking.config()
             return result.calibration
 
     @property
@@ -216,7 +229,10 @@ class RealtimePipeline:
             pipeline_config: RealtimePipelineConfig,
             inference_service: InferenceService,
             realtime_camera_ids: list[CameraIdString] | None = None,
+            board_only: bool = False,
     ) -> "RealtimePipeline":
+        tracking = LiveTracking(settings=pipeline_config, board_only=board_only)
+        pipeline_config = tracking.config()
         global_kill_flag = camera_group.ipc.global_kill_flag
         tracker_metadata = cls._tracker_metadata_for(pipeline_config)
 
@@ -319,6 +335,7 @@ class RealtimePipeline:
                 id=pipeline_id,
                 camera_group=camera_group,
                 config=pipeline_config,
+                _tracking=tracking,
                 camera_nodes=camera_nodes,
                 aggregation_node=aggregation_node,
                 skeleton_inference_node=skeleton_inference_node,
@@ -393,11 +410,16 @@ class RealtimePipeline:
         finally:
             self.camera_group.close_transport()
 
-    def update_config(self, new_config: RealtimePipelineConfig) -> None:
+    def update_config(self, new_config: RealtimePipelineConfig, *, board_only: bool | None = None) -> None:
+        """Change the user's settings. `board_only` goes on or off with them, or stays as it is."""
         with self._config_lock:
-            self._update_config(new_config)
+            self._track(self.tracking.with_settings(new_config, board_only=board_only))
 
-    def _update_config(self, new_config: RealtimePipelineConfig) -> None:
+    def _track(self, tracking: LiveTracking) -> None:
+        self._run_config(tracking.config())
+        self._tracking = tracking
+
+    def _run_config(self, new_config: RealtimePipelineConfig) -> None:
         """Keep inference subscribed while paused; create its worker before enabling it."""
         if self.calibration_update_pending:
             raise ValueError("Wait for the calibration save before changing pipeline settings.")
@@ -458,9 +480,11 @@ class RealtimePipeline:
         if self._detections_saved_subscription is None:
             self._detections_saved_subscription = self.pubsub.get_subscription(CalibrationDetectionsSavedTopic)
         with self._config_lock:
-            before = self._pre_calibration_config or self.config
-            self.update_config(self._calibration_capture_config(before=before, config=config))
-            self._pre_calibration_config = before
+            if config.board_mode is CharucoBoardMode.AUTO:
+                # The board that is tracked now is more likely the right one than the one entered last.
+                config = config.model_copy(update={"charuco_board": self.config.camera_node_config.charuco_board.model_copy(
+                    update={"square_length_mm": config.charuco_board.square_length_mm})})
+            self._track(replace(self.tracking, calibration=config, recognized_board=None))
         logger.info(f"RealtimePipeline [{self.id}]: tracking only the board while a calibration is recorded")
         self.pubsub.publish(CalibrationRecordingStateTopic, CalibrationRecordingStateMessage(
             recording_info=recording_info, is_active=True, align_to_ground_plane=config.use_groundplane,
@@ -468,32 +492,11 @@ class RealtimePipeline:
                          for camera_id, camera in self.camera_configs.items() if camera_id in self.camera_nodes},
         ))
 
-    @staticmethod
-    def _calibration_capture_config(
-        *, before: RealtimePipelineConfig, config: PosthocCalibrationPipelineConfig,
-    ) -> RealtimePipelineConfig:
-        camera, aggregator = before.camera_node_config, before.aggregator_config
-        board = config.charuco_board
-        if config.board_mode is CharucoBoardMode.AUTO:
-            # AUTO settles which layout it is. The size of a square is always the one that was measured and entered.
-            board = camera.charuco_board.model_copy(update={"square_length_mm": board.square_length_mm})
-        return before.model_copy(update={
-            "camera_node_config": camera.with_board(board, mode=config.board_mode).model_copy(update={
-                "skeleton_tracking_enabled": False, "charuco_tracking_enabled": True, "charuco_every_frame": True,
-            }),
-            "aggregator_config": aggregator.model_copy(update={
-                "reference_transform": None, "triangulation_enabled": True, "skeleton_fitting_enabled": True,
-                "center_of_mass_enabled": False,
-                # A camera that fits badly has to show in the error, not be dropped from the triangulation.
-                "triangulation_config": aggregator.triangulation_config.model_copy(update={"use_outlier_rejection": False}),
-            }),
-        })
-
     async def finish_calibration_capture(
         self, *, recording_info: RecordingInfo, keep_detections: bool = True, timeout_s: float = 10.0,
     ) -> CharucoBoardDefinition | None:
-        """Get the detections written and go back to the settings from before. Returns the board the cameras saw."""
-        if self._pre_calibration_config is None:
+        """Get the detections written and go back to what was tracked before. Returns the board the cameras saw."""
+        if self.tracking.calibration is None:
             return None
         self.pubsub.publish(CalibrationRecordingStateTopic, CalibrationRecordingStateMessage(
             recording_info=recording_info, is_active=False, keep_detections=keep_detections,
@@ -501,7 +504,7 @@ class RealtimePipeline:
         board = None
         if keep_detections:
             board = await self._wait_for_saved_detections(recording_info=recording_info, timeout_s=timeout_s)
-        await asyncio.to_thread(self._restore_config_from_before_calibration)
+        await asyncio.to_thread(self._end_calibration_capture)
         return board
 
     async def _wait_for_saved_detections(
@@ -521,25 +524,17 @@ class RealtimePipeline:
         )
         return None
 
-    def _restore_config_from_before_calibration(self) -> None:
+    def _end_calibration_capture(self) -> None:
         with self._config_lock:
-            restored = self._pre_calibration_config.model_copy(deep=True)
-            # The filter settings are the user's, also when they were adjusted during the recording.
-            restored.aggregator_config.realtime_filter_config = self.config.aggregator_config.realtime_filter_config
-            self.update_config(restored)
-            self._pre_calibration_config = None
+            self._track(replace(self.tracking, calibration=None))
 
     def use_recognized_board(self, board: CharucoBoardDefinition) -> None:
         """Switch from AUTO to the board a camera recognized, with the square size that was entered for it."""
         with self._config_lock:
-            camera = self.config.camera_node_config
-            if camera.charuco_board_mode is not CharucoBoardMode.AUTO:
+            if self.config.camera_node_config.charuco_board_mode is not CharucoBoardMode.AUTO:
                 return
-            board = board.model_copy(update={"square_length_mm": camera.charuco_board.square_length_mm})
             logger.info(f"RealtimePipeline [{self.id}]: the board is {board.squares_x}x{board.squares_y}")
-            self.update_config(self.config.model_copy(update={
-                "camera_node_config": camera.with_board(board, mode=CharucoBoardMode.EXPLICIT),
-            }))
+            self._track(replace(self.tracking, recognized_board=board))
 
     def _follow_board_recognition(self) -> None:
         while self.started:

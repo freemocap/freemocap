@@ -7,7 +7,7 @@ in pixels: the board usually lies still at the very start, before any camera has
 import numpy as np
 from numpy.typing import NDArray
 
-from freemocap.core.tasks.calibration.live_capture.live_calibration import MIN_CORNERS
+from freemocap.core.tasks.calibration.shared.shared_views import MIN_CORNERS
 from freemocap.core.tasks.calibration.shared.groundplane_math import MIN_STILL_FRAMES, STILL_MM_PER_FRAME
 
 

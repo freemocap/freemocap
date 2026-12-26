@@ -127,6 +127,18 @@ def test_reported_error_is_the_error_of_every_corner(
     assert [camera.p90_px for camera in saved] == pytest.approx(np.nanpercentile(errors, 90, axis=1), abs=1e-3)
 
 
+def test_shared_views_are_saved_for_each_camera_and_each_pair(recording, solved_with_still_board,
+                                                             frames_ending_with_a_still_board) -> None:
+    sees_board = np.isfinite(corner_pixels(frames_ending_with_a_still_board)[..., 0]).any(axis=2)
+    per_camera = (sees_board & (sees_board.sum(axis=0) >= 2)).sum(axis=1)
+    ids = list(recording[1])
+    assert {views.camera_id: views.frames for views in solved_with_still_board.camera_shared_views} == dict(
+        zip(ids, per_camera.tolist(), strict=True))
+    assert {views.camera_ids: views.frames for views in solved_with_still_board.camera_pair_shared_views} == {
+        (ids[a], ids[b]): int((sees_board[a] & sees_board[b]).sum()) for a, b in ((0, 1), (0, 2), (1, 2))
+    }
+
+
 def test_observation_counts_are_corners_not_frames(recording, tmp_path, monkeypatch) -> None:
     frames, metadata = recording
     draws, draw = [], bundle_adjust.resample_points

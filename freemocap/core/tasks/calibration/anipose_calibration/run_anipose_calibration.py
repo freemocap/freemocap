@@ -5,6 +5,7 @@ Accepts the shared CharucoBoardDefinition and returns a CalibrationResult.
 
 import logging
 import time
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -24,14 +25,27 @@ from freemocap.core.tasks.calibration.anipose_calibration.helpers.bundle_adjust 
 from freemocap.core.tasks.calibration.shared.camera_intrinsics import CameraIntrinsics
 from freemocap.core.tasks.calibration.shared.camera_extrinsics import CameraExtrinsics
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
-from freemocap.core.tasks.calibration.shared.calibration_metadata import CameraReprojectionError
+from freemocap.core.tasks.calibration.shared.calibration_metadata import (
+    CameraPairSharedViews,
+    CameraReprojectionError,
+    CameraSharedViews,
+)
 from freemocap.core.tasks.calibration.shared.calibration_result import CalibrationResult
 from freemocap.core.tasks.calibration.shared.calibration_transform import CalibrationTransform
 from freemocap.core.tasks.calibration.charuco_board.charuco_observation_aggregator import CharucoObservationAggregator
 from freemocap.core.tasks.calibration.shared.groundplane_alignment import GroundPlaneResult
+from freemocap.core.tasks.calibration.shared.shared_views import MIN_CORNERS, count_shared_views
 from freemocap.core.tracking.observation_buffer import ObservationBuffer
+from freemocap.core.tracking.tracker_factory import CHARUCO_STAGE_NAME
 
 logger = logging.getLogger(__name__)
+
+
+def _sees_board(observation: Observation, board: CharucoBoardDefinition) -> bool:
+    stage = observation.stages.get(CHARUCO_STAGE_NAME)
+    if stage is None or stage.keypoints is None:
+        return False
+    return int(np.count_nonzero(stage.keypoints.visibility[:board.n_corners] > 0)) >= MIN_CORNERS
 
 
 def run_anipose_calibration(
@@ -92,6 +106,9 @@ def run_anipose_calibration(
         CameraReprojectionError.from_corner_errors(camera_id=camera.id, errors_px=errors)
         for camera, errors in zip(cameras, solved.corner_errors_px)
     ]
+    shared_views, pair_views = count_shared_views(np.array([
+        [_sees_board(frame[camera.id], board) for camera in cameras] for frame in charuco_observations_by_frame
+    ]))
 
     if pin_camera_0_to_origin:
         cameras = pin_camera_zero_to_origin(cameras)
@@ -125,6 +142,13 @@ def run_anipose_calibration(
         board=board,
         reprojection_error_px=error,
         camera_reprojection_errors=camera_errors,
+        camera_shared_views=[
+            CameraSharedViews(camera_id=camera.id, frames=int(frames)) for camera, frames in zip(cameras, shared_views)
+        ],
+        camera_pair_shared_views=[
+            CameraPairSharedViews(camera_ids=(cameras[a].id, cameras[b].id), frames=int(pair_views[a, b]))
+            for a, b in combinations(range(len(cameras)), 2)
+        ],
         initial_cost=0.0,
         final_cost=error,
         n_iterations=0,

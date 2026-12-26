@@ -19,9 +19,8 @@ from freemocap.core.tasks.calibration.shared.groundplane_math import (
     fit_board_pose_kabsch,
     orient_up_toward_cameras,
 )
+from freemocap.core.tasks.calibration.shared.shared_views import MIN_CORNERS, count_shared_views
 
-# A camera sees the board when it finds this many corners: what cv2.solvePnP and the finished calibration need.
-MIN_CORNERS = 6
 # A frame is kept when the board is this far, in parts of the image diagonal, from where it was in every kept frame.
 MIN_MOVE = 0.02
 MAX_KEPT_PER_PAIR = 100
@@ -114,9 +113,9 @@ class LiveCalibration:
         self._board = board_corners_mm
         self._image_sizes = tuple(image_sizes)
         self._diagonal = np.array([np.hypot(width, height) for width, height in image_sizes])
-        self.shared_views = np.zeros(cameras, dtype=int)
+        self.shared_views = np.zeros(cameras, dtype=np.int64)
         """Frames in which this camera and at least one other saw the board."""
-        self.pair_views = np.zeros((cameras, cameras), dtype=int)
+        self.pair_views = np.zeros((cameras, cameras), dtype=np.int64)
         """Frames in which both cameras saw the board."""
         self.lenses: list[CameraIntrinsics | None] = [None] * cameras
         self.world_to_camera = np.full((cameras, 4, 4), np.nan)
@@ -137,12 +136,11 @@ class LiveCalibration:
         sees = np.isfinite(corners_px[..., 0]).sum(axis=1) >= MIN_CORNERS
         if np.count_nonzero(sees) < 2:
             return False
-        together = np.logical_and.outer(sees, sees)
-        np.fill_diagonal(together, False)
-        self.shared_views += sees
+        per_camera, together = count_shared_views(sees[None])
+        self.shared_views += per_camera
         self.pair_views += together
         new_view = np.array([bool(sees[c]) and self._is_new_view(c, corners_px[c]) for c in range(len(sees))])
-        needed = together & np.logical_or.outer(new_view, new_view) & (self._kept_pair_views < MAX_KEPT_PER_PAIR)
+        needed = (together > 0) & np.logical_or.outer(new_view, new_view) & (self._kept_pair_views < MAX_KEPT_PER_PAIR)
         if not needed.any():
             return False
         if self.kept_frames == len(self._corners):

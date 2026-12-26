@@ -24,12 +24,13 @@ from freemocap.core.tasks.calibration.live_capture.capture_status import (
 )
 from freemocap.core.tasks.calibration.live_capture.corner_trace import CornerTrace
 from freemocap.core.tasks.calibration.live_capture.detection_log import DetectionLog
-from freemocap.core.tasks.calibration.live_capture.live_calibration import MIN_CORNERS, LensResult, LiveCalibration
+from freemocap.core.tasks.calibration.live_capture.live_calibration import LensResult, LiveCalibration
 from freemocap.core.tasks.calibration.live_capture.pose_arrays import invert_poses
 from freemocap.core.tasks.calibration.live_capture.still_board import StillBoard
 from freemocap.core.tasks.calibration.shared.camera_extrinsics import CameraExtrinsics
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
 from freemocap.core.tasks.calibration.shared.groundplane_math import MIN_STILL_FRAMES
+from freemocap.core.tasks.calibration.shared.shared_views import MIN_CORNERS
 from freemocap.core.tracking.tracker_factory import CHARUCO_STAGE_NAME
 
 logger = logging.getLogger(__name__)

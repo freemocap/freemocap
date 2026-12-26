@@ -31,6 +31,21 @@ class CameraReprojectionError(BaseModel):
                    median_px=float(np.median(seen)), p90_px=float(np.percentile(seen, 90)))
 
 
+class CameraSharedViews(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    camera_id: str
+    frames: int
+    """In which another camera saw the board too."""
+
+
+class CameraPairSharedViews(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    camera_ids: tuple[str, str]
+    frames: int
+
+
 class CalibrationMetadata(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
@@ -40,6 +55,9 @@ class CalibrationMetadata(BaseModel):
     reprojection_error_px: float
     # Empty in files saved before the error was measured per camera.
     camera_reprojection_errors: list[CameraReprojectionError] = Field(default_factory=list)
+    # Empty in files saved before shared views were counted.
+    camera_shared_views: list[CameraSharedViews] = Field(default_factory=list)
+    camera_pair_shared_views: list[CameraPairSharedViews] = Field(default_factory=list)
     initial_cost: float
     final_cost: float
     n_iterations: int

@@ -143,6 +143,8 @@ class LiveCalibration:
         per_camera, together = count_shared_views(sees[None])
         self.shared_views += per_camera
         self.pair_views += together
+        sees &= self._spreads_both_ways(corners_px)
+        together = np.where(np.logical_and.outer(sees, sees), together, 0)
         new_view = np.array([bool(sees[c]) and self._is_new_view(c, corners_px[c]) for c in range(len(sees))])
         needed = (together > 0) & np.logical_or.outer(new_view, new_view) & (self._kept_pair_views < MAX_KEPT_PER_PAIR)
         if not needed.any():
@@ -251,6 +253,14 @@ class LiveCalibration:
         both = np.isfinite(poses[:, camera, 0, 0]) & np.isfinite(poses[:, other, 0, 0])
         world_to_camera = poses[both, camera] @ invert_poses(poses[both, other]) @ self.world_to_camera[other]
         return invert_poses(world_to_camera)[:, :3, 3]
+
+    def _spreads_both_ways(self, corners_px: NDArray[np.float64]) -> NDArray[np.bool_]:
+        """Which cameras see more than one line of corners. One line fits any lens, and OpenCV then keeps its first guess."""
+        seen = np.isfinite(corners_px[..., 0]).astype(np.float64)
+        middle = seen @ self._board[:, :2] / np.maximum(seen.sum(axis=1), 1)[:, None]
+        x, y = np.moveaxis(self._board[None, :, :2] - middle[:, None], 2, 0)
+        xx, yy, xy = ((seen * product).sum(axis=1) for product in (x * x, y * y, x * y))
+        return xx * yy - xy * xy > 1e-6 * (xx + yy) ** 2
 
     def _is_new_view(self, camera: int, corners_px: NDArray[np.float64]) -> bool:
         earlier = self._corners[:self.kept_frames][self._new_view[:self.kept_frames, camera], camera]

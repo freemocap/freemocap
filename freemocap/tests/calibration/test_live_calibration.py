@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from scipy.spatial.transform import Rotation
 
 from freemocap.core.tasks.calibration.live_capture.live_calibration import MAX_KEPT_PER_PAIR, LiveCalibration
 from freemocap.core.tasks.calibration.live_capture.pose_arrays import average_poses, invert_poses
@@ -112,6 +113,34 @@ def test_every_kept_view_gives_one_position_estimate_near_the_camera() -> None:
     estimates = live.position_estimates(0)
     assert len(estimates) > 10
     assert np.median(np.linalg.norm(estimates - positions(live.world_to_camera)[0], axis=1)) < 100
+
+
+@pytest.mark.parametrize("degrees", [90, 170, 179, 180])
+def test_poses_of_cameras_that_face_each_other_have_an_average_too(degrees: float) -> None:
+    rng = np.random.default_rng(0)
+    axis = np.array([0.1, 0.99, 0.1])
+    truth = Rotation.from_rotvec(np.radians(degrees) * axis / np.linalg.norm(axis))
+    for _ in range(20):
+        poses = np.tile(np.eye(4), (40, 1, 1))
+        poses[:, :3, :3] = (truth * Rotation.from_rotvec(rng.normal(0, np.radians(1), (40, 3)))).as_matrix()
+        poses[:4, :3, :3] = Rotation.random(4, random_state=1).as_matrix()
+        poses[:, :3, 3] = np.array([0, 1500, 4000]) + rng.normal(0, 10, (40, 3))
+        average = average_poses(poses)
+        assert np.degrees((Rotation.from_matrix(average[:3, :3]) * truth.inv()).magnitude()) < 1.5
+        assert np.linalg.norm(average[:3, 3] - [0, 1500, 4000]) < 10
+
+
+def test_one_row_of_corners_does_not_spoil_the_lens() -> None:
+    recording = simulated_recording(cameras=3)
+    clean = play(recording)
+    # The board enters the image row by row. All corners in one line fit any lens, and OpenCV then keeps its first guess.
+    row = np.arange(BOARD.n_corners) // (BOARD.squares_x - 1)
+    seen = np.flatnonzero(np.isfinite(recording.corners_px[0]).all(axis=(1, 2)))
+    for frame in seen[5::5]:
+        recording.corners_px[0, frame, row != 2] = np.nan
+    live = play(recording)
+    assert live.shared_views.tolist() == clean.shared_views.tolist()
+    assert live.lenses[0].fx == pytest.approx(FOCAL_LENGTH_PX, rel=0.05)
 
 
 def test_averaging_poses_matches_the_average_of_the_final_solve() -> None:

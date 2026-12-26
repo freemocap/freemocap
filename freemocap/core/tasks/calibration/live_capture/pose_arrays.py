@@ -18,12 +18,18 @@ def invert_poses(poses: NDArray[np.float64]) -> NDArray[np.float64]:
 
 
 def average_poses(poses: NDArray[np.float64]) -> NDArray[np.float64]:
-    """The (4, 4) average of (N, 4, 4) poses without their outliers: transform_math.robust_average_transforms on an array."""
-    turns, shifts = Rotation.from_matrix(poses[:, :3, :3]).as_rotvec(), poses[:, :3, 3]
+    """The (4, 4) average of (N, 4, 4) poses without their outliers: transform_math.robust_average_transforms on an array.
+
+    Turns are averaged as differences from the one in the middle of all. Whole turns of nearly 180 degrees, as between
+    cameras that face each other, jump between two opposite vectors.
+    """
+    flat = poses[:, :3, :3].reshape(len(poses), 9)
+    middle = poses[np.median(flat @ flat.T, axis=1).argmax(), :3, :3]
+    turns, shifts = Rotation.from_matrix(middle.T @ poses[:, :3, :3]).as_rotvec(), poses[:, :3, 3]
 
     def mean_of(kept: NDArray[np.bool_]) -> NDArray[np.float64]:
         mean = np.eye(4)
-        mean[:3, :3] = cv2.Rodrigues(turns[kept].mean(axis=0))[0]
+        mean[:3, :3] = middle @ cv2.Rodrigues(turns[kept].mean(axis=0))[0]
         mean[:3, 3] = shifts[kept].mean(axis=0)
         return mean
 

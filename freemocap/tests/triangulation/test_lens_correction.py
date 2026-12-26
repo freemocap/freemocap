@@ -4,7 +4,9 @@ import cv2
 import numpy as np
 import pytest
 
-from freemocap.core.tasks.calibration.anipose_calibration.helpers.bundle_adjust import average_error, corner_errors
+from freemocap.core.tasks.calibration.anipose_calibration.helpers import bundle_adjust
+from freemocap.core.tasks.calibration.anipose_calibration.helpers.bundle_adjust import corner_errors
+from freemocap.core.tasks.calibration.anipose_calibration.helpers.freemocap_anipose import BoardObservations
 from freemocap.core.tasks.calibration.camera_matching.matching_fitness import evaluate_geometry_fitness
 from freemocap.core.tasks.calibration.camera_matching.matching_models import (
     CameraMatchingConfig,
@@ -67,7 +69,7 @@ def test_a_lens_that_folds_and_grows_again_ends_at_the_fold() -> None:
 
 def test_a_point_near_the_image_edge_is_placed_exactly() -> None:
     cameras = rig()
-    # 41 to 46 degrees off the axis of the left camera, 580 to 624 px from its image centre.
+    # 41 to 46 degrees off the axis of the left camera, 594 to 624 px from its image centre.
     points = np.array([[1500.0 * np.tan(np.radians(angle)) - 500.0, 20.0, 1500.0] for angle in (41.0, 43.0, 45.0, 46.0)])
     placed = Triangulator(cameras=cameras).triangulate(data2d=Triangulator(cameras=cameras).project(points), config=PLAIN_DLT)
     np.testing.assert_allclose(placed.points_3d, points, atol=1e-6)
@@ -78,7 +80,7 @@ def test_a_pixel_past_the_reach_counts_as_not_seen(config: TriangulationConfig) 
     cameras = rig()
     point = np.array([[100.0, 50.0, 2000.0]])
     pixels = Triangulator(cameras=cameras).project(point)
-    pixels[0, 0] = 4.0, 4.0  # 726 px from the centre of the left image
+    pixels[0, 0] = 4.0, 4.0  # 729 px from the centre of the left image
     placed = Triangulator(cameras=cameras).triangulate(data2d=pixels, config=config)
     np.testing.assert_allclose(placed.points_3d, point, atol=1e-6)
     assert np.isnan(placed.reprojection_error[0, 0]) and (placed.reprojection_error[1:, 0] < 1e-6).all()
@@ -105,5 +107,36 @@ def test_a_corner_past_the_reach_still_counts_in_the_calibration_error() -> None
     errors = corner_errors(cameras, pixels)
     assert errors[0, 0] == pytest.approx(13.6, abs=0.1)
     assert (errors[:, 1] < 1e-6).all()
-    # The solver compares this number with its stopping limit, and nan would never stop it.
-    assert average_error(cameras, pixels, median=True) < 1e-6
+
+
+def test_a_corner_past_the_reach_that_other_cameras_place_counts_its_whole_distance() -> None:
+    cameras = rig()
+    pixels = Triangulator(cameras=cameras).project(np.array([[0.0, 0.0, 2000.0]]))
+    right_place = pixels[0, 0].copy()
+    pixels[0, 0] = 640.0 + 639.0, 360.0
+    assert corner_errors(cameras, pixels)[0, 0] == pytest.approx(np.linalg.norm(pixels[0, 0] - right_place), abs=1e-6)
+
+
+def test_the_solver_does_not_stop_on_the_corners_it_can_place(monkeypatch: pytest.MonkeyPatch) -> None:
+    cameras = rig()
+    rng = np.random.default_rng(1)
+    pixels = Triangulator(cameras=cameras).project(rng.uniform([-300.0, -200.0, 1800.0], [300.0, 200.0, 2200.0], (100, 3)))
+    pixels[:2, :60] = 4.0, 4.0  # 60 of 100 corners cannot be placed; the other 40 fit exactly
+    observations = BoardObservations(
+        object_points=np.zeros((100, 3)), corner_ids=np.arange(100, dtype=np.int32),
+        rotation_vectors=np.zeros((3, 100, 3)), translation_vectors=np.zeros((3, 100, 3)),
+    )
+    solves = []
+    monkeypatch.setattr(bundle_adjust, "bundle_adjust", lambda *args, **kwargs: solves.append(args))
+    bundle_adjust.iterative_bundle_adjustment(cameras, pixels, observations, error_threshold=1.0)
+    assert len(solves) > 1
+
+
+@pytest.mark.parametrize("missing", [0, 1], ids=["no x", "no y"])
+def test_half_a_pixel_is_no_pixel(missing: int) -> None:
+    cameras = rig()
+    points = np.array([[100.0, 50.0, 2000.0], [0.0, 0.0, 2000.0]])
+    pixels = Triangulator(cameras=cameras).project(points)
+    pixels[0, 0, missing] = np.nan
+    placed = Triangulator(cameras=cameras).triangulate(data2d=pixels, config=PLAIN_DLT)
+    np.testing.assert_allclose(placed.points_3d, points, atol=1e-6)

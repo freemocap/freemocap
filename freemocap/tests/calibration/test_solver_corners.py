@@ -79,6 +79,16 @@ def test_a_camera_that_never_sees_the_same_corner_as_another_is_named() -> None:
     assert "'left'" not in str(raised.value) and "'middle'" not in str(raised.value)
 
 
+def test_a_camera_no_corner_can_be_placed_for_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    cameras = rig()
+    pixels = corner_pixels(cameras)
+    nothing_placed = np.array([[1.0, 2.0], [1.0, 2.0], [np.nan, np.nan]])
+    monkeypatch.setattr(bundle_adjust, "corner_errors", lambda *_: nothing_placed)
+    with pytest.raises(ValueError, match="end of their lens") as raised:
+        bundle_adjust.calibrate_cameras_from_rows(cameras=cameras, all_rows=solver_rows(pixels), board=BOARD)
+    assert "'right'" in str(raised.value) and "'left'" not in str(raised.value)
+
+
 def test_one_tilted_camera_shows_in_the_error_over_all_cameras() -> None:
     pixels = corner_pixels(rig()).reshape(3, -1, 2)
     assert np.nanmedian(bundle_adjust.corner_errors(rig(), pixels)) < 1e-6

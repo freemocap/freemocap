@@ -88,7 +88,7 @@ class CameraIntrinsics(BaseModel, TomlMixin):
         angle = 1.5 * np.sqrt(3.0 * abs(self.k1)) * np.linalg.norm(seen, axis=1, keepdims=True)
         with np.errstate(invalid="ignore", divide="ignore"):
             third = np.sin(np.arcsin(angle) / 3.0) if self.k1 < 0 else np.sinh(np.arcsinh(angle) / 3.0)
-            return seen * np.where(angle > 0, 3.0 * third / angle, 1.0)
+            return seen * np.where(angle == 0, 1.0, 3.0 * third / angle)
 
     def _solve_directions(self, seen: NDArray[np.float64]) -> NDArray[np.float64]:
         """Newton's method on the full distortion model, for lenses with more than k1."""

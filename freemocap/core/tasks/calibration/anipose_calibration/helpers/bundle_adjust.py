@@ -52,7 +52,8 @@ class SolvedCalibration:
     An observation is one corner detected by one camera.
     """
 
-    corner_errors_px: NDArray[np.float64]  # (cameras, corners two or more cameras saw); NaN where a camera did not see it
+    # (cameras, corners two or more cameras saw); NaN where a camera did not see it, or too few others could place it.
+    corner_errors_px: NDArray[np.float64]
     observations_used: int                 # in the final solve
     observations_rejected: int             # drawn for the final solve, then dropped as outliers
 
@@ -142,6 +143,11 @@ def reprojection_error(
     return errors
 
 
+def _median_error(errors: NDArray[np.float64]) -> float:
+    """A corner that cannot be placed counts as the worst. Leaving it out would stop the solver on the easy ones."""
+    return float(np.median(np.where(np.isnan(errors), np.inf, errors)))
+
+
 def average_error(
         cameras: list[CameraModel],
         points_2d: NDArray[np.float64],
@@ -149,7 +155,7 @@ def average_error(
 ) -> float:
     points_3d = triangulate(cameras, points_2d)
     errors = reprojection_error(cameras, points_3d, points_2d, mean=True)
-    return float(np.nanmedian(errors)) if median else float(np.nanmean(errors))
+    return _median_error(errors) if median else float(np.nanmean(errors))
 
 
 def corner_errors(
@@ -158,15 +164,17 @@ def corner_errors(
 ) -> NDArray[np.float64]:
     """(cameras, points) distance in px from each detected corner to the one triangulated from every camera that saw it."""
     from freemocap.core.tasks.triangulation.helpers.triangulation_config import TriangulationConfig
+    triangulator = _make_triangulator(cameras)
     # Outlier rejection would set a disagreeing camera aside, and the median over all cameras would look fine.
-    errors = _make_triangulator(cameras).triangulate(
-        data2d=points_2d, config=TriangulationConfig(use_outlier_rejection=False),
-    ).reprojection_error
-    # A corner past the reach of its camera's lens is not triangulated. It still counts, by how far outside it lies.
+    placed = triangulator.triangulate(data2d=points_2d, config=TriangulationConfig(use_outlier_rejection=False))
+    errors = np.linalg.norm(points_2d - triangulator.project(placed.points_3d), axis=2)
+    # A corner past the reach of its camera's lens does not help to place itself. If the others cannot place it either,
+    # it still counts, by the least it can be off: how far outside the reach it lies.
     for camera, pixels, camera_errors in zip(cameras, points_2d, errors):
         lens = camera.intrinsics
         outside = np.linalg.norm(pixels - np.array([lens.cx, lens.cy]), axis=1) - lens.reach_px
-        camera_errors[outside > 0] = outside[outside > 0]
+        unplaced = np.isnan(camera_errors) & (outside > 0)
+        camera_errors[unplaced] = outside[unplaced]
     return errors
 
 
@@ -228,7 +236,7 @@ def iterative_bundle_adjustment(
             points_2d[:, good], board_observations_good, num_samples=num_samples_per_iteration
         )
 
-        error = float(np.nanmedian(errors_norm))
+        error = _median_error(errors_norm)
 
         if error < error_threshold:
             break
@@ -608,6 +616,12 @@ def calibrate_cameras_from_rows(
     logger.info("Starting iterative bundle adjustment...")
     used, rejected = iterative_bundle_adjustment(cameras, image_points, board_observations, error_threshold=1.0)
     errors = corner_errors(cameras, image_points)
+    unplaced = [camera.id for camera, camera_errors in zip(cameras, errors) if not np.isfinite(camera_errors).any()]
+    if unplaced:
+        raise ValueError(
+            f"The other cameras saw the corners they share with {', '.join(map(repr, unplaced))} only past the end of "
+            "their lens model, so none could be placed. Hold the board nearer the middle of their images."
+        )
     logger.info(f"Calibration complete — median error over every corner: {np.nanmedian(errors):.4f} px")
 
     return SolvedCalibration(corner_errors_px=errors, observations_used=used, observations_rejected=rejected)

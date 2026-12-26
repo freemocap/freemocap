@@ -94,7 +94,8 @@ The 3D view itself is never replaced. The first line that applies counts:
 - The error is what live tracking measures, and it stays while the cameras are paused. Without that, it is the calibration's
   own, "when calibrated".
 - Cameras go by the index and the color they have now. One that is gone keeps its old index, or shows as – without a color
-  if another camera has that index now.
+  if another camera has that index now. Which cameras are in a calibration goes by their IDs or, if it knows none of them,
+  by their index: that is how the server matches them.
 - Hovering "Bumped or moved?" gives the nudge: "1.2° right and 0.6° down, seen from behind the camera", and the error
   after it. A click keeps it open, and it follows the camera about once a second.
 - One button is filled at a time: Connect Cameras, Calibrate Capture Volume, Start Recording. None is ever blocked. A
@@ -153,7 +154,7 @@ In the browser, with 1.4° right and 0.5° up put into the calibration of the mi
 right and 0.6 to 0.7° down. A camera whose images come a whole frame late raises no alarm.
 
 It takes 17 ms for three cameras, 31 for five, 54 for eight, once a second; while the error is high 29, 55 and 93. With three
-cameras 29.8 of 30 fps reach the client, with and without it.
+cameras 29.4 to 29.8 of 30 fps reach the client, with and without it.
 
 ## Messages
 

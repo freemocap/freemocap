@@ -1,0 +1,173 @@
+"""A calibration recording from its first video frame to the job that calibrates it, whoever stops it."""
+
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import cbor2
+import pytest
+from skellycam.core.camera_group.camera_errors import CameraStateConflict
+from skellycam.core.recorders.videos.recording_info import RecordingInfo
+from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
+
+from freemocap.app.calibration_recording import CalibrationRecording
+from freemocap.app.freemocap_application import FreemocapApplication, RealtimeStartupConfigurationError
+from freemocap.core.pipeline.realtime.realtime_pipeline import RealtimePipeline
+from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
+from freemocap.core.streaming.message_model import AppStateMessage, encode_message
+from freemocap.core.tasks.calibration.calibration_task_config import PosthocCalibrationPipelineConfig
+from freemocap.core.tracking.board_selection import CharucoBoardMode
+
+AUTO = PosthocCalibrationPipelineConfig(
+    charuco_board=CharucoBoardDefinition(squares_x=5, squares_y=3, square_length_mm=61.5))
+FOUND = CharucoBoardDefinition(squares_x=7, squares_y=5, square_length_mm=58.0)
+
+
+class FakeServer:
+    """The parts of the application a calibration recording uses, writing down the order they are used in."""
+
+    def __init__(self, recording_info: RecordingInfo) -> None:
+        self.calls: list[str] = []
+        self.group = SimpleNamespace(recording_in_progress=False)
+        self.camera_group_manager = SimpleNamespace(camera_groups={"group": self.group})
+        self.live = Mock(spec=RealtimePipeline, alive=True, id="live")
+        self.live.begin_calibration_capture.side_effect = lambda **_: self.calls.append("board only")
+        self.live.finish_calibration_capture = AsyncMock(side_effect=self._finish)
+        self.realtime_pipeline_manager = SimpleNamespace(pipelines={"live": self.live, "dead": Mock(spec=RealtimePipeline, alive=False)})
+        self.start_recording_all = AsyncMock(side_effect=self._start)
+        self.stop_recording_all = AsyncMock(side_effect=self._stop)
+        self.create_posthoc_calibration_pipeline = AsyncMock(side_effect=self._job)
+        self.should_continue = True
+        self.recording_info = recording_info
+        self.calibration_recording = CalibrationRecording(self)
+        self.state_while_starting_the_job = None
+
+    async def _start(self, **_: object) -> None:
+        self.calls.append("record")
+        self.group.recording_in_progress = True
+
+    async def _stop(self) -> RecordingInfo:
+        if not self.group.recording_in_progress:
+            raise CameraStateConflict("No recording is running")
+        self.calls.append("stop")
+        self.group.recording_in_progress = False
+        return self.recording_info
+
+    async def _finish(self, *, keep_detections: bool, **_: object) -> CharucoBoardDefinition | None:
+        self.calls.append("save detections" if keep_detections else "drop detections")
+        return FOUND
+
+    async def _job(self, **_: object) -> SimpleNamespace:
+        self.calls.append("calibrate")
+        self.state_while_starting_the_job = self.calibration_recording.state()
+        return SimpleNamespace(id="job")
+
+
+@pytest.fixture
+def server(tmp_path: Path) -> FakeServer:
+    return FakeServer(RecordingInfo(recording_directory=str(tmp_path), recording_name="calibration"))
+
+
+async def test_the_live_view_joins_before_the_first_frame_is_recorded(server: FakeServer) -> None:
+    await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    assert server.calls == ["board only", "record"]
+    server.live.begin_calibration_capture.assert_called_once_with(recording_info=server.recording_info, config=AUTO)
+    server.realtime_pipeline_manager.pipelines["dead"].begin_calibration_capture.assert_not_called()
+    state = server.calibration_recording.state()
+    assert state["kind"] == "calibration" and state["recording_name"] == "calibration"
+    assert Path(state["recording_path"]) == Path(server.recording_info.recording_directory) / "calibration"
+    message = AppStateMessage.from_state_dict(server_pid=1, state={"camera_groups": {}, "capture": state})
+    assert cbor2.loads(encode_message(message))["state"]["capture"] == state
+
+
+async def test_nothing_is_said_about_a_capture_when_there_is_none(server: FakeServer) -> None:
+    assert server.calibration_recording.state() is None
+    message = AppStateMessage.from_state_dict(server_pid=1, state={"camera_groups": {}, "capture": None})
+    assert "capture" not in cbor2.loads(encode_message(message))["state"]
+
+
+async def test_stopping_calibrates_with_the_board_that_was_seen(server: FakeServer) -> None:
+    await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    stopped = await server.calibration_recording.stop(config=AUTO)
+    assert server.calls[2:] == ["stop", "save detections", "calibrate"]
+    assert (stopped.recording_info, stopped.job_id) == (server.recording_info, "job")
+    used = server.create_posthoc_calibration_pipeline.await_args.kwargs["calibration_config"]
+    assert used.board_mode == "explicit"
+    assert (used.charuco_board.squares_x, used.charuco_board.square_length_mm) == (7, 61.5)
+    # No moment in between where the client would believe nothing is going on.
+    assert server.state_while_starting_the_job is not None
+    assert server.calibration_recording.state() is None
+
+
+async def test_a_board_that_was_chosen_is_not_replaced(server: FakeServer) -> None:
+    chosen = AUTO.model_copy(update={"board_mode": CharucoBoardMode.EXPLICIT})
+    await server.calibration_recording.start(recording_info=server.recording_info, config=chosen)
+    await server.calibration_recording.stop(config=chosen)
+    assert server.create_posthoc_calibration_pipeline.await_args.kwargs["calibration_config"] == chosen
+
+
+async def test_a_recording_that_cannot_start_leaves_the_live_view_as_it_was(server: FakeServer) -> None:
+    server.start_recording_all.side_effect = CameraStateConflict("No open cameras to record")
+    with pytest.raises(CameraStateConflict):
+        await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    assert server.calls == ["board only", "drop detections"]
+    assert server.calibration_recording.state() is None
+
+
+async def test_a_second_start_does_not_touch_the_running_recording(server: FakeServer) -> None:
+    await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    with pytest.raises(CameraStateConflict, match="already"):
+        await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    server.live.begin_calibration_capture.assert_called_once()
+    server.live.finish_calibration_capture.assert_not_awaited()
+    assert server.calibration_recording.state() is not None
+
+
+async def test_a_live_view_in_trouble_does_not_cost_the_recording(server: FakeServer) -> None:
+    server.live.begin_calibration_capture.side_effect = ValueError("busy")
+    server.live.finish_calibration_capture.side_effect = RuntimeError("no inference worker")
+    await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    await server.calibration_recording.stop(config=AUTO)
+    assert server.calls == ["record", "stop", "calibrate"]
+    assert server.create_posthoc_calibration_pipeline.await_args.kwargs["calibration_config"] == AUTO
+
+
+@pytest.mark.parametrize("who", ["another route", "closed cameras"])
+async def test_a_recording_that_is_stopped_elsewhere_is_calibrated_too(server: FakeServer, who: str) -> None:
+    server.calibration_recording.poll_s = 0.01
+    await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    await asyncio.sleep(0.05)
+    assert server.calls == ["board only", "record"]
+    server.group.recording_in_progress = False
+    if who == "closed cameras":
+        server.camera_group_manager.camera_groups.clear()
+    await asyncio.wait_for(server.calibration_recording.watching, 2)
+    assert server.calls[2:] == ["save detections", "calibrate"]
+    assert server.calibration_recording.state() is None
+
+
+async def test_pressing_stop_after_it_was_stopped_elsewhere_still_calibrates(server: FakeServer) -> None:
+    await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    server.group.recording_in_progress = False
+    stopped = await server.calibration_recording.stop(config=AUTO)
+    assert stopped.recording_info == server.recording_info and server.calls[-1] == "calibrate"
+    with pytest.raises(CameraStateConflict):
+        await server.calibration_recording.stop(config=AUTO)
+
+
+async def test_a_job_that_cannot_start_does_not_leave_the_recording_open(server: FakeServer) -> None:
+    server.create_posthoc_calibration_pipeline.side_effect = RuntimeError("disk full")
+    await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    with pytest.raises(RuntimeError, match="disk full"):
+        await server.calibration_recording.stop(config=AUTO)
+    assert server.calibration_recording.state() is None
+
+
+async def test_processing_settings_cannot_change_during_the_recording(server: FakeServer) -> None:
+    app = object.__new__(FreemocapApplication)
+    app.calibration_recording = server.calibration_recording
+    app._realtime_stop_task = None
+    await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    with pytest.raises(RealtimeStartupConfigurationError, match="calibration"):
+        await app.create_or_update_realtime_pipeline(camera_configs={}, pipeline_config=RealtimePipelineConfig())

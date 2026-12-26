@@ -10,6 +10,8 @@ from skellytracker.core.detectors.keypoint_detectors.mediapipe.mediapipe_model_m
     MediapipePoseModelComplexity,
 )
 
+from freemocap.core.tracking.board_selection import CharucoBoardMode
+
 
 
 # The one definition point for the default skeleton detector. Everything that
@@ -46,6 +48,14 @@ class CameraNodeConfig(BaseModel):
     charuco_board: CharucoBoardDefinition = Field(
         default_factory=CharucoBoardDefinition.create_letter_size_5x3
     )
+    charuco_board_mode: CharucoBoardMode = Field(
+        default=CharucoBoardMode.EXPLICIT,
+        description="'auto' looks for charuco_board, and switches to whichever standard board a camera recognizes first.",
+    )
+    charuco_every_frame: bool = Field(
+        default=False,
+        description="Look for the board in every frame. Otherwise a frame without it pauses the search for some frames.",
+    )
     # Always rebuilt from charuco_board by _sync_charuco_tracker_config below.
     charuco_tracker_config: TrackerConfig | None = None
     # max_persons: we only support single-person tracking for now. Capping
@@ -72,6 +82,12 @@ class CameraNodeConfig(BaseModel):
                 self.mediapipe_presence_confidence, self.mediapipe_tracking_confidence,
                 self.hand_count, self.mediapipe_num_hands, self.mediapipe_num_faces, self.skeleton_tracker_config,
                 self.dlc_model_path, self.dlc_confidence_threshold, self.dlc_geometry_path)
+
+    def with_board(self, board: CharucoBoardDefinition, *, mode: CharucoBoardMode) -> "CameraNodeConfig":
+        return self.model_copy(update={
+            "charuco_board": board, "charuco_board_mode": mode,
+            "charuco_tracker_config": _charuco_tracker_config_for_board(board),
+        })
 
     @property
     def tracking2d_enabled(self) -> bool:

@@ -31,6 +31,7 @@ from freemocap.core.tasks.calibration.shared.calibration_transform import (
 from freemocap.core.tasks.calibration.shared.calibration_update import CalibrationUpdateRequest
 from freemocap.core.tasks.calibration.shared.loaded_calibration import LoadedCalibration
 from freemocap.core.tasks.calibration.camera_matching.matching_models import CameraMatchingResult, CameraMatchingStatus, MatchingFailurePolicy
+from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
 from freemocap.core.tasks.calibration.shared.calibration_camera_binding import (
     CalibrationBinding,
     CalibrationMatchKind,
@@ -108,6 +109,8 @@ class CalibrationStateTracker:
         # Bumped on every successful load. Part of the binding key so that reloading a
         # DIFFERENT calibration with the same camera set still re-evaluates.
         self._calibration_generation: int = 0
+        # Set while a calibration is being recorded: cameras come from `install_estimate`, not from the file.
+        self._estimating: bool = False
 
         # self._timer = PipelineStageTimer(name="CalibrationStateTracker")
 
@@ -168,6 +171,8 @@ class CalibrationStateTracker:
             f"Calibration source path changed: {self._configured_path} -> {calibration_toml_path}"
         )
         self._configured_path = calibration_toml_path
+        if self._estimating:
+            return False  # `end_estimate` loads it
         self._invalidate()
         self._try_load_latest()
         return True
@@ -221,6 +226,30 @@ class CalibrationStateTracker:
         self._is_valid = True
         self._consecutive_failure_count = 0
         return assignment_changed or was_applicable != self.is_applicable()
+
+    def begin_estimate(self) -> None:
+        """Put the loaded calibration aside: the cameras being calibrated may have been moved since it was made."""
+        self._invalidate()
+        self._estimating = True
+
+    def install_estimate(self, *, cameras: tuple[CameraModel, ...], live_camera_ids: tuple[CameraIdString, ...]) -> None:
+        """Triangulate with the cameras placed so far. The others stay unbound until they have a place too."""
+        self._triangulator = Triangulator(cameras=list(cameras))
+        self._subset_triangulator_cache.clear()
+        by_id = {camera.id: camera for camera in cameras}
+        self._binding = CalibrationBinding(
+            by_live_id={camera_id: by_id.get(camera_id) for camera_id in live_camera_ids},
+            kind=CalibrationMatchKind.ESTIMATED, applicable=True,
+            reason="Estimated from the calibration that is being recorded.",
+            live_camera_ids=live_camera_ids, calibration_camera_ids=tuple(by_id),
+        )
+        self._is_valid = True
+        self._consecutive_failure_count = 0
+
+    def end_estimate(self) -> None:
+        self._estimating = False
+        self._invalidate()
+        self._try_load_latest()
 
     def is_applicable(self) -> bool:
         """Whether the loaded calibration actually describes the current camera set.
@@ -357,6 +386,8 @@ class CalibrationStateTracker:
 
     def check_for_update(self) -> bool:
         """Watch the selected/default file, including the first calibration save."""
+        if self._estimating:
+            return False
         path = self._resolve_source_path()
         try:
             mtime = path.stat().st_mtime

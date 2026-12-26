@@ -82,3 +82,24 @@ def test_log_thread_is_an_exact_cbor_integer(thread):
 def test_log_thread_rejects_values_outside_uint64(invalid):
     with pytest.raises(ValueError, match="unsigned 64-bit"):
         LogRecord.from_logging_dict({"thread": invalid})
+
+
+def test_a_frame_says_everything_about_the_calibration_being_recorded():
+    from freemocap.core.tasks.calibration.live_capture.capture_status import (
+        CalibrationCaptureStatus, CameraPairViews, CapturedBoard, CapturedCamera, CapturedGroundPlane, CornerTraceImage,
+    )
+    camera = CapturedCamera(id="a", sees_board=True, shared_views=3, placed=False, position_estimates=b"",
+                            trace=CornerTraceImage(cell_px=4, columns=2, rows=1, bits=b"\x80"))
+    status = CalibrationCaptureStatus(
+        board=CapturedBoard(squares_x=7, squares_y=5, square_length_mm=58.0, seen=True), cameras=(camera,),
+        pairs=(CameraPairViews(camera_ids=("a", "b"), shared_views=3),),
+        ground_plane=CapturedGroundPlane(still_frames=0, longest_still_frames=4, needed_frames=10, applied=False))
+    wire = cbor2.loads(encode_message(FrameMessage(calibration_capture=status)))["calibration_capture"]
+    assert wire == {
+        "board": {"squares_x": 7, "squares_y": 5, "square_length_mm": 58.0, "seen": True},
+        "cameras": [{"id": "a", "sees_board": True, "shared_views": 3, "placed": False, "position_estimates": b"",
+                     "trace": {"cell_px": 4, "columns": 2, "rows": 1, "bits": b"\x80"}}],
+        "pairs": [{"camera_ids": ["a", "b"], "shared_views": 3}],
+        "ground_plane": {"still_frames": 0, "longest_still_frames": 4, "needed_frames": 10, "applied": False},
+    }
+    assert "calibration_capture" not in cbor2.loads(encode_message(FrameMessage()))

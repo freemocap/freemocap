@@ -3,6 +3,7 @@
 import logging
 from collections.abc import Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from freemocap.core.tasks.calibration.live_capture.capture_status import (
 from freemocap.core.tasks.calibration.live_capture.corner_trace import CornerTrace
 from freemocap.core.tasks.calibration.live_capture.detection_log import DetectionLog
 from freemocap.core.tasks.calibration.live_capture.live_calibration import MIN_CORNERS, LensResult, LiveCalibration
+from freemocap.core.tasks.calibration.live_capture.pose_arrays import invert_poses
 from freemocap.core.tasks.calibration.live_capture.still_board import StillBoard
 from freemocap.core.tasks.calibration.shared.camera_extrinsics import CameraExtrinsics
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
@@ -31,6 +33,16 @@ from freemocap.core.tasks.calibration.shared.groundplane_math import MIN_STILL_F
 from freemocap.core.tracking.tracker_factory import CHARUCO_STAGE_NAME
 
 logger = logging.getLogger(__name__)
+
+FAR_MM = 50.0
+
+
+@dataclass(frozen=True, slots=True)
+class LiveEstimate:
+    cameras: tuple[CameraModel, ...]
+    """The cameras that have a place."""
+    moved_far: bool
+    """Another camera was placed, or the cameras jumped, so positions from before no longer continue into this one."""
 
 
 class LiveCapture:
@@ -72,10 +84,14 @@ class LiveCapture:
         self._position_estimates = [b""] * len(self._ids)
         self._problem: str | None = None
 
+    @property
+    def recognized_board(self) -> CharucoBoardDefinition | None:
+        return self._board if self._board_seen else None
+
     def update(
         self, *, frame_number: int, observations: Mapping[CameraIdString, Observation | None],
-    ) -> tuple[CameraModel, ...] | None:
-        """Take in one frame. Returns the placed cameras whenever their estimate changed."""
+    ) -> LiveEstimate | None:
+        """Take in one frame. Returns the camera estimate whenever it changed."""
         corners_px = np.full((len(self._ids), self._board.n_corners, 2), np.nan)
         for index, camera_id in enumerate(self._ids):
             observation = observations.get(camera_id)
@@ -98,7 +114,7 @@ class LiveCapture:
             self._problem = str(error)
             return None
 
-    def _estimate(self, changed: bool) -> tuple[CameraModel, ...] | None:
+    def _estimate(self, changed: bool) -> LiveEstimate | None:
         if self._lens is not None and self._lens.done():
             self._calibration.use_lens(self._lens.result())
             self._lens, changed = None, True
@@ -110,12 +126,19 @@ class LiveCapture:
         if not changed:
             return None
         self._ground_from_frames = self._still.longest_still_frames if still_corners_px is not None else 0
+        before = invert_poses(self._calibration.world_to_camera)[:, :3, 3]
         self._calibration.place_cameras(still_corners_px=still_corners_px)
+        after = invert_poses(self._calibration.world_to_camera)[:, :3, 3]
         self._errors_px = self._calibration.errors_px()
         self._position_estimates = [
             self._calibration.position_estimates(index).astype("<f4").tobytes() for index in range(len(self._ids))
         ]
-        return self._placed_cameras() or None
+        if not self._calibration.placed.any():
+            return None
+        return LiveEstimate(
+            cameras=self._placed_cameras(),
+            moved_far=not np.allclose(before, after, rtol=0, atol=FAR_MM, equal_nan=True),
+        )
 
     def _placed_cameras(self) -> tuple[CameraModel, ...]:
         cameras = []

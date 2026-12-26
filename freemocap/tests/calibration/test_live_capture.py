@@ -39,12 +39,12 @@ def live_capture(recording_info: RecordingInfo, *, align_to_ground_plane: bool =
 def play(capture: LiveCapture, recording: SimulatedRecording, *, frames: slice = slice(None)) -> list:
     estimates = []
     for frame in range(recording.corners_px.shape[1])[frames]:
-        cameras = capture.update(frame_number=frame, observations={
+        estimate = capture.update(frame_number=frame, observations={
             name: board_observation(frame_number=frame, corners_px=recording.corners_px[i, frame])
             for i, name in enumerate(CAMERA_IDS)
         })
-        if cameras is not None:
-            estimates.append(cameras)
+        if estimate is not None:
+            estimates.append(estimate)
         time.sleep(0.002)  # the lens thread needs time that a live view has
     return estimates
 
@@ -65,7 +65,7 @@ def test_counts_cameras_and_traces_are_all_in_one_status(recording_info: Recordi
         ("middle", "right"): (sees[1] & sees[2]).sum(),
     }
     assert [camera.sees_board for camera in status.cameras] == sees[:, -1].tolist()
-    assert status.problem is None and status.board.seen
+    assert status.problem is None and status.board.seen and capture.recognized_board == BOARD
     assert (status.board.squares_x, status.board.squares_y, status.board.square_length_mm) == (7, 5, 58.0)
     for camera in status.cameras:
         assert np.unpackbits(np.frombuffer(camera.trace.bits, np.uint8)).sum() > 200
@@ -74,8 +74,9 @@ def test_counts_cameras_and_traces_are_all_in_one_status(recording_info: Recordi
             assert len(camera.position_estimates) % 12 == 0
 
     placed = [camera.id for camera in status.cameras if camera.placed]
-    assert len(placed) >= 2 and [model.id for model in estimates[-1]] == placed
-    assert {model.id: model.index for model in estimates[-1]} == {name: 2 * CAMERA_IDS.index(name) for name in placed}
+    assert len(placed) >= 2 and [model.id for model in estimates[-1].cameras] == placed
+    assert {model.id: model.index for model in estimates[-1].cameras} == {name: 2 * CAMERA_IDS.index(name) for name in placed}
+    assert estimates[0].moved_far and not all(estimate.moved_far for estimate in estimates)
 
 
 def test_the_ground_plane_is_reported_before_any_camera_has_a_place(recording_info: RecordingInfo) -> None:
@@ -84,7 +85,7 @@ def test_the_ground_plane_is_reported_before_any_camera_has_a_place(recording_in
     assert not play(capture, recording, frames=slice(0, 40))
     lying = capture.status().ground_plane
     assert (lying.still_frames, lying.longest_still_frames, lying.needed_frames, lying.applied) == (40, 40, 10, False)
-    cameras = play(capture, recording, frames=slice(40, None))[-1]
+    cameras = play(capture, recording, frames=slice(40, None))[-1].cameras
     capture.close()
     assert capture.status().ground_plane.applied
     np.testing.assert_allclose([camera.world_position[2] for camera in cameras], CAMERA_HEIGHT_MM, atol=120)
@@ -92,7 +93,7 @@ def test_the_ground_plane_is_reported_before_any_camera_has_a_place(recording_in
 
 def test_no_ground_plane_is_reported_when_none_is_wanted(recording_info: RecordingInfo) -> None:
     capture = live_capture(recording_info, align_to_ground_plane=False)
-    cameras = play(capture, simulated_recording(cameras=3, on_the_ground=40))[-1]
+    cameras = play(capture, simulated_recording(cameras=3, on_the_ground=40))[-1].cameras
     capture.close()
     assert capture.status().ground_plane is None
     np.testing.assert_allclose(cameras[0].world_position, 0, atol=1e-6)
@@ -122,7 +123,7 @@ def test_finding_out_which_board_it_is_starts_everything_over(recording_info: Re
     other = CharucoBoardDefinition.create_letter_size_5x3()
     capture.use_board(other)
     status: CalibrationCaptureStatus = capture.status()
-    assert (status.board.squares_x, status.board.seen) == (5, False)
+    assert (status.board.squares_x, status.board.seen, capture.recognized_board) == (5, False, None)
     assert max(camera.shared_views for camera in status.cameras) == 0
     assert np.frombuffer(status.cameras[0].trace.bits, np.uint8).max() == 0
     # A camera that has not switched yet still reports the old board.

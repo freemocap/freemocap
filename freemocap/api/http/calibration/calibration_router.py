@@ -19,10 +19,6 @@ from freemocap.core.tasks.calibration.calibration_task_config import PosthocCali
 from freemocap.core.tasks.calibration.shared.calibration_paths import find_recording_calibration, get_last_successful_calibration_toml_path
 from freemocap.core.tasks.calibration.shared.loaded_calibration import LoadedCalibration
 from freemocap.core.tasks.calibration.shared.calibration_update import CalibrationUpdateRequest
-from freemocap.pubsub.pubsub_topics import (
-    CalibrationRecordingStateMessage,
-    CalibrationRecordingStateTopic,
-)
 from freemocap.system.default_paths import FREEMOCAP_TEST_DATA_PATH
 
 logger = logging.getLogger(__name__)
@@ -225,37 +221,9 @@ async def start_calibration_recording(
     try:
         recording_info = request.to_recording_info()
         _reject_if_recording_directory_not_empty(recording_info)
-        await get_freemocap_app().start_recording_all(recording_info=recording_info)
         logger.info(f"Starting calibration recording: {recording_info}")
-
-        # Notify realtime pipelines that a calibration recording has started
-        # so the CharucoRecorderNode can begin buffering observations.
-        app = get_freemocap_app()
-        for pipeline in app.realtime_pipeline_manager.pipelines.values():
-            if pipeline.alive:
-                pipeline.pubsub.publish(
-                    CalibrationRecordingStateTopic,
-                    CalibrationRecordingStateMessage(
-                        recording_info=recording_info,
-                        is_active=True,
-                    ),
-                )
-                logger.debug(
-                    f"Published CalibrationRecordingState(is_active=True) "
-                    f"to pipeline [{pipeline.id}]"
-                )
-                # Pause skeleton inference so the realtime pipeline keeps up and
-                # caches as many Charuco observations as possible. Best-effort —
-                # a failure here must NOT abort the calibration recording, since
-                # posthoc calibration re-detects any frame the cache lacks.
-                try:
-                    pipeline.enter_calibration_charuco_only_mode()
-                except Exception:
-                    logger.exception(
-                        f"Failed to enter Charuco-only mode for pipeline "
-                        f"[{pipeline.id}] — continuing with skeleton inference on"
-                    )
-
+        await get_freemocap_app().calibration_recording.start(
+            recording_info=recording_info, config=request.calibration_config)
         return StartCalibrationRecordingResponse(success=True, message="Recording started")
     except HTTPException:
         raise
@@ -271,38 +239,13 @@ async def stop_calibration_recording(
         request: StopCalibrationRecordingRequest,
 ) -> LegacyCaptureStopped:
     """Stop current calibration recording and launch posthoc calibration pipeline."""
-    app = get_freemocap_app()
     try:
-        recording_info = await app.stop_recording_all()
-        if recording_info is None:
+        stopped = await get_freemocap_app().calibration_recording.stop(config=request.calibration_config)
+        if stopped is None:
             logger.warning("No active recording to stop")
             return LegacyCaptureStopped()
-
-        # Notify realtime pipelines that calibration recording has stopped
-        # so the CharucoRecorderNode flushes its buffer to the cache file.
-        for pipeline in app.realtime_pipeline_manager.pipelines.values():
-            if pipeline.alive:
-                pipeline.pubsub.publish(
-                    CalibrationRecordingStateTopic,
-                    CalibrationRecordingStateMessage(
-                        recording_info=recording_info,
-                        is_active=False,
-                    ),
-                )
-                logger.debug(
-                    f"Published CalibrationRecordingState(is_active=False) "
-                    f"to pipeline [{pipeline.id}]"
-                )
-                # Restore skeleton inference paused at recording start.
-                pipeline.exit_calibration_charuco_only_mode()
-
-        logger.info(f"Recording stopped - saved to: {recording_info.full_recording_path}")
-        pipeline = await app.create_posthoc_calibration_pipeline(
-            recording_info=recording_info,
-            calibration_config=request.calibration_config,
-        )
-        logger.info("Calibration recording stopped, posthoc calibration pipeline launched")
-        return LegacyCaptureStopped.completed(recording_info=recording_info, pipeline_id=pipeline.id)
+        logger.info(f"Calibration recording stopped, now calibrating {stopped.recording_info.full_recording_path}")
+        return LegacyCaptureStopped.completed(recording_info=stopped.recording_info, pipeline_id=stopped.job_id)
     except RecordingBusyError as error:
         raise HTTPException(status_code=409, detail=error.owner.model_dump(mode='json')) from error
     except CameraStateConflict as error:

@@ -40,6 +40,7 @@ from skellytracker.core.sessions.execution_provider_name import ExecutionProvide
 from skellytracker.core.tracker.tracker import Tracker
 from skellytracker.core.tracker.tracker_state import TrackerState
 
+from freemocap.core.tasks.calibration.live_capture.detection_log import CACHE_FILENAME, OUTPUT_DATA_FOLDER
 from freemocap.core.tracking.tracker_factory import build_configured_tracker
 from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC
 from freemocap.core.pipeline.abcs.source_node_abc import SourceNode
@@ -363,9 +364,6 @@ class VideoNode(SourceNode):
         return messages
 
 
-CACHE_FILENAME = "charuco_observations_realtime.pkl"
-
-
 def _build_recording_frame_cache(
     *,
     recording_path: Path,
@@ -425,7 +423,7 @@ def _load_cache_by_connection_frame(
     if board_detector is None:
         return None
 
-    cache_path = recording_path / "output_data" / CACHE_FILENAME
+    cache_path = recording_path / OUTPUT_DATA_FOLDER / CACHE_FILENAME
     if not cache_path.exists():
         logger.debug(f"No Charuco observation cache at {cache_path}")
         return None

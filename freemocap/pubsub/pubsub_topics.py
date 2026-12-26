@@ -20,9 +20,11 @@ from skellycam.core.types.type_overloads import (
     MultiframeTimestampFloat,
 )
 from skellytracker.core.data_primitives.observation import Observation
+from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
 
 from freemocap.core.pipeline.realtime.hand_observations import HandObservation
 from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
+from freemocap.core.tasks.calibration.live_capture.capture_status import CalibrationCaptureStatus
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
 from freemocap.core.tasks.calibration.shared.calibration_update import CalibrationUpdateRequest
 from freemocap.core.tasks.calibration.shared.loaded_calibration import LoadedCalibration
@@ -120,7 +122,7 @@ class LiveCameraCalibrationBinding:
     live_camera_id: CameraIdString
     camera_index: CameraIndexInt
     match_kind: str
-    """`CalibrationMatchKind` value: "exact" | "index" | "unmatched"."""
+    """`CalibrationMatchKind` value."""
     calibration_camera_id: str | None
     camera_model: CameraModel | None
     """None when nothing was bound — the live camera has no usable calibration."""
@@ -153,6 +155,8 @@ class AggregationNodeOutputMessage(TopicMessageABC):
     calibration_applicable: bool = False
     """Whether the loaded calibration describes this camera set. False is a normal,
     expected mode (2D-only) — not an error."""
+    calibration_capture: CalibrationCaptureStatus | None = None
+    """Set while a calibration is being recorded."""
 
     def __post_init__(self) -> None:
         if self.frame_number < 0:
@@ -183,13 +187,33 @@ class PipelineTimingMessage(TopicMessageABC):
     samples: dict[str, list[float]] = field(default_factory=dict)  # stage -> elapsed_ms batch
 
 
-# Published by the calibration HTTP endpoint when a calibration recording
-# starts or stops. The CharucoRecorderNode subscribes to toggle buffering.
-
 @dataclass
 class CalibrationRecordingStateMessage(TopicMessageABC):
+    """To the aggregator, when a calibration recording starts and when it ends."""
+
     recording_info: RecordingInfo | None = None
     is_active: bool = False
+    keep_detections: bool = True
+    align_to_ground_plane: bool = False
+    image_sizes: dict[CameraIdString, tuple[int, int]] = field(default_factory=dict)
+    """Width and height of the rotated images. The aggregator's own copy of the camera settings can be out of date."""
+
+
+@dataclass
+class CalibrationDetectionsSavedMessage(TopicMessageABC):
+    """From the aggregator, once the board detections of an ended recording are on disk."""
+
+    recording_uuid: str = ""
+    board: CharucoBoardDefinition | None = None
+    """The board the cameras saw. None when they saw none."""
+
+
+@dataclass
+class BoardRecognizedMessage(TopicMessageABC):
+    """From a camera node that was told to find out which board it is."""
+
+    board: CharucoBoardDefinition | None = None
+
 
 @dataclass
 class SkeletonFitterResetMessage(TopicMessageABC):
@@ -209,6 +233,8 @@ VideoNodeOutputTopic = create_topic(VideoNodeOutputMessage, queue_maxsize=0)  # 
 AggregationNodeOutputTopic = create_topic(AggregationNodeOutputMessage)
 PipelineTimingTopic = create_topic(PipelineTimingMessage)
 CalibrationRecordingStateTopic = create_topic(CalibrationRecordingStateMessage)
+CalibrationDetectionsSavedTopic = create_topic(CalibrationDetectionsSavedMessage)
+BoardRecognizedTopic = create_topic(BoardRecognizedMessage)
 SkeletonFitterResetTopic = create_topic(SkeletonFitterResetMessage)
 
 

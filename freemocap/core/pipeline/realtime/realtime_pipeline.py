@@ -12,13 +12,17 @@ import asyncio
 import logging
 import multiprocessing
 import multiprocessing.synchronize
+import threading
+import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from skellytracker.core.tracker.tracker_presets import DlcTrackerMetadata, dlc_tracker_metadata
 from queue import Empty
 
 from pydantic import BaseModel, ConfigDict
 from skellycam.core.camera.config.camera_config import CameraConfigs
+from skellycam.core.recorders.videos.recording_info import RecordingInfo
+from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
 from freemocap.core.pipeline.realtime.capture_group import CaptureGroup
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellycam.core.types.type_overloads import CameraIdString, CameraGroupIdString
@@ -28,15 +32,22 @@ from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC
 from freemocap.core.pipeline.realtime.camera_node import CameraNode
 from freemocap.core.pipeline.realtime.realtime_aggregator_node import RealtimeAggregatorNode
 from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
-from freemocap.core.pipeline.realtime.charuco_recorder_node import CharucoRecorderNode
 from freemocap.core.pipeline.realtime.realtime_skeleton_inference_node import (
     RealtimeSkeletonInferenceNode,
 )
 from freemocap.core.types.type_overloads import PipelineIdString, TopicSubscriptionQueue, FrameNumberInt
 from freemocap.pubsub.pubsub_manager import PubSubTopicManager
+from freemocap.core.tasks.calibration.calibration_task_config import PosthocCalibrationPipelineConfig
 from freemocap.core.tasks.calibration.shared.calibration_update import CalibrationUpdateRequest
 from freemocap.core.tasks.calibration.shared.loaded_calibration import LoadedCalibration
+from freemocap.core.tracking.board_selection import CharucoBoardMode
 from freemocap.pubsub.pubsub_topics import (
+    BoardRecognizedMessage,
+    BoardRecognizedTopic,
+    CalibrationDetectionsSavedMessage,
+    CalibrationDetectionsSavedTopic,
+    CalibrationRecordingStateMessage,
+    CalibrationRecordingStateTopic,
     CalibrationUpdateCommand,
     CalibrationUpdateResultMessage,
     CalibrationUpdateResultTopic,
@@ -67,7 +78,6 @@ class RealtimePipeline:
     camera_nodes: dict[CameraIdString, CameraNode]
     aggregation_node: RealtimeAggregatorNode
     skeleton_inference_node: RealtimeSkeletonInferenceNode | None
-    charuco_recorder_node: CharucoRecorderNode | None
     aggregation_output_subscription: TopicSubscriptionQueue
     pipeline_config_subscription: TopicSubscriptionQueue
     result_ready_event: multiprocessing.synchronize.Event
@@ -79,9 +89,12 @@ class RealtimePipeline:
     started: bool = False
     tracker_metadata: DlcTrackerMetadata | None = None
     _latest_aggregation_output: AggregationNodeOutputMessage | None = None
-    # Config stashed while a calibration recording temporarily forces Charuco-only
-    # mode (skeleton inference paused). None whenever not in that mode.
+    # What to go back to when the calibration recording ends. None while there is none.
     _pre_calibration_config: RealtimePipelineConfig | None = None
+    _detections_saved_subscription: TopicSubscriptionQueue | None = None
+    _board_recognized_subscription: TopicSubscriptionQueue | None = None
+    # Commands and the recognized board change the config from different threads.
+    _config_lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
     _calibration_update_subscription: TopicSubscriptionQueue | None = None
     _calibration_update_task: asyncio.Task[LoadedCalibration] | None = None
 
@@ -166,8 +179,6 @@ class RealtimePipeline:
         )
         if self.skeleton_inference_node is not None:
             nodes_alive = nodes_alive and self.skeleton_inference_node.is_alive
-        if self.charuco_recorder_node is not None:
-            nodes_alive = nodes_alive and self.charuco_recorder_node.is_alive
         return nodes_alive
 
     @property
@@ -181,8 +192,6 @@ class RealtimePipeline:
         nodes = [*self.camera_nodes.values(), self.aggregation_node]
         if self.skeleton_inference_node is not None:
             nodes.append(self.skeleton_inference_node)
-        if self.charuco_recorder_node is not None:
-            nodes.append(self.charuco_recorder_node)
         failures = [f"{node.worker.name} exited with code {node.worker.failure_exitcode}"
                     for node in nodes if node.worker.failure_exitcode is not None]
         return "; ".join(failures) if failures else None
@@ -266,8 +275,6 @@ class RealtimePipeline:
             if skeleton_inference_node is not None:
                 created_nodes.append(skeleton_inference_node)
 
-            charuco_recorder_node: CharucoRecorderNode | None = None
-
             # Backpressure events between the aggregator and the websocket consumer.
             # The aggregator processes one frame, publishes the result, clears
             # `result_consumed_event`, and sets `result_ready_event`. The consumer
@@ -312,9 +319,9 @@ class RealtimePipeline:
                 camera_nodes=camera_nodes,
                 aggregation_node=aggregation_node,
                 skeleton_inference_node=skeleton_inference_node,
-                charuco_recorder_node=charuco_recorder_node,
                 aggregation_output_subscription=aggregation_output_subscription,
                 pipeline_config_subscription=pipeline_config_subscription,
+                _board_recognized_subscription=pubsub.get_subscription(BoardRecognizedTopic),
                 result_ready_event=result_ready_event,
                 result_consumed_event=result_consumed_event,
                 ipc=ipc,
@@ -360,10 +367,9 @@ class RealtimePipeline:
             for camera_id, node in self.camera_nodes.items():
                 node.start()
 
-            if self.charuco_recorder_node is not None:
-                self.charuco_recorder_node.start()
-                logger.info(f"CharucoRecorderNode started for pipeline [{self.id}]")
-
+            threading.Thread(
+                target=self._follow_board_recognition, name=f"BoardRecognition-{self.id}", daemon=True,
+            ).start()
             logger.info(f"RealtimePipeline [{self.id}] — all workers started")
         except BaseException:
             try:
@@ -378,8 +384,6 @@ class RealtimePipeline:
         nodes = [*self.camera_nodes.values()]
         if self.skeleton_inference_node is not None:
             nodes.append(self.skeleton_inference_node)
-        if self.charuco_recorder_node is not None:
-            nodes.append(self.charuco_recorder_node)
         nodes.append(self.aggregation_node)
         try:
             _shutdown_pipeline_nodes(ipc=self.ipc, nodes=nodes, pubsub=self.pubsub)
@@ -387,6 +391,10 @@ class RealtimePipeline:
             self.camera_group.close_transport()
 
     def update_config(self, new_config: RealtimePipelineConfig) -> None:
+        with self._config_lock:
+            self._update_config(new_config)
+
+    def _update_config(self, new_config: RealtimePipelineConfig) -> None:
         """Keep inference subscribed while paused; create its worker before enabling it."""
         if self.calibration_update_pending:
             raise ValueError("Wait for the calibration save before changing pipeline settings.")
@@ -438,55 +446,110 @@ class RealtimePipeline:
             return dlc_tracker_metadata(sidecar_path=camera.dlc_model_path)
         return None
 
-    def enter_calibration_charuco_only_mode(self) -> None:
-        """Pause skeleton inference for the duration of a calibration recording.
-
-        Skeleton inference is the realtime throughput bottleneck; with it off the
-        pipeline keeps up with (ideally) every recorded frame, so the
-        CharucoRecorderNode can cache far more observations for posthoc calibration
-        to reuse. Restored by ``exit_calibration_charuco_only_mode``. No-op if
-        skeleton tracking is already off. Best-effort: posthoc re-detects any frame
-        the cache lacks, so coverage only affects speed, never correctness.
-        """
+    def begin_calibration_capture(
+        self, *, recording_info: RecordingInfo, config: PosthocCalibrationPipelineConfig,
+    ) -> None:
+        """Track only the board, in every frame, and keep what is found until `finish_calibration_capture`."""
         if self.calibration_update_pending:
             raise ValueError("Wait for the calibration save before changing recording mode.")
-        if self._pre_calibration_config is not None:
-            return  # already in Charuco-only mode
-        if not self.config.camera_node_config.skeleton_tracking_enabled:
-            return  # nothing to pause
+        if self._detections_saved_subscription is None:
+            self._detections_saved_subscription = self.pubsub.get_subscription(CalibrationDetectionsSavedTopic)
+        with self._config_lock:
+            before = self._pre_calibration_config or self.config
+            self.update_config(self._calibration_capture_config(before=before, config=config))
+            self._pre_calibration_config = before
+        logger.info(f"RealtimePipeline [{self.id}]: tracking only the board while a calibration is recorded")
+        self.pubsub.publish(CalibrationRecordingStateTopic, CalibrationRecordingStateMessage(
+            recording_info=recording_info, is_active=True, align_to_ground_plane=config.use_groundplane,
+            image_sizes={camera_id: (camera.width, camera.height)
+                         for camera_id, camera in self.camera_configs.items() if camera_id in self.camera_nodes},
+        ))
 
-        self._pre_calibration_config = self.config
-        # model_copy(update=...) builds new instances rather than mutating, so this
-        # is safe regardless of whether the config models are frozen, and leaves the
-        # stashed pre-calibration config untouched for restore.
-        charuco_only_camera_config = self.config.camera_node_config.model_copy(
-            update={"skeleton_tracking_enabled": False},
-        )
-        charuco_only_config = self.config.model_copy(
-            update={"camera_node_config": charuco_only_camera_config},
-        )
-        logger.info(
-            f"RealtimePipeline [{self.id}]: entering Charuco-only mode for "
-            f"calibration recording (skeleton inference paused)"
-        )
-        self.update_config(charuco_only_config)
+    @staticmethod
+    def _calibration_capture_config(
+        *, before: RealtimePipelineConfig, config: PosthocCalibrationPipelineConfig,
+    ) -> RealtimePipelineConfig:
+        camera, aggregator = before.camera_node_config, before.aggregator_config
+        board = config.charuco_board
+        if config.board_mode is CharucoBoardMode.AUTO:
+            # AUTO settles which layout it is. The size of a square is always the one that was measured and entered.
+            board = camera.charuco_board.model_copy(update={"square_length_mm": board.square_length_mm})
+        return before.model_copy(update={
+            "camera_node_config": camera.with_board(board, mode=config.board_mode).model_copy(update={
+                "skeleton_tracking_enabled": False, "charuco_tracking_enabled": True, "charuco_every_frame": True,
+            }),
+            "aggregator_config": aggregator.model_copy(update={
+                "reference_transform": None, "triangulation_enabled": True, "skeleton_fitting_enabled": True,
+                "center_of_mass_enabled": False,
+                # A camera that fits badly has to show in the error, not be dropped from the triangulation.
+                "triangulation_config": aggregator.triangulation_config.model_copy(update={"use_outlier_rejection": False}),
+            }),
+        })
 
-    def exit_calibration_charuco_only_mode(self) -> None:
-        """Restore the config saved by ``enter_calibration_charuco_only_mode``,
-        re-enabling skeleton inference. No-op if not currently in Charuco-only mode.
-        """
+    async def finish_calibration_capture(
+        self, *, recording_info: RecordingInfo, keep_detections: bool = True, timeout_s: float = 10.0,
+    ) -> CharucoBoardDefinition | None:
+        """Get the detections written and go back to the settings from before. Returns the board the cameras saw."""
         if self._pre_calibration_config is None:
-            return
-        logger.info(
-            f"RealtimePipeline [{self.id}]: exiting Charuco-only mode — "
-            f"restoring skeleton inference"
+            return None
+        self.pubsub.publish(CalibrationRecordingStateTopic, CalibrationRecordingStateMessage(
+            recording_info=recording_info, is_active=False, keep_detections=keep_detections,
+        ))
+        board = None
+        if keep_detections:
+            board = await self._wait_for_saved_detections(recording_info=recording_info, timeout_s=timeout_s)
+        await asyncio.to_thread(self._restore_config_from_before_calibration)
+        return board
+
+    async def _wait_for_saved_detections(
+        self, *, recording_info: RecordingInfo, timeout_s: float,
+    ) -> CharucoBoardDefinition | None:
+        give_up_at = time.perf_counter() + timeout_s
+        while self.alive and time.perf_counter() < give_up_at:
+            try:
+                saved: CalibrationDetectionsSavedMessage = self._detections_saved_subscription.get_nowait()
+            except Empty:
+                await asyncio.sleep(0.01)
+                continue
+            if saved.recording_uuid == recording_info.recording_uuid:
+                return saved.board
+        logger.warning(
+            f"RealtimePipeline [{self.id}] did not save its board detections; the calibration will detect every frame itself"
         )
-        restored_config = self._pre_calibration_config.model_copy(deep=True)
-        # Recording temporarily changes detector activity, not the user's live
-        # filter settings. Preserve adjustments made while calibration ran.
-        restored_config.aggregator_config.realtime_filter_config = self.config.aggregator_config.realtime_filter_config
-        self.update_config(restored_config)
-        self._pre_calibration_config = None
+        return None
+
+    def _restore_config_from_before_calibration(self) -> None:
+        with self._config_lock:
+            restored = self._pre_calibration_config.model_copy(deep=True)
+            # The filter settings are the user's, also when they were adjusted during the recording.
+            restored.aggregator_config.realtime_filter_config = self.config.aggregator_config.realtime_filter_config
+            self.update_config(restored)
+            self._pre_calibration_config = None
+
+    def use_recognized_board(self, board: CharucoBoardDefinition) -> None:
+        """Switch from AUTO to the board a camera recognized, with the square size that was entered for it."""
+        with self._config_lock:
+            camera = self.config.camera_node_config
+            if camera.charuco_board_mode is not CharucoBoardMode.AUTO:
+                return
+            board = board.model_copy(update={"square_length_mm": camera.charuco_board.square_length_mm})
+            logger.info(f"RealtimePipeline [{self.id}]: the board is {board.squares_x}x{board.squares_y}")
+            self.update_config(self.config.model_copy(update={
+                "camera_node_config": camera.with_board(board, mode=CharucoBoardMode.EXPLICIT),
+            }))
+
+    def _follow_board_recognition(self) -> None:
+        while self.started:
+            try:
+                recognized: BoardRecognizedMessage = self._board_recognized_subscription.get(timeout=0.5)
+            except Empty:
+                continue
+            except (OSError, EOFError, ValueError):
+                return  # the queue was closed
+            try:
+                self.use_recognized_board(recognized.board)
+            except Exception:
+                logger.exception(f"RealtimePipeline [{self.id}] could not switch to the recognized board")
 
     async def update_camera_configs(self, camera_configs: CameraConfigs) -> CameraConfigs:
         return await self.camera_group.update_camera_settings(

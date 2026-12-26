@@ -26,7 +26,10 @@ from freemocap.core.types.type_overloads import TopicPublicationQueue
 from freemocap.core.pipeline.pipeline_stage_timer import PipelineStageTimer
 from freemocap.core.pipeline.realtime.temporal_pipeline import capture_timestamp
 from freemocap.pubsub.pubsub_manager import PubSubTopicManager
+from freemocap.core.tracking.board_selection import CharucoBoardMode
 from freemocap.pubsub.pubsub_topics import (
+    BoardRecognizedMessage,
+    BoardRecognizedTopic,
     ProcessFrameNumberTopic,
     PipelineConfigUpdateTopic,
     CameraNodeOutputTopic,
@@ -41,6 +44,7 @@ from skellyforge.core.data_tensors.channel_values import ChannelValues
 from skellytracker.core.data_primitives.keypoints import Keypoints
 
 from skellytracker.core.data_primitives.observation import Observation
+from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardSelector
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +52,8 @@ _CHARUCO_MISS_SKIP_FRAMES = 10
 """After a frame where the board was not seen, skip charuco detection for this
 many frames. One probe per window while the board is absent; a hit resumes
 per-frame detection immediately."""
+_BOARD_RECOGNITION_FRAMES = 6
+"""Recognizing which board it is costs more than looking for a known one, so it is not done in every frame."""
 
 
 def _board_was_seen(observation: Observation | None) -> bool:
@@ -136,6 +142,9 @@ class CameraNode(SourceNode):
                 timing_pub=pubsub.get_publication_queue(
                     PipelineTimingTopic,
                 ),
+                board_recognized_pub=pubsub.get_publication_queue(
+                    BoardRecognizedTopic,
+                ),
             ),
         )
         return cls(
@@ -154,6 +163,7 @@ class CameraNode(SourceNode):
             pipeline_config_sub: TopicSubscriptionQueue,
             camera_output_pub: TopicPublicationQueue,
             timing_pub: TopicPublicationQueue,
+            board_recognized_pub: TopicPublicationQueue,
             shutdown_self_flag: Synchronized,
             camera_shm_dto: SharedMemoryRingBufferDTO,
             skeleton_inference_centralized: bool = False,
@@ -178,6 +188,7 @@ class CameraNode(SourceNode):
 
         # After a miss, skip detection for `_CHARUCO_MISS_SKIP_FRAMES` frames.
         charuco_skip_until_frame_number = -1
+        board_selector: CharucoBoardSelector | None = None
 
         try:
             if config.charuco_tracking_enabled and config.charuco_tracker_config is not None:
@@ -299,8 +310,15 @@ class CameraNode(SourceNode):
                     if timer is not None:
                         timer.record("skeleton_detection", (time.perf_counter() - t0) * 1e3)
 
+                if charuco_tracker is None or config.charuco_board_mode is not CharucoBoardMode.AUTO:
+                    board_selector = None
+                elif actual_frame_number % _BOARD_RECOGNITION_FRAMES == 0:
+                    board_selector = board_selector or CharucoBoardSelector()
+                    if (board := board_selector.observe_image(image=image)) is not None:
+                        board_recognized_pub.put(BoardRecognizedMessage(board=board))
+
                 if charuco_tracker is not None:
-                    if actual_frame_number > charuco_skip_until_frame_number:
+                    if config.charuco_every_frame or actual_frame_number > charuco_skip_until_frame_number:
                         t0 = time.perf_counter() if timer is not None else 0.0
                         charuco_observation, charuco_state = charuco_tracker.process_image(
                             image, actual_frame_number, charuco_state

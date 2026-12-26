@@ -20,6 +20,7 @@ from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellycam.core.recorders.videos.recording_info import RecordingInfo
 from skellycam.core.types.type_overloads import CameraIdString
 
+from freemocap.app.calibration_recording import CalibrationRecording
 from freemocap.core.pipeline.inference_service import InferenceService
 from freemocap.core.pipeline.posthoc.mocap_pipeline import MocapPipeline
 from freemocap.core.pipeline.posthoc.posthoc_pipeline_manager import PosthocPipelineManager
@@ -68,6 +69,7 @@ class FreemocapApplication:
     sync_job_manager: SyncJobManager
     camera_group_manager: CameraBackendManager
     streaming_outputs: StreamingOutputManager = field(init=False)
+    calibration_recording: CalibrationRecording = field(init=False)
     startup_status: RealtimeStartupStatus = field(default_factory=RealtimeStartupStatus, init=False)
     _realtime_lifecycle_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
     _realtime_startup_operation: asyncio.Task | None = field(default=None, init=False, repr=False)
@@ -79,6 +81,7 @@ class FreemocapApplication:
         from freemocap.core.streaming.outputs.source import RuntimeOutputSource
         self.streaming_outputs = StreamingOutputManager(
             source=RuntimeOutputSource(self), protocols=builtin_protocols())
+        self.calibration_recording = CalibrationRecording(self)
 
     @classmethod
     def create(cls, fastapi_app: FastAPI) -> "FreemocapApplication":
@@ -134,6 +137,8 @@ class FreemocapApplication:
             pipeline_config: RealtimePipelineConfig,
             realtime_camera_ids: list[CameraIdString] | None = None,
     ) -> RealtimePipeline:
+        if self.calibration_recording.state() is not None:
+            raise RealtimeStartupConfigurationError("Stop the calibration recording before changing the processing settings.")
         # Keep the lock until a cancelled caller's actual operation has drained.
         # Cancelling to_thread's await does not stop its native work.
         if self._realtime_stop_task is not None:
@@ -327,6 +332,7 @@ class FreemocapApplication:
                 }
                 for pipeline in self.realtime_pipeline_manager.pipelines.values()
             ],
+            "capture": self.calibration_recording.state(),
         }
 
     def shutdown_all_processing(self) -> None:

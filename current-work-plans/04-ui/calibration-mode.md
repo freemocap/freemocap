@@ -104,8 +104,8 @@ a second a thread of its own measures them; the last word stays until there is a
 - The samples go by the time of capture. Taken by the clock on a slow computer they covered half a second, and someone
   moving one way past cameras that are milliseconds apart looked like a turned camera (1 to 2 of 106 windows, none of 102
   with 3 s). They are the points as detected, before smoothing, which lets every camera lag by its own amount.
-- Measured on the board if as many cameras see it as see the person, otherwise on up to 40 points that lie far apart in
-  the images. The 64 surest points, which the camera matcher uses, are mostly face and hands: one small spot, drawn
+- Measured on the board if as many cameras see it as see the person, otherwise on the person, on up to 40 points that lie
+  far apart in the images. The 64 surest points, which the camera matcher uses, are mostly face and hands: one small spot, drawn
   differently from each side, that asks for turns of 0.4 to 2.6° where there is nothing to turn.
 - For each camera, the turn on the spot that lowers the error of all cameras most (`camera_turns.py`: Gauss-Newton,
   Cauchy loss, points placed anew at every step). The error per camera would name the wrong one, since cameras share it.
@@ -113,8 +113,8 @@ a second a thread of its own measures them; the last word stays until there is a
   the image diagonal, 3 px at 1280×720. Or that it is above 1%, 15 px, whatever the turn. Two checks in a row must agree.
 - Points that no turn makes agree are left out. A pose detector is just as sure of legs behind a desk, but puts them
   somewhere else in every image; with them the error read 16 px instead of 8.
-- Three cameras have to see it, or both if there are two. Turning one camera towards or away from the only other one does
-  not change the reprojection error at all.
+- Only points that three cameras see at once count, or both if there are two. Turning one camera towards or away from the
+  only other one that sees a point does not change its reprojection error at all.
 
 Checked with one camera turned in the calibration, on what live tracking detects in the reference recording and on the
 saved 2D keypoints of another:
@@ -267,7 +267,8 @@ the board still, 3 px when it moves more than 16 px per frame.
 - The live check knows turns only. A camera pushed 100 mm sideways is answered with the turn that helps most, which
   leaves 2 to 7 px; pushed 10 mm it goes unnoticed. A camera turned about its own line of sight barely raises the error: 3°
   gave 2.5 px in a simulation. With several cameras bumped it says so without a nudge.
-- It needs Real-time processing and a person or the board in view. Hands alone are not measured, nor two people.
+- It needs Real-time processing and a person or the board in view of three cameras at once. Hands alone are not measured,
+  nor two people.
 - Videos in Playback have no colored frame yet: the server does not say which camera a video is from.
 - Without a ground plane a calibration stands in the frame of its first camera, and which one is first changes: SkellyCam
   lists the cameras in the order in which their processes answer (`await_extracted_configs`). The 3D view of this mode

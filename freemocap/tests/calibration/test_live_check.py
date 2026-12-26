@@ -154,6 +154,17 @@ def test_a_bumped_camera_that_saw_only_the_first_moments_is_not_outvoted_but_lef
     assert found.camera_ids == ("camera 1", "camera 2", "camera 3") and not found.is_high
 
 
+def test_a_camera_that_shared_its_points_only_with_one_left_out_is_left_out_too() -> None:
+    cameras = cameras_around(5)
+    pixels = seen_by(cameras, points=30)
+    pixels[:2, :, :10] = np.nan
+    pixels[2, :, 10:] = np.nan  # shares half of its points with the fourth camera and half with the fifth
+    pixels[3, :, 5:] = np.nan
+    pixels[4, :, :5] = pixels[4, :, 10:] = np.nan
+    frames = frames_of(cameras, pixels, names=tuple(f"body point {index}" for index in range(30)))
+    assert measure(cameras=by_id(cameras), frames=frames, minimum_visibility=0.5) is None
+
+
 def test_two_of_several_cameras_are_not_enough() -> None:
     """A camera that is turned towards or away from the only other one does not raise the error at all."""
     cameras = cameras_around(3)
@@ -305,8 +316,12 @@ def test_a_check_that_fails_leaves_live_tracking_alone(
     def broken(**_: object) -> None:
         raise ValueError("no such lens")
 
+    real = live_check.measure
     monkeypatch.setattr(live_check, "measure", broken)
     cameras = cameras_around(3)
     clock.play(frames_of(cameras, seen_by(cameras)), seconds=6)
     assert clock.check.latest is None
     assert sum("calibration check" in record.message.lower() for record in caplog.records) == 1
+    monkeypatch.setattr(live_check, "measure", real)
+    clock.play(frames_of(cameras, seen_by(cameras)), seconds=4)
+    assert clock.check.latest is not None, "one odd moment does not end it"

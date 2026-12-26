@@ -62,20 +62,24 @@ class Measurement:
 def measure(
     *, cameras: Mapping[CameraIdString, CameraModel], frames: Sequence[Detections], minimum_visibility: float,
 ) -> Measurement | None:
-    """None when too few cameras saw enough of the same thing: three of them, or both if there are only two.
+    """None without enough points that three cameras saw at once, or both if there are only two.
 
     A camera turned towards or away from the only other one that sees a point does not raise its error at all.
     """
-    pixels = _shared_pixels(camera_ids=tuple(cameras), frames=frames, minimum_visibility=minimum_visibility)
-    shared = _shared_points(pixels)
-    seeing = np.flatnonzero(shared >= max(MIN_SHARED_POINTS, MIN_SHARE * shared.max(initial=0)))
-    if len(seeing) < max(2, min(3, len(cameras))):
-        return None
+    views = max(2, min(3, len(cameras)))
+    board, rest = _detected_pixels(camera_ids=tuple(cameras), frames=frames, minimum_visibility=minimum_visibility)
+    # A board corner is found ten times as precisely as a joint, and together the joints would drown it.
+    seen_by = [len(_seen_together(pixels, views=views)[0]) for pixels in (board, rest)]
+    pixels = board if seen_by[0] >= max(seen_by[1], views) else rest
     models = list(cameras.values())
-    diagonals = np.array([np.hypot(*models[index].image_size) for index in seeing])
-    pixels = pixels[seeing][:, :, _points_apart(pixels[seeing] / diagonals[:, None, None, None])]
+    diagonals = np.array([np.hypot(*camera.image_size) for camera in models])
+    seeing, together = _seen_together(pixels, views=views)
+    seeing, pixels = _seen_together(pixels[:, :, _points_apart(together, diagonals[seeing])], views=views)
+    if len(seeing) < views:
+        return None
     error_px, turns = _best_turns(cameras=[models[index] for index in seeing], pixels=pixels)
-    high_px, hopeless_px = HIGH_ERROR * float(diagonals.mean()), HOPELESS_ERROR * float(diagonals.mean())
+    diagonal = float(diagonals[seeing].mean())
+    high_px, hopeless_px = HIGH_ERROR * diagonal, HOPELESS_ERROR * diagonal
     explained = (
         error_px >= high_px and turns[0].error_px <= (1 - HIGH_IMPROVEMENT) * error_px
         and np.linalg.norm(turns[0].degrees) >= HIGH_TURN_DEGREES
@@ -100,7 +104,9 @@ def _best_turns(*, cameras: Sequence[CameraModel], pixels: NDArray[np.float64]) 
     points = SharedPoints(cameras=cameras, pixels=pixels)
     turns = [points.best_turn(camera) for camera in range(len(cameras))]
     best = min((turn.errors_px for turn in turns), key=_agreed_error)
-    per_point = np.array([np.median(seen[np.isfinite(seen)]) for seen in best.reshape(-1, best.shape[-1]).T])
+    per_point = np.array([
+        np.median(seen[np.isfinite(seen)]) if np.isfinite(seen).any() else np.inf for seen in best.reshape(-1, best.shape[-1]).T
+    ])
     agreeing = per_point <= 3 * _agreed_error(best) + 1
     if not agreeing.all():
         points = SharedPoints(cameras=cameras, pixels=pixels[:, :, agreeing])
@@ -119,13 +125,10 @@ def _nudge(turn: CameraTurn, camera_id: CameraIdString) -> CameraNudge:
                        reprojection_error_px=turn.error_px)
 
 
-def _shared_pixels(
+def _detected_pixels(
     *, camera_ids: tuple[CameraIdString, ...], frames: Sequence[Detections], minimum_visibility: float,
-) -> NDArray[np.float64]:
-    """(cameras, frames, points, 2) of the board if as many cameras see it as see anything else, otherwise of the rest.
-
-    A board corner is found ten times as precisely as a joint, and together the joints would drown it.
-    """
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """(cameras, frames, points, 2) of the corners of the board, and of everything else but its markers."""
     names = collected_point_names(seen for frame in frames for detected in frame.values() for seen in detected)
     pixels = np.full((len(camera_ids), len(frames), len(names), 2), np.nan)
     for index, frame in enumerate(frames):
@@ -137,28 +140,37 @@ def _shared_pixels(
                 pixels[camera, index, is_found] = found[is_found]
     of_board = np.array([name.startswith(f"{CHARUCO_STAGE_NAME}.") for name in names], dtype=bool)
     is_corner = np.array(["CharucoCorner-" in name for name in names], dtype=bool)
-    corners, rest = pixels[:, :, of_board & is_corner], pixels[:, :, ~of_board]
-    seeing = [int((_shared_points(points) >= MIN_SHARED_POINTS).sum()) for points in (corners, rest)]
-    return corners if seeing[0] >= max(seeing[1], 2) else rest
+    return pixels[:, :, of_board & is_corner], pixels[:, :, ~of_board]
 
 
-def _shared_points(pixels: NDArray[np.float64]) -> NDArray[np.int64]:
-    """How many points each camera saw together with another one."""
-    seen = np.isfinite(pixels[..., 0])
-    return (seen & (seen.sum(axis=0) >= 2)).sum(axis=(1, 2))
+def _seen_together(pixels: NDArray[np.float64], *, views: int) -> tuple[NDArray[np.int64], NDArray[np.float64]]:
+    """The cameras that saw enough points at least `views` at a time, and these points, NaN elsewhere.
+
+    Looked at again without each camera that is left out: the others may have shared their points only with that one.
+    """
+    seeing = np.arange(len(pixels))
+    while True:
+        seen = np.isfinite(pixels[seeing][..., 0])
+        together = seen & (seen.sum(axis=0) >= views)
+        shared = together.sum(axis=(1, 2))
+        enough = shared >= max(MIN_SHARED_POINTS, MIN_SHARE * shared.max(initial=0))
+        if enough.all():
+            return seeing, np.where(together[..., None], pixels[seeing], np.nan)
+        seeing = seeing[enough]
 
 
-def _points_apart(places: NDArray[np.float64]) -> NDArray[np.int64]:
+def _points_apart(pixels: NDArray[np.float64], diagonals: NDArray[np.float64]) -> NDArray[np.int64]:
     """Which points to use: far from each other in the images, starting from the one that is seen most.
 
     A face of 68 points covers so little of the image that it hardly shows a turn, and its points sit elsewhere on the
-    head for each camera. `places` are image positions as a share of the image diagonal.
+    head for each camera. Distances are shares of each camera's image diagonal.
     """
-    seen = np.isfinite(places[..., 0])
-    seen &= seen.sum(axis=0) >= 2
+    seen = np.isfinite(pixels[..., 0])
     count = seen.sum(axis=(0, 1))
+    if not count.any():
+        return np.empty(0, dtype=np.int64)
     candidates = np.flatnonzero(count >= 0.5 * count.max())
-    places, seen = np.nan_to_num(places[:, :, candidates]), seen[:, :, candidates]
+    places, seen = np.nan_to_num(pixels[:, :, candidates]) / diagonals[:, None, None, None], seen[:, :, candidates]
     chosen, nearest = [int(np.argmax(count[candidates]))], np.full(len(candidates), np.inf)
     while len(chosen) < min(MAX_POINTS, len(candidates)):
         last = chosen[-1:]
@@ -203,7 +215,7 @@ class LiveCalibrationCheck:
         measured = (self._calibration.generation, tuple((camera_id, camera.id) for camera_id, camera in cameras.items()))
         if measured != self._measured:
             self._start_over(measured)
-        if len(cameras) < 2 or self._has_failed:
+        if len(cameras) < 2:
             return
         self._take_in_measurement()
         if self._frames and capture_time_s < self._frames[-1][0]:
@@ -227,9 +239,9 @@ class LiveCalibrationCheck:
         try:
             found = future.result()
         except Exception:
-            logger.exception("The live calibration check stopped; live tracking goes on without it")
+            if not self._has_failed:
+                logger.exception("A live calibration check failed; live tracking goes on without it. Said once")
             self._has_failed = True
-            self.latest = None
             return
         if found is None:
             return

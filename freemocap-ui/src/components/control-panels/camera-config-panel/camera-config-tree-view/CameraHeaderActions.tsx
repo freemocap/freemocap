@@ -2,7 +2,6 @@ import React, {useCallback, useEffect, useState} from "react";
 
 import {useAppDispatch, useAppSelector} from "@/store";
 import {
-    camerasConnectOrUpdate,
     closeCameras,
     detectCameras,
     pauseUnpauseCameras,
@@ -11,7 +10,7 @@ import {recommendExposureForAll, selectConnectedCameras, selectFilterVirtualCame
 import {selectIsAnyRecording} from "@/store/slices/recording/recording-slice";
 import {useTranslation} from 'react-i18next';
 import IconButton from "@/components/ui-components/IconButton";
-import ButtonSm from "@/components/ui-components/ButtonSm";
+import {ConnectCamerasButton} from "@/components/ui-components/ConnectCamerasButton";
 
 export const CameraHeaderActions: React.FC = () => {
     const dispatch = useAppDispatch();
@@ -33,10 +32,6 @@ export const CameraHeaderActions: React.FC = () => {
     const handleDetect = useCallback(() => {
         dispatch(detectCameras({filterVirtual: filterVirtualCameras}));
     }, [dispatch, filterVirtualCameras]);
-
-    const handleUpdate = useCallback(() => {
-        dispatch(camerasConnectOrUpdate());
-    }, [dispatch]);
 
     const handleStop = useCallback(() => {
         setIsStoppingCameras(true);
@@ -73,16 +68,7 @@ export const CameraHeaderActions: React.FC = () => {
             />
 
             {connectedCameras.length === 0 ? (
-                <ButtonSm
-                    text={isLoading ? t('connecting') : t('connectCameras')}
-                    iconClass={isLoading ? '' : ''}
-                    onClick={handleUpdate}
-                    textColor="text-black"
-                    className={`accent${isLoading ? ' disabled' : ''}`}
-                    tooltip
-                    tooltipText={t('connectCameras')}
-                    tooltipPosition="pos-bottom-right"
-                />
+                <ConnectCamerasButton tooltip tooltipText={t('connectCameras')} tooltipPosition="pos-bottom-right" />
             ) : (
                 <>
                     <IconButton

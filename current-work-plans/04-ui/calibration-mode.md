@@ -40,8 +40,9 @@ finds a calibration being recorded.
 ## From opening to the result
 
 1. **Open.** `POST /freemocap/realtime/apply` with `boardOnly: true` and every camera. The settings go along unchanged:
-   `LiveTracking` keeps what the user chose apart from what the workers run, so closing brings it back. Without cameras
-   the view does not open and says so.
+   `LiveTracking` keeps what the user chose apart from what the workers run, so closing brings it back. Without connected
+   cameras nothing is sent: the view opens, and **Connect Cameras** in the camera view connects those that are checked in the
+   camera list. As soon as they are there, the board is tracked.
 2. **Record.** `POST /freemocap/capture/calibration/start`. `CalibrationRecording` (`app/calibration_recording.py`) lets
    the live pipeline follow the recording, then starts it. A pipeline that is still starting joins later.
 3. **Every frame.** Camera workers detect the board. The aggregator's `LiveCapture` counts, estimates the cameras and keeps
@@ -187,7 +188,7 @@ cameras 29.4 to 29.8 of 30 fps reach the client, with and without it.
 | The server refuses to start or stop | its reason above the videos; the same button works again |
 | The recording cannot be calibrated | every window says why; the view is ready again |
 | The server is gone | the title bar says so; after 5 s the view is ready again |
-| The server is restarted | the view asks for the cameras and the board once |
+| The server is restarted | the camera view offers to connect the cameras again; then the board is tracked |
 | Cancel | the job ends, the videos stay |
 
 ## Measured

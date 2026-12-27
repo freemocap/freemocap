@@ -74,6 +74,36 @@
   background: transparent;
 }
 
+/* The button lies over the middle of the empty tiles. */
+.connect-cameras-over-tiles {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.connect-cameras-over-tiles > .button.sm {
+  min-height: 40px;
+  padding: 0 20px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 8px var(--color-bg-tertiary);
+}
+
+.connect-cameras-over-tiles > .button.sm > p {
+  font-size: 14px;
+}
+
+/* Opaque, since the tiles are behind it. */
+.connect-cameras-over-tiles > .button.sm.disabled {
+  opacity: 1;
+  background: var(--color-surface-control);
+}
+
+.connect-cameras-over-tiles > .button.sm.disabled > p {
+  color: var(--color-text-primary);
+  opacity: 1;
+}
+
 /* segmented-control design */
 .segmented-control-container {
   max-width: max-content;

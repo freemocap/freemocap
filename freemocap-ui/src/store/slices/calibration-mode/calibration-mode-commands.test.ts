@@ -3,7 +3,6 @@ import {test, afterEach, beforeEach} from 'node:test';
 import {store} from '@/store';
 import {CalibrationBoardMode, type LoadedCalibration} from '@/store/slices/calibration/calibration-types';
 import {calibrationConfigUpdated, calibrationLoadedFromBundle} from '@/store/slices/calibration/calibration-slice';
-import {detectCameras} from '@/store/slices/cameras/cameras-thunks';
 import {createDefaultCameraConfig} from '@/store/slices/cameras/cameras-types';
 import {serverDisconnected, serverStateReceived} from '@/store/slices/connection/connection-slice';
 import type {CaptureSnapshot} from '@/store/slices/connection/connection-types';
@@ -138,16 +137,19 @@ test('a calibration that is still loading or cannot be read does not keep the bo
     assert.equal(store.getState().realtime.error, null);
 });
 
-test('without cameras there is nothing to calibrate, and connecting them is enough to go on', async () => {
-    store.dispatch(detectCameras.fulfilled([], 'detect', undefined));
-    store.dispatch(openCalibrationMode());
-    assert.equal(selectCalibrationModeOpen(store.getState()), false);
-    assert.match(store.getState().calibration.error ?? '', /cameras/);
-    serverSays([]);
+test('without connected cameras the view opens, connects none by itself, and tracks as soon as they are there', async () => {
+    store.dispatch(serverDisconnected());
+    store.dispatch(serverStateReceived({server_pid: 1, state: {realtime_pipelines: [], camera_groups: {}}}));
     store.dispatch(openCalibrationMode());
     assert.equal(selectCalibrationModeOpen(store.getState()), true);
     assert.equal(store.getState().calibration.error, null);
+    store.dispatch(calibrationConfigUpdated({charucoBoard: {squares_x: 9, squares_y: 6, square_length_mm: 30}}));
     await settled();
+    assert.deepEqual(applies(), []);
+    serverSays([]);
+    serverSays([]);
+    await settled();
+    assert.deepEqual(applies().map(body => [body.boardOnly, body.realtimeConfig.camera_node_config.charuco_board.squares_x]), [[true, 9]]);
 });
 
 test('a restarted server tracks the board again for the view that is still open, once', async () => {

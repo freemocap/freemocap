@@ -1,7 +1,7 @@
 import {serverClient} from '@/services/server/sdk';
 // cameras-thunks.ts
 import {createAction, createAsyncThunk} from '@reduxjs/toolkit';
-import {RootState} from '../../root-state-types';
+import type {AppThunk, RootState} from '../../root-state-types';
 import {serverUrls} from '@/services';
 import {
     Camera,
@@ -159,6 +159,16 @@ export const camerasConnectOrUpdate = createAsyncThunk<
     }
 );
 
+
+/** Connect the chosen cameras, after looking for cameras when none are known yet. */
+export const connectCameras = (): AppThunk<Promise<void>> => async (dispatch, getState) => {
+    const {cameras, filterVirtualCameras} = getState().cameras;
+    if (cameras.length === 0) {
+        const detection = await dispatch(detectCameras({filterVirtual: filterVirtualCameras}));
+        if (detectCameras.rejected.match(detection)) return;
+    }
+    await dispatch(camerasConnectOrUpdate());
+};
 
 export const closeCameras = createAsyncThunk<void, void, { state: RootState }>(
     'cameras/close',

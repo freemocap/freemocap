@@ -56,6 +56,32 @@
         }
       }
     },
+    "/reset": {
+      "post": {
+        "tags": [
+          "App"
+        ],
+        "summary": "Start the server again in a new process",
+        "description": "Reset everything: this server process ends and a new one starts on the same port.\n\nThe response comes first. A running recording is saved, all other jobs are stopped.\nThe websocket closes; after reconnecting, `server_pid` in the app state is that of the new process.",
+        "operationId": "reset_server_reset_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Reset Server Reset Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/freemocap/streaming/protocols": {
       "get": {
         "tags": [

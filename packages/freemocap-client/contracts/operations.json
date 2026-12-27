@@ -33,6 +33,19 @@
     },
     {
       "method": "POST",
+      "path": "/reset",
+      "operation_id": "reset_server_reset_post",
+      "handler": "reset_server",
+      "source": "freemocap/api/http/app/shutdown.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path/query/body serialization matches declared aliases and optionality",
+        "response and error bodies retain contract distinctions",
+        "network failure and request abort surfaced without blind mutation retry"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/freemocap/capture/mocap/start",
       "operation_id": "capture_start_mocap_recording",
       "handler": "start_mocap_recording",

@@ -13,6 +13,7 @@ from freemocap.api.websocket import websocket_connect
 from freemocap.api.http.app import shutdown
 from freemocap.app import app as app_module
 from freemocap.app.serve_application import serve_application
+from freemocap.app.server_process import ServerProcess
 from freemocap.core.pipeline.realtime.camera_node_config import CameraNodeConfig
 from freemocap.core.skeletons.tracked_skeleton_set import build_tracked_skeletons
 
@@ -22,6 +23,7 @@ def app() -> FastAPI:
     application = FastAPI()
     application.state.global_kill_flag = SimpleNamespace(value=False)
     application.state.fatal_error = None
+    application.state.server_process = Mock(spec=ServerProcess)
     return application
 
 
@@ -94,6 +96,7 @@ async def test_log_reader_failure_stops_server(app: FastAPI, monkeypatch: pytest
     with pytest.raises(RuntimeError, match="log queue reader failed"):
         await asyncio.wait_for(serve_application(server=server, app=app), timeout=2)
     assert server.should_exit
+    app.state.server_process.end_in_time.assert_called_with()
 
 
 async def test_missing_resources_fail_startup_and_cleanup(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -10,6 +10,11 @@ export const operationDefinitions = {
     "path": "/shutdown",
     "asset": false
   },
+  "reset_server_reset_post": {
+    "method": "POST",
+    "path": "/reset",
+    "asset": false
+  },
   "streaming_list_protocols": {
     "method": "GET",
     "path": "/freemocap/streaming/protocols",

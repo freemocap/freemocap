@@ -12,7 +12,7 @@ let pythonProcess: ReturnType<typeof exec> | null = null;
 
 const PORT_SENTINEL = "FREEMOCAP_PORT";
 const DEFAULT_PORT = 53117;
-const PORT_DISCOVERY_TIMEOUT_MS = 30_000;
+const PORT_DISCOVERY_TIMEOUT_MS = 40_000;
 
 export interface ExecutableCandidate {
     name: string;

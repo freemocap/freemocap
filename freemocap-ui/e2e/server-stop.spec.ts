@@ -4,20 +4,23 @@ import path from 'node:path';
 
 test.use({channel: process.env.PLAYWRIGHT_CHANNEL});
 
-async function mountPanel(page: Page, electron: boolean, owned: boolean, port = 54329): Promise<void> {
+async function mountPanel(page: Page, electron: boolean, owned: boolean, port = 54329, autoLaunch = false,
+                          more: Record<string, unknown> = {}): Promise<void> {
     await page.setContent('<div id="root"></div>');
-    await page.evaluate(({electron, owned, port}) => {
-        Object.assign(window, {panelTest: {electron, owned, port, ipcStops: 0}});
-    }, {electron, owned, port});
+    await page.evaluate(({electron, owned, port, more}) => {
+        Object.assign(window, {panelTest: {electron, owned, port, ipcStops: 0, ipcStarts: 0, ...more}});
+    }, {electron, owned, port, more});
     const bundle = await build({
         stdin: {resolveDir: path.resolve('.'), loader: 'tsx', contents: `
             import React from 'react';
             import {createRoot} from 'react-dom/client';
             import {ServerConnectionStatus} from './src/components/control-panels/server-connection/ServerConnectionStatus';
-            createRoot(document.getElementById('root')!).render(<ServerConnectionStatus />);
+            const root = createRoot(document.getElementById('root')!);
+            root.render(<ServerConnectionStatus key="open" />);
+            (window as any).panelTest.collapse = () => root.render(<ServerConnectionStatus key="collapsed" compact />);
         `},
         bundle: true, write: false, format: 'esm', alias: {'@': path.resolve('src')},
-        define: {'import.meta.env.DEV': 'true'},
+        define: {'import.meta.env.DEV': String(!autoLaunch)},
         plugins: [{name: 'panel-boundaries', setup(builder) {
             builder.onResolve({filter: /^(react-i18next|@\/services|@\/services\/server\/ServerContextProvider|@\/store(?:\/.*)?)$/},
                 args => ({path: args.path, namespace: 'panel-stub'}));
@@ -29,24 +32,33 @@ async function mountPanel(page: Page, electron: boolean, owned: boolean, port = 
                 if (args.path.startsWith('@/store')) return {loader: 'ts', contents: `
                     export const selectServerPid = () => 1234;
                     export const useAppSelector = () => 1234;
+                    export const useAppDispatch = () => () => {};
+                    export const serverStartErrorCleared = () => ({});
+                    export const serverStartErrorReceived = () => ({});
                 `};
                 return {loader: 'ts', resolveDir: path.resolve('.'), contents: `
+                    import {useReducer} from 'react';
                     import {serverUrls} from './src/constants/server-urls';
                     export {serverUrls};
                     const controls = window.panelTest;
                     const api = {pythonServer: {
                         isRunning: {query: async () => controls.owned},
                         getProcessInfo: {query: async () => controls.owned ? {pid: 1234, killed: false} : null},
-                        getExecutablePath: {query: async () => null},
-                        getExecutableCandidates: {query: async () => []},
+                        getExecutablePath: {query: async () => controls.runningExe ?? null},
+                        getExecutableCandidates: {query: async () => controls.candidates ?? []},
                         stop: {mutate: async () => {controls.ipcStops++;}},
+                        start: {mutate: async () => {controls.ipcStarts++;}},
                     }};
                     export const useElectronIPC = () => ({isElectron: controls.electron, api: controls.electron ? api : null});
                     const connection = {isConnected: true, isFailed: false, connectedCameraIds: [],
                         connect() {}, disconnect() {}, updateServerConnection() {
                             serverUrls.setHost('127.0.0.1'); serverUrls.setPort(controls.port);
                         }};
-                    export const useServer = () => connection;
+                    export const useServer = () => {
+                        const [, refresh] = useReducer((count: number) => count + 1, 0);
+                        controls.disconnect = () => { connection.isConnected = false; refresh(); };
+                        return {...connection};
+                    };
                 `};
             });
         }}],
@@ -112,6 +124,92 @@ test('pending shutdown disables both buttons and never falls back to killing a p
     await expect(page.getByRole('alert')).toContainText('Stop failed:');
     await expect(buttons.first()).toBeEnabled();
     expect(requests).toBe(1);
+    expect(await page.evaluate(() => (window as any).panelTest.ipcStops)).toBe(0);
+});
+
+for (const mode of [
+    {name: 'Electron-owned backend', electron: true, owned: true},
+    {name: 'externally launched backend in Electron', electron: true, owned: false},
+    {name: 'externally launched backend in browser', electron: false, owned: false},
+]) {
+    test(`Reset server requests an HTTP reset for ${mode.name}`, async ({page}) => {
+        const requests: string[] = [];
+        await page.route('http://127.0.0.1:54329/reset', async route => {
+            requests.push(route.request().method());
+            await route.fulfill({status: 202, json: {status: 'reset_initiated'}, headers: {'access-control-allow-origin': '*'}});
+        });
+        await mountPanel(page, mode.electron, mode.owned);
+        const button = page.getByRole('button', {name: 'Reset server', exact: true});
+        await expect(button).toBeEnabled();
+        await button.click();
+        await expect.poll(() => requests).toEqual(['POST']);
+        await expect(page.getByRole('status')).toContainText('Reset requested');
+        expect(await page.evaluate(() => (window as any).panelTest.ipcStops)).toBe(0);
+        if (!mode.electron) return;
+        const appSection = page.getByRole('button', {name: 'Reset', exact: true});
+        await expect(appSection).toBeEnabled();
+        await appSection.click();
+        await expect.poll(() => requests).toEqual(['POST', 'POST']);
+        expect(await page.evaluate(() => (window as any).panelTest.ipcStops)).toBe(0);
+    });
+}
+
+test('a server launched by the app is relaunched when it no longer answers a reset', async ({page}) => {
+    await page.route('http://127.0.0.1:54329/reset', route => route.abort('failed'));
+    await mountPanel(page, true, true);
+    await page.getByRole('button', {name: 'Reset server', exact: true}).click();
+    await expect.poll(() => page.evaluate(() => (window as any).panelTest.ipcStarts)).toBe(1);
+    expect(await page.evaluate(() => (window as any).panelTest.ipcStops)).toBe(1);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('a failed reset of any other server stays visible and starts nothing', async ({page}) => {
+    await page.route('http://127.0.0.1:54329/reset', route => route.fulfill({status: 409,
+        json: {detail: 'under a debugger'}, headers: {'access-control-allow-origin': '*'}}));
+    await mountPanel(page, true, false);
+    const button = page.getByRole('button', {name: 'Reset server', exact: true});
+    await button.click();
+    await expect(page.getByRole('alert')).toContainText('Reset failed: HTTP 409');
+    await expect(button).toBeEnabled();
+    expect(await page.evaluate(() => (window as any).panelTest.ipcStarts)).toBe(0);
+});
+
+test('the automatic launcher starts nothing while another server resets', async ({page}) => {
+    await page.route('http://127.0.0.1:54329/reset', route => route.fulfill({status: 202,
+        json: {status: 'reset_initiated'}, headers: {'access-control-allow-origin': '*'}}));
+    await page.route('http://panel.test/', route => route.fulfill({contentType: 'text/html', body: ''}));
+    await page.goto('http://panel.test/');
+    await mountPanel(page, true, false, 54329, true);
+    await page.getByRole('button', {name: 'Reset server', exact: true}).click();
+    await expect(page.getByRole('status')).toContainText('Reset requested');
+    await page.evaluate(() => (window as any).panelTest.disconnect());
+    await expect(page.getByText('Not connected', {exact: true})).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as any).panelTest.ipcStarts)).toBe(0);
+    await page.evaluate(() => (window as any).panelTest.collapse());
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as any).panelTest.ipcStarts)).toBe(0);
+});
+
+test('a reset launches the executable that was chosen since', async ({page}) => {
+    let requests = 0;
+    await page.route('http://127.0.0.1:54329/reset', route => { requests++; return route.abort('failed'); });
+    await mountPanel(page, true, true, 54329, false, {runningExe: 'C:/old/freemocap_server.exe',
+        candidates: [{name: 'new', path: 'C:/new/freemocap_server.exe', description: '', isValid: true}]});
+    await expect(page.getByText('C:/new/freemocap_server.exe')).toBeVisible();
+    await page.getByRole('button', {name: 'Reset', exact: true}).click();
+    await expect.poll(() => page.evaluate(() => (window as any).panelTest.ipcStarts)).toBe(1);
+    expect(requests).toBe(0);
+});
+
+test('a failed reset on another computer does not touch the server of this app', async ({page}) => {
+    await page.route('http://127.0.0.1:54329/reset', route => route.abort('failed'));
+    await page.route('http://panel.test/', route => route.fulfill({contentType: 'text/html', body: ''}));
+    await page.goto('http://panel.test/');
+    await page.evaluate(() => localStorage.setItem('freemocap:serverHost', JSON.stringify('10.0.0.5')));
+    await mountPanel(page, true, true);
+    await page.getByRole('button', {name: 'Reset server', exact: true}).click();
+    await expect(page.getByRole('alert')).toContainText('Reset failed:');
     expect(await page.evaluate(() => (window as any).panelTest.ipcStops)).toBe(0);
 });
 

@@ -1,7 +1,6 @@
 """Opt-in source watcher; restart the complete backend after graceful shutdown."""
 
 import asyncio
-import os
 from pathlib import Path
 import signal
 import sys
@@ -10,6 +9,8 @@ import tempfile
 from threading import Event
 import time
 import traceback
+
+from freemocap.app.server_parent import RESET_EXIT_CODE
 
 
 def source_snapshot(root: Path) -> dict[Path, tuple[int, int]]:
@@ -50,10 +51,12 @@ class ShutdownFile:
 def _backend(stop):
     # Imported in a fresh interpreter on every restart, including on Windows.
     from freemocap.__main__ import main
+    from freemocap.app.server_process import ServerProcess
 
+    server_process = ServerProcess(can_reset=True)
     code = 0
     try:
-        asyncio.run(main(reload_stop=stop))
+        asyncio.run(main(reload_stop=stop, server_process=server_process))
     except KeyboardInterrupt:
         pass
     except BaseException:
@@ -63,7 +66,7 @@ def _backend(stop):
         sys.stdout.flush()
         sys.stderr.flush()
     # Match __main__'s exit after worker/log cleanup; avoid queue finalizer hangs.
-    os._exit(code)
+    server_process.leave(code)
 
 
 def supervise(root: Path, *, command=None, stop: Event, interval=0.5, debounce=0.75):
@@ -112,6 +115,10 @@ def supervise(root: Path, *, command=None, stop: Event, interval=0.5, debounce=0
                 pending_at = None
                 reported_failure = False
             elif process.poll() is not None:
+                if process.returncode == RESET_EXIT_CODE:
+                    process, child_stop = start()
+                    reported_failure = False
+                    continue
                 if process.returncode == 0:
                     break  # An intentional app shutdown also stops the watcher.
                 if not reported_failure:

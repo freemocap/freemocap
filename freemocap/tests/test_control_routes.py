@@ -12,6 +12,7 @@ from freemocap.api.http.mocap import mocap_router as mocap
 from freemocap.api.http.calibration import calibration_router as calibration
 from freemocap.api.http.realtime.realtime_router import realtime_router
 from freemocap.api.http.recordings.processing_router import processing_router
+from freemocap.app.server_process import ServerProcess
 from freemocap.core.recording.recording_access import RecordingAccess
 from freemocap.system.recording_structure.recording_structure import RecordingStructure
 
@@ -34,6 +35,7 @@ def control(tmp_path, monkeypatch):
     app = FastAPI()
     app.state.recording_access = RecordingAccess()
     app.state.global_kill_flag = SimpleNamespace(value=False)
+    app.state.server_process = Mock(spec=ServerProcess)
     for router in [capture_router, processing_router, realtime_router, shutdown_module.shutdown_router]:
         app.include_router(router)
     with TestClient(app) as client:

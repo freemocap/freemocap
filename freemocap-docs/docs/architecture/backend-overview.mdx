@@ -54,11 +54,17 @@ graph TD
 
 `create_fastapi_app()` initializes shared application state and mounts three router groups from `api/routers.py`:
 
-- **`APP_ROUTERS` (no prefix):** `/health`, `/shutdown`.
+- **`APP_ROUTERS` (no prefix):** `/health`, `/shutdown`, `/reset`.
 - **`FREEMOCAP_ROUTERS` (`/freemocap`):** capture, recording import, processing stages, playback, recordings/exports, tasks, realtime config, calibration, Blender, FFmpeg, ONNX diagnostics, and telemetry.
 - **`SKELLYCAM_ROUTERS` (`/skellycam`):** camera and microphone detection, camera group apply/pause/close, and recording start/stop.
 
 See [API Boundary](/docs/architecture/api-boundary) for the complete 59-operation HTTP inventory.
+
+### Launch and Reset
+
+`python -m freemocap` and the packaged server start as a small parent process (`app/server_parent.py`), which runs the server as a second process and waits for it. `POST /reset` saves a running recording and ends the server process with a reserved exit code; the parent then starts a new one on the same port. That frees everything, including tracking memory, the GPU and stuck threads. Any other exit code ends the parent with the same code.
+
+The server stops by itself once its parent is gone. Every stop has a deadline of 30 seconds, plus up to five minutes for saving a recording; after that the server process ends by force, together with its workers (`app/server_process.py`). If the server process crashes or is killed, its workers finish an open video and end by themselves within seconds (SkellyCam's `ParentWatch`). Under a debugger there is no parent process, and `/reset` answers 409.
 
 ### Lifespan and Middleware
 

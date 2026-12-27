@@ -9,6 +9,9 @@ import {DEFAULT_HOST, DEFAULT_PORT, serverUrls} from '@/constants/server-urls';
 import {ExecutableCandidate} from './server-connection-types';
 import {STORAGE_KEYS, loadFromStorage, saveToStorage} from './storage';
 
+// Shared by all panels: collapsing the sidebar replaces the panel by another one.
+let autoLaunchBlocked = false;
+
 export interface ServerPanelState {
     // server context
     isConnected: boolean;
@@ -246,10 +249,9 @@ export function useServerPanel(): ServerPanelState {
         }
     }, []);
 
-    const resetServer = useCallback(async () => {
+    // For a server that no longer answers, or to change its executable.
+    const relaunchServer = useCallback(async () => {
         if (!isElectron || !api) return;
-        setServerLoading(true);
-        setError(null);
         dispatch(serverStartErrorCleared());
         try {
             await api.pythonServer.stop.mutate();
@@ -271,10 +273,37 @@ export function useServerPanel(): ServerPanelState {
             const message = `Reset failed: ${err instanceof Error ? err.message : String(err)}`;
             setError(message);
             dispatch(serverStartErrorReceived(message));
-        } finally {
-            setServerLoading(false);
         }
     }, [isElectron, api, selectedExePath, pollServerStatus, dispatch]);
+
+    const resetServer = useCallback(async () => {
+        if (serverStoppingRef.current) return;
+        serverStoppingRef.current = true;
+        // No server is connected for some seconds; the automatic launcher must not start another one.
+        autoLaunchBlocked = true;
+        setServerLoading(true);
+        setError(null);
+        setShutdownNotice(null);
+        const launchedByApp = serverRunning && ['localhost', '127.0.0.1'].includes(serverHost) && serverPort === DEFAULT_PORT;
+        const newExecutable = Boolean(selectedExePath && currentExePath && selectedExePath !== currentExePath);
+        try {
+            if (launchedByApp && newExecutable) {
+                await relaunchServer();
+                return;
+            }
+            // Writing the timestamps of a long recording can keep the server from answering for a while.
+            const response = await serverClient().responses.reset_server_reset_post({cache: 'no-store', signal: AbortSignal.timeout(30000)});
+            if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`);
+            setShutdownNotice('Reset requested.');
+        } catch (err) {
+            console.error('Failed to reset server:', err);
+            if (launchedByApp) await relaunchServer();
+            else setError(`Reset failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+            setServerLoading(false);
+            serverStoppingRef.current = false;
+        }
+    }, [serverRunning, serverHost, serverPort, selectedExePath, currentExePath, relaunchServer]);
 
     // ── Initial load + polling ──
 
@@ -296,7 +325,7 @@ export function useServerPanel(): ServerPanelState {
     useEffect(() => {
         if (!isElectron || !api) return;
         if (!autoLaunchServer) return;
-        if (autoLaunchFiredRef.current) return;
+        if (autoLaunchFiredRef.current || autoLaunchBlocked) return;
         // Wait for the initial candidate load/validation pass to actually
         // complete (not just "not currently loading") before auto-launching —
         // candidatesLoading starts false, so checking it alone races against

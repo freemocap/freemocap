@@ -88,9 +88,9 @@ export const ServerConnectionStatus: React.FC<{ compact?: boolean }> = ({ compac
             dropdownItems={
                 <div className="connection-container flex flex-col p-1 gap-2 br-1 bg-darkgray border-mid-black">
                     <div className="group-0 connection-group flex flex-col gap-1 bg-middark br-1 p-1">
-                        {/* Launching needs Electron; HTTP shutdown works for any configured backend. */}
+                        {/* Launching needs Electron; HTTP shutdown and reset work for any configured backend. */}
                         <div className="row-1 gap-1 p-1 br-1 flex justify-content-space-between items-center h-25">
-                            <div className="text-container overflow-hidden flex items-center gap-1">
+                            <div className="text-container overflow-hidden flex flex-1 items-center gap-1">
                                 <span className={`${isConnected ? 'bg-green' : serverStatusColor} br-5 icon icon-warning icon-size-20`} style={{ width: 8, height: 8, flexShrink: 0 }} />
                                 <p className="text text-nowrap text-left bg">
                                     {isConnected ? t('running') : serverRunning ? 'Process running' : 'Not connected'}
@@ -105,6 +105,12 @@ export const ServerConnectionStatus: React.FC<{ compact?: boolean }> = ({ compac
                             <ButtonSm
                                 text="Stop server"
                                 onClick={stopServer}
+                                disabled={serverLoading}
+                                className="quaternary flex-shrink-0"
+                            />
+                            <ButtonSm
+                                text="Reset server"
+                                onClick={resetServer}
                                 disabled={serverLoading}
                                 className="quaternary flex-shrink-0"
                             />
@@ -208,7 +214,7 @@ export const ServerConnectionStatus: React.FC<{ compact?: boolean }> = ({ compac
                                         <ButtonSm
                                             text="Reset"
                                             onClick={resetServer}
-                                            disabled={!serverRunning || serverLoading}
+                                            disabled={serverLoading}
                                             className="flex-1"
                                             buttonType="button sm quaternary"
                                         />

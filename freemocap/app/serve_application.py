@@ -27,6 +27,8 @@ async def serve_application(*, server: Server, app: FastAPI, reload_stop=None) -
                 relay.check_health()
             if app.state.global_kill_flag.value:
                 server.should_exit = True
+            if server.should_exit:
+                app.state.server_process.end_in_time()
             await asyncio.sleep(0.1)
         await server_task
         relay = getattr(app.state, "log_relay", None)
@@ -39,4 +41,5 @@ async def serve_application(*, server: Server, app: FastAPI, reload_stop=None) -
     finally:
         if not server_task.done():
             server.should_exit = True
+            app.state.server_process.end_in_time()
             await server_task

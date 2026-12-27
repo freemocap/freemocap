@@ -10,6 +10,7 @@ errors, aborts, cancellation and asset ownership; compatibility records list act
 | --- | --- | --- | --- |
 | GET | `/health` | `healthcheck_endpoint_health_get` | Core integration |
 | POST | `/shutdown` | `shutdown_server_shutdown_post` | Core integration |
+| POST | `/reset` | `reset_server_reset_post` | Core integration |
 | POST | `/freemocap/capture/mocap/start` | `capture_start_mocap_recording` | Core integration |
 | POST | `/freemocap/capture/calibration/start` | `capture_start_calibration_recording` | Core integration |
 | POST | `/freemocap/capture/mocap/stop` | `capture_stop_mocap_recording` | Core integration |

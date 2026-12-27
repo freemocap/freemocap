@@ -5,9 +5,10 @@ import subprocess
 import sys
 import os
 from pathlib import Path
-from threading import Event, Thread
+from threading import Event, Thread, Timer
 import time
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from fastapi import FastAPI
@@ -15,6 +16,8 @@ from uvicorn import Server as UvicornServer
 
 from freemocap.app.dev_reload import source_snapshot, supervise
 from freemocap.app.serve_application import serve_application
+from freemocap.app.server_parent import RESET_EXIT_CODE
+from freemocap.app.server_process import ServerProcess
 
 
 def _probe_backend_logging():
@@ -109,6 +112,43 @@ def test_restart_waits_for_shutdown_and_imports_fresh_process(tmp_path, monkeypa
     assert lines[0].split()[1] != lines[2].split()[1]
 
 
+def test_reset_starts_a_fresh_backend_without_an_edit(tmp_path):
+    watched = tmp_path / 'source'
+    watched.mkdir()
+    starts = tmp_path / 'starts.txt'
+    backend = tmp_path / 'backend.py'
+    backend.write_text(f"""import sys
+with open({str(starts)!r}, 'a') as stream:
+    stream.write('start\\n')
+with open({str(starts)!r}) as stream:
+    sys.exit({RESET_EXIT_CODE} if len(stream.readlines()) == 1 else 0)
+""")
+    stop = Event()
+    give_up = Timer(20, stop.set)
+    give_up.start()
+    try:
+        supervise(watched, command=[sys.executable, str(backend)], stop=stop, interval=0.05)
+    finally:
+        give_up.cancel()
+    assert not stop.is_set()
+    assert starts.read_text().splitlines() == ['start', 'start']
+
+
+def test_reload_child_leaves_with_the_exit_code_of_a_reset():
+    program = """
+import freemocap.__main__ as entry
+from freemocap.app.dev_reload import _backend
+
+async def main(*, reload_stop, server_process):
+    assert server_process.can_reset
+    server_process.reset_requested = True
+
+entry.main = main
+_backend(None)
+"""
+    assert subprocess.run([sys.executable, '-c', program], timeout=30).returncode == RESET_EXIT_CODE
+
+
 def test_snapshot_detects_add_delete_and_ignores_output(tmp_path):
     before = source_snapshot(tmp_path)
     (tmp_path / 'output.csv').write_text('data')
@@ -140,6 +180,7 @@ async def test_reload_requests_existing_graceful_shutdown():
     app = FastAPI()
     app.state.global_kill_flag = SimpleNamespace(value=False)
     app.state.fatal_error = None
+    app.state.server_process = Mock(spec=ServerProcess)
     await asyncio.wait_for(serve_application(server=server, app=app, reload_stop=stop), timeout=2)
     assert app.state.global_kill_flag.value
     assert server.should_exit

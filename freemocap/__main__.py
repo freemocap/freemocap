@@ -6,8 +6,6 @@ import signal
 import sys
 from threading import Event
 
-from freemocap.app.serve_application import serve_application
-
 # Ensure sys.stdout/sys.stderr are valid — PyInstaller frozen subprocesses
 # may set them to None, which breaks libraries like tqdm that write to stderr.
 if sys.stdout is None:
@@ -18,7 +16,7 @@ if sys.stderr is None:
 logger = logging.getLogger(__name__)
 
 
-async def main(force_preferred_port:bool=True, *, reload_stop=None, server_port: int | None = None, route_inventory_path: str | None = None) -> None:
+async def main(force_preferred_port:bool=True, *, reload_stop=None, server_port: int | None = None, route_inventory_path: str | None = None, server_process=None) -> None:
     # Configure logging once, at startup — NOT at import time. freemocap's
     # package __init__ stays side-effect free so sandboxes/CI/child processes
     # can import it without I/O or thread spawns.
@@ -32,13 +30,15 @@ async def main(force_preferred_port:bool=True, *, reload_stop=None, server_port:
 
     from skellylogs import get_websocket_log_queue
     from freemocap.api.websocket.log_relay import LogRelay
+    from freemocap.app.server_process import ServerProcess
     log_relay = LogRelay(get_websocket_log_queue())
     log_relay.start()
     producers_stopped = Event()
     producers_stopped.set()
     try:
         await _run_application(force_preferred_port, log_relay, producers_stopped, reload_stop=reload_stop,
-                               server_port=server_port, route_inventory_path=route_inventory_path)
+                               server_port=server_port, route_inventory_path=route_inventory_path,
+                               server_process=server_process or ServerProcess())
     finally:
         if producers_stopped.is_set():
             log_relay.stop()
@@ -48,13 +48,15 @@ async def main(force_preferred_port:bool=True, *, reload_stop=None, server_port:
 
 
 async def _run_application(force_preferred_port, log_relay, producers_stopped, *, reload_stop=None,
-                           server_port: int | None = None, route_inventory_path: str | None = None) -> None:
+                           server_port: int | None = None, route_inventory_path: str | None = None,
+                           server_process) -> None:
     # Heavy imports are here (not at module level) so that multiprocessing
     # child processes don't re-import the entire app tree on Windows.
     # Windows uses the `spawn` start method, which re-executes this file
     # in every child process — but only `main()` needs these imports,
     # and children never call `main()`.
     import uvicorn
+    from skellycam.core.camera_group.camera_group_manager import close_camera_groups
     from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
     from skellycam.core.ipc.process_management.managed_worker import WorkerMode
     from skellycam.utilities.kill_process_on_port import kill_process_on_port
@@ -67,6 +69,8 @@ async def _run_application(force_preferred_port, log_relay, producers_stopped, *
         format_port_sentinel,
     )
     from freemocap.app.app import create_fastapi_app
+    from freemocap.app.freemocap_application import get_freemocap_app
+    from freemocap.app.serve_application import serve_application
     from freemocap.api.websocket.closing_aware_protocol import ClosingAwareWebSocketProtocol
     from freemocap.utilities.asyncio_exception_handler import suppress_proactor_connection_reset
 
@@ -119,6 +123,14 @@ async def _run_application(force_preferred_port, log_relay, producers_stopped, *
         )
 
         app.state.log_relay = log_relay
+        app.state.server_process = server_process
+        cameras = get_freemocap_app().camera_group_manager
+        server_process.serve(
+            kill_flag=global_kill_flag,
+            close_cameras=close_camera_groups,
+            # Stays set until a recording is saved completely, also while it is being stopped.
+            saving_recording=lambda: cameras._recording_requested,
+        )
 
         if route_inventory_path is not None:
             from freemocap.api.route_inventory import write_route_inventory
@@ -164,6 +176,7 @@ def run_main() -> None:
     parser.add_argument('--reload', action='store_true', help='Developer mode: restart after Python edits; interrupts active jobs')
     parser.add_argument('--port', type=int, help='Bind this port without terminating another server')
     parser.add_argument('--route-inventory', help='Write the registered HTTP and WebSocket route inventory as JSON')
+    parser.add_argument('--parent', type=int, help=argparse.SUPPRESS)  # Passed by the launched process, see server_parent.
     args = parser.parse_args()
     if args.reload:
         if args.port is not None or args.route_inventory is not None:
@@ -173,7 +186,24 @@ def run_main() -> None:
         from freemocap.app.dev_reload import run_reload
         run_reload()
         return
-    asyncio.run(main(server_port=args.port, route_inventory_path=args.route_inventory))
+    # A debugger follows the launched process, so there the server runs in it, without a reset.
+    if args.parent is None and '_pydevd_bundle' not in sys.modules:
+        from freemocap.app import server_parent
+        server_parent.leave_like_server(server_parent.run_server(
+            [sys.executable, *sys.orig_argv[1:], '--parent', str(os.getpid())]))
+
+    from freemocap.app.server_process import ServerProcess
+    server_process = ServerProcess(can_reset=args.parent is not None)
+    if args.parent is not None:
+        server_process.stop_after(args.parent)
+    try:
+        asyncio.run(main(server_port=args.port, route_inventory_path=args.route_inventory, server_process=server_process))
+    except Exception:
+        if not server_process.reset_requested:
+            raise
+        logger.exception("The server did not stop cleanly for its reset")
+    if server_process.reset_requested:
+        server_process.leave(0)
 if __name__ == "__main__":
     multiprocessing.freeze_support()  # Required for PyInstaller + multiprocessing on Windows
     try:

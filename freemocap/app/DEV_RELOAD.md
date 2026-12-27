@@ -41,7 +41,8 @@ Use PyCharm's graceful stop where available; forced process termination can skip
 cleanup, as it can with the normal backend.
 
 If startup fails, the watcher remains available and retries after the next Python
-edit. An intentional normal application exit also stops the watcher. A slow
+edit. A reset from the app starts a new backend at once. An intentional normal
+application exit also stops the watcher. A slow
 worker shutdown delays replacement rather than launching overlapping backends.
 
 Only core Python source is watched. Changes to installed dependencies, sibling

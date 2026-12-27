@@ -92,6 +92,9 @@ function SubProgressBar({
   );
 }
 
+export const groupStatus = ({ isFailed, isComplete, isActive }: PipelineGroup): string =>
+  isFailed ? "Failed" : isComplete ? "Complete 100%" : isActive ? "Running" : "Stopped";
+
 export default function PipelineGroupCard({
   group,
   onDismiss,
@@ -115,6 +118,9 @@ export default function PipelineGroupCard({
   const fullPath = group.recordingPath || undefined;
   const recordingName = group.recordingName;
   const pipelineId = group.basePipelineId;
+  // With the steps of the job listed, a camera that only waits for its turn says nothing.
+  const videoNodes = group.aggregator?.operations?.length
+    ? group.videoNodes.filter(({ phase }) => phase !== PipelinePhase.SETTING_UP) : group.videoNodes;
 
   const handleOpenFolder = async () => {
     if (!fullPath) return;
@@ -169,14 +175,13 @@ export default function PipelineGroupCard({
             </p>
           </div>
         )}
-        <p className="text md flex-1 flex items-center gap-1 min-w-0 m-0">
-          <span className="flex-shrink-0">Pipeline: </span>
-          <span className="pipeline-group-card__bold truncate">{pipelineId}</span>
+        <p className="text md flex-1 min-w-0 m-0 truncate" title={pipelineId}>
+          Pipeline: <span className="pipeline-group-card__bold">{pipelineId}</span>
         </p>
 
         <div className="flex flex-row gap-2 items-center flex-shrink-0">
             <p className="text bg text-white flex-shrink-0 m-0 mr-2">
-          {group.isFailed ? "Failed" : group.isComplete ? "Complete 100%" : group.isActive ? "Running" : "Stopped"}
+          {groupStatus(group)}
                 </p>
             <IconButton
               title="Open folder"
@@ -225,11 +230,11 @@ export default function PipelineGroupCard({
         </p>
       </div>
       <ProcessingTiming timing={group.aggregator?.timing ?? null} running={group.isActive}/>
-      {group.videoNodes.length > 0 && (
+      {videoNodes.length > 0 && (
         <div
           className={`flex flex-col gap-2 pl-2 pipeline-group-card__border-left ${group.aggregator ? "pipeline-group-card__border-left-aggregator" : "pipeline-group-card__border-left-no-aggregator"}`}
         >
-          {group.videoNodes.map((node) => {
+          {videoNodes.map((node) => {
             const cameraId = node.cameraId;
             return (
               <SubProgressBar

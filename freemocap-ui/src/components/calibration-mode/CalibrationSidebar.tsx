@@ -9,14 +9,15 @@ import {
 } from '@/store/slices/calibration';
 import {CalibrationAlignmentMethodSchema} from '@/store/slices/calibration/calibration-types';
 import {
-    CalibrationPhase, closeCalibrationMode, selectCalibrationJob, selectCalibrationPhase, selectFinishedCalibration,
+    cancelCalibration, CalibrationPhase, closeCalibrationMode, selectCalibrationJob, selectCalibrationPhase,
+    selectFinishedCalibration,
 } from '@/store/slices/calibration-mode';
-import {CALIBRATION_STAGES, PHASE_LABELS, type PipelinePhase} from '@/store/slices/pipelines/pipelines-slice';
 import {BoardSettings} from './BoardSettings';
 import {useCalibrationCameras} from './calibration-cameras';
 import {
     calibratedPairs, calibratedRows, capturedPairs, formatClock, liveRows, recordingRows,
 } from './calibration-numbers';
+import {CalibrationSteps} from './CalibrationSteps';
 import {CameraTable, PairTable} from './calibration-tables';
 import './calibration-mode.css';
 
@@ -77,14 +78,13 @@ function Ready() {
     </>;
 }
 
-function Clock() {
-    const startedAtMs = useAppSelector(state => state.connection.capture?.startedAtMs);
+function Clock({since}: {since: number | undefined}) {
     const [now, setNow] = useState(Date.now);
     useEffect(() => {
         const timer = setInterval(() => setNow(Date.now()), 200);
         return () => clearInterval(timer);
     }, []);
-    return <time>{formatClock(startedAtMs === undefined ? 0 : now - startedAtMs)}</time>;
+    return <time>{formatClock(since === undefined ? 0 : now - since)}</time>;
 }
 
 function Recording() {
@@ -92,12 +92,13 @@ function Recording() {
     const {calibrationCapture} = useServer();
     const cameras = useCalibrationCameras();
     const capture = useLiveStore(calibrationCapture);
+    const startedAtMs = useAppSelector(state => state.connection.capture?.startedAtMs);
     const busy = useAppSelector(selectCalibrationIsLoading);
     const isStarting = useAppSelector(selectIsTrackingLive) && capture === null;
     const wanted = useAppSelector(selectCalibrationConfig).minSharedViewsPerCamera;
     return <>
         <div className="calibration-capture">
-            <div className="calibration-recording"><span>Recording</span><Clock/></div>
+            <div className="calibration-recording"><span>Recording</span><Clock since={startedAtMs}/></div>
             <button type="button" className="calibration-action is-stop" aria-busy={busy}
                 onClick={() => { if (!busy) void dispatch(stopCalibrationRecording()); }}>
                 Stop Recording &amp; Calibrate
@@ -111,24 +112,23 @@ function Recording() {
     </>;
 }
 
-export function Stages({phase}: {phase: PipelinePhase | undefined}) {
-    const current = Math.max(0, phase === undefined ? 0 : CALIBRATION_STAGES.indexOf(phase));
-    return <section className="calibration-stages">
-        <h3>Calibrating</h3>
-        {CALIBRATION_STAGES.map((stage, position) => <div key={stage} aria-current={position === current ? 'step' : undefined}>
-            <Row label={PHASE_LABELS[stage]}>{position < current ? 'Done' : position === current ? 'Running' : ''}</Row>
-        </div>)}
-    </section>;
-}
-
 function Calibrating() {
+    const dispatch = useAppDispatch();
     const {calibrationCapture} = useServer();
     const cameras = useCalibrationCameras();
     const capture = useLiveStore(calibrationCapture);
     const job = useAppSelector(selectCalibrationJob);
     const wanted = useAppSelector(selectCalibrationConfig).minSharedViewsPerCamera;
     return <>
-        <Stages phase={job?.phase}/>
+        <div className="calibration-capture">
+            <div className="calibration-recording is-calibrating"><span>Calibrating</span><Clock since={job?.startedAtMs}/></div>
+            <div className="calibration-ways-out">
+                <button type="button" className="calibration-action is-done" onClick={() => dispatch(closeCalibrationMode())}>Close</button>
+                <button type="button" className="calibration-action" onClick={() => dispatch(cancelCalibration())}>Cancel Calibration</button>
+            </div>
+            <p>You can close this view. The calibration keeps running in the background.</p>
+        </div>
+        <CalibrationSteps operations={job?.operations} cameras={cameras}/>
         <CapturedGroundPlane showsProgress={false}/>
         {capture && <PairTable cameras={cameras} pairs={capturedPairs(capture)} wanted={wanted}/>}
         {capture && <Board {...capture.board}/>}

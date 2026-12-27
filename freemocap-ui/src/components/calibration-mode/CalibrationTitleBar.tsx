@@ -1,6 +1,6 @@
 import {useAppDispatch, useAppSelector} from '@/store/hooks';
 import {
-    CalibrationPhase, cancelCalibration, closeCalibrationMode, selectCalibrationModeRecordingPath, selectCalibrationPhase,
+    CalibrationPhase, closeCalibrationMode, selectCalibrationModeRecordingPath, selectCalibrationPhase,
 } from '@/store/slices/calibration-mode';
 import './calibration-mode.css';
 
@@ -15,7 +15,7 @@ export function CalibrationTitleBar() {
         <h1>Calibration</h1>
         {phase !== CalibrationPhase.Ready && <span title={recordingPath ?? undefined}>{recordingPath?.split(/[\\/]/).at(-1)}</span>}
         {!isConnected && <strong role="alert"><i className="icon icon-size-20 warning-icon"/>Server not connected</strong>}
-        {phase === CalibrationPhase.Ready && <button type="button" onClick={() => dispatch(closeCalibrationMode())}>Close</button>}
-        {phase === CalibrationPhase.Calibrating && <button type="button" onClick={() => dispatch(cancelCalibration())}>Cancel</button>}
+        {(phase === CalibrationPhase.Ready || phase === CalibrationPhase.Calibrating)
+            && <button type="button" onClick={() => dispatch(closeCalibrationMode())}>Close</button>}
     </header>;
 }

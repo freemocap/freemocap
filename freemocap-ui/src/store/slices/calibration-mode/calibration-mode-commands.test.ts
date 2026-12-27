@@ -12,7 +12,9 @@ import {
 import {taskSnapshotReceived} from '@/store/slices/pipelines/pipelines-slice';
 import {applyRealtimePipeline, pipelineConfigUpdated} from '@/store/slices/realtime';
 import {defaultRealtimePipelineConfig} from '@/store/slices/realtime/realtime-types';
-import {closeCalibrationMode, openCalibrationMode, selectCalibrationModeOpen} from '.';
+import {
+    cancelCalibration, CalibrationPhase, closeCalibrationMode, openCalibrationMode, selectCalibrationModeOpen, selectCalibrationPhase,
+} from '.';
 
 Object.assign(globalThis, {localStorage: {getItem: () => null, setItem: () => undefined}});
 
@@ -81,27 +83,76 @@ test('real-time that was on before goes back to the user\'s own settings', async
     assert.ok(!sent.some(request => request.method === 'DELETE'));
 });
 
-test('a calibration the view has shown does not come up again in the progress window', async () => {
-    const job = (id: string, status: 'running' | 'complete', task_type: 'calibration' | 'mocap' = 'calibration') => ({
-        task_id: id, revision: 1, task_type, status, operations: [], timing: null, cameras: [],
-        recording: {base_directory: '/r', recording_name: id, full_path: `/r/${id}`},
-        progress: {phase: status === 'running' ? 'running_solver' : 'complete', progress_fraction: null, detail: ''},
-        created_at: '2026-12-26T00:00:00Z', updated_at: '2026-12-26T00:00:00Z',
-    });
-    let revision = 100;
-    const jobs = (...tasks: ReturnType<typeof job>[]) => store.dispatch(taskSnapshotReceived(
-        {server_instance_id: '00000000-0000-4000-8000-000000000009', revision: ++revision, recording_owners: [], tasks}));
-    for (const other of [false, true]) {
+let revision = 100;
+const job = (id: string, status: 'running' | 'complete' | 'cancelled', extra: {task_type?: 'mocap'; drawn?: number} = {}) => ({
+    task_id: id, revision: 1, task_type: extra.task_type ?? 'calibration' as const, status, operations: [], timing: null,
+    cameras: extra.drawn === undefined ? [] : [{node_id: `${id}:0`, camera_id: '0', progress: {
+        phase: extra.drawn < 1 ? 'processing_images' : 'complete', progress_fraction: extra.drawn, detail: ''}}],
+    recording: {base_directory: '/r', recording_name: id, full_path: `/r/${id}`},
+    progress: {phase: {running: 'running_solver', complete: 'complete', cancelled: 'failed'}[status], progress_fraction: null, detail: ''},
+    created_at: '2026-12-26T00:00:00Z', updated_at: '2026-12-26T00:00:00Z',
+});
+const registry = (...tasks: ReturnType<typeof job>[]) => (
+    {server_instance_id: '00000000-0000-4000-8000-000000000009', revision: ++revision, recording_owners: [], tasks});
+const jobs = (...tasks: ReturnType<typeof job>[]) => store.dispatch(taskSnapshotReceived(registry(...tasks)));
+const calibrate = (id: string) => {
+    store.dispatch(stopCalibrationRecording.fulfilled({success: true, recording_path: `/r/${id}`}, 'stop', undefined));
+    jobs(job(id, 'running'));
+};
+
+test('a calibration the view has shown leaves the progress panel with it, once its videos are drawn as well', async () => {
+    for (const [other, drawn] of [[false, 1], [true, 1], [false, .4]] as const) {
         store.dispatch(openCalibrationMode());
-        store.dispatch(stopCalibrationRecording.fulfilled({success: true, recording_path: '/r/calibration'}, 'stop', undefined));
-        const rest = other ? [job('mocap', 'running', 'mocap')] : [];
-        jobs(job('calibration', 'running'), ...rest);
-        jobs(job('calibration', 'complete'), ...rest);
+        const rest = other ? [job('mocap', 'running', {task_type: 'mocap'})] : [];
+        const id = `calibration-${other}-${drawn}`;
+        calibrate(id);
+        jobs(job(id, 'complete', {drawn}), ...rest);
         store.dispatch(closeCalibrationMode());
         const {snackbarVisible, dismissedBasePipelineIds} = store.getState().pipelines;
-        assert.ok(dismissedBasePipelineIds.includes('calibration'));
-        assert.equal(snackbarVisible, other, 'the window stays for other jobs only');
+        assert.equal(dismissedBasePipelineIds.includes(id), drawn === 1);
+        assert.equal(snackbarVisible, other || drawn < 1, 'the panel stays for what still runs');
         await settled();
+        jobs();
+    }
+});
+
+test('closing the view while it calibrates lets that go on in the progress panel, and opening it again goes on with it', async () => {
+    store.dispatch(openCalibrationMode());
+    calibrate('walk');
+    await settled();
+    sent = [];
+    store.dispatch(closeCalibrationMode());
+    await settled();
+    assert.equal(selectCalibrationModeOpen(store.getState()), false);
+    assert.ok(sent.every(({path}) => path === '/freemocap/realtime/pipelines'), 'only live tracking of the board ends');
+    const {snackbarVisible, dismissedBasePipelineIds} = store.getState().pipelines;
+    assert.deepEqual([snackbarVisible, dismissedBasePipelineIds.includes('walk')], [true, false]);
+    store.dispatch(openCalibrationMode());
+    assert.equal(selectCalibrationPhase(store.getState()), CalibrationPhase.Calibrating);
+    store.dispatch(closeCalibrationMode());
+    jobs(job('walk', 'complete'));
+    store.dispatch(openCalibrationMode());
+    assert.equal(selectCalibrationPhase(store.getState()), CalibrationPhase.Ready, 'one that has ended meanwhile is no longer what this is about');
+    await settled();
+});
+
+test('a calibration cancelled in the view leaves the progress panel with it, unless the server cannot end it', async () => {
+    const answer = globalThis.fetch;
+    for (const ends of [true, false]) {
+        const id = `cancelled-${ends}`;
+        globalThis.fetch = async (input, init) => {
+            const {pathname} = new URL(String(input));
+            if (pathname === `/freemocap/tasks/${id}/cancel`) return new Response('{}', {status: ends ? 200 : 500});
+            return pathname === '/freemocap/tasks' ? new Response(JSON.stringify(registry(job(id, 'cancelled')))) : answer(input, init);
+        };
+        store.dispatch(openCalibrationMode());
+        calibrate(id);
+        store.dispatch(cancelCalibration());
+        assert.equal(selectCalibrationPhase(store.getState()), CalibrationPhase.Ready, 'the next one can be recorded at once');
+        await settled();
+        const {snackbarVisible, dismissedBasePipelineIds, cancellationError} = store.getState().pipelines;
+        assert.deepEqual([dismissedBasePipelineIds.includes(id), snackbarVisible, cancellationError !== null], [ends, !ends, !ends]);
+        store.dispatch(closeCalibrationMode());
         jobs();
     }
 });

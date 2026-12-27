@@ -7,18 +7,18 @@ import {ServerContext, type ServerContextValue} from '@/services/server/server-c
 import {CalibrationCaptureStore} from '@/services/server/server-helpers/calibration-capture-store';
 import {LiveBoardCheck} from '@/services/server/server-helpers/live-board-check';
 import {OverlayLayer, type OverlayFrame} from '@/services/server/transport/frame-types';
-import type {CalibrationCapture} from '@/services/server/transport/message-contract';
+import type {CalibrationCapture, TaskOperation} from '@/services/server/transport/message-contract';
 import {startCalibrationRecording, stopCalibrationRecording} from '@/store/slices/calibration';
 import {calibrationLoadedFromBundle} from '@/store/slices/calibration/calibration-slice';
 import type {CalibrationMetadata, LoadedCalibration} from '@/store/slices/calibration/calibration-types';
 import {calibrationModeOpened} from '@/store/slices/calibration-mode';
 import {serverDisconnected, serverStateReceived, wsConnectionChanged} from '@/store/slices/connection/connection-slice';
-import {PipelinePhase, taskSnapshotReceived} from '@/store/slices/pipelines/pipelines-slice';
+import {taskSnapshotReceived} from '@/store/slices/pipelines/pipelines-slice';
 import {detectCameras} from '@/store/slices/cameras/cameras-thunks';
 import {createDefaultCameraConfig, type Camera} from '@/store/slices/cameras/cameras-types';
 import {applyRealtimePipeline} from '@/store/slices/realtime';
 import {defaultRealtimePipelineConfig} from '@/store/slices/realtime/realtime-types';
-import {CalibrationSidebar, Stages} from './CalibrationSidebar';
+import {CalibrationSidebar} from './CalibrationSidebar';
 import {CalibrationTitleBar} from './CalibrationTitleBar';
 
 Object.assign(globalThis, {localStorage: {getItem: () => null, setItem: () => undefined}});
@@ -152,22 +152,48 @@ test('the button says the same while the server works on it, and stays usable af
     assert.match(markup(), /aria-busy="false">Record Calibration</);
 });
 
-test('calibrating: the steps in order, with the one at work', () => {
-    assert.match(text(<Stages phase={undefined}/>), /Detect points in camera videos Running Calibrate cameras Save results$/);
-    assert.match(text(<Stages phase={PipelinePhase.SETTING_UP}/>), /videos Running Calibrate cameras Save/);
-    assert.match(text(<Stages phase={PipelinePhase.SOLVING}/>), /videos Done Calibrate cameras Running Save results$/);
-    assert.match(text(<Stages phase={PipelinePhase.SAVING}/>), /videos Done Calibrate cameras Done Save results Running$/);
+/** A job as the server tells about it, with its three steps. */
+const job = (status: 'running' | 'complete', ...steps: Array<Partial<TaskOperation>>) => store.dispatch(taskSnapshotReceived({
+    server_instance_id: '00000000-0000-4000-8000-000000000007', revision: ++revision, recording_owners: [], tasks: [{
+        task_id: 'job', revision, task_type: 'calibration', status, timing: null, cameras: [],
+        recording: {base_directory: 'C:\\recordings', recording_name: 'walk_calibration', full_path: PATH},
+        progress: {phase: status === 'running' ? 'collecting_camera_output' : 'complete', progress_fraction: null, detail: ''},
+        created_at: new Date(Date.now() - 83_000).toISOString(), updated_at: new Date().toISOString(),
+        operations: ['Detect points in camera videos', 'Calibrate cameras', 'Save results'].map((label, i) => ({
+            operation_id: ['detect_points', 'calibrate_cameras', 'save_results'][i], label, status: 'waiting' as const, progress_fraction: null, detail: '',
+            completed: null, total: null, unit: null, items: [], measure: null, elapsed_seconds: null, seconds_per_motion_frame: null, ...steps[i]}))}]}));
+let revision = 0;
+
+test('calibrating: how long already, that it goes on without the view, and how to end it', () => {
+    recordingState();
+    idleState();
+    const before = text(<CalibrationSidebar/>);
+    assert.match(before, /^Calibrating 00:00 Close Cancel Calibration You can close this view\. The calibration keeps running in the background\. Detect points in camera videos Starting Camera 0 – Camera 1 – Camera 2 – Calibrate cameras Save results/,
+        'also before the server has told about the job');
+    job('running');
+    assert.match(text(<CalibrationSidebar/>), /^Calibrating 01:2[34] Close Cancel Calibration/);
+    assert.match(text(<CalibrationTitleBar/>), /^Calibration walk_calibration Close$/, 'the corner that closes the view never ends the calibration');
+});
+
+test('calibrating: the frames of each camera, then the error on its way down', () => {
+    recordingState();
+    idleState();
+    const items = [['c', 40], ['a', 92], ['b', 92]].map(([label, completed]) => ({label: String(label), completed: Number(completed), total: 100, unit: 'frames'}));
+    job('running', {status: 'running', completed: 224, total: 300, unit: 'frames', progress_fraction: 224 / 300, items});
+    assert.match(text(<CalibrationSidebar/>), /camera videos 74% Camera 0 92 \/ 100 Camera 1 92 \/ 100 Camera 2 40 \/ 100 Calibrate cameras Save results/);
+    const done = {status: 'complete' as const, completed: 300, total: 300, unit: 'frames', progress_fraction: 1, items};
+    job('running', done, {status: 'running', measure: {label: 'Reprojection error', unit: 'px', values: [7.54, 1.2, .58]}});
+    assert.match(text(<CalibrationSidebar/>), /camera videos 300 frames Calibrate cameras Reprojection error 0\.58 px 7\.54 px Save results/, 'only the step at work is open');
+    assert.match(markup(), /<svg[^>]*aria-label="From 7\.54 to 0\.58 px"/);
+    job('running', done, {status: 'complete', measure: {label: 'Reprojection error', unit: 'px', values: [7.54, .58]}}, {status: 'running'});
+    assert.match(text(<CalibrationSidebar/>), /Calibrate cameras 0\.58 px Save results/);
 });
 
 test('calibrated: the numbers of this recording, never those of the calibration before', () => {
     store.dispatch(calibrationLoadedFromBundle(calibration('C:\\recordings\\earlier\\earlier.toml', [9, 9, 9])));
     recordingState();
     idleState();
-    store.dispatch(taskSnapshotReceived({server_instance_id: '00000000-0000-4000-8000-000000000007', revision: 1, recording_owners: [], tasks: [{
-        task_id: 'job', revision: 1, task_type: 'calibration', status: 'complete', operations: [], timing: null, cameras: [],
-        recording: {base_directory: 'C:\\recordings', recording_name: 'walk_calibration', full_path: PATH},
-        progress: {phase: 'complete', progress_fraction: 1, detail: ''},
-        created_at: '2026-12-26T00:00:00Z', updated_at: '2026-12-26T00:00:00Z'}]}));
+    job('complete');
     assert.match(text(<CalibrationSidebar/>), /^Record Again Done$/);
     store.dispatch(calibrationLoadedFromBundle(calibration(`${PATH}\\walk_calibration.toml`, [.31, .36, .3])));
     const shown = text(<CalibrationSidebar/>);

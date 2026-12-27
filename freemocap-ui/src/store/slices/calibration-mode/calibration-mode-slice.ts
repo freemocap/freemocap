@@ -28,15 +28,16 @@ export const calibrationModeSlice = createSlice({
     name: 'calibrationMode',
     initialState,
     reducers: {
-        calibrationModeOpened: (state, action: PayloadAction<{realtimeWasOn: boolean}>) => {
+        /** `keepsRecording`: the recording of before is still being calibrated, and the view goes on with it. */
+        calibrationModeOpened: (state, action: PayloadAction<{realtimeWasOn: boolean; keepsRecording?: boolean}>) => {
             state.open = true;
             state.realtimeWasOn = action.payload.realtimeWasOn;
-            state.recordingPath = null;
+            if (!action.payload.keepsRecording) state.recordingPath = null;
             state.rejoining = false;
         },
-        calibrationModeClosed: (state) => {
+        calibrationModeClosed: (state, action: PayloadAction<{keepsRecording: boolean} | undefined>) => {
             state.open = false;
-            state.recordingPath = null;
+            if (!action.payload?.keepsRecording) state.recordingPath = null;
             state.rejoining = false;
         },
         /** Done with this recording: the view is ready for the next one. */

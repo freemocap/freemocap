@@ -203,12 +203,165 @@
   color: var(--color-danger-text);
 }
 
-.calibration-stages .calibration-row > :first-child {
+/* ---------- while the server calibrates ---------- */
+
+.calibration-recording.is-calibrating > :first-child::before {
+  background: var(--color-calibration-line);
+  animation: fmcPulse 1.4s ease-in-out infinite;
+}
+
+.calibration-ways-out {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.calibration-capture > p {
+  margin: -4px 0 0;
+  color: var(--color-text-muted);
+}
+
+.calibration-steps > div {
+  padding: 5px 0;
   color: var(--color-text-help);
 }
 
-.calibration-stages [aria-current="step"] .calibration-row > :first-child {
+.calibration-steps > div > div:first-child {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+}
+
+.calibration-steps > .is-running {
   color: var(--color-text-primary);
+}
+
+.calibration-steps > .is-running > div:first-child {
+  font-weight: 600;
+}
+
+.calibration-steps > .is-complete {
+  color: var(--color-text-muted);
+}
+
+/* A ring to come, a turning ring at work, a tick when done. */
+.calibration-steps > div > div:first-child > i {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--color-border-control);
+  border-radius: 50%;
+}
+
+.calibration-steps > .is-running > div:first-child > i {
+  border-color: var(--color-white-alpha-22);
+  border-top-color: var(--color-text-primary);
+  animation: spin-ramp 3.6s linear infinite;
+}
+
+.calibration-steps > .is-complete > div:first-child > i {
+  width: 6px;
+  height: 11px;
+  margin: -3px 0 0 3px;
+  border: solid var(--color-success);
+  border-width: 0 2px 2px 0;
+  border-radius: 0;
+  transform: rotate(45deg);
+}
+
+.calibration-frames {
+  display: grid;
+  gap: 2px;
+  padding: 6px 0 8px 24px;
+  font-weight: 500;
+}
+
+.calibration-frames > div {
+  display: grid;
+  grid-template-columns: 84px 1fr 96px;
+  align-items: center;
+  gap: 12px;
+  min-height: 22px;
+  color: var(--color-text-muted);
+}
+
+.calibration-frames > div > :nth-child(2) {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-white-alpha-10);
+}
+
+.calibration-frames > div > :nth-child(2) > i {
+  display: block;
+  height: 100%;
+  transition: width 0.3s ease-out;
+}
+
+.calibration-frames > div > :last-child {
+  color: var(--color-text-primary);
+  text-align: right;
+}
+
+.calibration-curve {
+  padding: 6px 0 8px 24px;
+  font-weight: 500;
+}
+
+.calibration-curve > :first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  color: var(--color-text-muted);
+}
+
+.calibration-curve > :first-child > :last-child {
+  color: var(--color-text-primary);
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.calibration-curve > :last-child {
+  position: relative;
+  height: 64px;
+  margin: 8px 4px 4px 0;
+  border-bottom: 1px solid var(--color-white-alpha-22);
+}
+
+.calibration-curve svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.calibration-curve polyline {
+  fill: none;
+  stroke: var(--color-calibration-line);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+/* Where it started. */
+.calibration-curve > :last-child > span {
+  position: absolute;
+  top: -5px;
+  left: 10px;
+  color: var(--color-text-help);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.calibration-curve > :last-child > i {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  border-radius: 50%;
+  background: var(--color-text-primary);
 }
 
 /* ---------- tables ---------- */

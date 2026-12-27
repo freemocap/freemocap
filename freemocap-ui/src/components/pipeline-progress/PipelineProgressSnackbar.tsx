@@ -11,7 +11,7 @@ import {
 } from '@/store/slices/pipelines';
 import {stopAllPipelines} from '@/store/slices/pipelines/pipelines-thunks';
 import {selectCalibrationModeOpen} from '@/store/slices/calibration-mode';
-import PipelineGroupCard from './PipelineGroupCard';
+import PipelineGroupCard, {groupStatus} from './PipelineGroupCard';
 import IconButton from '@/components/ui-components/IconButton';
 
 const DEFAULT_WIDTH = 360;
@@ -38,12 +38,13 @@ export default function PipelineProgressSnackbar() {
     const dispatch = useAppDispatch();
     const groups = useAppSelector(selectGroupedPipelinesAll);
     const activeCount = useAppSelector(selectActiveBasePipelineCount);
-    // The calibration view shows its own progress in its sidebar.
-    const isCalibrating = useAppSelector(selectCalibrationModeOpen);
-    const open = useAppSelector(selectSnackbarVisible) && !isCalibrating;
+    const open = useAppSelector(selectSnackbarVisible);
     const cancellationError = useAppSelector(state => state.pipelines.cancellationError);
     const dismissedIds = useAppSelector(selectDismissedBasePipelineIds);
-    const [collapsed, setCollapsed] = React.useState(false);
+    // The calibration view shows the details of its job itself, so there the panel starts collapsed.
+    const isCalibrating = useAppSelector(selectCalibrationModeOpen);
+    const [chosen, setChosen] = React.useState<boolean | null>(null);
+    const collapsed = chosen ?? isCalibrating;
 
     const [dragPos, setDragPos] = React.useState<{left: number; bottom: number} | null>(null);
     const [size, setSize] = React.useState({width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT});
@@ -134,7 +135,7 @@ export default function PipelineProgressSnackbar() {
     }, []);
 
     const visibleGroups = groups.filter(g => !dismissedIds.includes(g.basePipelineId));
-    const hasRunningVisible = visibleGroups.some(g => !g.isComplete && !g.isFailed);
+    const hasRunningVisible = visibleGroups.some(g => g.isActive);
 
     const activeGroupKey = visibleGroups
         .filter(g => g.isActive)
@@ -187,6 +188,9 @@ export default function PipelineProgressSnackbar() {
         ? `${summaryGroup.recordingName || summaryGroup.basePipelineId}${visibleGroups.length > 1 ? ` +${visibleGroups.length - 1}` : ''}`
         : 'No active pipelines';
 
+    const summaryStatus = !summaryGroup ? '' : !summaryGroup.isActive ? groupStatus(summaryGroup)
+        : summaryProgress === null ? 'In progress' : `${summaryProgress}%`;
+
     if (!open) return null;
 
     const containerStyle: React.CSSProperties = dragPos
@@ -226,7 +230,7 @@ export default function PipelineProgressSnackbar() {
                                     {summaryLabel}
                                 </p>
                                 <p className="text  text-gray flex-shrink-0 m-0">
-                                    {summaryProgress === null ? "In progress" : `${summaryProgress ?? 0}%`}
+                                    {summaryStatus}
                                 </p>
                             </div>
                             {summaryGroup?.isActive && (
@@ -270,7 +274,7 @@ export default function PipelineProgressSnackbar() {
                         icon={collapsed ? 'arrowup-icon' : 'arrowdown-icon'}
                         className="icon-size-25 p-01"
                         onMouseDown={e => e.stopPropagation()}
-                        onClick={() => setCollapsed(c => !c)}
+                        onClick={() => setChosen(!collapsed)}
                         tooltip={true}
                         tooltipText={collapsed ? "Expand" : "Collapse"}
                         tooltipPosition="pos-bottom"

@@ -30,12 +30,17 @@ is described below.
 |---|---|---|---|
 | Ready | Record Calibration; which camera sees the board, reprojection error of the loaded calibration on it; board settings | corners found now; the frame of a camera that does not see the board is dimmed | cameras of the loaded calibration, board |
 | Recording | time, Stop Recording & Calibrate; ground plane; shared views and error per camera; shared views per pair | also a dim trace of every corner so far, shared views | estimated cameras with one point per estimate, board |
-| Calibrating | the three stages of the job, the counts it is made from | live | the last estimate |
+| Calibrating | time, Close, Cancel Calibration; the steps of the job: frames per camera, then the reprojection error as it falls; ground plane; shared views per pair | live | the last estimate |
 | Calibrated | Record Again, Done; ground plane; shared views and error per camera; shared views per pair | live | the finished cameras |
 
 What the server says decides the state (`calibration-mode-slice.ts`), so a reload, another window or a restarted server
 end up in the right one. Only whether the view is open belongs to the window. It also opens by itself in a window that
 finds a calibration being recorded.
+
+- **The view can be closed while it calibrates, and says so.** The job goes on in the progress panel. Opening the view again
+  goes on with it.
+- The progress panel shows in this view, too. It starts collapsed, because the sidebar has the details.
+- The table of shared views has every camera on both sides, in the same order.
 
 ## From opening to the result
 
@@ -51,7 +56,8 @@ finds a calibration being recorded.
    detections, the job starts. Then live tracking goes on with the calibration from before.
 5. **Job.** The video workers publish the kept detections at once, detect the missed frames, and wait. The solver has the
    processor to itself; drawing beside it made it three times as slow. Then the videos are annotated. If that fails, the
-   calibration stands and the job says why there is no video.
+   calibration stands and the job says why there is no video. `calibration_progress.py` puts how far it is into every
+   message of the job.
 6. **Result.** The client loads the file as soon as the job is complete, through `GET /freemocap/calibration/files` and
    `/content`, which answer while the recording is still busy with its videos. The file can be edited from then on, too.
 
@@ -176,6 +182,10 @@ cameras 29.4 to 29.8 of 30 fps reach the client, with and without it.
   cameras are paused or processing takes more than half a second.
 - `frame.calibration_capture`: board, cameras (sees the board, shared views, errors, trace as one bit per cell, estimated
   positions), pairs, ground plane, problem. Complete in every message while a calibration is recorded, absent otherwise.
+- `progress.tasks[].operations` of a calibration: detect points, calibrate cameras, save results. The first has the frames
+  done per camera (`items`), empty until the workers have loaded. The second has the reprojection error after every step of the
+  solver (`measure`): the median over the corners it works with, so not exactly what the finished calibration says. Every
+  message has all values so far.
 - `app_state.capture`: `{kind, recording_name, recording_path, started_at}` while one is recorded.
   `app_state.realtime_pipelines[].board_only`.
 - Saved calibrations gain `camera_shared_views` and `camera_pair_shared_views`; empty in older files.
@@ -191,7 +201,7 @@ cameras 29.4 to 29.8 of 30 fps reach the client, with and without it.
 | The recording cannot be calibrated | every window says why; the view is ready again |
 | The server is gone | the title bar says so; after 5 s the view is ready again |
 | The server is restarted | the camera view offers to connect the cameras again; then the board is tracked |
-| Cancel | the job ends, the videos stay |
+| Cancel Calibration | the job ends and leaves the progress panel, the videos stay |
 
 ## Measured
 
@@ -225,13 +235,15 @@ prototype of this code.
 - All cameras are placed 2.3 s after the board first appears.
 - Stop to result: 11 s for a recording of 10 s, 22 s before the solver went first. 1.6 s of it is starting four processes,
   5 s their imports, 3.5 s the solver.
+- With four real cameras (the owner's, 35 s at 30 fps) it was 46 s: 3 s to finish the videos, 16 to 19 s until the workers had
+  loaded, 4 to 7 s for the frames that live tracking had missed, 19 s the solver. The annotated videos took another 58 s.
 - The live errors are rough: 1 to 2 px median, where the finished calibration has 0.3 to 0.4.
 - With 8 and 12 synthetic cameras, a frame that is kept for the estimate takes 11 and 18 ms at 99%.
 
 Walked through in a browser with `freemocap_sample_data` standing in for three live cameras: all four states, a reload
-in each of them, a lost and a restarted server, refused requests, Cancel, no cameras, no board, a damaged old
-calibration, closing the view and recording before live tracking is up, and a board held still for the ground plane (one
-frame repeated; neither reference recording has a still board). Also with one of the owner's recordings of four cameras,
+in each of them, a lost and a restarted server, refused requests, cancelling, closing the view while it calibrates, no
+cameras, no board, a damaged old calibration, closing the view and recording before live tracking is up, and a board held
+still for the ground plane (one frame repeated; neither reference recording has a still board). Also with one of the owner's recordings of four cameras,
 one of them upright, and with those four twice to see eight in the window. Twice also through SkellyCam's own camera
 processes, settings and recorder, where only `cv2.VideoCapture` gave the recording instead of a camera: with two cameras
 turned by 90° and a second calibration after the first. Not tried: real cameras, a slower computer.

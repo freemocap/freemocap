@@ -99,6 +99,16 @@ persistenceListenerMiddleware.startListening({
     },
 });
 
+persistenceListenerMiddleware.startListening({
+    predicate: (_, curr, prev) =>
+        (curr as RootState).cameraPanel.view !== (prev as RootState).cameraPanel.view,
+    effect: async (_, api) => {
+        api.cancelActiveListeners();
+        await api.delay(DEBOUNCE_MS);
+        saveToStorage('cameraPanel.view', (api.getState() as RootState).cameraPanel.view);
+    },
+});
+
 // ─── blender.settings ─────────────────────────────────────────────────────────
 persistenceListenerMiddleware.startListening({
     predicate: (_, curr, prev) => {

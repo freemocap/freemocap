@@ -412,6 +412,21 @@
   --camera-5: #3baa32;
   --camera-6: #2fbeef;
   --camera-7: #d1048b;
+
+  /* Text on them. */
+  --camera-1-ink: #ffffff;
+  --camera-2-ink: #0b1313;
+  --camera-3-ink: #0b1313;
+  --camera-4-ink: #ffffff;
+  --camera-5-ink: #0b1313;
+  --camera-6-ink: #0b1313;
+  --camera-7-ink: #ffffff;
+
+  /* Camera panel: a fact, a control under the pointer, a choice that is not possible, and the brightness of an image. */
+  --camera-panel-fact: #303a3b;
+  --camera-panel-hover: #586464;
+  --camera-panel-impossible: #7d8686;
+  --camera-panel-histogram: #7e8a8a;
 }
 
 /* While calibrating the greys take the design system's Night ink tint, a step darker around the videos. */

@@ -1,0 +1,212 @@
+import {test, expect, type Page} from '@playwright/test';
+import {build} from 'esbuild';
+import path from 'node:path';
+
+test.use({channel: process.env.PLAYWRIGHT_CHANNEL || undefined, viewport: {width: 900, height: 900}});
+test.describe.configure({timeout: 60_000});
+
+type Configs = Record<string, any>;
+const HD = [{width: 1280, height: 720, framerates: [15, 30]}, {width: 640, height: 480, framerates: [15, 30]}];
+const NAMES = ['USB Camera', 'Logitech BRIO Ultra HD Webcam (046d:085e)', 'USB Camera'];
+const CAMERAS = NAMES.map((name, index) => ({camera_id: `usb${index}`, index, name, usb_version: 'USB 3', supported_modes: HD}));
+
+/** Answers like SkellyCam. No request leaves the page: an app that runs on this computer would act on it. */
+class StandInServer {
+    readonly applied: Configs[] = [];
+    refusal: string | null = null;
+    delayMs = 0;
+    private running: Configs | null = null;
+    private groups = 0;
+
+    constructor(private readonly page: Page) {}
+
+    async open(): Promise<void> {
+        await this.page.route('**/*', async route => {
+            const {pathname} = new URL(route.request().url());
+            if (pathname === '/') return route.fulfill({contentType: 'text/html', body: '<!doctype html><div id="root"></div>'});
+            if (pathname.endsWith('/camera/detect')) return route.fulfill({json: {cameras: CAMERAS}});
+            if (pathname.endsWith('/group/apply')) return this.apply(route.request().postDataJSON().camera_configs, answer => route.fulfill(answer));
+            if (pathname.endsWith('/close/all')) { await this.close(); return route.fulfill({json: true}); }
+            return route.fulfill({json: null});
+        });
+        await this.page.goto('http://camera-panel.test/');
+        await this.load();
+    }
+
+    async load(): Promise<void> {
+        for (const {path: file, text} of (await bundle).outputFiles) {
+            if (file.endsWith('.css')) await this.page.addStyleTag({content: text});
+            else await this.page.addScriptTag({content: text, type: 'module'});
+        }
+        await expect(this.page.getByRole('checkbox', {name: 'Use camera 2'})).toBeVisible();
+    }
+
+    /** The group is gone, as after "Close all cameras" or when the server loses it. */
+    async close(): Promise<void> { this.running = null; await this.report(); }
+
+    async report(extra: object = {}): Promise<void> {
+        const id = `group${this.groups}`;
+        const camera_groups = this.running ? {[id]: {id, backend: 'python', alive: true, paused: false, recording_in_progress: false, cameras: {}, configs: this.running, ...extra}} : {};
+        await this.page.evaluate(groups => (window as any).reportState({camera_groups: groups, realtime_pipelines: []}), camera_groups);
+    }
+
+    private async apply(configs: Configs, answer: (response: {json: unknown; status?: number}) => Promise<void>): Promise<void> {
+        this.applied.push(configs);
+        await new Promise(resolve => setTimeout(resolve, this.delayMs));
+        if (this.refusal !== null) { const detail = this.refusal; this.refusal = null; return answer({status: 422, json: {detail}}); }
+        const shape = (all: Configs) => JSON.stringify(Object.keys(all).sort().map(id => [id, all[id].resolution]));
+        if (!this.running || shape(this.running) !== shape(configs)) this.groups++;
+        this.running = Object.fromEntries(Object.entries(configs).map(([id, config]) => [id, config.exposure_mode === 'RECOMMEND' ? {...config, exposure_mode: 'MANUAL', exposure: -9} : config]));
+        await answer({json: {group_id: `group${this.groups}`, camera_configs: this.running}});
+        await this.report();
+    }
+}
+
+const bundle = build({
+    stdin: {resolveDir: path.resolve('.'), loader: 'tsx', contents: `
+        import React from 'react';
+        import {createRoot} from 'react-dom/client';
+        import {Provider} from 'react-redux';
+        import './src/index.css';
+        import {store} from './src/store';
+        import {ServerContext} from './src/services/server/server-context';
+        import {measureLight} from './src/services/server/server-helpers/image-light';
+        import {ImageLightStore} from './src/services/server/server-helpers/image-light-store';
+        import {CameraPanel} from './src/components/camera-panel/CameraPanel';
+        import {serverStateReceived, wsConnectionChanged} from './src/store/slices/connection/connection-slice';
+        const imageLight = new ImageLightStore();
+        const server = {isConnected: true, imageLight, setLightMeasured: enabled => { window.isLightMeasured = enabled; if (!enabled) imageLight.clear(); }};
+        window.reportState = state => store.dispatch(serverStateReceived({server_pid: 1, state}));
+        window.shine = (cameraId, brightness) => imageLight.receive(cameraId, measureLight(new Uint8Array(64 * 48 * 4).fill(brightness), 64, 48));
+        store.dispatch(wsConnectionChanged(true));
+        createRoot(document.getElementById('root')).render(<Provider store={store}><ServerContext.Provider value={server}>
+            <input aria-label="Name of the recording"/><div id="side" style={{width: 460}}><CameraPanel/></div>
+        </ServerContext.Provider></Provider>);
+    `},
+    bundle: true, write: false, outdir: 'camera-panel-test', format: 'esm', jsx: 'automatic', alias: {'@': path.resolve('src')},
+    external: ['/images/*', '../images/*', '../assets/icons/import-icon.svg'], loader: Object.fromEntries(['.webp', '.svg', '.png', '.woff', '.woff2', '.ttf'].map(end => [end, 'dataurl' as const]).concat([['.yaml', 'text' as const]])),
+});
+
+let server: StandInServer;
+const button = (page: Page, name: string) => page.getByRole('button', {name, exact: true});
+const exposures = (page: Page) => page.locator('.camera-group .camera-row .exposure-value').evaluateAll(all => all.map(value => value.firstChild!.textContent));
+const connect = async (page: Page) => {
+    await page.getByRole('checkbox', {name: 'Use camera 2'}).click();
+    await button(page, 'Connect 2 cameras').click();
+    await expect(button(page, 'Darker, all cameras')).toBeEnabled();
+};
+
+test.beforeEach(async ({page}) => {
+    page.on('pageerror', error => { throw error; });
+    server = new StandInServer(page);
+    await server.open();
+});
+
+// The server may still be reporting when a test is over.
+test.afterEach(({page}) => page.unrouteAll({behavior: 'ignoreErrors'}));
+
+test('several clicks on the group become one request for all its cameras', async ({page}) => {
+    await connect(page);
+    for (let i = 0; i < 3; i++) await button(page, 'Darker, all cameras').click();
+    await expect.poll(() => exposures(page)).toEqual(['−10', '−10']);
+    await expect.poll(() => server.applied.length).toBe(2);
+    expect(Object.values(server.applied[1]).map(config => config.exposure)).toEqual([-10, -10]);
+});
+
+test('after a refused change the panel shows what runs, and the next click works as always', async ({page}) => {
+    await connect(page);
+    server.refusal = 'The camera does not answer';
+    await button(page, 'Darker, camera 0').click();
+    await expect.poll(() => exposures(page)).toEqual(['−8', '−7']);
+    await expect.poll(() => exposures(page)).toEqual(['−7', '−7']);
+    await button(page, 'Darker, camera 0').click();
+    await expect.poll(() => server.applied.length).toBe(3);
+    await expect.poll(() => exposures(page)).toEqual(['−8', '−7']);
+    await page.waitForTimeout(600);
+    expect(await exposures(page)).toEqual(['−8', '−7']);
+});
+
+test('a group that is gone gives its cameras back, and connects again with the same button', async ({page}) => {
+    await connect(page);
+    await server.close();
+    await expect(page.locator('.camera-group')).toHaveCount(0);
+    await expect(page.locator('.camera-available .camera-row')).toHaveCount(3);
+    server.refusal = 'Camera 1 is used by another program';
+    await button(page, 'Connect 2 cameras').click();
+    await expect.poll(() => server.applied.length).toBe(2);
+    await expect(button(page, 'Connect 2 cameras')).toBeEnabled();
+    await button(page, 'Connect 2 cameras').click();
+    await expect(page.locator('.camera-group .camera-row')).toHaveCount(2);
+});
+
+test('another camera joins with "Update group", at the frame rate of the group', async ({page}) => {
+    await connect(page);
+    await page.getByLabel('Frame rate of the group').selectOption('15');
+    await expect.poll(() => server.applied.length).toBe(2);
+    await page.getByRole('checkbox', {name: 'Use camera 2'}).click();
+    await expect(page.locator('.camera-group > footer')).toHaveText('1 camera to add. The cameras restart.Update group');
+    server.delayMs = 300;
+    await button(page, 'Update group').click();
+    await expect(page.locator('.camera-group > footer')).toHaveText('Restarting the cameras…');
+    await expect(page.locator('.camera-group .camera-row')).toHaveCount(3);
+    expect(Object.values(server.applied.at(-1)!).map(config => config.framerate)).toEqual([15, 15, 15]);
+    await expect(page.locator('.camera-group > footer')).toHaveCount(0);
+});
+
+test('Recommend keeps what the server chose, and nothing can be sent in between', async ({page}) => {
+    await connect(page);
+    server.delayMs = 500;
+    await button(page, 'Recommend exposure for camera 1').click();
+    await expect(button(page, 'Recommend exposure for camera 1')).toHaveAttribute('aria-busy', 'true');
+    for (const name of ['Recommend exposure for all cameras', 'Darker, camera 0']) await expect(button(page, name)).toBeDisabled();
+    await expect.poll(() => exposures(page)).toEqual(['−7', '−9']);
+    await expect(button(page, 'Recommend exposure for all cameras')).toBeEnabled();
+});
+
+test('both sections stay as they were left', async ({page}) => {
+    await connect(page);
+    await button(page, 'Camera group').click();
+    await button(page, 'Available cameras').click();
+    await expect(page.locator('.camera-row')).toHaveCount(0);
+    await expect(page.locator('.camera-group-summary')).toHaveText('2 cameras21280×720');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('freemocap:cameraPanel.view'))).toContain('"groupOpen":false');
+    await page.reload();
+    for (const {path: file, text} of (await bundle).outputFiles) if (file.endsWith('.js')) await page.addScriptTag({content: text, type: 'module'});
+    await expect(button(page, 'Available cameras')).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('the images are measured only while their histograms are seen', async ({page}) => {
+    const isMeasured = () => page.evaluate(() => Boolean((window as any).isLightMeasured));
+    await connect(page);
+    expect(await isMeasured()).toBe(false);
+    await page.getByRole('switch', {name: 'Histogram'}).click();
+    await expect.poll(isMeasured).toBe(true);
+    await page.evaluate(() => { (window as any).shine('usb0', 90); (window as any).shine('usb1', 255); });
+    await expect(page.locator('.light-histogram path')).toHaveCount(2);
+    await expect(page.locator('.light-histogram rect'), 'only the overexposed image is marked').toHaveCount(1);
+    await button(page, 'Camera group').click();
+    await expect.poll(isMeasured).toBe(false);
+    await page.getByRole('switch', {name: 'Histogram'}).click();
+    await page.getByRole('switch', {name: 'Histogram'}).click();
+    await expect.poll(isMeasured).toBe(true);
+    await expect(page.locator('.light-histogram path'), 'nothing is left of the earlier measurement').toHaveCount(0);
+    await server.close();
+    await expect.poll(isMeasured).toBe(false);
+});
+
+test('everything fits into the side panel, and the rows stay where they are when a layer is switched on', async ({page}) => {
+    await connect(page);
+    const heights = () => page.locator('.camera-row').evaluateAll(rows => rows.map(row => Math.round(row.getBoundingClientRect().height)));
+    const before = await heights();
+    for (const name of ['Histogram', 'Details']) await page.getByRole('switch', {name}).click();
+    expect(await heights()).toEqual(before);
+    for (let width = 345; width <= 645; width += 50) {
+        const outside = await page.evaluate(async width => {
+            document.getElementById('side')!.style.width = `${width}px`;
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const right = document.querySelector('.camera-panel')!.getBoundingClientRect().right;
+            return [...document.querySelectorAll('.camera-panel *')].filter(item => item.getBoundingClientRect().right > right).map(item => item.className);
+        }, width);
+        expect(outside, `at ${width} px`).toEqual([]);
+    }
+});

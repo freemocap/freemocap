@@ -1,0 +1,605 @@
+.camera-panel {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--color-bg-secondary);
+  color: var(--color-text-muted);
+  font: 500 12px/16px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color-scheme: dark;
+}
+
+.camera-panel :is(button, select) {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.camera-panel :is(button, select):disabled {
+  cursor: default;
+}
+
+.camera-panel :is(button, select, input):focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: 1px;
+}
+
+.camera-panel :is(h3, h4) {
+  margin: 0;
+  color: var(--color-text-primary);
+  font: 600 12px/16px var(--font-sans);
+  white-space: nowrap;
+}
+
+.camera-panel h3 {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.camera-panel ul {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.camera-panel .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.camera-panel svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.camera-panel-title {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding-left: 4px;
+}
+
+.camera-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.camera-view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+}
+
+.camera-view-switch:hover,
+.camera-view-switch[aria-checked="true"] {
+  color: var(--color-text-primary);
+}
+
+.camera-view-switch i {
+  position: relative;
+  width: 24px;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--color-bg-elevated);
+  transition: background 0.12s;
+}
+
+.camera-view-switch i::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-text-muted);
+  transition: translate 0.12s;
+}
+
+.camera-view-switch[aria-checked="true"] i {
+  background: var(--color-primary-fill);
+}
+
+.camera-view-switch[aria-checked="true"] i::after {
+  translate: 10px;
+  background: var(--color-text-primary);
+}
+
+.camera-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+}
+
+.camera-panel h4 .camera-section-title {
+  margin-left: -4px;
+}
+
+.camera-section-title:hover {
+  background: var(--color-bg-elevated);
+}
+
+.camera-section-title svg {
+  flex: none;
+  color: var(--color-text-muted);
+  transition: rotate 0.12s;
+}
+
+.camera-section-title[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+
+.camera-icon-action {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+}
+
+.camera-icon-action:hover:enabled {
+  background: var(--color-bg-elevated);
+}
+
+.camera-icon-action:disabled {
+  opacity: 0.4;
+}
+
+.camera-main-action {
+  flex: none;
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--color-primary-fill);
+}
+
+.camera-panel .camera-main-action {
+  color: var(--color-on-primary);
+  font-weight: 600;
+}
+
+.camera-main-action:hover:enabled {
+  background: var(--color-primary-fill-hover);
+}
+
+.camera-main-action:disabled {
+  opacity: 0.5;
+}
+
+.camera-main-action.is-wide {
+  width: calc(100% - 8px);
+  height: 32px;
+}
+
+.camera-panel .camera-main-action.is-wide {
+  margin: 8px 4px 0;
+}
+
+.camera-plain-action,
+.camera-everything select {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--color-bg-elevated);
+  border-radius: 4px;
+  background: none;
+}
+
+.camera-plain-action:hover:enabled {
+  background: var(--color-bg-tertiary);
+}
+
+.camera-plain-action:disabled,
+.camera-everything select:disabled {
+  opacity: 0.5;
+}
+
+.camera-group {
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--color-bg-elevated);
+  border-radius: 6px;
+}
+
+.camera-group > header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  background: var(--color-bg-tertiary);
+}
+
+.camera-group-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-height: 26px;
+}
+
+/* The second line starts where the title does. */
+.camera-group-line.is-for-all,
+.camera-group-line.is-summary {
+  padding-left: 16px;
+}
+
+.camera-group-line.is-for-all {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+.camera-group-line.is-for-all .camera-name {
+  flex: 1;
+}
+
+.camera-group-summary {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.camera-group-summary .icon {
+  width: 14px;
+  height: 14px;
+  margin: 0 2px 0 -2px;
+}
+
+.camera-group-paused {
+  color: var(--color-warning-text);
+}
+
+.camera-group > header .camera-pill:not(.is-control),
+.camera-group > header .exposure-control {
+  background: var(--color-bg-secondary);
+}
+
+.camera-group > header .recommend-button {
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+}
+
+.camera-group > header .recommend-button:hover:enabled {
+  background: var(--color-border-primary);
+}
+
+.camera-group > header .recommend-button.is-busy {
+  color: var(--color-info);
+}
+
+.camera-group > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--color-bg-elevated);
+}
+
+.camera-panel.is-restarting .camera-group > :is(header, ul) {
+  opacity: 0.5;
+}
+
+.camera-available > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding-left: 9px;
+}
+
+.camera-available .camera-section-title {
+  color: var(--color-text-muted);
+}
+
+.camera-available > ul {
+  padding: 0 1px;
+}
+
+.camera-available > p {
+  margin: 0;
+  padding: 8px 9px;
+}
+
+.camera-available > .camera-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 9px 2px 35px;
+}
+
+.camera-everything {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0 0 9px;
+  border-top: 1px solid var(--color-border-hairline);
+}
+
+.camera-everything label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.camera-row {
+  padding: 3px 8px 5px;
+}
+
+.camera-row + .camera-row {
+  border-top: 1px solid var(--color-border-hairline);
+}
+
+.camera-row-line {
+  display: grid;
+  grid-template-columns: 20px 20px 20px minmax(0, var(--name-width)) minmax(max-content, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+}
+
+.camera-row-line > .camera-pill {
+  justify-self: start;
+}
+
+.camera-row .checkbox {
+  padding: 0;
+  background: none;
+}
+
+.camera-row .checkbox p {
+  display: none;
+}
+
+.camera-realtime {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+}
+
+.camera-realtime:hover {
+  background: var(--color-bg-elevated);
+}
+
+.camera-tag {
+  display: grid;
+  place-items: center;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--color);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.camera-row.is-idle .camera-tag {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--color);
+  color: var(--color-text-primary);
+}
+
+.camera-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+}
+
+.camera-row.is-idle .camera-name {
+  color: var(--color-text-muted);
+}
+
+/* The widths are fixed, so that each control has a column of its own over all cameras. */
+.camera-row-image {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding-left: 78px;
+}
+
+.camera-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--camera-panel-fact);
+  white-space: nowrap;
+}
+
+.camera-pill.is-control,
+.camera-row-image .camera-pill {
+  height: 22px;
+}
+
+.camera-pill.is-control {
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+}
+
+.camera-pill.is-control:hover:not(.is-locked) {
+  background: var(--camera-panel-hover);
+}
+
+.camera-pill.is-locked {
+  opacity: 0.6;
+}
+
+/* The list opens where the value stands. */
+.camera-pill select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+}
+
+.camera-caret {
+  flex: none;
+  margin-left: 4px;
+}
+
+.camera-row-image .camera-icon-action {
+  width: 20px;
+  height: 22px;
+}
+
+.camera-resolution {
+  flex: none;
+  justify-content: space-between;
+  width: 92px;
+}
+
+.camera-resolution.is-new {
+  box-shadow: inset 0 0 0 1.5px var(--color-info);
+}
+
+.camera-rotation {
+  flex: none;
+  width: 74px;
+  padding: 0;
+  color: var(--color-text-primary);
+}
+
+.camera-rotation-step {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+}
+
+.camera-rotation-step .is-mirrored {
+  scale: -1 1;
+}
+
+.camera-rotation-value {
+  position: relative;
+  flex: 1;
+  border-radius: 4px;
+  text-align: center;
+  line-height: 22px;
+}
+
+.camera-row-image .camera-pill:is(.camera-resolution, .camera-rotation) {
+  background: var(--color-bg-tertiary);
+}
+
+.camera-row-image .camera-resolution:hover:not(.is-locked),
+.camera-rotation-step:hover:enabled,
+.camera-rotation:not(.is-locked) .camera-rotation-value:hover {
+  background: var(--color-bg-elevated);
+}
+
+.light-histogram {
+  flex: 1 0 60px;
+  max-width: 138px;
+  height: 22px;
+  margin-left: auto;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--color-bg-tertiary);
+}
+
+.light-histogram svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.camera-panel .light-histogram path {
+  fill: var(--camera-panel-histogram);
+  stroke: none;
+}
+
+.light-histogram rect {
+  fill: var(--warning-400);
+}
+
+.camera-row.is-idle .camera-row-image .camera-pill {
+  color: var(--color-text-muted);
+}
+
+.camera-row.is-idle .camera-row-image .camera-pill:is(.camera-resolution, .camera-rotation),
+.camera-row.is-idle .exposure-control {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--color-bg-elevated);
+}
+
+.camera-panel option {
+  background: var(--color-bg-secondary);
+  color: var(--color-text-primary);
+}
+
+.camera-panel option:disabled {
+  color: var(--camera-panel-impossible);
+}
+
+/* A narrow side panel: the same two lines, tighter. */
+@container (max-width: 412px) {
+  .camera-group > header { padding: 6px 5px; }
+  .camera-group-line { gap: 4px; }
+  .camera-available > header { padding-left: 6px; }
+  .camera-row { padding: 3px 4px 7px; }
+  .camera-row-line { grid-template-columns: 20px 18px 18px minmax(0, var(--name-width)) minmax(max-content, 1fr) auto auto; gap: 3px; }
+  .camera-row-image { gap: 3px; padding-left: 65px; }
+  .camera-realtime { width: 18px; }
+  .camera-pill { padding: 0 4px; }
+  .camera-resolution { width: 86px; }
+  .camera-rotation { width: 70px; }
+  .camera-rotation-step { width: 20px; }
+  .camera-panel .recommend-button:not(.has-word) { width: 24px; }
+  .camera-panel .exposure-word,
+  .camera-group-line.is-for-all .camera-name span { display: none; }
+  .camera-panel .exposure-auto { min-width: 32px; }
+  .camera-panel .exposure-step { width: 18px; }
+}
+
+/* A window of 1280 px: no room for the title of this line, and its two controls say what they are for. */
+@container (max-width: 290px) {
+  .camera-group-line.is-for-all .camera-name { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .camera-section-title svg,
+  .camera-view-switch :is(i, i::after) { transition: none; }
+}

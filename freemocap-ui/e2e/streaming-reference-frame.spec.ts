@@ -31,7 +31,7 @@ test('streaming calibration editor applies and resets the live reference offset'
             import {markPipelineRunning} from './e2e/fixtures/running-pipeline';
             import {calibrationFixture} from './e2e/fixtures/calibration';
             import {calibrationLoadedFromBundle} from './src/store/slices/calibration';
-            import Controls from './src/components/pipeline-progress/calibration-progress/calibration-reference-frame';
+            import {GroundPlaneOffset} from './src/components/calibration-mode/GroundPlane';
             import './src/styles/calibration.css';
             import './src/styles/App.css';
             import './src/styles/color.css';
@@ -60,14 +60,12 @@ test('streaming calibration editor applies and resets the live reference offset'
             }
             function Harness() {
                 useReferenceFrameForwarder(channel.port1, true, calibration);
-                const [calibrationPath, setCalibrationPath] = React.useState<string | null>(null);
                 return <>
                     <button onClick={() => {
-                        setCalibrationPath('C:/calibration.toml');
                         store.dispatch(calibrationLoadedFromBundle(calibration));
                         markPipelineRunning('cameras', 'live');
                     }}>Load test calibration</button>
-                    <Controls calibrationPath={calibrationPath}/>
+                    <GroundPlaneOffset/>
                     <output id="camera-position" aria-label="Rendered camera position"/>
                     <output id="axes-position" aria-label="Rendered transformed axes"/>
                     <output id="axes-direction" aria-label="Transformed X direction"/>
@@ -93,29 +91,21 @@ test('streaming calibration editor applies and resets the live reference offset'
         if (file.path.endsWith('.css')) await page.addStyleTag({content: file.text});
         else await page.addScriptTag({content: file.text, type: 'module'});
     }
-    await expect(page.getByRole('button', {name: 'Reference frame…', exact: true})).toBeVisible();
     await expect(page.getByLabel('Rendered camera position')).toHaveText('0,100,0');
-    await expect(page.getByRole('button', {name: 'Reference frame…', exact: true})).toBeEnabled();
-    await expect(page.getByRole('button', {name: 'Reference frame…', exact: true})).toHaveCSS('border-top-style', 'solid');
-    await expect(page.getByText('Load or record a calibration to set the reference frame.', {exact: true})).toHaveCount(0);
-    await page.getByRole('button', {name: 'Reference frame…', exact: true}).click();
-    await page.getByRole('textbox', {name: 'Position: X mm', exact: true}).click();
-    await page.getByRole('textbox', {name: 'Position: X mm', exact: true}).fill('50');
-    await page.getByRole('button', {name: 'Accept transformation', exact: true}).click();
-    await expect(page.getByLabel('Rendered camera position')).toHaveText('50,100,0');
-    await expect(page.getByLabel('Rendered transformed axes')).toHaveText('50,0,0');
-    await expect(page.getByLabel('Runtime transformation')).toContainText('[50, 0, 0]');
-    await expect(page.getByRole('dialog', {name: 'Custom reference frame'})).toHaveCount(0);
-    expect(requests).toHaveLength(0);
+    const edit = page.getByRole('button', {name: 'Edit…', exact: true}), offset = page.locator('.calibration-offset');
+    await expect(edit).toHaveCount(0); // An offset needs a calibration that it moves.
     await page.getByRole('button', {name: 'Load test calibration', exact: true}).click();
-    await page.getByRole('button', {name: 'Reference frame…', exact: true}).click();
+    await expect(offset).toContainText('None');
+    await edit.click();
     const position = page.getByRole('textbox', {name: 'Position: X mm', exact: true});
     await position.click();
     await position.fill('125');
     await page.getByRole('textbox', {name: 'Euler · XYZ: Z °', exact: true}).click();
     await page.getByRole('textbox', {name: 'Euler · XYZ: Z °', exact: true}).fill('90');
     await page.getByRole('button', {name: 'Accept transformation', exact: true}).click();
-    await expect(page.getByText('Custom reference offset', {exact: true})).toBeVisible();
+    await expect(page.getByRole('dialog', {name: 'Custom reference frame'})).toHaveCount(0);
+    await expect(offset).toContainText('125, 0, 0 mm');
+    await expect(offset).toContainText('0, 0, 90°');
     expect(requests).toHaveLength(1);
     expect(requests[0].realtimeConfig.aggregator_config.calibration_toml_path).toBe('C:/calibration.toml');
     const matrix = requests[0].realtimeConfig.aggregator_config.reference_transform?.matrix;
@@ -125,17 +115,15 @@ test('streaming calibration editor applies and resets the live reference offset'
     await expect(page.getByLabel('Rendered camera position')).toHaveText('25,0,0');
     await expect(page.getByLabel('Rendered transformed axes')).toHaveText('125,0,0');
     await expect(page.getByLabel('Transformed X direction')).toHaveText('0,1,0');
-    await expect(page.getByLabel('Runtime transformation')).toContainText('[0.707, 0, 0, 0.707]');
-    await expect(page.getByLabel('Runtime transformation')).toContainText('[125, 0, 0]');
     releaseApply();
-    await page.getByRole('button', {name: 'Reference frame…', exact: true}).click();
+    await edit.click();
     await expect(position).toHaveValue('125');
     await page.getByRole('button', {name: 'Cancel', exact: true}).click();
     expect(requests).toHaveLength(1);
-    await page.getByRole('button', {name: 'Reset frame', exact: true}).click();
+    await page.getByRole('button', {name: 'Reset Offset', exact: true}).click();
     await expect(page.getByLabel('Rendered camera position')).toHaveText('0,100,0');
     await expect(page.getByLabel('Rendered transformed axes')).toHaveText('none');
-    await expect(page.getByLabel('Runtime transformation')).toHaveCount(0);
+    await expect(offset).toContainText('None');
     expect(requests).toHaveLength(2);
     expect(requests[1].realtimeConfig.aggregator_config.reference_transform).toBeNull();
 });

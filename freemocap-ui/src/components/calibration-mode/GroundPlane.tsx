@@ -9,6 +9,7 @@ import {useAppDispatch, useAppSelector} from '@/store/hooks';
 import {calibrationConfigUpdated, selectCalibration, selectCalibrationConfig, setGroundPlane} from '@/store/slices/calibration';
 import {saveCalibrationTransform} from '@/store/slices/calibration/calibration-save';
 import {CalibrationAlignmentMethodSchema} from '@/store/slices/calibration/calibration-types';
+import {pipelineConfigUpdated} from '@/store/slices/realtime';
 
 /** Where the origin is and which way is up. One click sets it, at any time: before the recording, during it and after it. */
 export function GroundPlane({isSet, isFixed = false, children}: {isSet: boolean; isFixed?: boolean; children?: ReactNode}) {
@@ -55,10 +56,13 @@ export function GroundPlaneOffset() {
         ? transformFromFields(aggregatorConfig.reference_transform.matrix, TransformRepresentation.Matrix) : null;
     const apply = (offset: Matrix4 | null) => {
         if (busy) return;
-        applyOrUpdatePipelineConfig({...pipelineConfig, aggregator_config: {
+        const config = {...pipelineConfig, aggregator_config: {
             ...aggregatorConfig, calibration_toml_path: loadedCalibration.path,
             reference_transform: offset ? {matrix: transformFields(offset, TransformRepresentation.Matrix)} : null,
-        }});
+        }};
+        // The 3D view moves at once, and not only when live tracking has taken it over.
+        dispatch(pipelineConfigUpdated(config));
+        applyOrUpdatePipelineConfig(config);
         setIsEditing(false);
     };
     const [x, y, z, ...turns] = matrix ? transformFields(matrix, TransformRepresentation.Euler) : [];

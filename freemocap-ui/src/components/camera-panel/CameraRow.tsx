@@ -15,10 +15,11 @@ export function CameraRow({camera, group, isMember}: {camera: Camera; group: Cam
     const dispatch = useAppDispatch();
     const lock = useLockReason();
     const {details, histograms} = useAppSelector(state => state.cameraPanel.view);
+    const isPicked = useAppSelector(state => isMember && state.cameraPanel.pickedIds.includes(camera.id));
     const {isRecording, members, rest, resized} = group;
     const {id, index, name, selected, realtimeEnabled, deviceInfo, desiredConfig} = camera;
     const who = `camera ${index}`;
-    return <li className={clsx('camera-row', !isMember && 'is-idle')}>
+    return <li className={clsx('camera-row', !isMember && 'is-idle', isPicked && 'is-picked')}>
         <div className="camera-row-line">
             <Checkbox label="" checked={selected} inputClassName={isMember ? 'streaming' : ''} ariaLabel={`Use ${who}`} disabled={isRecording}
                 onChange={() => dispatch(cameraSelectionToggled(id))}/>

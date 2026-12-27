@@ -11,6 +11,8 @@ export interface CameraPanelView {
 
 interface CameraPanelState {
     view: CameraPanelView;
+    /** The cameras picked by their number, which the next keys are for. None means all of the group. */
+    pickedIds: string[];
 }
 
 const initialState: CameraPanelState = {
@@ -18,6 +20,7 @@ const initialState: CameraPanelState = {
         groupOpen: true, availableOpen: true, histograms: false, details: false,
         ...loadFromStorage<Partial<CameraPanelView>>('cameraPanel.view', {}),
     },
+    pickedIds: [],
 };
 
 export const cameraPanelSlice = createSlice({
@@ -28,8 +31,12 @@ export const cameraPanelSlice = createSlice({
             state.view[part] = !state.view[part];
             // The histograms are in the rows of the group.
             if (part === 'histograms' && state.view.histograms) state.view.groupOpen = true;
+            if (!state.view.groupOpen) state.pickedIds = [];
+        },
+        camerasPicked: (state, action: PayloadAction<string[]>) => {
+            state.pickedIds = action.payload;
         },
     },
 });
 
-export const {cameraPanelToggled} = cameraPanelSlice.actions;
+export const {cameraPanelToggled, camerasPicked} = cameraPanelSlice.actions;

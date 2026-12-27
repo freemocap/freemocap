@@ -359,6 +359,10 @@
   border-top: 1px solid var(--color-border-hairline);
 }
 
+.camera-row.is-picked {
+  background: var(--color-info-surface);
+}
+
 .camera-row-line {
   display: grid;
   grid-template-columns: 20px 20px 20px minmax(0, var(--name-width)) minmax(max-content, 1fr) auto auto;

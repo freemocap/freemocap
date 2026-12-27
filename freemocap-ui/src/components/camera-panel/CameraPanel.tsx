@@ -1,4 +1,4 @@
-import {useEffect, type CSSProperties} from 'react';
+import {useEffect, useRef, type CSSProperties} from 'react';
 import clsx from 'clsx';
 import {useTranslation} from 'react-i18next';
 import {useServer} from '@/services/server/server-context';
@@ -11,6 +11,7 @@ import type {CameraBackend} from '@/store/slices/cameras/cameras-types';
 import {AvailableCameras} from './AvailableCameras';
 import {GroupBox} from './GroupBox';
 import {ViewSwitch} from './panel-parts';
+import {useCameraKeys} from './useCameraKeys';
 import {useLockReason} from './useLockReason';
 import './camera-panel.css';
 
@@ -38,8 +39,10 @@ export function CameraPanel() {
     const group = useAppSelector(selectCameraGroup);
     const {details, histograms, groupOpen} = useAppSelector(state => state.cameraPanel.view);
     const filterVirtual = useAppSelector(selectFilterVirtualCameras);
+    const panel = useRef<HTMLDivElement>(null);
     const {members, rest, isRestarting} = group;
     const cameras = [...members, ...rest], isEmpty = cameras.length === 0, hasGroup = members.length > 0;
+    useCameraKeys(group, panel);
     useEffect(() => {
         if (isConnected && isEmpty) void dispatch(detectCameras({filterVirtual}));
     }, [isConnected, isEmpty, dispatch, filterVirtual]);
@@ -51,7 +54,7 @@ export function CameraPanel() {
     }, [hasHistograms, setLightMeasured]);
     // Room for the longest name, so that what stands behind it lines up over both lists.
     const nameWidth = `${Math.max(0, ...cameras.map(({name}) => name.length))}ch`;
-    return <div data-onboarding="camera:camera-panel" className={clsx('camera-panel', isRestarting && 'is-restarting')}
+    return <div ref={panel} data-onboarding="camera:camera-panel" className={clsx('camera-panel', isRestarting && 'is-restarting')}
         style={{'--name-width': nameWidth} as CSSProperties}>
         <header className="camera-panel-title">
             <h3>{t('cameras')}</h3>

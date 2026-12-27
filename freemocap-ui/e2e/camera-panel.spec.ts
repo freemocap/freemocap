@@ -163,6 +163,51 @@ test('Recommend keeps what the server chose, and nothing can be sent in between'
     await expect(button(page, 'Recommend exposure for all cameras')).toBeEnabled();
 });
 
+test('a number picks a camera for the next keys, and Esc goes back to all', async ({page}) => {
+    await connect(page);
+    await page.keyboard.press('1');
+    await expect(page.locator('.camera-row.is-picked')).toHaveCount(1);
+    await page.keyboard.press('-');
+    await expect.poll(() => exposures(page)).toEqual(['−7', '−8']);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.camera-row.is-picked')).toHaveCount(0);
+    await page.keyboard.press('+');
+    await expect.poll(() => exposures(page)).toEqual(['−6', '−7']);
+    await page.keyboard.press('Digit0');
+    await page.keyboard.press('Shift+Digit1');
+    await expect(page.locator('.camera-row.is-picked')).toHaveCount(2);
+});
+
+test('keys that belong to something else change no camera', async ({page}) => {
+    await connect(page);
+    const before = await exposures(page);
+    await page.getByLabel('Name of the recording').focus();
+    await page.keyboard.type('trial-1 am');
+    await page.getByLabel('Name of the recording').blur();
+    await page.keyboard.press('Control+-');
+    await page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-modal="true">A dialog</div>'); });
+    await page.keyboard.press('-');
+    expect(await exposures(page)).toEqual(before);
+    await expect(page.locator('.camera-row.is-picked')).toHaveCount(0);
+    await page.evaluate(() => document.querySelector('[role=dialog]')!.remove());
+    await page.keyboard.press('-');
+    await expect.poll(() => exposures(page)).not.toEqual(before);
+});
+
+test('while recording, the keys that change the images do nothing, and the one for real-time processing works', async ({page}) => {
+    await connect(page);
+    const before = await exposures(page), realtime = button(page, 'Real-time processing of camera 0');
+    await server.report({recording_in_progress: true});
+    await expect(button(page, 'Darker, camera 0')).toBeDisabled();
+    for (const key of ['-', 'a', 'r', 't']) await page.keyboard.press(key);
+    await expect(realtime).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('l');
+    await expect(realtime).toHaveAttribute('aria-pressed', 'false');
+    expect(await exposures(page)).toEqual(before);
+    await page.waitForTimeout(500);
+    expect(server.applied.length, 'only the request that connected them').toBe(1);
+});
+
 test('both sections stay as they were left', async ({page}) => {
     await connect(page);
     await button(page, 'Camera group').click();

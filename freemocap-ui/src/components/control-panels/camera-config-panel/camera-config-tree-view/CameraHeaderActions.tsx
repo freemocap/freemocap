@@ -6,8 +6,9 @@ import {
     connectCameras,
     detectCameras,
     pauseUnpauseCameras,
+    recommendExposure,
 } from "@/store/slices/cameras/cameras-thunks";
-import {recommendExposureForAll, selectConnectedCameras, selectFilterVirtualCameras, selectIsLoading, selectIsPaused} from "@/store/slices/cameras";
+import {selectConnectedCameras, selectFilterVirtualCameras, selectIsLoading, selectIsPaused} from "@/store/slices/cameras";
 import {selectIsAnyRecording} from "@/store/slices/recording/recording-slice";
 import {useTranslation} from 'react-i18next';
 import IconButton from "@/components/ui-components/IconButton";
@@ -48,8 +49,8 @@ export const CameraHeaderActions: React.FC = () => {
     }, [dispatch]);
 
     const handleRecommendExposure = useCallback(() => {
-        dispatch(recommendExposureForAll());
-    }, [dispatch]);
+        void dispatch(recommendExposure(connectedCameras.map(({id}) => id)));
+    }, [dispatch, connectedCameras]);
 
     return (
         <>

@@ -1,4 +1,7 @@
-import {CameraConfig, CaptureMode} from './cameras-types';
+import {Camera, CameraConfig, CaptureMode} from './cameras-types';
+
+/** Cameras report 30 fps as 30.00003. The server tells rates apart by the same margin. */
+export const isSameFramerate = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-4 * Math.max(Math.abs(a), Math.abs(b));
 
 /** Frame rates the camera reports at `resolution`; empty when it does not report that resolution. */
 export function framerateOptionsFor(modes: CaptureMode[], resolution: CameraConfig['resolution']): number[] {
@@ -26,4 +29,27 @@ export function withResolution(
     const framerate = offered.reduce((best, rate) =>
         distance(rate) < distance(best) || (distance(rate) === distance(best) && rate < best) ? rate : best);
     return {resolution, framerate};
+}
+
+/** Whether the camera has this frame rate at this resolution. One that reports no modes is taken at its word. */
+export function hasMode({deviceInfo}: Camera, resolution: CameraConfig['resolution'], framerate: number): boolean {
+    const modes = deviceInfo.supportedModes ?? [];
+    return modes.length === 0 || framerate <= 0 || framerateOptionsFor(modes, resolution).some(rate => isSameFramerate(rate, framerate));
+}
+
+/** What to change to give a camera this resolution, nothing where it does not have it. In a group it must have it at the frame rate of the group. */
+export function resolutionEdit(camera: Camera, {width, height}: CameraConfig['resolution'], framerate = camera.desiredConfig.framerate): Partial<CameraConfig> {
+    if (camera.connectionStatus === 'connected') return hasMode(camera, {width, height}, camera.desiredConfig.framerate) ? {resolution: {width, height}} : {};
+    const modes = camera.deviceInfo.supportedModes ?? [];
+    if (modes.length > 0 && framerateOptionsFor(modes, {width, height}).length === 0) return {};
+    return withResolution({...camera.desiredConfig, framerate}, modes, width, height);
+}
+
+/** The frame rates that all of these cameras can run at now, and still can at a resolution that is waiting. */
+export function commonFramerates(cameras: Camera[]): number[] {
+    const reported = cameras.flatMap(({deviceInfo}) => (deviceInfo.supportedModes ?? []).flatMap(({framerates}) => framerates));
+    return reported.sort((a, b) => a - b)
+        .filter((rate, i, sorted) => i === 0 || !isSameFramerate(rate, sorted[i - 1]))
+        .filter(rate => cameras.every(camera => hasMode(camera, camera.desiredConfig.resolution, rate)
+            && (camera.connectionStatus !== 'connected' || hasMode(camera, camera.actualConfig.resolution, rate))));
 }

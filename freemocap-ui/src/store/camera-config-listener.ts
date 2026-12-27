@@ -1,46 +1,28 @@
-import {createListenerMiddleware, ListenerEffectAPI} from '@reduxjs/toolkit';
-import {cameraDesiredConfigUpdated, configCopiedToAll, recommendExposureForAll} from './slices/cameras/cameras-slice';
-import {camerasConnectOrUpdate} from './slices/cameras/cameras-thunks';
-import {RootState} from './root-state-types';
+import {createListenerMiddleware, isAnyOf} from '@reduxjs/toolkit';
+import {selectUnsentLiveEdits} from './slices/cameras/camera-group';
+import {autoApplyToggled, cameraDesiredConfigUpdated, configCopiedToAll, savedSettingsCleared} from './slices/cameras/cameras-slice';
+import {abandonCameraRequests, applyCameraSettings, closeCameras} from './slices/cameras/cameras-thunks';
+import {serverDisconnected} from './slices/connection/connection-slice';
+import type {RootState} from './root-state-types';
 
 export const cameraConfigListenerMiddleware = createListenerMiddleware();
 
-// Applies desired config to the backend when auto-apply is enabled.
-// Debounced so rapid sequential changes coalesce into a single request.
-function liveGroupForSelection(state: RootState) {
-    return state.connection.cameraGroups.find(group => group.alive &&
-        state.cameras.cameras.some(camera => camera.selected && camera.id in group.configs));
-}
+const hasSettingsToApply = (state: RootState): boolean =>
+    state.cameras.autoApply && Object.keys(selectUnsentLiveEdits(state)).length > 0;
 
-const autoApply = async (_: unknown, api: ListenerEffectAPI<any, any>) => {
-    const state = api.getState() as RootState;
-    const group = liveGroupForSelection(state);
-    if (!state.cameras.autoApply || !group) return;
-
-    // debounce: supersede any queued request so only the last value is sent
-    api.cancelActiveListeners();
-    await api.delay(350);
-    const current = api.getState() as RootState;
-    if (!current.cameras.autoApply || liveGroupForSelection(current)?.id !== group.id) return;
-
-    try {
-        await api.dispatch(camerasConnectOrUpdate()).unwrap();
-    } catch {
-        // no-op: backend may be unavailable or no cameras selected
-    }
-};
-
+// Sends what the running cameras can take over without a restart. A new resolution waits for "Update group".
 cameraConfigListenerMiddleware.startListening({
-    actionCreator: cameraDesiredConfigUpdated,
-    effect: autoApply,
+    matcher: isAnyOf(cameraDesiredConfigUpdated, configCopiedToAll, savedSettingsCleared, autoApplyToggled),
+    effect: async (_, api) => {
+        if (!hasSettingsToApply(api.getState() as RootState)) return;
+        // Rapid changes become one request, with the last value.
+        api.cancelActiveListeners();
+        await api.delay(350);
+        if (hasSettingsToApply(api.getState() as RootState)) void api.dispatch(applyCameraSettings() as never);
+    },
 });
 
 cameraConfigListenerMiddleware.startListening({
-    actionCreator: configCopiedToAll,
-    effect: autoApply,
-});
-
-cameraConfigListenerMiddleware.startListening({
-    actionCreator: recommendExposureForAll,
-    effect: autoApply,
+    matcher: isAnyOf(serverDisconnected, closeCameras.pending),
+    effect: abandonCameraRequests,
 });

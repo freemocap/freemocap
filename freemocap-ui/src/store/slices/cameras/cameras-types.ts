@@ -62,6 +62,9 @@ export const CameraConfigSchema = z.object({
 
 export type CameraConfig = z.infer<typeof CameraConfigSchema>;
 
+/** Settings that running cameras take over. For any other one the server closes the group and opens a new one. */
+export const LIVE_SETTINGS = ['framerate', 'rotation', 'exposure_mode', 'exposure'] as const satisfies readonly (keyof CameraConfig)[];
+
 // ==================== Camera State ====================
 // One MJPEG capture resolution and every frame rate the camera reports for it,
 // as listed by SkellyCam camera detection (largest resolution first).
@@ -101,6 +104,7 @@ export interface Camera {
 
 // ==================== Store State ====================
 export type CameraBackend = 'python' | 'rust';
+export type CameraEdits = Record<string, Partial<CameraConfig>>;
 
 export interface CamerasState {
     backend: CameraBackend;
@@ -109,8 +113,19 @@ export interface CamerasState {
     isLoading: boolean;
     /** The chosen cameras are being opened. Looking for cameras is only loading. */
     isConnecting: boolean;
+    isClosing: boolean;
     autoApply: boolean;
     filterVirtualCameras: boolean;
+    /** ID of the group that the connected cameras are in. */
+    groupId: string | null;
+    /** Settings of running cameras that were changed here and not sent yet, by camera ID. */
+    unsentEdits: CameraEdits;
+    /** The ones on their way to the server. Until it answers they count, and not what it reports. */
+    sentEdits: CameraEdits;
+    /** The cameras of the group that the server is replacing. It reports no group until the new one runs. */
+    restarting: string[];
+    /** The cameras that the server is choosing an exposure for. */
+    recommending: string[];
     error: string | null;
 }
 
@@ -137,6 +152,7 @@ export interface CamerasConnectOrUpdateRequest {
 }
 
 export interface ConnectCamerasResponse {
+    group_id: string;
     camera_configs: Record<string, CameraConfig>;
 }
 

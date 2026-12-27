@@ -2,7 +2,8 @@ import {serverClient} from '@/services/server/sdk';
 import {createAsyncThunk} from "@reduxjs/toolkit";
 import {TemporalConfig} from '@/types/temporal-config';
 import {requestTemporalSettings} from '@/services/server/temporal-settings';
-import {type AppThunk, connectCameras, RootState, selectRealtimeEnabledCameraConfigs, selectSelectedCameraConfigs} from "@/store";
+import {type AppThunk, connectCameras, RootState, selectConnectedCameras, selectRealtimeEnabledCameraConfigs, selectSelectedCameraConfigs} from "@/store";
+import {selectCameraGroup} from '@/store/slices/cameras/camera-group';
 import {serverUrls} from "@/services";
 import type {CameraNodeConfig, PipelineApplyResponse, RealtimePipelineConfig} from "@/store/slices/realtime/realtime-types";
 import {CalibrationBoardMode} from '@/store/slices/calibration/calibration-types';
@@ -54,16 +55,15 @@ export const applyRealtimePipeline = createAsyncThunk<
                 throw new Error(selection.payload ?? selection.error.message ?? 'Could not load the most recent calibration.');
             }
         }
-        // The UI's per-camera `selected` / `realtimeEnabled` flags are hints, not gates.
-        // When the UI has an explicit camera selection, send it so the server connects
-        // (or reconfigures) exactly those cameras alongside the pipeline. When it does
-        // not, send `null` for both fields — the server then attaches the pipeline to
-        // whatever camera group is already live. Sending `{}` / `[]` here would trip the
-        // server's "no valid camera configs" guard instead of falling through to that
-        // existing-group path.
+        // `null` attaches the pipeline to the group that runs. It stays as it is: what was checked or chosen since
+        // it started waits for "Update group". Without a group the server opens the checked cameras along with the
+        // pipeline. With none checked it is `null` too: `{}` and `[]` would trip its "no valid camera configs" guard.
+        const running = selectConnectedCameras(getState());
         const selectedCameraConfigs = selectSelectedCameraConfigs(getState());
-        const cameraConfigs = Object.keys(selectedCameraConfigs).length > 0 ? selectedCameraConfigs : null;
-        const realtimeEnabledIds = Object.keys(selectRealtimeEnabledCameraConfigs(getState()));
+        const cameraConfigs = running.length === 0 && Object.keys(selectedCameraConfigs).length > 0 ? selectedCameraConfigs : null;
+        const realtimeEnabledIds = running.length > 0
+            ? running.filter(({realtimeEnabled}) => realtimeEnabled).map(({id}) => id)
+            : Object.keys(selectRealtimeEnabledCameraConfigs(getState()));
         // Whatever is chosen for live tracking, a calibration is of every camera.
         const realtimeCameraIds = !boardOnly && realtimeEnabledIds.length > 0 ? realtimeEnabledIds : null;
         if (needsCalibration && getState().calibration.loadRequestId) throw new Error('Wait for the selected calibration to finish loading.');
@@ -100,6 +100,12 @@ export const applyRealtimePipeline = createAsyncThunk<
 /** Connect the chosen cameras and start real-time processing on them. */
 export const connectCamerasForRealtime = (): AppThunk<Promise<void>> => async (dispatch, getState) => {
     if (await dispatch(connectCameras())) await dispatch(applyRealtimePipeline(getState().realtime.pipelineConfig));
+};
+
+/** Applies what waits for the cameras to restart. Real-time processing ends with the old group, so it is started again on the new one. */
+export const updateCameraGroup = (): AppThunk<Promise<void>> => async (dispatch, getState) => {
+    const wasProcessing = getState().realtime.isConnected && selectCameraGroup(getState()).needsRestart;
+    if (await dispatch(connectCameras()) && wasProcessing) await dispatch(applyRealtimePipeline(getState().realtime.pipelineConfig));
 };
 
 export const closePipeline = createAsyncThunk<void, void, { state: RootState }>(

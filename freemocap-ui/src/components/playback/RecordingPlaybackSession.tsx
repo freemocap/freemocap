@@ -98,13 +98,12 @@ const RecordingPlaybackSession: React.FC = () => {
         onFrameChange,
     });
 
-    return (
+    return <>
+        <GridSettingsOverlay
+            settings={settings}
+            onSettingsChange={handleSettingsChange}
+        />
         <div className="playback-mode-main-container flex flex-col flex-1 min-h-0 pos-rel">
-            <GridSettingsOverlay
-                settings={settings}
-                onSettingsChange={handleSettingsChange}
-            />
-
             <div className="flex flex-col flex-1 overflow-hidden">
                 <ErrorBoundary>
                     <div className="flex flex-col pos-rel flex-1 min-h-0">
@@ -237,7 +236,7 @@ const RecordingPlaybackSession: React.FC = () => {
                 </ErrorBoundary>
             </div>
         </div>
-    );
+    </>;
 };
 
 function formatBytes(bytes: number): string {

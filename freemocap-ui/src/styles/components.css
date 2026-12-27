@@ -149,8 +149,9 @@
     height 0.15s ease;
 }
 
+/* In the row of the tabs. It belongs to the panel and not to the page below, which moves down when there is a message. */
 .streaming-bar-setting-action-bar {
-  margin-top: -39px;
+  margin-top: 6px;
   margin-right: 9px;
 }
 
@@ -349,7 +350,7 @@
 /* ---- Toast Notification ---- */
 .operation-error-banner {
   position: relative;
-  z-index: 200;
+  z-index: 1;
   min-width: 0;
 }
 

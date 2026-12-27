@@ -54,7 +54,7 @@ export default function PlaybackPage(): React.ReactElement {
     if (!checked || !isConnected || (recordingId && !bundle)) return <PlaybackStatusPanel title="Preparing playback" recording={recordingId ?? ''}
         detail="Loading the recording’s videos and reconstruction data." failed={false} />;
     return <div className="flex flex-col h-full min-h-0">
-        {failure && failure.pipelineId !== dismissedFailureId && <div role="alert" style={{position: 'relative', zIndex: 3,
+        {failure && failure.pipelineId !== dismissedFailureId && <div role="alert" style={{position: 'relative',
             padding: '12px 48px 12px 16px', marginBottom: 8, borderRadius: 8,
             background: 'var(--color-danger-surface)', border: '1px solid var(--color-danger)', color: 'var(--color-text-primary)'}}>
             <IconButton icon="close-icon" title="Dismiss processing error" ariaLabel="Dismiss processing error"

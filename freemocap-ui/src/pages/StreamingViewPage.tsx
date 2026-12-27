@@ -46,13 +46,12 @@ export const StreamingViewPage = () => {
 
   return (
     <React.Fragment>
+      {!isCalibrating && <SettingsOverlay
+        settings={settings}
+        onSettingsChange={handleSettingsChange}
+        onResetLayout={handleResetLayout}
+      />}
       <div className="streaming-page p-1 flex flex-col pos-rel flex-1 h-full w-full">
-        {!isCalibrating && <SettingsOverlay
-          settings={settings}
-          onSettingsChange={handleSettingsChange}
-          onResetLayout={handleResetLayout}
-        />}
-
         <div className="flex-1 overflow-hidden">
           {settings.show3dView || isCalibrating ? (
             <PanelGroup

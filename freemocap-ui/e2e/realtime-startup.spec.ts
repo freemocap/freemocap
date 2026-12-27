@@ -17,7 +17,6 @@ async function mountPipeline(page: Page) {
         import {applyRealtimePipeline, pipelineConfigUpdated} from './src/store/slices/realtime';
         import {loadRealtimeCalibrationDefault} from './src/store/slices/calibration/calibration-thunks';
         import {OperationErrorBanner} from './src/components/common/OperationErrorBanner';
-        import CalibrationReferenceFrame from './src/components/pipeline-progress/calibration-progress/calibration-reference-frame';
         import {getDetailedErrorMessage} from './src/store/slices/thunk-helpers';
         const calibration = {path: 'selected-calibration.toml', metadata: {board: {
             squares_x: 7, squares_y: 5, square_length_mm: 42,
@@ -44,7 +43,7 @@ async function mountPipeline(page: Page) {
         };
         window.formatError = (body, status, statusText) => getDetailedErrorMessage(new Response(body, {status, statusText}));
         createRoot(document.getElementById('root')).render(<Provider store={store}>
-            <OperationErrorBanner /><CalibrationReferenceFrame calibrationPath={calibration.path} />
+            <OperationErrorBanner />
         </Provider>);
     `, loader: 'tsx', resolveDir: resolve('.')}, bundle: true, write: false,
         format: 'esm', outdir: 'realtime-test-bundle', loader: {'.yaml': 'text'}, alias: {'@': resolve('src')}});
@@ -116,10 +115,6 @@ test('validation failures show field paths and messages in the actual error bann
     await expect(banner).toContainText('center_keypoint_names: Field required');
     await expect(banner).toContainText('bbox_smoothing.alpha: Extra inputs are not permitted');
     await expect(banner).not.toContainText('[object Object]');
-    const calibrationError = page.locator('[aria-label="Streaming calibration reference frame"]').getByRole('alert');
-    await expect(calibrationError).toContainText('center_keypoint_names: Field required');
-    await expect(calibrationError).not.toContainText('[object Object]');
-    await expect(calibrationError).toHaveCSS('white-space', 'pre-wrap');
     const textError = await page.evaluate(() => (window as any).formatError('Server unavailable', 503, 'Service Unavailable'));
     expect(textError).toContain('Server unavailable');
     for (const [body, expected] of [

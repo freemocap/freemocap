@@ -11,6 +11,7 @@ test('characterize UI defaults and DLC export conflict at the backend config bou
             await route.fulfill({json: {success:true, task_id:'diagnostic'}});
         } else await route.fulfill({json: {server_instance_id:'11111111-1111-4111-8111-111111111111',revision:0,recording_owners:[],tasks:[]}});
     });
+    await page.route('**/onnx/pipelines/setup*', route => route.fulfill({json: {description_error:null,missing_files:[],uses_execution_provider:true,execution_providers:[],auto_install:null,download:null,precisions:[]}}));
     await page.route('http://localhost:53117/', route => route.fulfill({contentType:'text/html',body:'<output id="result"></output>'}));
     await page.goto('http://localhost:53117/');
     const bundle = await build({stdin:{resolveDir:path.resolve('.'),loader:'ts',contents:`

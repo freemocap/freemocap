@@ -135,7 +135,8 @@ def test_stop_after_apply_during_model_load_returns_before_owned_cleanup_finishe
             raise RuntimeError("worker still owns resources")
         return True
 
-    service.realtime_pipeline_manager = SimpleNamespace(stop_pipeline=Mock(side_effect=stop))
+    service.realtime_pipeline_manager = SimpleNamespace(
+        stop_pipeline=Mock(side_effect=stop), pipelines={"pipeline": SimpleNamespace(alive=True)})
     with TestClient(http_app(monkeypatch, service)) as client:
         assert client.get("/freemocap/realtime/startup").json()["phase"] == "loading_models"
         response = client.post("/freemocap/realtime/startup/stop")

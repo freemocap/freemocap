@@ -212,7 +212,7 @@ function DlcSettingsForm({context}: {context: 'realtime' | 'posthoc'}) {
             </details>
         </details>
         <section className="dlc-section"><h2>2. Tracking</h2>
-        <SettingRow info={{title: "DLC execution provider", text: "Explicit ONNX CPU or CUDA execution in FP32. Session startup verifies availability; no automatic fallback."}} label="DLC execution provider" control={<SettingSelectInput label="DLC execution provider"
+        <SettingRow info={{title: "DLC Execution Provider", text: "Explicit ONNX CPU or CUDA execution in FP32. Session startup verifies availability; no automatic fallback."}} label="DLC execution provider" control={<SettingSelectInput label="DLC execution provider"
             value={saved.dlcExecutionProvider ?? 'cpu'} options={[{label: 'CPU · FP32', value: 'cpu'}, {label: 'CUDA · FP32', value: 'cuda'}]}
             onChange={(value: 'cpu' | 'cuda') => {dispatch(mocapDlcSettingsChanged({dlcExecutionProvider: value})); if (context === 'realtime') triggerRealtimeApply();}}/>}/>
         <SettingRow info={{title: "Keypoint confidence", text: "Suppress model keypoints below this confidence threshold."}} label="Keypoint confidence" control={<ValueSelector value={confidence} min={0} max={1} step={0.05} unit=""

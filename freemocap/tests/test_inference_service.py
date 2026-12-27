@@ -10,9 +10,9 @@ from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellycam.core.ipc.process_management.managed_worker import WorkerMode
 from skellytracker.core import TrackerConfig
 from skellytracker.core.data_primitives.observation import Observation
-from skellytracker.core.sessions.shared_sessions import SessionRequest, SharedSessionPool, TrackerLease
+from skellytracker.core.legacy.sessions.shared_sessions import SessionRequest, SharedSessionPool, TrackerLease
 from skellytracker.core.sessions.cpu_session import CpuSession, CpuSessionConfig
-from skellytracker.core.tracker.tracker_state import TrackerState
+from skellytracker.core.legacy.tracker.tracker_state import TrackerState
 
 from freemocap.core.pipeline.inference_service import (
     InferenceClient, InferenceMode, InferenceRegistration, InferenceRequest, InferenceService,

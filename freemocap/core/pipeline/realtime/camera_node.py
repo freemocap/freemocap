@@ -5,12 +5,11 @@ publishes CameraNodeOutputMessages.
 Runs indefinitely until shutdown. Responds to pipeline config updates
 (toggling trackers, changing charuco board params, etc).
 """
-from skellytracker.core.sessions.execution_provider_name import ExecutionProviderName
+from skellytracker.core.legacy.sessions.execution_provider_name import ExecutionProviderName
 from freemocap.core.tracking.capture_timing import tracker_capture_timestamp_ms
 from freemocap.core.streaming.outputs.capture_time import camera_capture_timestamp_ns
 import logging
 import queue
-import time
 from dataclasses import dataclass
 from multiprocessing.sharedctypes import Synchronized
 
@@ -24,6 +23,7 @@ from freemocap.core.pipeline.abcs.source_node_abc import SourceNode
 from freemocap.core.pipeline.realtime.camera_node_config import CameraNodeConfig
 from freemocap.core.types.type_overloads import TopicPublicationQueue
 from freemocap.core.pipeline.pipeline_stage_timer import PipelineStageTimer
+from freemocap.core.pipeline.pipeline_timing_events import camera_event, perf_counter_ns
 from freemocap.core.pipeline.realtime.temporal_pipeline import capture_timestamp
 from freemocap.pubsub.pubsub_manager import PubSubTopicManager
 from freemocap.pubsub.pubsub_topics import (
@@ -66,7 +66,7 @@ def _board_was_seen(observation: Observation | None) -> bool:
 
 def _build_charuco_tracker_from_config(node_config: CameraNodeConfig):
     """Return (Tracker, CpuSession) for charuco detection."""
-    from skellytracker.core.detectors.keypoint_detectors.charuco import (
+    from skellytracker.core.detectors.marker_detectors.charuco import (
         CharucoDetectorConfig,
         CharucoBoardDefinition,
     )
@@ -161,7 +161,7 @@ class CameraNode(SourceNode):
             execution_provider: ExecutionProviderName | None = None,
     ) -> None:
         import cv2
-        from skellytracker.core.tracker.tracker_state import TrackerState
+        from skellytracker.core.legacy.tracker.tracker_state import TrackerState
 
         logger.debug(f"RealtimeCameraNode [{camera_id}] initializing")
         camera_shm = CameraSharedMemoryRingBuffer.recreate(
@@ -288,25 +288,27 @@ class CameraNode(SourceNode):
                     )
                 skeleton_observation = None
                 charuco_observation = None
-                t_frame_start = time.perf_counter() if timer is not None else 0.0
+                t_frame_start_ns = perf_counter_ns() if timer is not None else 0
 
                 if skeleton_tracker is not None:
-                    t0 = time.perf_counter() if timer is not None else 0.0
+                    t0_ns = perf_counter_ns() if timer is not None else 0
                     skeleton_observation, skeleton_state = skeleton_tracker.process_image(
                         image, actual_frame_number, skeleton_state,
                         timestamp_ms=tracker_capture_timestamp_ms([frame_recarray]),
                     )
                     if timer is not None:
-                        timer.record("skeleton_detection", (time.perf_counter() - t0) * 1e3)
+                        timer.record_task_event(camera_event(
+                            "skeleton_detection", actual_frame_number, camera_id, t0_ns, perf_counter_ns()))
 
                 if charuco_tracker is not None:
                     if actual_frame_number > charuco_skip_until_frame_number:
-                        t0 = time.perf_counter() if timer is not None else 0.0
+                        t0_ns = perf_counter_ns() if timer is not None else 0
                         charuco_observation, charuco_state = charuco_tracker.process_image(
                             image, actual_frame_number, charuco_state
                         )
                         if timer is not None:
-                            timer.record("charuco_detection", (time.perf_counter() - t0) * 1e3)
+                            timer.record_task_event(camera_event(
+                                "charuco_detection", actual_frame_number, camera_id, t0_ns, perf_counter_ns()))
 
                         if not _board_was_seen(charuco_observation):
                             # Board not in view: skip the next N frames instead of
@@ -317,7 +319,9 @@ class CameraNode(SourceNode):
                             )
 
                 if timer is not None:
-                    timer.record("total_camera_node", (time.perf_counter() - t_frame_start) * 1e3)
+                    # An event for each frame: the board detector skips frames, and the timing relay would call that lag.
+                    timer.record_task_event(camera_event(
+                        "total_camera_node", actual_frame_number, camera_id, t_frame_start_ns, perf_counter_ns()))
 
                 camera_output_pub.put(
                     CameraNodeOutputMessage(

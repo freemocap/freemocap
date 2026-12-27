@@ -68,6 +68,10 @@ export default defineConfig(({command}) => {
                 renderer: {},
             }),
         ],
+        build: {
+            // The pipeline editor is a second page; a later pop-up window loads it beside the app.
+            rollupOptions: {input: {main: path.join(__dirname, 'index.html'), pipelineEditor: path.join(__dirname, 'pipeline-editor.html')}},
+        },
         worker: {
             format: "es",
             // Apply React JSX transform in workers without fast-refresh (no window).

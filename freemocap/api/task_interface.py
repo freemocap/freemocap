@@ -5,6 +5,7 @@ from typing import Literal
 from fastapi import HTTPException
 
 from freemocap.api.http.posthoc import export_jobs
+from freemocap.core.pipeline.posthoc.pipeline_phases import PosthocPipelineType
 from freemocap.core.pipeline.posthoc.task_snapshot import TaskRegistrySnapshot, TaskSnapshot, BackgroundTaskSnapshot
 from freemocap.core.pipeline.realtime.startup_status import realtime_startup_snapshot
 
@@ -44,7 +45,8 @@ def cancel_task(app, task_id: str) -> TaskSnapshot | BackgroundTaskSnapshot:
     elif task.task_type == 'realtime_startup':
         raise HTTPException(409, 'Startup cancellation requires the asynchronous task endpoint')
     else:
-        app.posthoc_pipeline_manager.stop_pipeline(pipeline_id=task_id, pipeline_type=task.task_type)
+        app.posthoc_pipeline_manager.stop_pipeline(
+            pipeline_id=task_id, pipeline_type=PosthocPipelineType(task.task_type))
     return find_task(app, task_id)
 
 

@@ -32,13 +32,13 @@ from tqdm import tqdm
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellytracker.core import TrackerConfig
 from skellytracker.core.data_primitives.observation import Observation
-from skellytracker.core.detectors.keypoint_detectors.charuco import (
+from skellytracker.core.detectors.marker_detectors.charuco import (
     CharucoDetectorConfig,
     CharucoBoardDefinition,
 )
-from skellytracker.core.sessions.execution_provider_name import ExecutionProviderName
-from skellytracker.core.tracker.tracker import Tracker
-from skellytracker.core.tracker.tracker_state import TrackerState
+from skellytracker.core.legacy.sessions.execution_provider_name import ExecutionProviderName
+from skellytracker.core.legacy.tracker.tracker import Tracker
+from skellytracker.core.legacy.tracker.tracker_state import TrackerState
 
 from freemocap.core.tracking.tracker_factory import build_configured_tracker
 from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC

@@ -52,7 +52,7 @@ test('list view settings use settings styling and board dialog escapes the scrol
     await expect(pipeline.getByRole('option', {name: 'Typed data flow graph V1'})).toHaveAttribute('aria-selected', 'true');
     await expect(pipeline.getByRole('option', {name: 'Select custom pipeline…'})).toHaveAttribute('aria-disabled', 'true');
     await pipeline.getByRole('button', {name: 'Typed data flow graph V1'}).click();
-    await expect(page.getByRole('combobox',{name:'Execution provider',exact:true})).toBeVisible();
+    await expect(page.getByRole('combobox',{name:'Execution Provider',exact:true})).toBeVisible();
     await page.getByRole('button',{name:/^Configure board/}).click();
     const board=page.getByRole('dialog',{name:'ChArUco board settings',exact:true});
     await expect(board).toBeVisible();

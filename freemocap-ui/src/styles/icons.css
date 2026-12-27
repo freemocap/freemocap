@@ -104,6 +104,7 @@ Study the codebase HTML structure carefully. You will notice that whenever icons
   --loader-icon: url("../assets/icons/loader_icon.svg");
   --donate-icon: url("../assets/icons/donate_icon.svg");
   --subcat-icon: url("../assets/icons/subcat_icon.svg");
+  --user-icon: url("../assets/icons/user_icon.svg");
   --download-icon: url("../assets/icons/download_icon.svg");
   --search-icon: url("../assets/icons/search_icon.svg");
 
@@ -611,6 +612,12 @@ Study the codebase HTML structure carefully. You will notice that whenever icons
   -webkit-mask-image: var(--subcat-icon);
   mask-image: var(--subcat-icon);
   background-color: var(--color-icon-dim);
+}
+
+.user-icon {
+  -webkit-mask-image: var(--user-icon);
+  mask-image: var(--user-icon);
+  background-color: var(--color-icon-idle);
 }
 
 .download-icon {

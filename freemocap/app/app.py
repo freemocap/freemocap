@@ -268,7 +268,7 @@ def _format_onnx_section(version: str | None, providers: list[str], gpus: list[d
         if not version:
             lines.append("      GPU acceleration:       Not available — ONNX Runtime not installed")
         else:
-            lines.append("      GPU acceleration:       Not available — onnxruntime-gpu may not be installed")
+            lines.append("      GPU acceleration:       Through the provider packs installed from Processing settings")
     else:
         lines.append("      GPU acceleration:       Not available — no GPU detected")
 
@@ -371,6 +371,7 @@ async def app_lifespan(
             f"FreeMoCap API {freemocap.__version__} started successfully 💀✨\n"
             f"Swagger API docs: {app_url}/docs"
         )
+        get_freemocap_app().tracking_downloads.start()
         collector = asyncio.create_task(collect_task_progress(app), name="PosthocProgressCollector")
         try:
             yield
@@ -379,6 +380,7 @@ async def app_lifespan(
             with suppress(asyncio.CancelledError):
                 await collector
             await get_freemocap_app().streaming_outputs.aclose()
+            await asyncio.to_thread(get_freemocap_app().tracking_downloads.close)
     except Exception as error:
         app.state.fatal_error = error
         raise

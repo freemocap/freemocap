@@ -7,18 +7,21 @@ from freemocap.system.recording_structure.recording_structure import RecordingSt
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 
 from freemocap.api.http.mocap.mocap_router import mocap_router
 from freemocap.api.http.calibration.calibration_router import calibration_router
+from freemocap.api.http.posthoc.tasks_router import tasks_router
 from freemocap.core.pipeline.posthoc.posthoc_pipeline import PosthocPipeline
 from freemocap.core.pipeline.posthoc.posthoc_pipeline_manager import PosthocPipelineManager
 from freemocap.core.pipeline.posthoc.pipeline_phases import PosthocPipelineType
 from freemocap.core.pipeline.posthoc.pipeline_phases import AggregatorPhase
 from freemocap.core.pipeline.posthoc.progress_messages import AggregatorNodeProgressMessage, VideoNodeProgressMessage
 from freemocap.core.pipeline.posthoc.posthoc_aggregation_node import describe_incomplete_collection
+from freemocap.core.tasks.background_task_state import BackgroundTaskState
 from freemocap.pubsub.pubsub_topics import VideoNodeOutputMessage
 
 
@@ -28,6 +31,28 @@ def pipeline_fixture(*, identity: str, task: PosthocPipelineType) -> Mock:
     pipeline.pipeline_type = task
     pipeline.recording_info = SimpleNamespace(recording_name="recording", full_recording_path="recording")
     return pipeline
+
+
+@pytest.mark.parametrize("task", [PosthocPipelineType.MOCAP, PosthocPipelineType.CALIBRATION])
+def test_the_pipeline_manager_stop_button_stops_a_running_task(task) -> None:
+    manager = PosthocPipelineManager(inference_service=Mock(spec=InferenceService),
+        global_kill_flag=multiprocessing.Value("b", False),
+        worker_registry=Mock(spec=WorkerRegistry),
+    )
+    pipeline = pipeline_fixture(identity="running", task=task)
+    recording = RecordingStructure(base_directory=Path("."), recording_name="recording")
+    manager.pipelines = {pipeline.id: pipeline}
+    manager.registry.register(task_id=pipeline.id, task_type=str(task), recording=recording)
+    manager.access.reserve(recording=recording, task_id=pipeline.id)
+    sync = SimpleNamespace(task_state=BackgroundTaskState())
+    application = SimpleNamespace(posthoc_pipeline_manager=manager, sync_job_manager=sync)
+    api = FastAPI()
+    api.include_router(tasks_router)
+    with patch("freemocap.api.http.posthoc.tasks_router.get_freemocap_app", return_value=application), \
+            TestClient(api) as client:
+        assert client.post("/tasks/running/cancel").json()["status"] == "cancelled"
+    pipeline.shutdown.assert_called_once()
+    assert manager.pipelines == {}
 
 
 def test_cancellation_scope_and_wrong_task_rejection() -> None:

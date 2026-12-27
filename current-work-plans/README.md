@@ -76,7 +76,7 @@ and the VMC Definition of Done. Then:
 | **01** | [data-model/](01-data-model/) | The skeleton structures: component YAMLs + loader, rest-pose reference geometry, tracker→landmark mappings, the message contract. |
 | **02** | [pipeline/](02-pipeline/) | The engine: math kernel + solve, the biomechanics layer, model-scale fitting, the realtime loop, the posthoc path. |
 | **03** | [transport/](03-transport/) | The wire: protocol, backend relay, hub + adapters, HTTP control plane, on-disk serialization. |
-| **04** | [ui/](04-ui/) | The frontend: TransportService dispatch, client homes, renderers. |
+| **04** | [ui/](04-ui/) | The frontend: TransportService dispatch, client homes, renderers. Stand-alone [pipeline editor](04-ui/pipeline-editor.md) for skellytracker pipeline configs. |
 
 
 ## Status (what has landed)

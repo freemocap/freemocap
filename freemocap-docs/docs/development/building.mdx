@@ -31,7 +31,7 @@ Key components bundled in the frozen server:
 - `freemocap/__main__.py` entry point
 - FastAPI HTTP and CBOR websocket server (default port `53117`)
 - OpenCV, SciPy, NumPy, `pyarrow`, and MediaPipe
-- ONNX Runtime execution providers (CPU, CoreML on Apple Silicon, DirectML/CUDA on supported GPUs)
+- ONNX Runtime with its built-in execution providers (CPU, CoreML on Apple Silicon, DirectML on Windows). The CUDA and TensorRT for RTX providers are downloads inside the app
 - Sibling Skelly packages (`skellycam`, `skellytracker`, `skellyforge`, `skellylogs`, `skellypings`)
 
 ## Desktop UI frontend
@@ -66,7 +66,7 @@ GitHub Actions workflows live in `.github/workflows/`:
 
 | Workflow | Purpose |
 |---|---|
-| `build-installers-pyinstaller.yml` | Builds platform installers (Windows, macOS arm64 and Intel, Linux) on `development`, release tags, or manual dispatch |
+| `build-installers-pyinstaller.yml` | Builds platform installers (Windows x64, macOS arm64, Linux x64) on `development`, release tags, or manual dispatch |
 | `test.yml` | Runs fast backend tests (Ubuntu, Windows, macOS) and frontend typecheck on pull requests to `main` and `development` |
 | `e2e-tests.yml` | Runs slow and E2E backend tests on pull requests to `main` or manual dispatch |
 | `lint.yml` | Runs backend `ruff` checks |

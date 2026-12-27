@@ -16,6 +16,9 @@ from freemocap.core.pipeline.posthoc.processing_request import ProcessingStage
 from freemocap.core.recording.data_descriptors.stage_provenance import StageProvenance
 from freemocap.core.recording.result_processing.input_signatures import definition_signature, point_array_signature
 
+# freemocap.spec bundles the metadata of these packages, which a packaged app does not have by itself.
+RECORDED_PACKAGES = ("freemocap", "skellyforge", "skellytracker", "skellycam", "numpy", "scipy", "pyarrow")
+
 
 def provenance_signature(value: object) -> str:
     """Hash domain serializers, including CameraModel's NumPy-backed geometry."""
@@ -35,7 +38,7 @@ def provenance_signature(value: object) -> str:
 def software_identity() -> dict:
     """Include installed revisions and local core content (version alone can lag)."""
     packages = {}
-    for name in ("freemocap", "skellyforge", "skellytracker", "skellycam", "numpy", "scipy", "pyarrow"):
+    for name in RECORDED_PACKAGES:
         dist = metadata.distribution(name)
         origin = json.loads(dist.read_text("direct_url.json") or "{}")
         packages[name] = dict(version=dist.version, commit=origin.get("vcs_info", {}).get("commit_id"))
@@ -73,7 +76,7 @@ class ProvenanceContext:
 def stage_settings(stage: ProcessingStage, config: dict, *, filtering=None) -> dict:
     """Stage-owned options only; UI/export choices never become numerical settings."""
     if stage == ProcessingStage.OBSERVATIONS:
-        return {key: config[key] for key in ("detector_type", "tracker_config", "charuco_tracking_enabled",
+        return {key: config[key] for key in ("detector_type", "tracking_pipeline", "tracker_config", "charuco_tracking_enabled",
             "board_mode", "charuco_board") if key in config}
     if stage == ProcessingStage.TIMING:
         return {"video_fps": config["video_fps"]} if "video_fps" in config else {}

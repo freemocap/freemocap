@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from contextlib import nullcontext
 from pathlib import Path
+from freemocap.core.recording.parquet_storage.shared_file import retry_while_in_use
 from freemocap.core.recording.run_output_path import run_output_path
 from freemocap.core.pipeline.performance_report import PerformanceReport
 
@@ -11,7 +12,7 @@ import numpy as np
 from numpy.typing import NDArray
 from skellycam.core.recorders.videos.pyav_video_writer import PyavVideoWriter
 from skellycam.core.recorders.videos.video_derivation import VideoDerivation
-from skellytracker.core.annotation.keypoint_annotator import KeypointAnnotator
+from skellytracker.core.legacy.annotation.keypoint_annotator import KeypointAnnotator
 from skellytracker.core.data_primitives.observation import Observation
 
 from freemocap.core.pipeline.posthoc.annotation_input import AnnotationInput
@@ -97,7 +98,7 @@ class AnnotationVideoOutput:
             self.base_reader.release()
             self.base_reader = None
         try:
-            self.temporary.replace(self.destination)
+            retry_while_in_use(lambda: self.temporary.replace(self.destination), path=self.destination)
         except OSError as error:
             if not isinstance(error, PermissionError) and getattr(error, 'winerror', None) not in (32, 33):
                 raise

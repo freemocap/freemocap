@@ -73,6 +73,15 @@ class SavedSpatialGraphTests(unittest.TestCase):
         graph, handlers = build_saved_spatial_pipeline(source=source, config=config)
         return source, graph, handlers
 
+    def test_a_run_with_another_detector_that_stops_early_can_resume(self):
+        first, second = ({'detector_type': 'rtmpose', 'rtmpose_model_name': name}
+                         for name in ('rtmw-x-l_256x192', 'rtmw-x-l_384x288'))
+        self.prepare('reconstruction', config_options=first)
+        self.prepare('filtering', config_options=second)
+        config = PosthocMocapPipelineConfig(start_stage='scale_fit', export_to_blender=False)
+        source = load_saved_spatial_source(path=self.root, config=config)
+        self.assertEqual([bundle.model_id for bundle in source.numerical.bundles], ['standard_human'])
+
     def test_failed_reconstruction_preserves_previous_file(self):
         self.prepare('reconstruction')
         source, graph, handlers = self.restart()

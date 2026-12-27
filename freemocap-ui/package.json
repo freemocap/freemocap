@@ -35,6 +35,7 @@
     "test": "npm run test:sdk"
   },
   "dependencies": {
+    "@dagrejs/dagre": "3.1.3",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/modifiers": "^9.0.0",
     "@dnd-kit/sortable": "^10.0.0",
@@ -48,6 +49,7 @@
     "@reduxjs/toolkit": "^2.5.1",
     "@trpc/client": "^11.5.1",
     "@trpc/server": "^11.5.1",
+    "@xyflow/react": "12.12.1",
     "cbor-x": "^1.6.0",
     "clsx": "^2.1.1",
     "country-flag-icons": "^1.6.14",
@@ -66,7 +68,9 @@
     "superjson": "^2.2.2",
     "three": "0.183.2",
     "tree-kill": "^1.2.2",
-    "zod": "^4.1.5"
+    "zod": "^4.1.5",
+    "zundo": "2.3.0",
+    "zustand": "5.0.12"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",

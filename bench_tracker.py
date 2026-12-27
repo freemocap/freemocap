@@ -20,7 +20,7 @@ import numpy as np
 
 logging.basicConfig(level=logging.WARNING, format="%(message)s")
 
-from skellytracker.core.sessions.onnx_session import OnnxSession
+from skellytracker.core.legacy.sessions.onnx_session import OnnxSession
 
 from freemocap.core.tracking.tracker_factory import (
     build_configured_tracker,

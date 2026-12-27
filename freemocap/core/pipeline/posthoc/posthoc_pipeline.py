@@ -19,7 +19,7 @@ from multiprocessing.sharedctypes import Synchronized
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellycam.core.recorders.videos.recording_info import RecordingInfo
 from skellytracker.core import TrackerConfig
-from skellytracker.core.sessions.execution_provider_name import ExecutionProviderName
+from skellytracker.core.legacy.sessions.execution_provider_name import ExecutionProviderName
 
 from freemocap.core.pipeline.abcs.pipeline_abc import PipelineABC
 from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC

@@ -1,3 +1,4 @@
+import {isStartupStopped} from '@/services/server/startup-stopped';
 import type {ExecutionProviderName} from '@/types/execution-provider';
 import {migrateExportSettings} from '@/store/export-settings-migration';
 import {CameraMatchingOptions, defaultCameraMatchingOptions} from '@/types/camera-matching';
@@ -5,6 +6,9 @@ import {createSelector, createSlice, PayloadAction} from '@reduxjs/toolkit';
 import {RootState} from '../../root-state-types';
 import type {ExportChannel, ExportFormat, ExportChannelKind} from '@/types/recording-exports';
 import {loadFromStorage} from '@/store/persistence';
+import {serverStateReceived} from '@/store/slices/connection/connection-slice';
+import {followServerRecording} from '@/store/slices/recording/follow-server-recording';
+import {DEFAULT_PIPELINE_SELECTION, savedPipelineSelection, type PipelineSelection} from '@/types/pipeline-selection';
 import {matchesSavedManualOffset, saveCalibrationTransform} from '@/store/slices/calibration/calibration-save';
 import {
     processMocapRecording,
@@ -80,6 +84,10 @@ export interface MocapConfig {
     triangulation: TriangulationConfig;
     posthoc_filter: PosthocFilterConfig;
     detectorType: DetectorType;
+    /** null selects the legacy tracker, and then the detector settings below apply. */
+    trackingPipeline: PipelineSelection | null;
+    /** Realtime runs use it too. */
+    logPipelineTimes: boolean;
     dlcModelPath: string | null;
     dlcGeometryPath: string | null;
     dlcConfidenceThreshold: number;
@@ -184,6 +192,7 @@ export interface MocapState {
     config: MocapConfig;
     exportSettingsError: string | null;
     isRecording: boolean;
+    serverRecording: boolean;
     recordingProgress: number;
     isLoading: boolean;
     error: string | null;
@@ -201,6 +210,8 @@ const DEFAULT_MOCAP_CONFIG: MocapConfig = {
 
     charucoTrackingEnabled: true,
     detectorType: "rtmpose",
+    trackingPipeline: DEFAULT_PIPELINE_SELECTION,
+    logPipelineTimes: false,
     dlcModelPath: null,
     dlcGeometryPath: null,
     dlcConfidenceThreshold: 0.4,
@@ -233,7 +244,10 @@ const _persistedMocapConfig = exportSettingsMigration.config as Partial<MocapCon
 
 const initialMocapConfig: MocapConfig = {
     ...DEFAULT_MOCAP_CONFIG,
+    // DLC runs only on the legacy tracker, so a DLC setup from before the pipelines keeps it.
+    ...(_persistedMocapConfig?.detectorType === 'dlc' ? {trackingPipeline: null} : {}),
     ...(_persistedMocapConfig ?? {}),
+    ...(_persistedMocapConfig?.trackingPipeline ? {trackingPipeline: savedPipelineSelection(_persistedMocapConfig.trackingPipeline)} : {}),
 
     detector: {
         ...DEFAULT_MOCAP_CONFIG.detector,
@@ -255,6 +269,7 @@ const initialState: MocapState = {
     config: initialMocapConfig,
     exportSettingsError: exportSettingsMigration.error,
     isRecording: false,
+    serverRecording: false,
     recordingProgress: 0,
     isLoading: false,
     error: null,
@@ -318,6 +333,16 @@ export const mocapSlice = createSlice({
         /** Switch between rtmpose and mediapipe detector backends. */
         mocapDetectorTypeChanged: (state, action: PayloadAction<DetectorType>) => {
             state.config.detectorType = action.payload;
+        },
+
+        mocapTrackingPipelineChanged: (state, action: PayloadAction<PipelineSelection | null>) => {
+            state.config.trackingPipeline = action.payload;
+            // DLC runs only on the legacy tracker.
+            if (action.payload && state.config.detectorType === 'dlc') state.config.detectorType = DEFAULT_MOCAP_CONFIG.detectorType;
+        },
+
+        logPipelineTimesChanged: (state, action: PayloadAction<boolean>) => {
+            state.config.logPipelineTimes = action.payload;
         },
 
         /** Change the RTMPose model variant. */
@@ -398,6 +423,7 @@ export const mocapSlice = createSlice({
     },
 
     extraReducers: (builder) => {
+        builder.addCase(serverStateReceived, followServerRecording);
         builder.addCase(saveCalibrationTransform.fulfilled, (state, action) => {
             const request = action.meta.arg;
             if (request && matchesSavedManualOffset(request, state.config.referenceTransform)) {
@@ -448,7 +474,7 @@ export const mocapSlice = createSlice({
             })
             .addCase(processMocapRecording.rejected, (state, action) => {
                 state.isLoading = false;
-                state.error = action.payload || 'Failed to process recording';
+                state.error = isStartupStopped(action.error) ? null : action.payload || 'Failed to process recording';
             });
 
     },
@@ -523,6 +549,8 @@ export const {
     mocapRtmPoseModelNameChanged,
     mocapRtmPoseConfidenceThresholdChanged,
     mocapExecutionProviderChanged,
+    mocapTrackingPipelineChanged,
+    logPipelineTimesChanged,
     mocapMediapipeComplexityChanged,
     mocapMediapipeDetectionConfidenceChanged,
     mocapMediapipePresenceConfidenceChanged,

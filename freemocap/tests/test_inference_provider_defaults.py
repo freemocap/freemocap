@@ -6,10 +6,10 @@ import numpy as np
 import pytest
 from skellycam.core.ipc.process_management.managed_worker import WorkerMode
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
-from skellytracker.core.config.tracker_config import TrackerConfig
-from skellytracker.core.sessions.onnx_model_spec import OnnxSessionConfig
-from skellytracker.core.sessions.onnx_session import OnnxSession
-from skellytracker.core.sessions.shared_sessions import SessionRequest
+from skellytracker.core.legacy.config.tracker_config import TrackerConfig
+from skellytracker.core.legacy.sessions.onnx_model_spec import OnnxSessionConfig
+from skellytracker.core.legacy.sessions.onnx_session import OnnxSession
+from skellytracker.core.legacy.sessions.shared_sessions import SessionRequest
 
 from freemocap.core.pipeline.inference_service import (
     InferenceMode, InferenceRegistration, InferenceRequest, InferenceService,
@@ -60,7 +60,7 @@ def test_auto_and_saved_trt_use_cuda_and_only_the_inference_worker(mode, request
 
 @pytest.mark.parametrize('requested,available,expected', [
     (None, ['coreml', 'cpu'], 'coreml'), ('trt', ['cpu'], 'cpu'),
-    (None, ['directml', 'cpu'], 'directml'),
+    (None, ['directml', 'cpu'], 'cpu'),
     ('cpu', ['cuda', 'cpu'], 'cpu'), ('cuda', ['cpu'], 'cuda'),
     ('coreml', ['cpu'], 'coreml'), ('directml', ['cpu'], 'directml'),
 ])

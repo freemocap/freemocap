@@ -6,6 +6,16 @@ import signal
 import sys
 from threading import Event
 
+
+def force_utf8_output() -> None:
+    # A piped stdout on Windows defaults to cp1252, which cannot encode skellylogs' "└>>" prefix; frozen apps ignore PYTHON* variables.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+force_utf8_output()
+
 from freemocap.app.serve_application import serve_application
 
 # Ensure sys.stdout/sys.stderr are valid — PyInstaller frozen subprocesses
@@ -134,6 +144,9 @@ async def _run_application(force_preferred_port, log_relay, producers_stopped, *
             # CBOR frame again adds synchronous send work on the API event loop.
             ws_per_message_deflate=False,
             reload=False,
+            # A paused video keeps its connection open, and Uvicorn waits for it forever, also after a second Ctrl+C.
+            # Keep this well under the 10 s after which the desktop app kills the backend.
+            timeout_graceful_shutdown=3,
         )
         server = uvicorn.Server(config)
 
@@ -174,12 +187,20 @@ def run_main() -> None:
         run_reload()
         return
     asyncio.run(main(server_port=args.port, route_inventory_path=args.route_inventory))
-if __name__ == "__main__":
-    multiprocessing.freeze_support()  # Required for PyInstaller + multiprocessing on Windows
+
+
+def console_main() -> None:
+    """The `freemocap` command and `python -m freemocap`. It ends with `os._exit`: at a normal exit, Python waits for
+    each multiprocessing queue to send its last messages, and a queue whose reader process ended never does."""
     try:
         run_main()
     except Exception as e:
         logger.exception(f"Unhandled exception: {e}")
         os._exit(1)
-    print("Done!")
+    print("Done!", flush=True)
     os._exit(0)
+
+
+if __name__ == "__main__":
+    multiprocessing.freeze_support()  # Required for PyInstaller + multiprocessing on Windows
+    console_main()

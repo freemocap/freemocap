@@ -59,6 +59,15 @@ errors, aborts, cancellation and asset ownership; compatibility records list act
 | GET | `/freemocap/ffmpeg/detect` | `detect_ffmpeg_freemocap_ffmpeg_detect_get` | Core integration |
 | GET | `/freemocap/onnx/execution_providers` | `get_available_execution_providers_freemocap_onnx_execution_providers_get` | Core integration |
 | GET | `/freemocap/onnx/session_providers` | `get_session_providers_freemocap_onnx_session_providers_get` | Core integration |
+| GET | `/freemocap/onnx/system_information` | `get_system_information_freemocap_onnx_system_information_get` | Core integration |
+| GET | `/freemocap/onnx/pipelines/setup` | `get_pipeline_setup_freemocap_onnx_pipelines_setup_get` | Core integration |
+| GET | `/freemocap/onnx/pipelines/download` | `get_pipeline_download_freemocap_onnx_pipelines_download_get` | Core integration |
+| DELETE | `/freemocap/onnx/pipelines/download` | `cancel_pipeline_download_freemocap_onnx_pipelines_download_delete` | Core integration |
+| POST | `/freemocap/onnx/pipelines/download/model_files` | `download_pipeline_model_files_freemocap_onnx_pipelines_download_model_files_post` | Core integration |
+| POST | `/freemocap/onnx/pipelines/download/execution_provider` | `download_pipeline_execution_provider_freemocap_onnx_pipelines_download_execution_provider_post` | Core integration |
+| POST | `/freemocap/onnx/pipelines/allow` | `allow_pipeline_execution_provider_freemocap_onnx_pipelines_allow_post` | Core integration |
+| DELETE | `/freemocap/onnx/pipelines/allow` | `stop_pipeline_execution_provider_freemocap_onnx_pipelines_allow_delete` | Core integration |
+| POST | `/freemocap/onnx/pipelines/check` | `check_pipeline_execution_provider_freemocap_onnx_pipelines_check_post` | Core integration |
 | POST | `/freemocap/telemetry/track` | `track_telemetry_event_freemocap_telemetry_track_post` | Core integration |
 | POST | `/skellycam/camera/detect` | `cameras_detect_endpoint_skellycam_camera_detect_post` | SkellyCam |
 | GET | `/skellycam/camera/microphone/detect` | `microphone_detect_endpoint_skellycam_camera_microphone_detect_get` | SkellyCam |
@@ -80,3 +89,10 @@ errors, aborts, cancellation and asset ownership; compatibility records list act
 | POST | `/freemocap/recordings/{recording_id}/processing/plan` | `preview_mocap_plan_freemocap_recordings__recording_id__processing_plan_post` | Core integration |
 | GET | `/freemocap/realtime/startup` | `realtime_startup_status` | Core integration |
 | POST | `/freemocap/realtime/startup/stop` | `stop_realtime_startup` | Core integration |
+| GET | `/freemocap/tracker/nodes` | `tracker_list_node_types` | Core integration |
+| GET | `/freemocap/tracker/format` | `tracker_get_pipeline_format` | Core integration |
+| GET | `/freemocap/tracker/models` | `tracker_list_models` | Core integration |
+| GET | `/freemocap/tracker/pipelines` | `tracker_list_pipelines` | Core integration |
+| GET | `/freemocap/tracker/pipelines/{key}` | `tracker_open_pipeline` | Core integration |
+| POST | `/freemocap/tracker/pipelines/check` | `tracker_check_pipeline_config` | Core integration |
+| POST | `/freemocap/tracker/pipelines` | `tracker_save_pipeline` | Core integration |

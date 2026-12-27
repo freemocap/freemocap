@@ -4,6 +4,7 @@ import asyncio
 import multiprocessing
 from collections.abc import AsyncIterator
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import anyio
@@ -15,12 +16,14 @@ from starlette.types import Message
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellycam.core.recorders.videos.recording_info import RecordingInfo
 
+from freemocap.api.task_interface import cancel_task
 from freemocap.api.http.playback.recording_access import RecordingPlaybackRoute
 from freemocap.api.http.playback.playback_router import playback_router
 from freemocap.core.recording.recording_access import (
     RecordingAccess,
     RecordingBusyError,
 )
+from freemocap.core.tasks.background_task_state import BackgroundTaskState
 from freemocap.system.recording_structure.recording_structure import RecordingStructure
 from freemocap.core.pipeline.inference_service import InferenceService
 from freemocap.core.pipeline.posthoc.calibration_pipeline import CalibrationPipeline
@@ -184,3 +187,24 @@ async def test_response_revocation_closes_file_before_writer_admission(
         assert closed.is_set()
     replacement.replace(source)
     assert source.read_bytes() == b"replacement"
+
+
+@pytest.mark.parametrize("pipeline_type", [PosthocPipelineType.MOCAP, PosthocPipelineType.CALIBRATION])
+def test_the_task_route_stops_a_running_pipeline(tmp_path: Path, pipeline_type: PosthocPipelineType) -> None:
+    manager = PosthocPipelineManager(
+        global_kill_flag=multiprocessing.Value("b", False),
+        worker_registry=Mock(spec=WorkerRegistry),
+        inference_service=Mock(spec=InferenceService),
+    )
+    pipeline = Mock(spec=CalibrationPipeline)
+    pipeline.id = "running"
+    pipeline.pipeline_type = pipeline_type
+    pipeline.recording_info = RecordingInfo(recording_directory=str(tmp_path), recording_name="recording")
+    pipeline.started = pipeline.alive = True
+    pipeline.get_progress_messages.return_value = []
+    manager._register(pipeline=pipeline)
+    app = SimpleNamespace(posthoc_pipeline_manager=manager, sync_job_manager=SimpleNamespace(
+        task_state=BackgroundTaskState(), jobs={}, task_snapshot=lambda: (0, ())))
+    assert cancel_task(app, pipeline.id).status == "cancelled"
+    pipeline.shutdown.assert_called_once()
+    assert not manager.pipelines and not manager.access.snapshot()

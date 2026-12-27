@@ -28,13 +28,13 @@ jobs:
           enable-cache: true
 
       - name: Set up Python
-        run: uv python install 3.11
+        run: uv python install
 
       - name: Check out editable Python dependencies
-        run: uv run --no-project --python 3.11 python tools/checkout_ci_dependencies.py
+        run: uv run --no-project python tools/checkout_ci_dependencies.py
 
       - name: Install dependencies
-        run: uv sync --locked --group dev --python 3.11
+        run: uv sync --locked --group dev
 
       - name: Run linter (ruff)
-        run: uv run --locked --python 3.11 ruff check freemocap/
+        run: uv run --locked ruff check freemocap/

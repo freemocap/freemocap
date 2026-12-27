@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import CancelledError
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import os
 import logging
 from time import perf_counter
@@ -71,8 +71,9 @@ def publish_parquet(*, path: Path, schema: pa.Schema, batches: Iterable[pa.Recor
                     cancelled: Callable[[], bool] = lambda: False) -> None:
     """Write compressed batches and replace the destination only after completion."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    # Nextcloud skips names like ~*.tmp, so it does not open the file while it is written.
     descriptor, temporary_name = tempfile.mkstemp(
-        dir=path.parent, suffix=".parquet.tmp"
+        dir=path.parent, prefix="~", suffix=".parquet.tmp"
     )
     os.close(descriptor)
     temporary = Path(temporary_name)
@@ -88,4 +89,6 @@ def publish_parquet(*, path: Path, schema: pa.Schema, batches: Iterable[pa.Recor
             raise CancelledError('Cancelled before replacing saved recording')
         replace_recording_file(source=temporary, destination=path)
     finally:
-        temporary.unlink(missing_ok=True)
+        # A program that holds the file would otherwise hide the real error.
+        with suppress(PermissionError):
+            temporary.unlink(missing_ok=True)

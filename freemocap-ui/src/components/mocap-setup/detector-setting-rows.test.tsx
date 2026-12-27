@@ -86,7 +86,7 @@ const textOf = (info: Info): string => renderToStaticMarkup(<>{info.text}</>);
 
 /** The posthoc explanation of each detector row. */
 const POSTHOC_INFO: Record<string, Info> = {
-    'Hand count': HAND_COUNT_INFO, 'Skeleton detector': DETECTOR_INFO, 'Execution provider': EXECUTION_PROVIDER_INFO, 'Model': MODEL_INFO, 'Pose model size': COMPLEXITY_INFO,
+    'Hand count': HAND_COUNT_INFO, 'Skeleton detector': DETECTOR_INFO, 'Execution Provider': EXECUTION_PROVIDER_INFO, 'Model': MODEL_INFO, 'Pose model size': COMPLEXITY_INFO,
     'Confidence threshold': CONFIDENCE_INFO, 'Detection confidence': DETECTION_CONFIDENCE_INFO, 'Presence confidence': PRESENCE_CONFIDENCE_INFO,
     'Tracking confidence': TRACKING_CONFIDENCE_INFO,
 };
@@ -95,7 +95,7 @@ const DETECTOR_NOTES: Partial<Record<RealtimeDetectorType, string>> = {
     mediapipe_hands: 'Tracks up to two hands with MediaPipe on CPU, with 21 keypoints per hand.',
     rtmpose: '133 keypoints (body, hands, face) via YOLOX + RTMW. Uses GPU batched inference when available.',
     mediapipe: 'Body + hands + face via MediaPipe. CPU-only; runs per-camera without GPU batching.',
-    rtmw_mediapipe_hands: 'RTMW body and face with cropped MediaPipe hands. The execution provider applies to RTMW; MediaPipe hands run on CPU.',
+    rtmw_mediapipe_hands: 'RTMW body and face with cropped MediaPipe hands. The Execution Provider applies to RTMW; MediaPipe hands run on CPU.',
     rtmw_onnx_hands: 'Experimental RTMW body and face with ONNX palm and hand models. Uses CUDA; CPU is also supported. Compare hand quality with the MediaPipe hands option.',
 };
 /** And what it says above the confidences of the two presets that add hand detectors to RTMW. */
@@ -118,19 +118,19 @@ test('key rows are two rows for every detector', () => {
 test('all rows follow the detector', () => {
     const mediapipeConfidences = ['Detection confidence', 'Presence confidence', 'Tracking confidence'];
     const expected: Record<RealtimeDetectorType, string[]> = {
-        rtmpose: ['Skeleton detector', 'Execution provider', 'Model', 'Confidence threshold'],
+        rtmpose: ['Skeleton detector', 'Execution Provider', 'Model', 'Confidence threshold'],
         mediapipe_hands: ['Skeleton detector', 'Hand count', ...mediapipeConfidences],
         mediapipe: ['Skeleton detector', 'Pose model size', ...mediapipeConfidences],
-        rtmw_mediapipe_hands: ['Skeleton detector', 'Execution provider', 'Model', 'Confidence threshold', ...mediapipeConfidences],
+        rtmw_mediapipe_hands: ['Skeleton detector', 'Execution Provider', 'Model', 'Confidence threshold', ...mediapipeConfidences],
         dlc: ['Skeleton detector', 'DLC model'],
         // The ONNX hand detector takes no tracking confidence.
-        rtmw_onnx_hands: ['Skeleton detector', 'Execution provider', 'Model', 'Confidence threshold', 'Detection confidence', 'Presence confidence'],
+        rtmw_onnx_hands: ['Skeleton detector', 'Execution Provider', 'Model', 'Confidence threshold', 'Detection confidence', 'Presence confidence'],
     };
     for (const detector of DETECTORS) assert.deepEqual(labels(detectorRows(detector, 'all')), expected[detector], detector);
 });
 
 test('onnx hands offers only CUDA and CPU', () => {
-    const providers = (detector: RealtimeDetectorType): string[] => optionsOf(rowLabelled(detectorRows(detector, 'all'), 'Execution provider'));
+    const providers = (detector: RealtimeDetectorType): string[] => optionsOf(rowLabelled(detectorRows(detector, 'all'), 'Execution Provider'));
     assert.deepEqual(providers('rtmw_onnx_hands'), ['cuda', 'cpu']);
     // The other RTMW detectors offer every provider the caller passes; Auto stands for no provider.
     assert.deepEqual(providers('rtmpose'), ['auto', 'cuda', 'coreml', 'directml', 'cpu']);
@@ -178,8 +178,8 @@ test('each control reports its own field', () => {
     const changes: Partial<DetectorSettingsValue>[] = [];
     const all = (detector: RealtimeDetectorType): ReactNode => DetectorSettingRows(detectorProps(detector, 'all', {onChange: change => changes.push(change)}));
     const hybrid = all('rtmw_mediapipe_hands');
-    handlerOf(hybrid, 'Execution provider')('cpu');
-    handlerOf(hybrid, 'Execution provider')('auto');
+    handlerOf(hybrid, 'Execution Provider')('cpu');
+    handlerOf(hybrid, 'Execution Provider')('auto');
     handlerOf(hybrid, 'Model')('rtmw-l-m_256x192');
     handlerOf(hybrid, 'Confidence threshold')(0.3);
     handlerOf(hybrid, 'Detection confidence')(0.6);
@@ -246,7 +246,7 @@ test('realtime explanations carry the Skeleton Setup notes', () => {
     const hybrids: RealtimeDetectorType[] = ['rtmw_mediapipe_hands', 'rtmw_onnx_hands'];
     /** The note that ends a realtime row's explanation for this detector, where the dialog has one about that row. */
     const noteFor = (label: string, detector: RealtimeDetectorType): string | undefined =>
-        label === 'Skeleton detector' || label === 'Execution provider' ? DETECTOR_NOTES[detector]
+        label === 'Skeleton detector' || label === 'Execution Provider' ? DETECTOR_NOTES[detector]
             : label.endsWith(' confidence') && hybrids.includes(detector) ? HANDS_NOTE : undefined;
     const shown = new Set<string>();
     for (const detector of DETECTORS) {

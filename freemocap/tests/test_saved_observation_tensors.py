@@ -28,7 +28,8 @@ from freemocap.tests.calibration.test_posthoc_matching import recorded_request
 
 
 @pytest.fixture
-def saved_predictions(tmp_path):
+def saved_predictions(request, tmp_path):
+    saved_settings = getattr(request, 'param', {})
     original = recorded_request()
     # Nonzero IDs, gaps and camera clock offsets must survive both saved adapters.
     frame_ids = tuple(7 + 3 * i for i in range(len(original.frames)))
@@ -52,7 +53,7 @@ def saved_predictions(tmp_path):
         start_stage='triangulation', sensor_group='saved-cameras', export_to_blender=False)
     info = RecordingInfo(recording_name='saved', recording_directory=str(tmp_path))
     tracker = TrackerRecordingDefinition(name='keypoint_model:test',
-        point_names=recording_point_names(original.frames), configuration=config.model_dump(mode='json'))
+        point_names=recording_point_names(original.frames), configuration=config.model_dump(mode='json') | saved_settings)
     request = ObservationRecordingRequest(recording=info,
         group=ObservationGroup(name='saved-cameras', frames=original.frames, videos=videos),
         tracker=tracker, models=(), reconstructions=(), spatial_series=(), filtering=None,
@@ -90,6 +91,14 @@ def test_saved_predictions_share_one_view_and_keep_declared_axes(saved_predictio
             np.testing.assert_array_equal(arrays.values[index, :, :2], expected.image_coordinates)
             np.testing.assert_array_equal(arrays.values[index, :, 2], expected.confidence_scores)
             assert saved.frames[index][camera].timestamp == timing.cameras[camera].timestamps_s[index]
+
+
+@pytest.mark.parametrize('saved_predictions', [{'tracking_pipeline': {'pipeline': 'standard', 'confidence_threshold': .5}}], indirect=True)
+def test_a_recording_with_only_the_name_of_its_pipeline_still_opens(saved_predictions):
+    _, structure, config, *_ = saved_predictions
+    saved = read_saved_observations(structure=structure, run_id=0, sensor_group=config.sensor_group)
+    assert saved.config.tracking_pipeline.used.key == 'standard'
+    assert saved.config.detector_type == 'mediapipe'
 
 
 def test_saved_matching_triangulation_and_integrity_without_tracker_materialization(saved_predictions):

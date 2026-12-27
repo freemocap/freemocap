@@ -1,6 +1,7 @@
 """Managed Mocap recording task: group detection, annotation, and reconstruction."""
 
 from freemocap.core.pipeline.performance_report import PerformanceReport
+from freemocap.core.pipeline.tracking_run_report import TrackingRunReport
 from dataclasses import dataclass, field
 from multiprocessing.sharedctypes import Synchronized
 from queue import Empty, Queue
@@ -29,6 +30,7 @@ class MocapWorkerRequest:
 
     performance: PerformanceReport = field(default_factory=PerformanceReport)
     operation_progress: OperationProgressReporter = field(default_factory=OperationProgressReporter)
+    tracking_report: TrackingRunReport | None = None
 
     def report(self, stage: str, detail: str, fraction: float) -> None:
         self.operation_progress.report(self, stage, detail, fraction)
@@ -88,6 +90,7 @@ class MocapPipeline(PipelineABC):
     pipeline_type: PosthocPipelineType = field(default=PosthocPipelineType.MOCAP, init=False)
     started: bool = False
     _latest: dict[str, PipelineProgressMessage] = field(default_factory=dict)
+    tracking_report: TrackingRunReport | None = None
 
     @classmethod
     def create(
@@ -101,7 +104,8 @@ class MocapPipeline(PipelineABC):
             heartbeat_timestamp=worker_registry.heartbeat_timestamp, pipeline_id=pipeline_id)
         progress_queue: Queue[PipelineProgressMessage] = Queue()
         request = MocapWorkerRequest(pipeline_id=pipeline_id, recording=recording_info,
-            config=config, ipc=ipc, progress_queue=progress_queue)
+            config=config, ipc=ipc, progress_queue=progress_queue,
+            tracking_report=TrackingRunReport(pipeline_id=pipeline_id, timing_enabled=config.log_pipeline_times))
         request.operation_progress.initialize(request, plan)
         try:
             worker = worker_registry.create_worker(
@@ -113,7 +117,7 @@ class MocapPipeline(PipelineABC):
             ipc.shutdown_pipeline()
             raise
         pipeline = cls(id=pipeline_id, recording_info=recording_info, ipc=ipc,
-            worker=worker, progress_queue=progress_queue)
+            worker=worker, progress_queue=progress_queue, tracking_report=request.tracking_report)
         pipeline._latest[pipeline_id] = AggregatorNodeProgressMessage(
             pipeline_id=pipeline_id, pipeline_type=str(PosthocPipelineType.MOCAP),
             phase=AggregatorPhase.SETTING_UP, detail="Mocap pipeline queued",

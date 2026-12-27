@@ -3,6 +3,8 @@ import RecordingPlaybackSession from '@/components/playback/RecordingPlaybackSes
 import PlaybackStatusPanel from '@/components/playback/PlaybackStatusPanel';
 import IconButton from '@/components/ui-components/IconButton';
 import {useAppDispatch, useAppSelector} from '@/store';
+import {closeCameras} from '@/store/slices/cameras';
+import {selectPlaybackClosesCameras} from '@/store/slices/cameras/close-for-playback';
 import {fetchTaskSnapshot} from '@/store/slices/pipelines/pipelines-thunks';
 import {fetchPlaybackBundle, selectPlaybackBundle, selectPlaybackBundleError} from '@/store/slices/playback-data/playback-data-slice';
 import {selectActiveRecordingName, selectActiveRecordingBaseDirectory, selectActiveRecordingFullPath} from '@/store/slices/active-recording/active-recording-slice';
@@ -16,6 +18,7 @@ function locationKey(path: string): string {
 export default function PlaybackPage(): React.ReactElement {
     const dispatch = useAppDispatch();
     const {isConnected} = useServer();
+    const closesCameras = useAppSelector(selectPlaybackClosesCameras);
     const recordingId = useAppSelector(selectActiveRecordingName);
     const parent = useAppSelector(selectActiveRecordingBaseDirectory);
     const path = useAppSelector(selectActiveRecordingFullPath);
@@ -31,6 +34,9 @@ export default function PlaybackPage(): React.ReactElement {
     const [checked, setChecked] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [dismissedFailureId, setDismissedFailureId] = useState<string | null>(null);
+    useEffect(() => {
+        if (isConnected && closesCameras) void dispatch(closeCameras());
+    }, [dispatch, isConnected, closesCameras]);
     useEffect(() => {
         setChecked(false); setError(null);
         if (!isConnected) return;

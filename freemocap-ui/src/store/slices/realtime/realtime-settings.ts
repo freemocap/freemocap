@@ -1,3 +1,4 @@
+import {pipelineChoice} from '@/types/pipeline-selection';
 import type {CameraNodeConfig, RealtimePipelineConfig} from './realtime-types';
 
 /** Keep application settings separate from Tracker's server-generated recipes.
@@ -12,6 +13,7 @@ export function realtimePipelineSettings(config: RealtimePipelineConfig): Realti
     } = {...config.camera_node_config};
     delete cameraSettings.skeleton_tracker_config;
     delete cameraSettings.charuco_tracker_config;
+    if (cameraSettings.tracking_pipeline) cameraSettings.tracking_pipeline = pipelineChoice(cameraSettings.tracking_pipeline);
     return {...config, camera_node_config: cameraSettings};
 }
 

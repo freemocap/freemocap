@@ -28,7 +28,7 @@ class RealtimePipelineConfig(BaseModel):
     def validate_dlc_execution(self):
         if self.camera_node_config.detector_type == "dlc":
             if self.skeleton_inference_node_config.execution_provider not in ("cpu", "cuda"):
-                raise ValueError("DLC requires an explicit CPU or CUDA execution provider (FP32)")
+                raise ValueError("DLC requires an explicit CPU or CUDA Execution Provider (FP32)")
             if self.aggregator_config.skeleton_fitting_enabled and not self.camera_node_config.dlc_geometry_path:
                 raise ValueError("DLC skeleton fitting requires an explicit object geometry association; disable skeleton fitting for model-only keypoints")
         return self

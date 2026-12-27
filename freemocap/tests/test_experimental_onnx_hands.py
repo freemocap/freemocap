@@ -13,12 +13,12 @@ import pytest
 from freemocap.tests.reference_paths import prepared_root
 from freemocap.core.pipeline.posthoc.video_group_helper import VideoGroupHelper
 from freemocap.core.reconstruction.recording_timing import RecordingGroupTiming
-from skellytracker.core.detectors.keypoint_detectors.mediapipe_onnx.experimental_recipe import (
+from skellytracker.core.legacy.detectors.keypoint_detectors.mediapipe_onnx.experimental_recipe import (
     experimental_tracker_config,
 )
 from skellytracker.core.io.tracker_profiles import tracker_profile
-from skellytracker.core.tracker.tracker_factory import build_tracker
-from skellytracker.core.tracker.tracker_presets import combined_tracker_config
+from skellytracker.core.legacy.tracker.tracker_factory import build_tracker
+from skellytracker.core.legacy.tracker.tracker_presets import combined_tracker_config
 from skellytracker.core.detectors.detection_context import DetectionContext
 from skellytracker.core.io.tracker_profiles import mediapipe_hand_names
 

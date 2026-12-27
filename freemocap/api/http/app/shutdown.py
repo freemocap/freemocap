@@ -31,6 +31,11 @@ async def shutdown_server(
     """
     logger.info(f"Shutdown requested via API - {request.url}")
 
+    # The desktop app can end this process before the shutdown is complete. SkellyTracker must not count that as a
+    # crash of the execution provider.
+    from skellytracker.core.eps import note_exit_requested
+    note_exit_requested()
+
     # The server supervisor observes this flag and runs graceful shutdown.
     await close_camera_groups()
     request.app.state.global_kill_flag.value = True

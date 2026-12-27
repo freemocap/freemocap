@@ -11,7 +11,7 @@ import cv2
 
 logging.basicConfig(level=logging.WARNING, format="%(message)s")
 
-from skellytracker.core.temporal_processing.bbox_policy import BBoxPolicy
+from skellytracker.core.legacy.temporal_processing.bbox_policy import BBoxPolicy
 
 from freemocap.core.tracking.tracker_factory import (
     build_configured_tracker,

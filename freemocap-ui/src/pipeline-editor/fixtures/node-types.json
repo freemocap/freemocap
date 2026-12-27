@@ -1,0 +1,2373 @@
+[
+ {
+  "type": "onnx_model",
+  "section": "node.onnx_model",
+  "inputs": [
+   {
+    "name": "image",
+    "direction": "input",
+    "port_types": [
+     "image"
+    ],
+    "required": true
+   },
+   {
+    "name": "boxes",
+    "direction": "input",
+    "port_types": [
+     "boxes"
+    ],
+    "required": false
+   },
+   {
+    "name": "run_if",
+    "direction": "input",
+    "port_types": [
+     "flag"
+    ],
+    "required": false
+   }
+  ],
+  "outputs": [
+   {
+    "name": "boxes",
+    "direction": "output",
+    "port_types": [
+     "boxes"
+    ],
+    "required": false
+   },
+   {
+    "name": "keypoints",
+    "direction": "output",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [],
+  "timing_spans": [
+   "preprocess",
+   "inference",
+   "postprocess"
+  ],
+  "params": [
+   {
+    "name": "key",
+    "type": "str",
+    "range": "",
+    "default": null,
+    "required": true,
+    "set_during_run": false,
+    "description": "The catalog key of the model, `<model_id>@<source.name>`, with an optional pin `==<version>`.",
+    "source": "ADR-7NY2 item 10; ADR-88WQ item 7"
+   },
+   {
+    "name": "sidecar_sha256",
+    "type": "str | None",
+    "range": "",
+    "default": null,
+    "required": false,
+    "set_during_run": false,
+    "description": "The SHA-256 of the sidecar file bytes. Required in a shipped or an exported file.",
+    "source": "ADR-7NY2 item 10"
+   },
+   {
+    "name": "size",
+    "type": "str",
+    "range": "",
+    "default": null,
+    "required": true,
+    "set_during_run": false,
+    "description": "A size key of the `sizes` of the sidecar.",
+    "source": "ADR-7NY2 item 10"
+   },
+   {
+    "name": "precision",
+    "type": "Optional[Literal['fp32', 'fp16']]",
+    "range": "",
+    "default": null,
+    "required": false,
+    "set_during_run": false,
+    "description": "The precision of the artifact. Empty: fp16 on a GPU EP and fp32 on CPU; fp32 when the size has no fp16 artifact.",
+    "source": "ADR-7NY2 item 10"
+   },
+   {
+    "name": "execution_provider",
+    "type": "str | None",
+    "range": "",
+    "default": null,
+    "required": false,
+    "set_during_run": false,
+    "description": "A key of the EP catalog for this node, for example `cuda`, `trt-rtx` or `cpu`. Empty: the EP of the run.",
+    "source": "ADR-7NY2 item 12; ADR-9NW0 item 1"
+   },
+   {
+    "name": "ep_options",
+    "type": "dict[str, str]",
+    "range": "",
+    "default": {},
+    "required": false,
+    "set_during_run": false,
+    "description": "EP options for this node: option names and values that the EP catalog allows for its EP. Empty: the EP options of the run when the node uses the EP of the run, else none.",
+    "source": "ADR-9NW0 item 2"
+   },
+   {
+    "name": "max_instances",
+    "type": "int",
+    "range": ">= 1",
+    "default": 1,
+    "required": false,
+    "set_during_run": false,
+    "description": "The number of instance rows `I` that this node makes (object detector or one-stage model).",
+    "source": "ADR-ZYS9 item 1"
+   },
+   {
+    "name": "object_decode",
+    "type": "dict[str, Any]",
+    "range": "",
+    "default": {},
+    "required": false,
+    "set_during_run": false,
+    "description": "Changes of the fields of the `object.decode` block of the sidecar. The load checks each name against the sidecar.",
+    "source": "ADR-7NY2 item 11; ADR-88WQ item 7"
+   }
+  ],
+  "params_schema": {
+   "additionalProperties": false,
+   "properties": {
+    "key": {
+     "description": "The catalog key of the model, `<model_id>@<source.name>`, with an optional pin `==<version>`.",
+     "set_during_run": false,
+     "source": "ADR-7NY2 item 10; ADR-88WQ item 7",
+     "title": "Key",
+     "type": "string"
+    },
+    "sidecar_sha256": {
+     "anyOf": [
+      {
+       "pattern": "^[0-9a-f]{64}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The SHA-256 of the sidecar file bytes. Required in a shipped or an exported file.",
+     "set_during_run": false,
+     "source": "ADR-7NY2 item 10",
+     "title": "Sidecar Sha256"
+    },
+    "size": {
+     "description": "A size key of the `sizes` of the sidecar.",
+     "set_during_run": false,
+     "source": "ADR-7NY2 item 10",
+     "title": "Size",
+     "type": "string"
+    },
+    "precision": {
+     "anyOf": [
+      {
+       "enum": [
+        "fp32",
+        "fp16"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The precision of the artifact. Empty: fp16 on a GPU EP and fp32 on CPU; fp32 when the size has no fp16 artifact.",
+     "set_during_run": false,
+     "source": "ADR-7NY2 item 10",
+     "title": "Precision"
+    },
+    "execution_provider": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "A key of the EP catalog for this node, for example `cuda`, `trt-rtx` or `cpu`. Empty: the EP of the run.",
+     "set_during_run": false,
+     "source": "ADR-7NY2 item 12; ADR-9NW0 item 1",
+     "title": "Execution Provider"
+    },
+    "ep_options": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "description": "EP options for this node: option names and values that the EP catalog allows for its EP. Empty: the EP options of the run when the node uses the EP of the run, else none.",
+     "set_during_run": false,
+     "source": "ADR-9NW0 item 2",
+     "title": "Ep Options",
+     "type": "object"
+    },
+    "max_instances": {
+     "default": 1,
+     "description": "The number of instance rows `I` that this node makes (object detector or one-stage model).",
+     "minimum": 1,
+     "set_during_run": false,
+     "source": "ADR-ZYS9 item 1",
+     "title": "Max Instances",
+     "type": "integer"
+    },
+    "object_decode": {
+     "additionalProperties": true,
+     "description": "Changes of the fields of the `object.decode` block of the sidecar. The load checks each name against the sidecar.",
+     "set_during_run": false,
+     "source": "ADR-7NY2 item 11; ADR-88WQ item 7",
+     "title": "Object Decode",
+     "type": "object"
+    }
+   },
+   "required": [
+    "key",
+    "size"
+   ],
+   "title": "OnnxModelParams",
+   "type": "object"
+  },
+  "model_param": "key",
+  "model_size_param": "size",
+  "model_dependent_params": [
+   "sidecar_sha256",
+   "size",
+   "precision",
+   "object_decode"
+  ]
+ },
+ {
+  "type": "mediapipe_tasks",
+  "section": "node.mediapipe_tasks",
+  "inputs": [
+   {
+    "name": "image",
+    "direction": "input",
+    "port_types": [
+     "image"
+    ],
+    "required": true
+   },
+   {
+    "name": "run_if",
+    "direction": "input",
+    "port_types": [
+     "flag"
+    ],
+    "required": false
+   }
+  ],
+  "outputs": [
+   {
+    "name": "keypoints",
+    "direction": "output",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [],
+  "timing_spans": [
+   "run"
+  ],
+  "params": [
+   {
+    "name": "variant",
+    "type": "Literal['body', 'hand', 'face', 'holistic']",
+    "range": "",
+    "default": null,
+    "required": true,
+    "set_during_run": false,
+    "description": "The Tasks landmarker: pose (`body`), hand, face or holistic.",
+    "source": "ADR-V7GZ item 4; ADR-88WQ item 4"
+   },
+   {
+    "name": "max_instances",
+    "type": "int",
+    "range": ">= 1",
+    "default": 1,
+    "required": false,
+    "set_during_run": false,
+    "description": "`num_poses`, `num_hands` or `num_faces`. Holistic is single person: 1.",
+    "source": "MediaPipe `num_poses`, `num_hands`, `num_faces` (Tasks default 1); ADR-V7GZ item 4"
+   },
+   {
+    "name": "size",
+    "type": "Literal['lite', 'full', 'heavy']",
+    "range": "",
+    "default": "heavy",
+    "required": false,
+    "set_during_run": false,
+    "description": "The model size of the pose landmarker. Only the variant `body` takes it (V-node.mediapipe_tasks-2).",
+    "source": "MediaPipe asset `pose_landmarker_<size>`; MediapipePoseDetectorConfig.model_complexity"
+   },
+   {
+    "name": "min_detection_score",
+    "type": "float",
+    "range": ">= 0.0, <= 1.0",
+    "default": 0.5,
+    "required": false,
+    "set_during_run": false,
+    "description": "The minimum detection score (Holistic: the pose and the face detection).",
+    "source": "MediaPipe `min_*_detection_confidence` (Tasks default 0.5)"
+   },
+   {
+    "name": "min_presence_score",
+    "type": "float",
+    "range": ">= 0.0, <= 1.0",
+    "default": 0.5,
+    "required": false,
+    "set_during_run": false,
+    "description": "The minimum presence score (Holistic: the landmark score of each part).",
+    "source": "MediaPipe `min_*_presence_confidence`, Holistic `min_*_landmarks_confidence` (Tasks default 0.5)"
+   },
+   {
+    "name": "min_tracking_score",
+    "type": "float",
+    "range": ">= 0.0, <= 1.0",
+    "default": 0.5,
+    "required": false,
+    "set_during_run": false,
+    "description": "The minimum tracking score in VIDEO mode. Holistic has no tracking option.",
+    "source": "MediaPipe `min_tracking_confidence` (Tasks default 0.5)"
+   }
+  ],
+  "params_schema": {
+   "additionalProperties": false,
+   "properties": {
+    "variant": {
+     "description": "The Tasks landmarker: pose (`body`), hand, face or holistic.",
+     "enum": [
+      "body",
+      "hand",
+      "face",
+      "holistic"
+     ],
+     "set_during_run": false,
+     "source": "ADR-V7GZ item 4; ADR-88WQ item 4",
+     "title": "Variant",
+     "type": "string"
+    },
+    "max_instances": {
+     "default": 1,
+     "description": "`num_poses`, `num_hands` or `num_faces`. Holistic is single person: 1.",
+     "minimum": 1,
+     "set_during_run": false,
+     "source": "MediaPipe `num_poses`, `num_hands`, `num_faces` (Tasks default 1); ADR-V7GZ item 4",
+     "title": "Max Instances",
+     "type": "integer"
+    },
+    "size": {
+     "default": "heavy",
+     "description": "The model size of the pose landmarker. Only the variant `body` takes it (V-node.mediapipe_tasks-2).",
+     "enum": [
+      "lite",
+      "full",
+      "heavy"
+     ],
+     "set_during_run": false,
+     "source": "MediaPipe asset `pose_landmarker_<size>`; MediapipePoseDetectorConfig.model_complexity",
+     "title": "Size",
+     "type": "string"
+    },
+    "min_detection_score": {
+     "default": 0.5,
+     "description": "The minimum detection score (Holistic: the pose and the face detection).",
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "set_during_run": false,
+     "source": "MediaPipe `min_*_detection_confidence` (Tasks default 0.5)",
+     "title": "Min Detection Score",
+     "type": "number"
+    },
+    "min_presence_score": {
+     "default": 0.5,
+     "description": "The minimum presence score (Holistic: the landmark score of each part).",
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "set_during_run": false,
+     "source": "MediaPipe `min_*_presence_confidence`, Holistic `min_*_landmarks_confidence` (Tasks default 0.5)",
+     "title": "Min Presence Score",
+     "type": "number"
+    },
+    "min_tracking_score": {
+     "default": 0.5,
+     "description": "The minimum tracking score in VIDEO mode. Holistic has no tracking option.",
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "set_during_run": false,
+     "source": "MediaPipe `min_tracking_confidence` (Tasks default 0.5)",
+     "title": "Min Tracking Score",
+     "type": "number"
+    }
+   },
+   "required": [
+    "variant"
+   ],
+   "title": "MediapipeTasksParams",
+   "type": "object"
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
+ },
+ {
+  "type": "boxes_from_points",
+  "section": "node.boxes_from_points",
+  "inputs": [
+   {
+    "name": "keypoints",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": true
+   },
+   {
+    "name": "previous_boxes",
+    "direction": "input",
+    "port_types": [
+     "boxes"
+    ],
+    "required": false
+   },
+   {
+    "name": "reference_boxes",
+    "direction": "input",
+    "port_types": [
+     "boxes"
+    ],
+    "required": false
+   }
+  ],
+  "outputs": [
+   {
+    "name": "boxes",
+    "direction": "output",
+    "port_types": [
+     "boxes"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [],
+  "timing_spans": [
+   "run"
+  ],
+  "params": [
+   {
+    "name": "points",
+    "type": "list[str | list[str]] | None",
+    "range": "length >= 1",
+    "default": null,
+    "required": false,
+    "set_during_run": false,
+    "description": "The points of the box. A list of names is one point with aliases: the first present name counts. Empty: each present point of the input.",
+    "source": "ADR-7NY2 item 6; ADR-RA0E item 2"
+   },
+   {
+    "name": "derived_points",
+    "type": "dict[str, str | list[str] | dict[str, float]]",
+    "range": "",
+    "default": {},
+    "required": false,
+    "set_during_run": false,
+    "description": "Derived point name to derivation, in the map form of the sidecar `keypoint.derived_points`: passthrough, mean or weighted.",
+    "source": "ADR-7NY2 item 6; ADR-88WQ item 6"
+   },
+   {
+    "name": "size_rule",
+    "type": "Literal['bounds', 'alignment']",
+    "range": "",
+    "default": "bounds",
+    "required": false,
+    "set_during_run": false,
+    "description": "`bounds`: the box around the points. `alignment`: centre at the start point, size 2 \u00d7 the distance from start to end.",
+    "source": "MediaPipe AlignmentPointsRectsCalculator; ADR-7NY2 item 6"
+   },
+   {
+    "name": "alignment_start",
+    "type": "str | None",
+    "range": "",
+    "default": null,
+    "required": false,
+    "set_during_run": false,
+    "description": "The start point of the alignment rule.",
+    "source": "ADR-7NY2 item 6"
+   },
+   {
+    "name": "alignment_end",
+    "type": "str | None",
+    "range": "",
+    "default": null,
+    "required": false,
+    "set_during_run": false,
+    "description": "The end point of the alignment rule.",
+    "source": "ADR-7NY2 item 6"
+   },
+   {
+    "name": "target_rotation_deg",
+    "type": "float | None",
+    "range": "",
+    "default": null,
+    "required": false,
+    "set_during_run": false,
+    "description": "The rotation target in degrees. Empty: rotation `none`, an axis-aligned box.",
+    "source": "MediaPipe rect rotation; ADR-7NY2 item 6"
+   },
+   {
+    "name": "score_threshold",
+    "type": "float",
+    "range": ">= 0.0",
+    "default": 0.0,
+    "required": false,
+    "set_during_run": true,
+    "description": "A point counts only when its score is greater than this value.",
+    "source": "ADR-7NY2 item 6; ADR-88WQ item 6"
+   },
+   {
+    "name": "shift_x",
+    "type": "float",
+    "range": "",
+    "default": 0.0,
+    "required": false,
+    "set_during_run": true,
+    "description": "Shift along the box x axis, in box widths.",
+    "source": "MediaPipe RectTransformationCalculator default"
+   },
+   {
+    "name": "shift_y",
+    "type": "float",
+    "range": "",
+    "default": 0.0,
+    "required": false,
+    "set_during_run": true,
+    "description": "Shift along the box y axis, in box heights.",
+    "source": "MediaPipe RectTransformationCalculator default"
+   },
+   {
+    "name": "square_long",
+    "type": "bool",
+    "range": "",
+    "default": false,
+    "required": false,
+    "set_during_run": true,
+    "description": "Make the box square with its longer side.",
+    "source": "MediaPipe RectTransformationCalculator default"
+   },
+   {
+    "name": "expand_ratio",
+    "type": "float",
+    "range": "> 0.0",
+    "default": 1.0,
+    "required": false,
+    "set_during_run": true,
+    "description": "Multiply the width and the height by this value.",
+    "source": "MediaPipe RectTransformationCalculator scale default; ADR-88WQ item 4"
+   },
+   {
+    "name": "min_previous_ratio",
+    "type": "float | None",
+    "range": ">= 0.0, <= 1.0",
+    "default": null,
+    "required": false,
+    "set_during_run": true,
+    "description": "The smallest width and height, as a part of the box of `previous_boxes`. Empty: no floor.",
+    "source": "BBoxPolicyConfig.min_shrink_ratio_per_frame; ADR-RA0E item 3"
+   },
+   {
+    "name": "min_reference_ratio",
+    "type": "float | None",
+    "range": ">= 0.0",
+    "default": null,
+    "required": false,
+    "set_during_run": true,
+    "description": "The smallest width and height, as a part of the box of `reference_boxes`. Empty: no floor.",
+    "source": "BBoxPolicyConfig.min_detected_bbox_ratio; ADR-RA0E item 3"
+   },
+   {
+    "name": "min_size_px",
+    "type": "float",
+    "range": ">= 0.0",
+    "default": 0.0,
+    "required": false,
+    "set_during_run": true,
+    "description": "The smallest width and height, in source-image pixels.",
+    "source": "BBoxPolicyConfig.min_bbox_size_px; ADR-RA0E item 3"
+   }
+  ],
+  "params_schema": {
+   "additionalProperties": false,
+   "properties": {
+    "points": {
+     "anyOf": [
+      {
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         }
+        ]
+       },
+       "minItems": 1,
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The points of the box. A list of names is one point with aliases: the first present name counts. Empty: each present point of the input.",
+     "set_during_run": false,
+     "source": "ADR-7NY2 item 6; ADR-RA0E item 2",
+     "title": "Points"
+    },
+    "derived_points": {
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "additionalProperties": {
+         "type": "number"
+        },
+        "type": "object"
+       }
+      ]
+     },
+     "description": "Derived point name to derivation, in the map form of the sidecar `keypoint.derived_points`: passthrough, mean or weighted.",
+     "set_during_run": false,
+     "source": "ADR-7NY2 item 6; ADR-88WQ item 6",
+     "title": "Derived Points",
+     "type": "object"
+    },
+    "size_rule": {
+     "default": "bounds",
+     "description": "`bounds`: the box around the points. `alignment`: centre at the start point, size 2 \u00d7 the distance from start to end.",
+     "enum": [
+      "bounds",
+      "alignment"
+     ],
+     "set_during_run": false,
+     "source": "MediaPipe AlignmentPointsRectsCalculator; ADR-7NY2 item 6",
+     "title": "Size Rule",
+     "type": "string"
+    },
+    "alignment_start": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The start point of the alignment rule.",
+     "set_during_run": false,
+     "source": "ADR-7NY2 item 6",
+     "title": "Alignment Start"
+    },
+    "alignment_end": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The end point of the alignment rule.",
+     "set_during_run": false,
+     "source": "ADR-7NY2 item 6",
+     "title": "Alignment End"
+    },
+    "target_rotation_deg": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The rotation target in degrees. Empty: rotation `none`, an axis-aligned box.",
+     "set_during_run": false,
+     "source": "MediaPipe rect rotation; ADR-7NY2 item 6",
+     "title": "Target Rotation Deg"
+    },
+    "score_threshold": {
+     "default": 0.0,
+     "description": "A point counts only when its score is greater than this value.",
+     "minimum": 0.0,
+     "set_during_run": true,
+     "source": "ADR-7NY2 item 6; ADR-88WQ item 6",
+     "title": "Score Threshold",
+     "type": "number"
+    },
+    "shift_x": {
+     "default": 0.0,
+     "description": "Shift along the box x axis, in box widths.",
+     "set_during_run": true,
+     "source": "MediaPipe RectTransformationCalculator default",
+     "title": "Shift X",
+     "type": "number"
+    },
+    "shift_y": {
+     "default": 0.0,
+     "description": "Shift along the box y axis, in box heights.",
+     "set_during_run": true,
+     "source": "MediaPipe RectTransformationCalculator default",
+     "title": "Shift Y",
+     "type": "number"
+    },
+    "square_long": {
+     "default": false,
+     "description": "Make the box square with its longer side.",
+     "set_during_run": true,
+     "source": "MediaPipe RectTransformationCalculator default",
+     "title": "Square Long",
+     "type": "boolean"
+    },
+    "expand_ratio": {
+     "default": 1.0,
+     "description": "Multiply the width and the height by this value.",
+     "exclusiveMinimum": 0.0,
+     "set_during_run": true,
+     "source": "MediaPipe RectTransformationCalculator scale default; ADR-88WQ item 4",
+     "title": "Expand Ratio",
+     "type": "number"
+    },
+    "min_previous_ratio": {
+     "anyOf": [
+      {
+       "maximum": 1.0,
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The smallest width and height, as a part of the box of `previous_boxes`. Empty: no floor.",
+     "set_during_run": true,
+     "source": "BBoxPolicyConfig.min_shrink_ratio_per_frame; ADR-RA0E item 3",
+     "title": "Min Previous Ratio"
+    },
+    "min_reference_ratio": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The smallest width and height, as a part of the box of `reference_boxes`. Empty: no floor.",
+     "set_during_run": true,
+     "source": "BBoxPolicyConfig.min_detected_bbox_ratio; ADR-RA0E item 3",
+     "title": "Min Reference Ratio"
+    },
+    "min_size_px": {
+     "default": 0.0,
+     "description": "The smallest width and height, in source-image pixels.",
+     "minimum": 0.0,
+     "set_during_run": true,
+     "source": "BBoxPolicyConfig.min_bbox_size_px; ADR-RA0E item 3",
+     "title": "Min Size Px",
+     "type": "number"
+    }
+   },
+   "title": "BoxesFromPointsParams",
+   "type": "object"
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
+ },
+ {
+  "type": "hold_boxes",
+  "section": "node.hold_boxes",
+  "inputs": [
+   {
+    "name": "previous",
+    "direction": "input",
+    "port_types": [
+     "boxes"
+    ],
+    "required": true
+   },
+   {
+    "name": "current",
+    "direction": "input",
+    "port_types": [
+     "boxes"
+    ],
+    "required": true
+   },
+   {
+    "name": "previous_keypoints",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   }
+  ],
+  "outputs": [
+   {
+    "name": "boxes",
+    "direction": "output",
+    "port_types": [
+     "boxes"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [],
+  "timing_spans": [
+   "run"
+  ],
+  "params": [
+   {
+    "name": "max_rotation_deg",
+    "type": "float",
+    "range": ">= 0.0",
+    "default": 40.0,
+    "required": false,
+    "set_during_run": true,
+    "description": "Keep the previous box only when the rotation differs by this much or less.",
+    "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: 15)"
+   },
+   {
+    "name": "max_offset",
+    "type": "float",
+    "range": ">= 0.0",
+    "default": 0.2,
+    "required": false,
+    "set_during_run": true,
+    "description": "The largest x and y offset, as a part of the new box size.",
+    "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: 0.1)"
+   },
+   {
+    "name": "max_size_change",
+    "type": "float",
+    "range": ">= 0.0",
+    "default": 0.4,
+    "required": false,
+    "set_during_run": true,
+    "description": "The largest width and height difference, as a part of the new box size.",
+    "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: 0.3)"
+   },
+   {
+    "name": "keypoint_margin",
+    "type": "float",
+    "range": "",
+    "default": -0.1,
+    "required": false,
+    "set_during_run": true,
+    "description": "Each previous point must be inside the new box grown by this part (negative: shrunk).",
+    "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: -0.2)"
+   }
+  ],
+  "params_schema": {
+   "additionalProperties": false,
+   "properties": {
+    "max_rotation_deg": {
+     "default": 40.0,
+     "description": "Keep the previous box only when the rotation differs by this much or less.",
+     "minimum": 0.0,
+     "set_during_run": true,
+     "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: 15)",
+     "title": "Max Rotation Deg",
+     "type": "number"
+    },
+    "max_offset": {
+     "default": 0.2,
+     "description": "The largest x and y offset, as a part of the new box size.",
+     "minimum": 0.0,
+     "set_during_run": true,
+     "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: 0.1)",
+     "title": "Max Offset",
+     "type": "number"
+    },
+    "max_size_change": {
+     "default": 0.4,
+     "description": "The largest width and height difference, as a part of the new box size.",
+     "minimum": 0.0,
+     "set_during_run": true,
+     "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: 0.3)",
+     "title": "Max Size Change",
+     "type": "number"
+    },
+    "keypoint_margin": {
+     "default": -0.1,
+     "description": "Each previous point must be inside the new box grown by this part (negative: shrunk).",
+     "set_during_run": true,
+     "source": "MediaPipe Holistic hand RoiTrackingCalculator (face: -0.2)",
+     "title": "Keypoint Margin",
+     "type": "number"
+    }
+   },
+   "title": "HoldBoxesParams",
+   "type": "object"
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
+ },
+ {
+  "type": "gate",
+  "section": "node.gate",
+  "inputs": [
+   {
+    "name": "value",
+    "direction": "input",
+    "port_types": [
+     "boxes",
+     "keypoints"
+    ],
+    "required": true
+   },
+   {
+    "name": "condition",
+    "direction": "input",
+    "port_types": [
+     "boxes",
+     "keypoints",
+     "flag"
+    ],
+    "required": true
+   }
+  ],
+  "outputs": [
+   {
+    "name": "value",
+    "direction": "output",
+    "port_types": [
+     "boxes",
+     "keypoints"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [
+   "value"
+  ],
+  "timing_spans": [
+   "run"
+  ],
+  "params": [
+   {
+    "name": "mode",
+    "type": "Literal['is_empty', 'is_present', 'score_above', 'is_true', 'is_false']",
+    "range": "",
+    "default": null,
+    "required": true,
+    "set_during_run": false,
+    "description": "Pass `value` when `condition` is empty, is present, or has a score greater than `threshold` (a boxes or keypoints condition), or when the flag `condition` is true or false.",
+    "source": "ADR-7NY2 item 6; ADR-9HTX item 9"
+   },
+   {
+    "name": "threshold",
+    "type": "float | None",
+    "range": ">= 0.0",
+    "default": null,
+    "required": false,
+    "set_during_run": true,
+    "description": "The score threshold of the mode `score_above`.",
+    "source": "ADR-7NY2 item 6; ADR-88WQ item 6"
+   },
+   {
+    "name": "points",
+    "type": "list[str] | None",
+    "range": "length >= 1",
+    "default": null,
+    "required": false,
+    "set_during_run": false,
+    "description": "score_above on a keypoints `condition`: the points whose scores count. Empty: each point of the row.",
+    "source": "ADR-HB6X"
+   }
+  ],
+  "params_schema": {
+   "additionalProperties": false,
+   "properties": {
+    "mode": {
+     "description": "Pass `value` when `condition` is empty, is present, or has a score greater than `threshold` (a boxes or keypoints condition), or when the flag `condition` is true or false.",
+     "enum": [
+      "is_empty",
+      "is_present",
+      "score_above",
+      "is_true",
+      "is_false"
+     ],
+     "set_during_run": false,
+     "source": "ADR-7NY2 item 6; ADR-9HTX item 9",
+     "title": "Mode",
+     "type": "string"
+    },
+    "threshold": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The score threshold of the mode `score_above`.",
+     "set_during_run": true,
+     "source": "ADR-7NY2 item 6; ADR-88WQ item 6",
+     "title": "Threshold"
+    },
+    "points": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "minItems": 1,
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "score_above on a keypoints `condition`: the points whose scores count. Empty: each point of the row.",
+     "set_during_run": false,
+     "source": "ADR-HB6X",
+     "title": "Points"
+    }
+   },
+   "required": [
+    "mode"
+   ],
+   "title": "GateParams",
+   "type": "object"
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
+ },
+ {
+  "type": "first_of",
+  "section": "node.first_of",
+  "inputs": [
+   {
+    "name": "*",
+    "direction": "input",
+    "port_types": [
+     "boxes",
+     "keypoints"
+    ],
+    "required": true
+   }
+  ],
+  "outputs": [
+   {
+    "name": "value",
+    "direction": "output",
+    "port_types": [
+     "boxes",
+     "keypoints"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [
+   "*"
+  ],
+  "timing_spans": [
+   "run"
+  ],
+  "params": [],
+  "params_schema": {
+   "additionalProperties": false,
+   "description": "A node type with no params.",
+   "properties": {},
+   "title": "NoParams",
+   "type": "object"
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
+ },
+ {
+  "type": "assign_keypoints",
+  "section": "node.assign_keypoints",
+  "inputs": [
+   {
+    "name": "target",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": true
+   },
+   {
+    "name": "source",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": true
+   }
+  ],
+  "outputs": [
+   {
+    "name": "keypoints",
+    "direction": "output",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [],
+  "timing_spans": [
+   "run"
+  ],
+  "params": [
+   {
+    "name": "slots",
+    "type": "dict[str, str]",
+    "range": "length >= 1",
+    "default": null,
+    "required": true,
+    "set_during_run": false,
+    "description": "Slot name to the target point that anchors the slot, for example `left_hand: body/left_wrist`. A slot with the name of a group of `target` replaces that group. A slot with another name adds a group.",
+    "source": "ADR-KW76 items 2 and 3"
+   },
+   {
+    "name": "source_anchor",
+    "type": "str",
+    "range": "",
+    "default": null,
+    "required": true,
+    "set_during_run": false,
+    "description": "The point of `source` that the node compares with the slot anchors, for example `hand/root`.",
+    "source": "ADR-KW76 item 6"
+   },
+   {
+    "name": "max_distance",
+    "type": "float",
+    "range": "> 0.0",
+    "default": null,
+    "required": true,
+    "set_during_run": true,
+    "description": "The largest anchor distance, as a part of the diagonal of the box around the present points of the target row.",
+    "source": "ADR-KW76 item 6"
+   },
+   {
+    "name": "map",
+    "type": "dict[str, str]",
+    "range": "",
+    "default": {},
+    "required": false,
+    "set_during_run": false,
+    "description": "Target point to slot point `<slot>/<point>`, where `<point>` is a point of `source`. A present slot point replaces the target point.",
+    "source": "ADR-KW76 item 4"
+   }
+  ],
+  "params_schema": {
+   "additionalProperties": false,
+   "properties": {
+    "slots": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "description": "Slot name to the target point that anchors the slot, for example `left_hand: body/left_wrist`. A slot with the name of a group of `target` replaces that group. A slot with another name adds a group.",
+     "minProperties": 1,
+     "set_during_run": false,
+     "source": "ADR-KW76 items 2 and 3",
+     "title": "Slots",
+     "type": "object"
+    },
+    "source_anchor": {
+     "description": "The point of `source` that the node compares with the slot anchors, for example `hand/root`.",
+     "set_during_run": false,
+     "source": "ADR-KW76 item 6",
+     "title": "Source Anchor",
+     "type": "string"
+    },
+    "max_distance": {
+     "description": "The largest anchor distance, as a part of the diagonal of the box around the present points of the target row.",
+     "exclusiveMinimum": 0.0,
+     "set_during_run": true,
+     "source": "ADR-KW76 item 6",
+     "title": "Max Distance",
+     "type": "number"
+    },
+    "map": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "description": "Target point to slot point `<slot>/<point>`, where `<point>` is a point of `source`. A present slot point replaces the target point.",
+     "set_during_run": false,
+     "source": "ADR-KW76 item 4",
+     "title": "Map",
+     "type": "object"
+    }
+   },
+   "required": [
+    "slots",
+    "source_anchor",
+    "max_distance"
+   ],
+   "title": "AssignKeypointsParams",
+   "type": "object"
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
+ },
+ {
+  "type": "associate",
+  "section": "node.associate",
+  "inputs": [
+   {
+    "name": "keypoints",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": true
+   }
+  ],
+  "outputs": [
+   {
+    "name": "keypoints",
+    "direction": "output",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [],
+  "timing_spans": [
+   "run"
+  ],
+  "params": [
+   {
+    "name": "iou_weight",
+    "type": "float",
+    "range": ">= 0.0",
+    "default": 0.5,
+    "required": false,
+    "set_during_run": false,
+    "description": "The weight of the box cost in the match cost.",
+    "source": "upstream `MultiPersonTrackingConfig.iou_weight`"
+   },
+   {
+    "name": "keypoint_weight",
+    "type": "float",
+    "range": ">= 0.0",
+    "default": 0.5,
+    "required": false,
+    "set_during_run": false,
+    "description": "The weight of the point cost in the match cost.",
+    "source": "upstream `MultiPersonTrackingConfig.keypoint_weight`"
+   },
+   {
+    "name": "max_match_cost",
+    "type": "float",
+    "range": ">= 0.0, <= 1.0",
+    "default": 0.8,
+    "required": false,
+    "set_during_run": false,
+    "description": "A pair with a higher cost does not match.",
+    "source": "upstream `MultiPersonTrackingConfig.max_match_cost`"
+   },
+   {
+    "name": "max_age",
+    "type": "int",
+    "range": ">= 0",
+    "default": 10,
+    "required": false,
+    "set_during_run": false,
+    "description": "A track with no match on more than this many frames in a row ends.",
+    "source": "upstream `MultiPersonTrackingConfig.max_age`"
+   },
+   {
+    "name": "keypoint_min_score",
+    "type": "float",
+    "range": ">= 0.0, <= 1.0",
+    "default": 0.3,
+    "required": false,
+    "set_during_run": false,
+    "description": "The point cost uses a point only when its score is at least this value in the track and in the row.",
+    "source": "upstream `keypoint_distance_cost_matrix(confidence_threshold=0.3)`"
+   },
+   {
+    "name": "keypoint_distance_px",
+    "type": "float",
+    "range": "> 0.0",
+    "default": 200.0,
+    "required": false,
+    "set_during_run": false,
+    "description": "The mean point distance, in pixels, that gives the point cost 1.",
+    "source": "upstream `keypoint_distance_cost_matrix(normalization_px=200.0)`"
+   },
+   {
+    "name": "predict_max_gap_ms",
+    "type": "float",
+    "range": ">= 0.0",
+    "default": 500.0,
+    "required": false,
+    "set_during_run": false,
+    "description": "The node predicts the position of a track only when its last match is at most this many milliseconds old.",
+    "source": "upstream `HandTrack.predicted`"
+   },
+   {
+    "name": "side_vote_frames",
+    "type": "int",
+    "range": ">= 1",
+    "default": 5,
+    "required": false,
+    "set_during_run": false,
+    "description": "The side of a track is the most common side of its last this-many matches. 1: the side of the frame.",
+    "source": "upstream `HandTrack.sides` (`deque(maxlen=5)`)"
+   }
+  ],
+  "params_schema": {
+   "additionalProperties": false,
+   "properties": {
+    "iou_weight": {
+     "default": 0.5,
+     "description": "The weight of the box cost in the match cost.",
+     "minimum": 0.0,
+     "set_during_run": false,
+     "source": "upstream `MultiPersonTrackingConfig.iou_weight`",
+     "title": "Iou Weight",
+     "type": "number"
+    },
+    "keypoint_weight": {
+     "default": 0.5,
+     "description": "The weight of the point cost in the match cost.",
+     "minimum": 0.0,
+     "set_during_run": false,
+     "source": "upstream `MultiPersonTrackingConfig.keypoint_weight`",
+     "title": "Keypoint Weight",
+     "type": "number"
+    },
+    "max_match_cost": {
+     "default": 0.8,
+     "description": "A pair with a higher cost does not match.",
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "set_during_run": false,
+     "source": "upstream `MultiPersonTrackingConfig.max_match_cost`",
+     "title": "Max Match Cost",
+     "type": "number"
+    },
+    "max_age": {
+     "default": 10,
+     "description": "A track with no match on more than this many frames in a row ends.",
+     "minimum": 0,
+     "set_during_run": false,
+     "source": "upstream `MultiPersonTrackingConfig.max_age`",
+     "title": "Max Age",
+     "type": "integer"
+    },
+    "keypoint_min_score": {
+     "default": 0.3,
+     "description": "The point cost uses a point only when its score is at least this value in the track and in the row.",
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "set_during_run": false,
+     "source": "upstream `keypoint_distance_cost_matrix(confidence_threshold=0.3)`",
+     "title": "Keypoint Min Score",
+     "type": "number"
+    },
+    "keypoint_distance_px": {
+     "default": 200.0,
+     "description": "The mean point distance, in pixels, that gives the point cost 1.",
+     "exclusiveMinimum": 0.0,
+     "set_during_run": false,
+     "source": "upstream `keypoint_distance_cost_matrix(normalization_px=200.0)`",
+     "title": "Keypoint Distance Px",
+     "type": "number"
+    },
+    "predict_max_gap_ms": {
+     "default": 500.0,
+     "description": "The node predicts the position of a track only when its last match is at most this many milliseconds old.",
+     "minimum": 0.0,
+     "set_during_run": false,
+     "source": "upstream `HandTrack.predicted`",
+     "title": "Predict Max Gap Ms",
+     "type": "number"
+    },
+    "side_vote_frames": {
+     "default": 5,
+     "description": "The side of a track is the most common side of its last this-many matches. 1: the side of the frame.",
+     "minimum": 1,
+     "set_during_run": false,
+     "source": "upstream `HandTrack.sides` (`deque(maxlen=5)`)",
+     "title": "Side Vote Frames",
+     "type": "integer"
+    }
+   },
+   "title": "AssociateParams",
+   "type": "object"
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
+ },
+ {
+  "type": "merge",
+  "section": "node.merge",
+  "inputs": [
+   {
+    "name": "body",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": true
+   },
+   {
+    "name": "left_hand",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   },
+   {
+    "name": "right_hand",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   },
+   {
+    "name": "face",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   }
+  ],
+  "outputs": [
+   {
+    "name": "keypoints",
+    "direction": "output",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [],
+  "timing_spans": [
+   "run"
+  ],
+  "params": [
+   {
+    "name": "format",
+    "type": "Literal['wholebody', 'holistic']",
+    "range": "",
+    "default": null,
+    "required": true,
+    "set_during_run": false,
+    "description": "The layout of groups of the output. `wholebody`: `body`, `feet`, `face`, `left_hand`, `right_hand`, as `COCO_WholeBody`. `holistic`: `body`, `right_hand`, `left_hand`, `face`, as MediaPipe Holistic.",
+    "source": "ADR-9HTX item 11"
+   },
+   {
+    "name": "map",
+    "type": "dict[str, str]",
+    "range": "",
+    "default": {},
+    "required": false,
+    "set_during_run": false,
+    "description": "Output point to part point `<part>/<point>`, for example `body/left_wrist: left_hand/root`. A present part point replaces the output point.",
+    "source": "ADR-9HTX item 11"
+   }
+  ],
+  "params_schema": {
+   "additionalProperties": false,
+   "properties": {
+    "format": {
+     "description": "The layout of groups of the output. `wholebody`: `body`, `feet`, `face`, `left_hand`, `right_hand`, as `COCO_WholeBody`. `holistic`: `body`, `right_hand`, `left_hand`, `face`, as MediaPipe Holistic.",
+     "enum": [
+      "wholebody",
+      "holistic"
+     ],
+     "set_during_run": false,
+     "source": "ADR-9HTX item 11",
+     "title": "Format",
+     "type": "string"
+    },
+    "map": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "description": "Output point to part point `<part>/<point>`, for example `body/left_wrist: left_hand/root`. A present part point replaces the output point.",
+     "set_during_run": false,
+     "source": "ADR-9HTX item 11",
+     "title": "Map",
+     "type": "object"
+    }
+   },
+   "required": [
+    "format"
+   ],
+   "title": "MergeParams",
+   "type": "object"
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
+ },
+ {
+  "type": "flag_when",
+  "section": "node.flag_when",
+  "inputs": [
+   {
+    "name": "value",
+    "direction": "input",
+    "port_types": [
+     "boxes",
+     "keypoints"
+    ],
+    "required": true
+   }
+  ],
+  "outputs": [
+   {
+    "name": "flag",
+    "direction": "output",
+    "port_types": [
+     "flag"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [],
+  "timing_spans": [
+   "run"
+  ],
+  "params": [
+   {
+    "name": "mode",
+    "type": "Literal['is_present', 'is_empty', 'score_above']",
+    "range": "",
+    "default": null,
+    "required": true,
+    "set_during_run": false,
+    "description": "The test on all present rows of `value`, as step 2 of `gate`: `is_empty`, `is_present` or `score_above`.",
+    "source": "ADR-9HTX item 8"
+   },
+   {
+    "name": "threshold",
+    "type": "float | None",
+    "range": ">= 0.0",
+    "default": null,
+    "required": false,
+    "set_during_run": true,
+    "description": "The score threshold of the mode `score_above`.",
+    "source": "ADR-9HTX item 8"
+   },
+   {
+    "name": "points",
+    "type": "list[str] | None",
+    "range": "length >= 1",
+    "default": null,
+    "required": false,
+    "set_during_run": false,
+    "description": "score_above on a keypoints `value`: the points whose scores count. Empty: each point of the row.",
+    "source": "ADR-HB6X"
+   }
+  ],
+  "params_schema": {
+   "additionalProperties": false,
+   "properties": {
+    "mode": {
+     "description": "The test on all present rows of `value`, as step 2 of `gate`: `is_empty`, `is_present` or `score_above`.",
+     "enum": [
+      "is_present",
+      "is_empty",
+      "score_above"
+     ],
+     "set_during_run": false,
+     "source": "ADR-9HTX item 8",
+     "title": "Mode",
+     "type": "string"
+    },
+    "threshold": {
+     "anyOf": [
+      {
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "The score threshold of the mode `score_above`.",
+     "set_during_run": true,
+     "source": "ADR-9HTX item 8",
+     "title": "Threshold"
+    },
+    "points": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "minItems": 1,
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "score_above on a keypoints `value`: the points whose scores count. Empty: each point of the row.",
+     "set_during_run": false,
+     "source": "ADR-HB6X",
+     "title": "Points"
+    }
+   },
+   "required": [
+    "mode"
+   ],
+   "title": "FlagWhenParams",
+   "type": "object"
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
+ },
+ {
+  "type": "smooth_keypoints",
+  "section": "node.smooth_keypoints",
+  "inputs": [
+   {
+    "name": "keypoints",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": true
+   }
+  ],
+  "outputs": [
+   {
+    "name": "keypoints",
+    "direction": "output",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [],
+  "timing_spans": [
+   "run"
+  ],
+  "params": [
+   {
+    "name": "filter",
+    "type": "OneEuroKeypointFilter | KalmanKeypointFilter",
+    "range": "",
+    "default": {
+     "method": "one_euro",
+     "min_cutoff": 1.0,
+     "beta": 0.0,
+     "d_cutoff": 1.0
+    },
+    "required": false,
+    "set_during_run": true,
+    "description": "The filter: its `method` and the params of that method.",
+    "source": "ADR-HB6X"
+   },
+   {
+    "name": "filter.method",
+    "type": "Literal['one_euro'] | Literal['kalman']",
+    "range": "",
+    "default": null,
+    "required": true,
+    "set_during_run": false,
+    "description": "The filter method.",
+    "source": "KeypointSmoothingConfig.kind; ADR-HB6X"
+   },
+   {
+    "name": "filter.min_cutoff",
+    "type": "float",
+    "range": "> 0.0",
+    "default": 1.0,
+    "required": false,
+    "set_during_run": true,
+    "description": "one_euro: the minimum cutoff frequency, in Hz.",
+    "source": "KeypointSmoothingConfig"
+   },
+   {
+    "name": "filter.beta",
+    "type": "float",
+    "range": ">= 0.0",
+    "default": 0.0,
+    "required": false,
+    "set_during_run": true,
+    "description": "one_euro: the speed coefficient, in Hz per px/s.",
+    "source": "KeypointSmoothingConfig"
+   },
+   {
+    "name": "filter.d_cutoff",
+    "type": "float",
+    "range": "> 0.0",
+    "default": 1.0,
+    "required": false,
+    "set_during_run": true,
+    "description": "one_euro: the cutoff frequency of the derivative, in Hz.",
+    "source": "KeypointSmoothingConfig"
+   },
+   {
+    "name": "filter.process_noise_pos",
+    "type": "float",
+    "range": "> 0.0",
+    "default": 30.0,
+    "required": false,
+    "set_during_run": true,
+    "description": "kalman: the process noise of the position, in px\u00b2 per second.",
+    "source": "KalmanKeypointSmoothingConfig (1 px\u00b2 per frame at 30 fps)"
+   },
+   {
+    "name": "filter.process_noise_vel",
+    "type": "float",
+    "range": "> 0.0",
+    "default": 2700.0,
+    "required": false,
+    "set_during_run": true,
+    "description": "kalman: the process noise of the velocity, in (px/s)\u00b2 per second.",
+    "source": "KalmanKeypointSmoothingConfig (0.1 (px/frame)\u00b2 per frame at 30 fps)"
+   },
+   {
+    "name": "filter.measurement_noise",
+    "type": "float",
+    "range": "> 0.0",
+    "default": 10.0,
+    "required": false,
+    "set_during_run": true,
+    "description": "kalman: the measurement noise, in px\u00b2.",
+    "source": "KalmanKeypointSmoothingConfig"
+   },
+   {
+    "name": "max_gap_ms",
+    "type": "float | None",
+    "range": "> 0.0",
+    "default": null,
+    "required": false,
+    "set_during_run": false,
+    "description": "Hold the last value of a missing point for this many milliseconds after its last detection. Empty: no hold.",
+    "source": "KeypointSmoothingConfig.max_gap_frames"
+   },
+   {
+    "name": "max_velocity",
+    "type": "float | None",
+    "range": "> 0.0",
+    "default": null,
+    "required": false,
+    "set_during_run": true,
+    "description": "Refuse a point that moves faster than this many pixels per second since its last detection. Empty: accept each point.",
+    "source": "KeypointSmoothingConfig"
+   },
+   {
+    "name": "reset_after_ms",
+    "type": "float | None",
+    "range": "> 0.0",
+    "default": null,
+    "required": false,
+    "set_during_run": false,
+    "description": "Clear the filter state of a row after this many milliseconds with no valid point. Empty: no reset.",
+    "source": "KeypointResetPolicyConfig"
+   }
+  ],
+  "params_schema": {
+   "$defs": {
+    "KalmanKeypointFilter": {
+     "additionalProperties": false,
+     "properties": {
+      "method": {
+       "const": "kalman",
+       "description": "The filter method.",
+       "set_during_run": false,
+       "source": "KeypointSmoothingConfig.kind; ADR-HB6X",
+       "title": "Method",
+       "type": "string"
+      },
+      "process_noise_pos": {
+       "default": 30.0,
+       "description": "kalman: the process noise of the position, in px\u00b2 per second.",
+       "exclusiveMinimum": 0.0,
+       "set_during_run": true,
+       "source": "KalmanKeypointSmoothingConfig (1 px\u00b2 per frame at 30 fps)",
+       "title": "Process Noise Pos",
+       "type": "number"
+      },
+      "process_noise_vel": {
+       "default": 2700.0,
+       "description": "kalman: the process noise of the velocity, in (px/s)\u00b2 per second.",
+       "exclusiveMinimum": 0.0,
+       "set_during_run": true,
+       "source": "KalmanKeypointSmoothingConfig (0.1 (px/frame)\u00b2 per frame at 30 fps)",
+       "title": "Process Noise Vel",
+       "type": "number"
+      },
+      "measurement_noise": {
+       "default": 10.0,
+       "description": "kalman: the measurement noise, in px\u00b2.",
+       "exclusiveMinimum": 0.0,
+       "set_during_run": true,
+       "source": "KalmanKeypointSmoothingConfig",
+       "title": "Measurement Noise",
+       "type": "number"
+      }
+     },
+     "required": [
+      "method"
+     ],
+     "title": "KalmanKeypointFilter",
+     "type": "object"
+    },
+    "OneEuroKeypointFilter": {
+     "additionalProperties": false,
+     "properties": {
+      "method": {
+       "const": "one_euro",
+       "description": "The filter method.",
+       "set_during_run": false,
+       "source": "KeypointSmoothingConfig.kind; ADR-HB6X",
+       "title": "Method",
+       "type": "string"
+      },
+      "min_cutoff": {
+       "default": 1.0,
+       "description": "one_euro: the minimum cutoff frequency, in Hz.",
+       "exclusiveMinimum": 0.0,
+       "set_during_run": true,
+       "source": "KeypointSmoothingConfig",
+       "title": "Min Cutoff",
+       "type": "number"
+      },
+      "beta": {
+       "default": 0.0,
+       "description": "one_euro: the speed coefficient, in Hz per px/s.",
+       "minimum": 0.0,
+       "set_during_run": true,
+       "source": "KeypointSmoothingConfig",
+       "title": "Beta",
+       "type": "number"
+      },
+      "d_cutoff": {
+       "default": 1.0,
+       "description": "one_euro: the cutoff frequency of the derivative, in Hz.",
+       "exclusiveMinimum": 0.0,
+       "set_during_run": true,
+       "source": "KeypointSmoothingConfig",
+       "title": "D Cutoff",
+       "type": "number"
+      }
+     },
+     "required": [
+      "method"
+     ],
+     "title": "OneEuroKeypointFilter",
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "filter": {
+     "description": "The filter: its `method` and the params of that method.",
+     "discriminator": {
+      "mapping": {
+       "kalman": "#/$defs/KalmanKeypointFilter",
+       "one_euro": "#/$defs/OneEuroKeypointFilter"
+      },
+      "propertyName": "method"
+     },
+     "oneOf": [
+      {
+       "$ref": "#/$defs/OneEuroKeypointFilter"
+      },
+      {
+       "$ref": "#/$defs/KalmanKeypointFilter"
+      }
+     ],
+     "set_during_run": true,
+     "source": "ADR-HB6X",
+     "title": "Filter"
+    },
+    "max_gap_ms": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Hold the last value of a missing point for this many milliseconds after its last detection. Empty: no hold.",
+     "set_during_run": false,
+     "source": "KeypointSmoothingConfig.max_gap_frames",
+     "title": "Max Gap Ms"
+    },
+    "max_velocity": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Refuse a point that moves faster than this many pixels per second since its last detection. Empty: accept each point.",
+     "set_during_run": true,
+     "source": "KeypointSmoothingConfig",
+     "title": "Max Velocity"
+    },
+    "reset_after_ms": {
+     "anyOf": [
+      {
+       "exclusiveMinimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Clear the filter state of a row after this many milliseconds with no valid point. Empty: no reset.",
+     "set_during_run": false,
+     "source": "KeypointResetPolicyConfig",
+     "title": "Reset After Ms"
+    }
+   },
+   "title": "SmoothKeypointsParams",
+   "type": "object"
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
+ },
+ {
+  "type": "smooth_boxes",
+  "section": "node.smooth_boxes",
+  "inputs": [
+   {
+    "name": "boxes",
+    "direction": "input",
+    "port_types": [
+     "boxes"
+    ],
+    "required": true
+   }
+  ],
+  "outputs": [
+   {
+    "name": "boxes",
+    "direction": "output",
+    "port_types": [
+     "boxes"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [],
+  "timing_spans": [
+   "run"
+  ],
+  "params": [
+   {
+    "name": "filter",
+    "type": "OneEuroBoxFilter",
+    "range": "",
+    "default": {
+     "method": "one_euro",
+     "min_cutoff": 3.0,
+     "beta": 0.02,
+     "d_cutoff": 1.0
+    },
+    "required": false,
+    "set_during_run": true,
+    "description": "The filter: its `method` and the params of that method.",
+    "source": "ADR-HB6X"
+   },
+   {
+    "name": "filter.method",
+    "type": "Literal['one_euro']",
+    "range": "",
+    "default": null,
+    "required": true,
+    "set_during_run": false,
+    "description": "The filter method.",
+    "source": "ADR-RA0E item 5; ADR-HB6X"
+   },
+   {
+    "name": "filter.min_cutoff",
+    "type": "float",
+    "range": "> 0.0",
+    "default": 3.0,
+    "required": false,
+    "set_during_run": true,
+    "description": "one_euro: the minimum cutoff frequency, in Hz.",
+    "source": "BBoxSmoothingConfig.min_cutoff of the branch sfn26; ADR-RA0E item 5"
+   },
+   {
+    "name": "filter.beta",
+    "type": "float",
+    "range": ">= 0.0",
+    "default": 0.02,
+    "required": false,
+    "set_during_run": true,
+    "description": "one_euro: the speed coefficient, in Hz per px/s.",
+    "source": "BBoxSmoothingConfig.beta of the branch sfn26; ADR-RA0E item 5"
+   },
+   {
+    "name": "filter.d_cutoff",
+    "type": "float",
+    "range": "> 0.0",
+    "default": 1.0,
+    "required": false,
+    "set_during_run": true,
+    "description": "one_euro: the cutoff frequency of the derivative, in Hz.",
+    "source": "BBoxSmoothingConfig.d_cutoff of the branch sfn26; ADR-RA0E item 5"
+   },
+   {
+    "name": "reset_after_ms",
+    "type": "float",
+    "range": "> 0.0",
+    "default": 500.0,
+    "required": false,
+    "set_during_run": false,
+    "description": "Start the filter again when the time since the last box of the row is more than this many milliseconds.",
+    "source": "BBoxSmoothingConfig.reset_after_seconds of the branch sfn26; ADR-RA0E item 5"
+   }
+  ],
+  "params_schema": {
+   "$defs": {
+    "OneEuroBoxFilter": {
+     "additionalProperties": false,
+     "properties": {
+      "method": {
+       "const": "one_euro",
+       "description": "The filter method.",
+       "set_during_run": false,
+       "source": "ADR-RA0E item 5; ADR-HB6X",
+       "title": "Method",
+       "type": "string"
+      },
+      "min_cutoff": {
+       "default": 3.0,
+       "description": "one_euro: the minimum cutoff frequency, in Hz.",
+       "exclusiveMinimum": 0.0,
+       "set_during_run": true,
+       "source": "BBoxSmoothingConfig.min_cutoff of the branch sfn26; ADR-RA0E item 5",
+       "title": "Min Cutoff",
+       "type": "number"
+      },
+      "beta": {
+       "default": 0.02,
+       "description": "one_euro: the speed coefficient, in Hz per px/s.",
+       "minimum": 0.0,
+       "set_during_run": true,
+       "source": "BBoxSmoothingConfig.beta of the branch sfn26; ADR-RA0E item 5",
+       "title": "Beta",
+       "type": "number"
+      },
+      "d_cutoff": {
+       "default": 1.0,
+       "description": "one_euro: the cutoff frequency of the derivative, in Hz.",
+       "exclusiveMinimum": 0.0,
+       "set_during_run": true,
+       "source": "BBoxSmoothingConfig.d_cutoff of the branch sfn26; ADR-RA0E item 5",
+       "title": "D Cutoff",
+       "type": "number"
+      }
+     },
+     "required": [
+      "method"
+     ],
+     "title": "OneEuroBoxFilter",
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "filter": {
+     "$ref": "#/$defs/OneEuroBoxFilter",
+     "description": "The filter: its `method` and the params of that method.",
+     "set_during_run": true,
+     "source": "ADR-HB6X"
+    },
+    "reset_after_ms": {
+     "default": 500.0,
+     "description": "Start the filter again when the time since the last box of the row is more than this many milliseconds.",
+     "exclusiveMinimum": 0.0,
+     "set_during_run": false,
+     "source": "BBoxSmoothingConfig.reset_after_seconds of the branch sfn26; ADR-RA0E item 5",
+     "title": "Reset After Ms",
+     "type": "number"
+    }
+   },
+   "title": "SmoothBoxesParams",
+   "type": "object"
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
+ },
+ {
+  "type": "redetect_trigger",
+  "section": "node.redetect_trigger",
+  "inputs": [
+   {
+    "name": "previous_keypoints",
+    "direction": "input",
+    "port_types": [
+     "keypoints"
+    ],
+    "required": false
+   },
+   {
+    "name": "previous_boxes",
+    "direction": "input",
+    "port_types": [
+     "boxes"
+    ],
+    "required": false
+   }
+  ],
+  "outputs": [
+   {
+    "name": "redetect",
+    "direction": "output",
+    "port_types": [
+     "flag"
+    ],
+    "required": false
+   }
+  ],
+  "any_from": [],
+  "timing_spans": [
+   "run"
+  ],
+  "params": [
+   {
+    "name": "max_frames_without_redetect",
+    "type": "int",
+    "range": ">= 1",
+    "default": null,
+    "required": true,
+    "set_during_run": true,
+    "description": "The maximum number of frames from one detection request to the next. A fitness check can ask earlier. 1: ask on each frame.",
+    "source": "BBoxPolicyConfig.redetect_interval; ADR-HB6X"
+   },
+   {
+    "name": "fitness_checks",
+    "type": "list[MinKeypointScoreCheck | KeypointsWithinBboxRatioCheck | BboxAreaCollapseCheck | BoxMissingCheck]",
+    "range": "",
+    "default": [],
+    "required": false,
+    "set_during_run": false,
+    "description": "Checks on the previous frame that ask for a new detection.",
+    "source": "BBoxPolicyConfig.fitness_checks"
+   }
+  ],
+  "params_schema": {
+   "$defs": {
+    "BboxAreaCollapseCheck": {
+     "additionalProperties": false,
+     "properties": {
+      "check": {
+       "const": "bbox_area_collapse",
+       "description": "Fails when the box around the points is much smaller than the box.",
+       "title": "Check",
+       "type": "string"
+      },
+      "min_area_ratio": {
+       "default": 0.25,
+       "description": "The lowest ratio of the two areas that passes.",
+       "minimum": 0.0,
+       "title": "Min Area Ratio",
+       "type": "number"
+      },
+      "expand_ratio": {
+       "default": 1.1,
+       "description": "Multiplies the width and the height of the box around the points.",
+       "exclusiveMinimum": 0.0,
+       "title": "Expand Ratio",
+       "type": "number"
+      },
+      "min_score": {
+       "default": 0.0,
+       "description": "Only a point with this score or more counts. 0: each valid point counts.",
+       "minimum": 0.0,
+       "title": "Min Score",
+       "type": "number"
+      }
+     },
+     "required": [
+      "check"
+     ],
+     "title": "BboxAreaCollapseCheck",
+     "type": "object"
+    },
+    "BoxMissingCheck": {
+     "additionalProperties": false,
+     "properties": {
+      "check": {
+       "const": "box_missing",
+       "description": "Fails when the row of `previous_boxes` is missing.",
+       "title": "Check",
+       "type": "string"
+      }
+     },
+     "required": [
+      "check"
+     ],
+     "title": "BoxMissingCheck",
+     "type": "object"
+    },
+    "KeypointsWithinBboxRatioCheck": {
+     "additionalProperties": false,
+     "properties": {
+      "check": {
+       "const": "keypoints_within_bbox_ratio",
+       "description": "Fails when too few of the valid points are inside the box.",
+       "title": "Check",
+       "type": "string"
+      },
+      "threshold": {
+       "default": 0.5,
+       "description": "The lowest part of the valid points inside the box that passes.",
+       "minimum": 0.0,
+       "title": "Threshold",
+       "type": "number"
+      }
+     },
+     "required": [
+      "check"
+     ],
+     "title": "KeypointsWithinBboxRatioCheck",
+     "type": "object"
+    },
+    "MinKeypointScoreCheck": {
+     "additionalProperties": false,
+     "properties": {
+      "check": {
+       "const": "min_keypoint_score",
+       "description": "Fails when the mean score of the valid points is too low.",
+       "title": "Check",
+       "type": "string"
+      },
+      "threshold": {
+       "default": 0.3,
+       "description": "The lowest mean score that passes.",
+       "minimum": 0.0,
+       "title": "Threshold",
+       "type": "number"
+      }
+     },
+     "required": [
+      "check"
+     ],
+     "title": "MinKeypointScoreCheck",
+     "type": "object"
+    }
+   },
+   "additionalProperties": false,
+   "properties": {
+    "max_frames_without_redetect": {
+     "description": "The maximum number of frames from one detection request to the next. A fitness check can ask earlier. 1: ask on each frame.",
+     "minimum": 1,
+     "set_during_run": true,
+     "source": "BBoxPolicyConfig.redetect_interval; ADR-HB6X",
+     "title": "Max Frames Without Redetect",
+     "type": "integer"
+    },
+    "fitness_checks": {
+     "description": "Checks on the previous frame that ask for a new detection.",
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "bbox_area_collapse": "#/$defs/BboxAreaCollapseCheck",
+        "box_missing": "#/$defs/BoxMissingCheck",
+        "keypoints_within_bbox_ratio": "#/$defs/KeypointsWithinBboxRatioCheck",
+        "min_keypoint_score": "#/$defs/MinKeypointScoreCheck"
+       },
+       "propertyName": "check"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/$defs/MinKeypointScoreCheck"
+       },
+       {
+        "$ref": "#/$defs/KeypointsWithinBboxRatioCheck"
+       },
+       {
+        "$ref": "#/$defs/BboxAreaCollapseCheck"
+       },
+       {
+        "$ref": "#/$defs/BoxMissingCheck"
+       }
+      ]
+     },
+     "set_during_run": false,
+     "source": "BBoxPolicyConfig.fitness_checks",
+     "title": "Fitness Checks",
+     "type": "array"
+    }
+   },
+   "required": [
+    "max_frames_without_redetect"
+   ],
+   "title": "RedetectTriggerParams",
+   "type": "object"
+  },
+  "model_param": null,
+  "model_size_param": null,
+  "model_dependent_params": []
+ }
+]

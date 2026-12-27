@@ -54,6 +54,7 @@ test('recording ownership unmounts playback and release restores the session', a
                 let state = {pipelines: {activePipelines: {}, recordingOwners: []}};
                 const listeners = new Set<() => void>();
                 const dispatch = () => Object.assign(Promise.resolve({type: 'snapshot/fulfilled'}), {unwrap: () => Promise.resolve(), abort: () => {}});
+                export const closeCameras = () => ({}); export const selectPlaybackClosesCameras = () => false;
                 export const useAppDispatch = () => dispatch;
                 export const useAppSelector = (selector) => selector(useSyncExternalStore(
                     callback => {listeners.add(callback); return () => listeners.delete(callback);}, () => state));

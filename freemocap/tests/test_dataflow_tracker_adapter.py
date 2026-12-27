@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 
 from skellytracker.core import TrackerConfig
 from skellytracker.core.data_primitives.observation import Observation
-from skellytracker.core.tracker.tracker_state import TrackerState
+from skellytracker.core.legacy.tracker.tracker_state import TrackerState
 
 from freemocap.core.pipeline.dataflow.tracker_adapter import SkellyTrackerAdapter, TrackedCameraFrame
 from freemocap.core.pipeline.dataflow.video_sources import VideoSourceFinished
@@ -165,7 +165,7 @@ class TrackerAdapterTests(unittest.TestCase):
 
     def test_installed_skellytracker_cpu_detector_runs_without_mocked_inference(self):
         from skellytracker.core import DetectionStageConfig
-        from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoDetectorConfig
+        from skellytracker.core.detectors.marker_detectors.charuco import CharucoDetectorConfig
         service = InferenceService(worker_registry=self.registry)
         service.start()
         try:

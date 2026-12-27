@@ -58,7 +58,7 @@ def channel_definitions(metadata, run_id, selected):
         clock_epoch='Zero identifies this saved run; no hardware reset epoch is inferred'))
     public_source_fields = {'camera_id', 'video_filename', 'timing_method', 'nominal_fps', 'inferred_offset_s',
         'model_id', 'tracker', 'point_kind', 'scale_reference_name', 'landmark_names', 'segment_names',
-        'detector_type', 'rtmpose_model_name', 'method', 'filter_config', 'triangulation_config',
+        'detector_type', 'tracking_pipeline', 'rtmpose_model_name', 'method', 'filter_config', 'triangulation_config',
         'tracker_config', 'rtmpose_confidence_threshold', 'mediapipe_model_complexity',
         'mediapipe_detection_confidence', 'mediapipe_presence_confidence', 'mediapipe_tracking_confidence',
         'mediapipe_num_hands', 'mediapipe_num_faces', 'body_alignment', 'anchor_segment_name',

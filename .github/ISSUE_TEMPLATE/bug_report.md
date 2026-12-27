@@ -25,7 +25,7 @@ Please include the log information for the session where you encountered this er
 
 **Environment Information:**
  - OS: [e.g. Windows 11]
- - Python Version: [e.g. 3.11]
+ - Python Version: [e.g. 3.13.18]
  - Freemocap Version: [e.g. 1.2.2, displayed on home screen of the GUI]
  - Are you running `freemocap` in a virtual environment?: [yes/no -> IF `NO` - [Please do that and try again](https://freemocap.github.io/documentation/installation.html#detailed-installation-instructions)]
  - Blender Version (If applicable): [e.g. 3.6]

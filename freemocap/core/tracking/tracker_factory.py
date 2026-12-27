@@ -17,19 +17,19 @@ from skellytracker.core import (
     Tracker,
     TrackerConfig,
 )
-from skellytracker.core.detectors.keypoint_detectors.charuco import (
+from skellytracker.core.detectors.marker_detectors.charuco import (
     CharucoBoardDefinition,  # noqa: TC002 - evaluated by beartype
 )
-from skellytracker.core.sessions.mediapipe_session import (
+from skellytracker.core.legacy.sessions.mediapipe_session import (
     MediaPipeSession,
     MediaPipeSessionConfig,
 )
-from skellytracker.core.sessions.shared_sessions import SessionRequest
+from skellytracker.core.legacy.sessions.shared_sessions import SessionRequest
 from skellytracker.core.sessions.session import Session  # noqa: TC002
-from skellytracker.core.tracker import tracker_session_requests as registry_session_requests
+from skellytracker.core.legacy.tracker import tracker_session_requests as registry_session_requests
 from skellytracker.core.sessions.cpu_session import CpuSession, CpuSessionConfig
-from skellytracker.core.sessions.onnx_session import OnnxSession, OnnxSessionConfig
-from skellytracker.core.sessions.execution_provider_name import ExecutionProviderName  # noqa: TC002
+from skellytracker.core.legacy.sessions.onnx_session import OnnxSession, OnnxSessionConfig
+from skellytracker.core.legacy.sessions.execution_provider_name import ExecutionProviderName  # noqa: TC002
 
 
 logger = logging.getLogger(__name__)
@@ -69,7 +69,7 @@ def tracker_session_requests(
     overrides = {"execution_provider": execution_provider}
     if config.preset_name == "dlc":
         if execution_provider not in ("cpu", "cuda"):
-            raise ValueError("DLC requires an explicit CPU or CUDA execution provider; auto and TensorRT are unsupported")
+            raise ValueError("DLC requires an explicit CPU or CUDA Execution Provider; auto and TensorRT are unsupported")
         overrides["fp16"] = False
     requests = registry_session_requests(
         config,
@@ -94,7 +94,7 @@ def build_charuco_tracker(
     call tracker.close() / session.close() when done.
     """
     session = CpuSession.create(CpuSessionConfig())
-    from skellytracker.core.tracker.tracker_presets import charuco_tracker_config
+    from skellytracker.core.legacy.tracker.tracker_presets import charuco_tracker_config
     config = charuco_tracker_config(board_def)
     tracker = Tracker.create(config, {"cpu": session})
     return tracker, session
@@ -118,7 +118,7 @@ def build_skeleton_onnx_session(
         model_name: RTMW model variant.
         yolox_model_name: YOLOX person detector model variant.
     """
-    from skellytracker.core.tracker.tracker_presets import skeleton_model_specs
+    from skellytracker.core.legacy.tracker.tracker_presets import skeleton_model_specs
     from freemocap.core.tracking.execution_providers import application_provider
     execution_provider = application_provider(execution_provider)
     model_specs = skeleton_model_specs(model_name=model_name, yolox_model_name=yolox_model_name)
@@ -173,7 +173,7 @@ def build_mediapipe_tracker(
     """Build a MediaPipe body+hands+face Tracker backed by a MediaPipeSession.
 
     Returns (tracker, session). The session type is MediaPipeSession from
-    skellytracker.core.sessions.mediapipe_session.
+    skellytracker.core.legacy.sessions.mediapipe_session.
     """
     if model_complexity is None:
         model_complexity = MediapipePoseModelComplexity.HEAVY
@@ -192,7 +192,7 @@ def build_mediapipe_tracker(
 
 
 # Tracker owns recipes and keypoint assembly; these aliases preserve Core callers.
-from skellytracker.core.tracker.tracker_presets import (
+from skellytracker.core.legacy.tracker.tracker_presets import (
     skeleton_tracker_config, build_mediapipe_tracker_config as build_mediapipe_tracker_config, mediapipe_tracker_config,
     human_tracker_config,
 )
@@ -200,8 +200,8 @@ from skellytracker.core.tracker.tracker_presets import (
 def tracker_config_for_settings(settings, *, video_fps: float = 30.0) -> TrackerConfig:
     """Translate application setting names into Tracker's public preset interface."""
     if settings.detector_type == "dlc":
-        from skellytracker.core.tracker.tracker_presets import dlc_tracker_config
-        from skellytracker.core.sidecar.errors import SidecarError
+        from skellytracker.core.legacy.tracker.tracker_presets import dlc_tracker_config
+        from skellytracker.core.legacy.sidecar.errors import SidecarError
         if not settings.dlc_model_path:
             raise ValueError("Select or import a DLC model before starting tracking (dlc_model_path)")
         try:

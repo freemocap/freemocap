@@ -12,6 +12,7 @@ import { getLocaleDirection } from "@/i18n";
 import { fetchAllRecordings } from "@/store/slices/recording-status/recording-status-thunks";
 import { WelcomeModal } from "@/components/ui-components/WelcomeModal";
 import { SettingsModal } from "@/components/ui-components/SettingsModal";
+import { PipelineStartDialog } from "@/components/mocap-setup/pipeline-start-dialog";
 import { TutorialProvider, TourController } from "@/components/tutorial";
 
 const WELCOME_SESSION_KEY = 'freemocap.welcomeShown';
@@ -55,6 +56,7 @@ export const AppContent = function () {
                 </TutorialProvider>
                 <UpdateBanner />
                 <PipelineProgressSnackbar />
+                <PipelineStartDialog />
             </AutoUpdateProvider>
         </HashRouter>
     );

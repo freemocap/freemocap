@@ -8,10 +8,10 @@ from unittest.mock import patch
 import pytest
 import skellytracker
 import yaml
-from skellytracker.core.detectors.keypoint_detectors.rtmw.wholebody.rtmw_wholebody_detector import (
+from skellytracker.core.legacy.detectors.keypoint_detectors.rtmw.wholebody.rtmw_wholebody_detector import (
     RTMWWholebodyDetectorConfig, RTMW_WHOLEBODY_MODEL_SPECS,
 )
-from skellytracker.core.sessions.onnx_session import OnnxSession
+from skellytracker.core.legacy.sessions.onnx_session import OnnxSession
 
 from freemocap.core.pipeline.realtime.camera_node_config import CameraNodeConfig
 from freemocap.core.tasks.mocap.mocap_task_config import PosthocMocapPipelineConfig
@@ -23,8 +23,7 @@ from freemocap.core.tracking.tracker_factory import build_skeleton_onnx_session,
 def test_published_schema_preserves_recording_names_landmarks_and_edges():
     # The prior emitted schema is an independent compatibility oracle for the
     # consumer. Production Core no longer knows this package-internal path.
-    schema_path = (Path(skellytracker.__file__).parent / 'core/detectors/keypoint_detectors'
-                   / 'rtmpose/wholebody/rtmpose_wholebody.yaml')
+    schema_path = (Path(skellytracker.__file__).parent / 'core/io/rtmpose_schema/rtmpose_wholebody.yaml')
     original_schema = yaml.safe_load(schema_path.read_text(encoding='utf-8'))
     definition = RTMPOSE_WHOLEBODY_DEFINITION
     assert definition.name == 'rtmpose_wholebody'

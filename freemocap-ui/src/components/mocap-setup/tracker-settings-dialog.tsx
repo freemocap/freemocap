@@ -6,7 +6,9 @@ import '@/styles/mocap-settings.css';
 import './dlc-model-settings.css';
 import './tracker-settings-dialog.css';
 
-export default function TrackerSettingsDialog({title, onClose, children}: {title: string; onClose: () => void; children: ReactNode}) {
+export default function TrackerSettingsDialog({title, onClose, children, footer, compact = false}: {
+    title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; compact?: boolean;
+}) {
     const dialog = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const previous = document.activeElement as HTMLElement | null;
@@ -31,10 +33,10 @@ export default function TrackerSettingsDialog({title, onClose, children}: {title
                 else if (!event.shiftKey && document.activeElement === last) {event.preventDefault(); first.focus();}
             }
         }}>
-        <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="tracker-settings-modal">
+        <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={`tracker-settings-modal${compact ? ' compact' : ''}`}>
             <ModalWindowControls title={title} onClose={onClose}/>
             <div className="modal-window-body tracker-settings-body settings-layout">{children}</div>
-            <footer className="tracker-settings-footer"><ButtonSm text="Done" className="primary accent" textColor="text-white" onClick={onClose}/></footer>
+            <footer className="tracker-settings-footer">{footer ?? <ButtonSm text="Done" className="primary accent" textColor="text-white" onClick={onClose}/>}</footer>
         </div>
     </div>, document.body);
 }

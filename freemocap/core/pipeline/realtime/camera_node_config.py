@@ -3,12 +3,14 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from skellycam.core.ipc.process_management.managed_worker import WorkerMode
 from skellytracker.core import TrackerConfig
-from skellytracker.core.detectors.keypoint_detectors.charuco import (
+from skellytracker.core.detectors.marker_detectors.charuco import (
     CharucoBoardDefinition,
 )
 from skellytracker.core.detectors.keypoint_detectors.mediapipe.mediapipe_model_manager import (
     MediapipePoseModelComplexity,
 )
+
+from freemocap.core.tracking.pipeline_tracker import PipelineSelection
 
 
 
@@ -18,7 +20,7 @@ DEFAULT_DETECTOR_TYPE: Literal["rtmpose", "mediapipe", "rtmw_mediapipe_hands"] =
 
 
 def _charuco_tracker_config_for_board(board: CharucoBoardDefinition) -> TrackerConfig:
-    from skellytracker.core.tracker.tracker_presets import charuco_tracker_config
+    from skellytracker.core.legacy.tracker.tracker_presets import charuco_tracker_config
     return charuco_tracker_config(board)
 
 #TODO - JSM - Yee-ikes! this is awful and ugly and NEEDS FIXED
@@ -29,6 +31,8 @@ class CameraNodeConfig(BaseModel):
     charuco_tracking_enabled: bool = True
     skeleton_tracking_enabled: bool = True
     detector_type: Literal["rtmpose", "mediapipe", "rtmw_mediapipe_hands", "rtmw_onnx_hands", "mediapipe_hands", "dlc"] = DEFAULT_DETECTOR_TYPE
+    # A SkellyTracker pipeline tracks the person and sets detector_type. None uses the legacy tracker.
+    tracking_pipeline: PipelineSelection | None = None
     dlc_model_path: str | None = None
     dlc_geometry_path: str | None = None
     dlc_confidence_threshold: float = Field(default=0.4, ge=0, le=1)
@@ -67,11 +71,19 @@ class CameraNodeConfig(BaseModel):
     @property
     def skeleton_settings(self) -> tuple:
         """Settings consumed when constructing either live skeleton tracker."""
-        return (self.detector_type, self.rtmpose_model_name, self.rtmpose_confidence_threshold,
+        return (self.tracking_pipeline, self.detector_type, self.rtmpose_model_name, self.rtmpose_confidence_threshold,
                 self.mediapipe_model_complexity, self.mediapipe_detection_confidence,
                 self.mediapipe_presence_confidence, self.mediapipe_tracking_confidence,
                 self.hand_count, self.mediapipe_num_hands, self.mediapipe_num_faces, self.skeleton_tracker_config,
                 self.dlc_model_path, self.dlc_confidence_threshold, self.dlc_geometry_path)
+
+    def with_running_pipeline(self, running: "CameraNodeConfig") -> "CameraNodeConfig":
+        """This config with the contents that the running pipeline started with: a file that the user saved since then waits for the next start."""
+        new, old = self.tracking_pipeline, running.tracking_pipeline
+        if new is None or old is None or new.pipeline != old.pipeline or new.used == old.used:
+            return self
+        return type(self).model_validate({**self.model_dump(round_trip=True, exclude={"skeleton_tracker_config"}),
+                                          "tracking_pipeline": new.model_copy(update={"used": old.used})})
 
     @property
     def tracking2d_enabled(self) -> bool:
@@ -86,6 +98,9 @@ class CameraNodeConfig(BaseModel):
         RealtimePipeline, posthoc video_node reprocessing) reads the board out
         of via stages[0].keypoint_detectors[0].board.
         """
+        if self.tracking_pipeline is not None:
+            self.tracking_pipeline = self.tracking_pipeline.resolved()
+            self.detector_type = self.tracking_pipeline.detector_type
         expected_board = _charuco_tracker_config_for_board(self.charuco_board)
         if self.charuco_tracker_config is not None and self.charuco_tracker_config != expected_board:
             raise ValueError("charuco_tracker_config must match charuco_board")

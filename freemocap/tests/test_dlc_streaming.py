@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import cbor2
 import numpy as np
 import pytest
-from skellytracker.core.tracker.tracker_presets import DlcTrackerMetadata, dlc_tracker_config
+from skellytracker.core.legacy.tracker.tracker_presets import DlcTrackerMetadata, dlc_tracker_config
 from skellytracker.core.data_primitives import Keypoints
 from skellytracker.core.data_primitives.observation import Observation, StageObservation
 
@@ -65,7 +65,7 @@ def test_websocket_uses_owned_metadata_without_model_io(monkeypatch):
     first = metadata()
     pipeline = SimpleNamespace(alive=True, tracker_metadata=first)
     server._app = SimpleNamespace(realtime_pipeline_manager=SimpleNamespace(pipelines={"one": pipeline}))
-    import skellytracker.core.tracker.tracker_presets as presets
+    import skellytracker.core.legacy.tracker.tracker_presets as presets
     reader = Mock(side_effect=AssertionError("frame path read model files"))
     monkeypatch.setattr(presets, "dlc_tracker_metadata", reader)
     assert server._independent_trackers() == (first,)
@@ -98,10 +98,10 @@ def test_model_only_spatial_channel_requires_calibrated_multicamera(calibrated, 
 
 
 def test_posthoc_annotation_uses_declared_connections(monkeypatch):
-    from skellytracker.core.config.tracker_config import TrackerConfig
-    from skellytracker.core.config.detection_stage_config import DetectionStageConfig
-    from skellytracker.core.detectors.keypoint_detectors.dlc import DlcDetectorConfig
-    import skellytracker.core.tracker.tracker_presets as presets
+    from skellytracker.core.legacy.config.tracker_config import TrackerConfig
+    from skellytracker.core.legacy.config.detection_stage_config import DetectionStageConfig
+    from skellytracker.core.legacy.detectors.keypoint_detectors.dlc import DlcDetectorConfig
+    import skellytracker.core.legacy.tracker.tracker_presets as presets
     monkeypatch.setattr(presets, "dlc_tracker_metadata", lambda **kwargs: metadata())
     config = TrackerConfig(preset_name="dlc", stages=[DetectionStageConfig(name="dlc_keypoints",
         keypoint_detectors=[DlcDetectorConfig(model_name="fixture.yaml")])])

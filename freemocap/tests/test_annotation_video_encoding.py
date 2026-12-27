@@ -9,9 +9,9 @@ import numpy as np
 from skellycam.core.recorders.videos.pyav_video_writer import PyavVideoWriter
 from skellycam.core.recorders.videos.video_derivation import VideoDerivation
 from skellytracker.core import TrackerConfig
-from skellytracker.core.annotation.keypoint_annotator import KeypointAnnotator
+from skellytracker.core.legacy.annotation.keypoint_annotator import KeypointAnnotator
 from skellytracker.core.data_primitives.observation import Observation
-from skellytracker.core.tracker.tracker_state import TrackerState
+from skellytracker.core.legacy.tracker.tracker_state import TrackerState
 
 from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC
 from freemocap.core.pipeline.posthoc.annotation_input import AnnotationInput

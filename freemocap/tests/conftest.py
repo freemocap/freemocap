@@ -41,13 +41,20 @@ def simulated_providers_load(monkeypatch):
     """
     import onnxruntime
     from freemocap.core.tracking import execution_providers
-    from skellytracker.core.sessions import ort_session_utils
+    from skellytracker.core.legacy.sessions import ort_session_utils
 
     def loads(provider):
         return (execution_providers.PROVIDER_NAMES[provider] in onnxruntime.get_available_providers()
                 or provider in execution_providers.advertised_providers())
 
     monkeypatch.setattr(ort_session_utils, 'provider_loads', loads)
+
+
+@pytest.fixture
+def no_cuda_pack(monkeypatch):
+    """Take the simulated provider list as it is, also on a computer that has the CUDA EP pack."""
+    from skellytracker.core.legacy.sessions import ort_session_utils
+    monkeypatch.setattr(ort_session_utils, 'cuda_is_a_pack', lambda: False)
 
 
 def pytest_sessionfinish(session, exitstatus):

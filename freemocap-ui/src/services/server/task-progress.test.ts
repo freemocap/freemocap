@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after, beforeEach, test} from 'node:test';
 import {store} from '@/store';
-import {calibrationLoadedFromBundle} from '@/store/slices/calibration/calibration-slice';
+import {calibrationErrorCleared, calibrationLoadedFromBundle} from '@/store/slices/calibration/calibration-slice';
 import type {LoadedCalibration} from '@/store/slices/calibration/calibration-types';
 import {applyTaskSnapshot} from './task-progress';
 import type {TaskRegistrySnapshot} from './transport/message-contract';
@@ -18,14 +18,15 @@ const original = globalThis.fetch;
 const settled = () => new Promise(resolve => setTimeout(resolve, 5));
 let busy = false, asked: string[] = [], revision = 0;
 
-function jobs(status: 'running' | 'complete' | 'failed', annotating: boolean, task_type: 'calibration' | 'mocap' = 'calibration',
+function jobs(status: 'running' | 'complete' | 'failed' | 'cancelled', annotating: boolean, task_type: 'calibration' | 'mocap' = 'calibration',
     task_id = `${task_type} job`): void {
     busy = annotating;
     const snapshot: TaskRegistrySnapshot = {
         server_instance_id: '00000000-0000-4000-8000-00000000000a', revision: ++revision,
         recording_owners: annotating ? [{recording, operation: 'calibration', owner_id: 'job'}] : [],
         tasks: [{task_id, revision, task_type, status, recording, operations: [], timing: null, cameras: [],
-            progress: {phase: status === 'running' ? 'running_solver' : status, progress_fraction: null, detail: ''},
+            progress: {phase: status === 'running' ? 'running_solver' : status === 'cancelled' ? 'failed' : status, progress_fraction: null,
+                detail: status === 'cancelled' ? 'Stopped by user' : status === 'failed' ? 'No board' : ''},
             created_at: '2026-12-26T00:00:00Z', updated_at: '2026-12-26T00:00:00Z'}],
     } as unknown as TaskRegistrySnapshot;
     applyTaskSnapshot(snapshot, store.getState().pipelines, store.dispatch);
@@ -71,4 +72,13 @@ test('a finished calibration is loaded while its videos are still being annotate
     await settled();
     assert.equal(loads(), 1);
     assert.ok(asked.some(path => path.includes('/recordings/')), 'now the recording as a whole can be read again');
+});
+
+test('a calibration that was cancelled is no error, one that failed is', () => {
+    for (const [ending, error] of [['cancelled', null], ['failed', 'No board']] as const) {
+        store.dispatch(calibrationErrorCleared());
+        jobs('running', false, 'calibration', `${ending} job`);
+        jobs(ending, false, 'calibration', `${ending} job`);
+        assert.equal(store.getState().calibration.error, error);
+    }
 });

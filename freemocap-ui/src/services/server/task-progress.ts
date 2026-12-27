@@ -54,7 +54,8 @@ export function applyTaskSnapshot(
         if (isTerminal && (previouslyTerminal || alreadyDismissed || supersededOnHydrate)) continue;
         if (task.task_type === PipelineType.MOCAP) {
             dispatch({type: 'mocap/posthocProgressReceived', payload: task.progress});
-        } else {
+        } else if (task.status !== 'cancelled') {
+            // The server reports a cancelled job as failed, but there is nothing to tell whoever cancelled it.
             dispatch({type: 'calibration/calibrationPipelineProgressReceived', payload: task.progress});
         }
     }

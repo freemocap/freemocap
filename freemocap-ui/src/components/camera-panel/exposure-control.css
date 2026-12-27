@@ -1,0 +1,192 @@
+/* Exposure and Recommend, in the camera panel and in the settings on an image. Like the app's other two-way switches: the
+   dark half is the one in effect. */
+
+.exposure-control,
+.recommend-button {
+  display: inline-flex;
+  flex: none;
+  height: 24px;
+  border-radius: 5px;
+  background: var(--color-bg-tertiary);
+  color: var(--color-text-muted);
+  font: 500 12px/16px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color-scheme: dark;
+}
+
+.exposure-control {
+  padding: 2px;
+}
+
+.exposure-control.is-locked {
+  opacity: 0.7;
+}
+
+.exposure-control button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.exposure-control button:hover:enabled {
+  color: var(--color-text-primary);
+}
+
+.exposure-control :is(button, select):disabled {
+  cursor: default;
+}
+
+.exposure-control :is(button, select):focus-visible,
+.recommend-button:focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: 1px;
+}
+
+.exposure-control .exposure-auto {
+  min-width: 38px;
+}
+
+.exposure-control .exposure-word {
+  padding: 0 2px 0 6px;
+}
+
+.exposure-control .exposure-step {
+  display: grid;
+  place-items: center;
+  width: 22px;
+}
+
+.exposure-control .exposure-step:disabled {
+  opacity: 0.35;
+}
+
+.exposure-step path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.exposure-manual {
+  flex: 1;
+  display: inline-flex;
+  align-items: stretch;
+  justify-content: center;
+  border-radius: 3px;
+}
+
+.exposure-value {
+  position: relative;
+  min-width: 20px;
+  text-align: center;
+  line-height: 20px;
+}
+
+/* The list of exposures opens where the number stands. */
+.exposure-value select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.exposure-value option {
+  background: var(--color-bg-secondary);
+  color: var(--color-text-primary);
+}
+
+.is-auto > .exposure-auto,
+.is-manual > .exposure-manual {
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+}
+
+.is-auto > .exposure-manual {
+  opacity: 0.75;
+  cursor: pointer;
+}
+
+.is-trying .exposure-value {
+  color: var(--color-info);
+}
+
+.recommend-button {
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 26px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.recommend-button .icon {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  background-color: currentColor;
+}
+
+.recommend-button.has-word {
+  width: auto;
+  padding: 0 8px 0 5px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+}
+
+.recommend-button:hover:enabled {
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+}
+
+.recommend-button.has-word:hover:enabled {
+  background: var(--color-border-primary);
+}
+
+.recommend-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.recommend-button.is-busy {
+  opacity: 1;
+  color: var(--color-info);
+}
+
+.recommend-button.is-busy .icon {
+  animation: recommend-turn 2.4s linear infinite;
+}
+
+@keyframes recommend-turn {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recommend-button.is-busy .icon { animation: none; }
+}
+
+.camera-settings-fields {
+  margin: 0;
+  border: 0;
+}
+
+.camera-settings-exposure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+
+.camera-settings-exposure > :first-child {
+  width: 100%;
+}

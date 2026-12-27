@@ -167,6 +167,10 @@ export function imageAspect({resolution: {width, height}, rotation}: CameraConfi
 // USB bandwidth that several such cameras cannot stream on one controller.
 export const DEFAULT_CAMERA_FRAMERATE = 30;
 
+// The exposures of OpenCV: 2 to the power of this many seconds, so each step up is twice as bright.
+export const EXPOSURE_MIN = -13;
+export const EXPOSURE_MAX = -5;
+
 export function createDefaultCameraConfig(
     id: string,
     index: number,

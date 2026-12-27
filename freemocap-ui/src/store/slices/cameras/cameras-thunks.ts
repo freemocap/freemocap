@@ -137,12 +137,12 @@ export const camerasConnectOrUpdate = createAsyncThunk<
         }
 
         // RECOMMEND triggers a slow backend algorithm; give it enough time.
-        // Opening camera devices for the first time can also be much slower
-        // than re-applying config to cameras that are already running.
+        // Opening cameras takes much longer than re-applying config to running
+        // ones: the server itself gives up on one after 30 s and says why.
         const anyConnected = state.cameras.cameras.some(c => c.connectionStatus === 'connected');
-        const timeoutMs = hasRecommend ? 60_000 : anyConnected ? 3_000 : 15_000;
+        const timeoutMs = hasRecommend || !anyConnected ? 60_000 : 3_000;
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), timeoutMs);
+        const timeout = setTimeout(() => controller.abort(new Error(`The server did not answer within ${timeoutMs / 1000} s`)), timeoutMs);
         let response: Response;
         try {
             response = await serverClient().responses.camera_group_apply_post_endpoint_skellycam_camera_group_apply_post({headers: { 'Content-Type': 'application/json' }, body: request, signal: controller.signal});
@@ -160,14 +160,14 @@ export const camerasConnectOrUpdate = createAsyncThunk<
 );
 
 
-/** Connect the chosen cameras, after looking for cameras when none are known yet. */
-export const connectCameras = (): AppThunk<Promise<void>> => async (dispatch, getState) => {
+/** Connect the chosen cameras, after looking for cameras when none are known yet. Tells whether they are connected. */
+export const connectCameras = (): AppThunk<Promise<boolean>> => async (dispatch, getState) => {
     const {cameras, filterVirtualCameras} = getState().cameras;
     if (cameras.length === 0) {
         const detection = await dispatch(detectCameras({filterVirtual: filterVirtualCameras}));
-        if (detectCameras.rejected.match(detection)) return;
+        if (detectCameras.rejected.match(detection)) return false;
     }
-    await dispatch(camerasConnectOrUpdate());
+    return camerasConnectOrUpdate.fulfilled.match(await dispatch(camerasConnectOrUpdate()));
 };
 
 export const closeCameras = createAsyncThunk<void, void, { state: RootState }>(

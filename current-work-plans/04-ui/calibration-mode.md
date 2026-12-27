@@ -41,8 +41,8 @@ finds a calibration being recorded.
 
 1. **Open.** `POST /freemocap/realtime/apply` with `boardOnly: true` and every camera. The settings go along unchanged:
    `LiveTracking` keeps what the user chose apart from what the workers run, so closing brings it back. Without connected
-   cameras nothing is sent: the view opens, and **Connect Cameras** in the camera view connects those that are checked in the
-   camera list. As soon as they are there, the board is tracked.
+   cameras nothing is sent: the view opens with the camera picker (see below). As soon as cameras are connected, the
+   board is tracked.
 2. **Record.** `POST /freemocap/capture/calibration/start`. `CalibrationRecording` (`app/calibration_recording.py`) lets
    the live pipeline follow the recording, then starts it. A pipeline that is still starting joins later.
 3. **Every frame.** Camera workers detect the board. The aggregator's `LiveCapture` counts, estimates the cameras and keeps
@@ -103,7 +103,11 @@ is never replaced. The first line that applies counts:
   what the server will do (`matchesByIndex`): go by the IDs or, if it does not know all of them, by the indices.
 - Hovering "Bumped or moved?" gives the nudge: "1.2° right and 0.6° down, seen from behind the camera", and the error
   after it. A click keeps it open, and it follows the camera about once a second.
-- One button is filled at a time: Connect Cameras, Calibrate Capture Volume, Start Recording. None is ever blocked. A
+- Until there are images, the camera view shows every camera that was found, in the place and the color its image will have,
+  to check on or off, and a large **Connect** below (`camera-views/CameraPicker.tsx`). It is the same choice as in the camera
+  list. **Start Real-time processing** is checked at first and starts it as soon as the cameras are connected. The
+  calibration view has the picker without that box, since it tracks the board anyway.
+- One button of the sidebar is filled at a time: Connect Cameras, Calibrate Capture Volume, Start Recording. None is ever blocked. A
   single camera needs no calibration, so nothing asks for one.
 
 ### The live check

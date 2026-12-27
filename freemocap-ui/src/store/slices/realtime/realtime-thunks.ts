@@ -2,7 +2,7 @@ import {serverClient} from '@/services/server/sdk';
 import {createAsyncThunk} from "@reduxjs/toolkit";
 import {TemporalConfig} from '@/types/temporal-config';
 import {requestTemporalSettings} from '@/services/server/temporal-settings';
-import {RootState, selectRealtimeEnabledCameraConfigs, selectSelectedCameraConfigs} from "@/store";
+import {type AppThunk, connectCameras, RootState, selectRealtimeEnabledCameraConfigs, selectSelectedCameraConfigs} from "@/store";
 import {serverUrls} from "@/services";
 import type {CameraNodeConfig, PipelineApplyResponse, RealtimePipelineConfig} from "@/store/slices/realtime/realtime-types";
 import {CalibrationBoardMode} from '@/store/slices/calibration/calibration-types';
@@ -96,6 +96,11 @@ export const applyRealtimePipeline = createAsyncThunk<
         return response.json() as Promise<PipelineApplyResponse>;
     }
 );
+
+/** Connect the chosen cameras and start real-time processing on them. */
+export const connectCamerasForRealtime = (): AppThunk<Promise<void>> => async (dispatch, getState) => {
+    if (await dispatch(connectCameras())) await dispatch(applyRealtimePipeline(getState().realtime.pipelineConfig));
+};
 
 export const closePipeline = createAsyncThunk<void, void, { state: RootState }>(
     'realtime/close',

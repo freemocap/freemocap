@@ -107,6 +107,8 @@ export interface CamerasState {
     cameras: Camera[];
     isPaused: boolean;
     isLoading: boolean;
+    /** The chosen cameras are being opened. Looking for cameras is only loading. */
+    isConnecting: boolean;
     autoApply: boolean;
     filterVirtualCameras: boolean;
     error: string | null;

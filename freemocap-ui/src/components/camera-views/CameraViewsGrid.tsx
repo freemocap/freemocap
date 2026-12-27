@@ -8,7 +8,7 @@ import {selectAutoApply, selectCameras, selectIsLoading} from "@/store/slices/ca
 import {imageAspect} from "@/store/slices/cameras/cameras-types";
 import {selectIsAnyRecording} from "@/store/slices/recording/recording-slice";
 import {useGridLayout} from "@/hooks/useGridLayout";
-import CameraEmptyState from "@/components/ui-components/camerasEmptyState";
+import {CameraPicker} from "./CameraPicker";
 import {CalibrationTile} from "@/components/calibration-mode/CalibrationTile";
 import {calibrationCameras} from "@/components/calibration-mode/calibration-cameras";
 import {useSortedCameras} from "@/hooks/useSortedCameras";
@@ -65,12 +65,8 @@ export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns,
 
     if (sortedCameraIds.length === 0) {
         return (
-            <div
-                ref={containerRef}
-                className="streaming-empty-state video-container flex flex-row flex-wrap gap-2 flex-1 flex-start mt-1"
-           
-            >
-              <CameraEmptyState />
+            <div ref={containerRef} className="w-full h-full">
+                <CameraPicker/>
             </div>
         );
     }

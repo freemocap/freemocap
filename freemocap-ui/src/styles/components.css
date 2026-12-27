@@ -26,84 +26,6 @@
 }
 
 
-/* video tiles */
-.video-tile {
-  /* flex: 1 0 25%; */
-  height: auto;
-  aspect-ratio: 1 / 1;
-
-}
-
-.video-tile.size-2 {
-  flex: 1 0 calc(50% - 8px);
-  max-width: calc(50% - 8px);
-}
-
-.video-tile.size-3 {
-  flex: 1 0 calc(33.33% - 8px);
-  max-width: calc(33.33% - 8px);
-}
-
-.video-tile.size-4 {
-  flex: 1 0 calc(25% - 8px);
-  max-width: calc(25% - 8px);
-}
-
-
-.video-tile.camera-source.empty:before,
-.video-tile.video-source.empty:before {
-  max-width: 20px;
-  margin: 4px;
-  display: inline-block;
-  opacity: 0.5;
-}
-
-.video-tile.camera-source.empty:before {
-  content: var(--camera-icon);
-
-}
-
-.video-tile.video-source.empty:before {
-  content: var(--video-icon);
-
-}
-
-.video-tile.empty {
-  border: 1.5px dashed var(--color-border-primary);
-
-  background: transparent;
-}
-
-/* The button lies over the middle of the empty tiles. */
-.connect-cameras-over-tiles {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-}
-
-.connect-cameras-over-tiles > .button.sm {
-  min-height: 40px;
-  padding: 0 20px;
-  border-radius: 4px;
-  box-shadow: 0 0 0 8px var(--color-bg-tertiary);
-}
-
-.connect-cameras-over-tiles > .button.sm > p {
-  font-size: 14px;
-}
-
-/* Opaque, since the tiles are behind it. */
-.connect-cameras-over-tiles > .button.sm.disabled {
-  opacity: 1;
-  background: var(--color-surface-control);
-}
-
-.connect-cameras-over-tiles > .button.sm.disabled > p {
-  color: var(--color-text-primary);
-  opacity: 1;
-}
-
 /* segmented-control design */
 .segmented-control-container {
   max-width: max-content;
@@ -819,15 +741,6 @@
 .vanished {
   opacity: 0;
   pointer-events: none;
-
-}
-
-@media screen and (min-width: 1920px) {
-
-  ds\:video-tile.size-25 {
-    flex: 1 0 calc(25%);
-    max-width: calc(37%);
-  }
 
 }
 

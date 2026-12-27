@@ -48,16 +48,20 @@ Virtual cameras (such as OBS Virtual Camera) are filtered out by default. Enable
 
 ## Camera Settings in the UI
 
-Expand a camera row in the Streaming sidebar to configure:
+The connected cameras are one camera group at the top of the Streaming sidebar. The other cameras are listed below it as available.
 
-| Setting | Recommendation |
-| --- | --- |
-| **Rotate** | Match physical camera mounting orientation |
-| **Resolution** | 720p is a good default balance of detail and USB bandwidth |
-| **Exposure** | Manual and fixed (Linux webcams currently stay on automatic exposure) |
-| **Capture / Realtime toggles** | Choose whether the camera participates in the capture group and live pipeline |
+| Setting | Where | Recommendation |
+| --- | --- | --- |
+| **Exposure** | On each camera, and for all of them at the top of the group | **Manual** and fixed. **Recommend** tries the exposures and keeps the best one (Linux webcams currently stay on automatic exposure) |
+| **Rotation** | On each camera | Match physical camera mounting orientation |
+| **Resolution** | On each camera | 720p is a good default balance of detail and USB bandwidth. The cameras restart for a new one, so it takes effect with **Update group** |
+| **Frame rate** | At the top of the group | One for the whole group. Only rates that all its cameras have are offered |
+| **Checkbox** | On each camera | Puts the camera in the group. Takes effect with **Update group** |
+| **Lightning bolt** | On each camera | Chooses whether the camera is used in real-time processing |
 
-<Tip shortInfo="Lock exposure whenever your OS and camera support it. Auto-exposure shifts during recording change brightness and motion blur, which degrades tracking and calibration accuracy. FreeMoCap does not expose frame rate, focus, or white balance sliders; lock focus and white balance in your camera vendor software if needed." />
+Switch on **Histogram** to see how bright each image is, and **Details** for everything that is rarely needed, such as copying the settings of one camera to the others. While you record, nothing that changes the images can be set.
+
+<Tip shortInfo="Lock exposure whenever your OS and camera support it. Auto-exposure shifts during recording change brightness and motion blur, which degrades tracking and calibration accuracy. FreeMoCap does not expose focus or white balance sliders; lock them in your camera vendor software if needed." />
 
 ## Calibration Board
 

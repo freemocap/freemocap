@@ -180,8 +180,7 @@ button.rotate-button {
   position: relative;
   transition: background-color var(--speed-1) ease-in-out, transform var(--speed-1) ease-in-out;
 }
-.button.sm.selected,
-.selected-camera-settings {
+.button.sm.selected {
   background-color: var(--color-bg-primary);
   
 }

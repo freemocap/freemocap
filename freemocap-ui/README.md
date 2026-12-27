@@ -78,7 +78,7 @@ src/
 │   │
 │   ├── camera-views/            # CameraView, CameraViewsGrid
 │   ├── camera-config-panel/     # Resolution, framerate, exposure controls
-│   ├── camera-config-tree-view/ # Sidebar camera tree
+│   ├── camera-panel/            # Camera group, available cameras, exposure
 │   ├── camera-view-settings-overlay/  # Image scale slider
 │   ├── framerate-viewer/        # Real-time FPS D3 charts
 │   ├── recording-info-panel/    # Recording path, start/stop, settings

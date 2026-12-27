@@ -307,7 +307,7 @@ class VideoNode(SourceNode):
                         pipeline_type=str(pipeline_type),
                         phase=VideoNodePhase.PROCESSING_IMAGES,
                         progress_fraction=frame_number / frame_count if frame_count > 0 else 0.0,
-                        detail=f"Camera {camera_id}: {frame_number}/{frame_count} frames",
+                        detail=f"{'Annotated video' if observed is not None else f'Camera {camera_id}'}: {frame_number}/{frame_count} frames",
                         recording_name=recording_path.name,
                         recording_path=str(recording_path),
                     ))

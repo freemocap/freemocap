@@ -12,6 +12,7 @@ Pre-bind task_config via functools.partial when creating the pipeline.
 import logging
 import json
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -140,6 +141,7 @@ def _run_anipose_path(
         task_config: PosthocCalibrationPipelineConfig,
         recording_info: RecordingInfo,
         video_metadata: dict[CameraIdString, VideoMetadata],
+        on_error_px: Callable[[float], None],
 ) -> tuple[CalibrationResult, GroundPlaneResult | None]:
     """Run calibration using the Anipose solver."""
     logger.info("Starting anipose calibration...")
@@ -151,6 +153,7 @@ def _run_anipose_path(
         recording_info=recording_info,
         video_metadata=video_metadata,
         use_charuco_as_groundplane=task_config.use_groundplane,
+        on_error_px=on_error_px,
     )
 
     logger.info(
@@ -217,6 +220,7 @@ def run_posthoc_calibration_task(
                 task_config=task_config,
                 recording_info=recording_info,
                 video_metadata=video_metadata,
+                on_error_px=lambda error: _reporter.report(stage=CalibrationStage.RUNNING_SOLVER, reprojection_error_px=error),
             )
         case _:
             raise ValueError(f"Unknown solver method: {task_config.solver_method}")

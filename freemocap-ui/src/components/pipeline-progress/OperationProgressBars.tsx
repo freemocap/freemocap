@@ -1,4 +1,5 @@
 import {formatProcessingDuration} from './ProcessingTiming';
+import {measureText} from './measure';
 import type {ProcessingPlan, TaskOperation} from '@/services/server/transport/message-contract';
 import {operationGroups, type OperationGroup} from '@/components/processing-graph/graph-model';
 
@@ -8,7 +9,7 @@ const STATUS_LABELS: Record<TaskOperation['status'], string> = {
 
 /** One backend operation: its state, counts with units, and timing. No client-side scheduling or aggregate percentage. */
 function OperationRow({operation, title}: {operation: TaskOperation; title: string}) {
-    const {operation_id, label, status, progress_fraction, completed, total, unit, detail} = operation;
+    const {operation_id, label, status, progress_fraction, completed, total, unit, detail, measure} = operation;
     const percent = progress_fraction === null ? undefined : Math.round(progress_fraction * 100);
     const indeterminate = status === 'running' && percent === undefined;
     const color = status === 'failed' ? 'var(--color-danger)'
@@ -32,6 +33,7 @@ function OperationRow({operation, title}: {operation: TaskOperation; title: stri
                 style={{backgroundColor: color, ...(indeterminate ? {} : {width: `${status === 'complete' ? 100 : percent ?? 0}%`})}}/>
         </div>
         {count && <span className="text sm m-0">{count}</span>}
+        {measure && <span className="text sm m-0">{measure.label} {measureText(measure)}</span>}
         {detail && <details className="text sm"><summary>Details</summary><div style={{overflowWrap: 'anywhere'}}>{detail}</div></details>}
     </div>;
 }

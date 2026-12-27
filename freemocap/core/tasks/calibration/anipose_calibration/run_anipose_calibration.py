@@ -5,6 +5,7 @@ Accepts the shared CharucoBoardDefinition and returns a CalibrationResult.
 
 import logging
 import time
+from collections.abc import Callable
 from itertools import combinations
 from pathlib import Path
 
@@ -56,6 +57,7 @@ def run_anipose_calibration(
     recording_info: RecordingInfo,
     pin_camera_0_to_origin: bool = True,
     use_charuco_as_groundplane: bool = True,
+    on_error_px: Callable[[float], None] | None = None,
 ) -> tuple[CalibrationResult, GroundPlaneResult | None]:
     """Run anipose calibration from charuco observations."""
     t_start = time.perf_counter()
@@ -100,6 +102,7 @@ def run_anipose_calibration(
         cameras=cameras,
         all_rows=all_camera_rows,
         board=board,
+        on_error_px=on_error_px,
     )
     error = float(np.nanmedian(solved.corner_errors_px))
     camera_errors = [

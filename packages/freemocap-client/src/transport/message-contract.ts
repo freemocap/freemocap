@@ -406,6 +406,10 @@ export const TaskOperationItemSchema = z.object({
 }).refine(item => item.completed <= item.total, {message: 'Completed work cannot exceed total work'});
 export type TaskOperationItem = z.infer<typeof TaskOperationItemSchema>;
 
+/** A number that shows how well an operation is getting on, from its start until now. */
+export const TaskMeasureSchema = z.object({label: z.string().min(1), unit: z.string(), values: z.array(z.number()).min(1)});
+export type TaskMeasure = z.infer<typeof TaskMeasureSchema>;
+
 export const TaskOperationSchema = z.object({
   operation_id: z.string().min(1), label: z.string().min(1),
   stage:z.string().nullable().optional(), effects:z.array(z.enum(["read_record","read_live","write_disk","display"])).optional(),
@@ -416,6 +420,7 @@ export const TaskOperationSchema = z.object({
   completed: z.number().int().nonnegative().nullable(), total: z.number().int().nonnegative().nullable(),
   unit: z.string().nullable(),
   items: z.array(TaskOperationItemSchema),
+  measure: TaskMeasureSchema.nullable().default(null),
   elapsed_seconds: z.number().nonnegative().nullable().default(null),
   seconds_per_motion_frame: z.number().nonnegative().nullable().default(null),
 });

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import multiprocessing.synchronize  # noqa: TC003
+from collections.abc import Callable  # noqa: TC003
 from dataclasses import dataclass
 from typing import Any
 
@@ -190,10 +191,12 @@ def iterative_bundle_adjustment(
         num_samples_per_iteration: int = 100,
         num_samples_full: int = 1000,
         error_threshold: float = 0.3,
+        on_error_px: Callable[[float], None] | None = None,
 ) -> tuple[int, int]:
     """Iterative bundle adjustment with a decaying outlier-rejection schedule.
 
     Mutates `cameras` in place. Returns how many observations the final solve used and how many it dropped.
+    `on_error_px` hears the median reprojection error at the start and after every step.
     """
     if points_2d.shape[0] != len(cameras):
         raise ValueError(
@@ -210,6 +213,8 @@ def iterative_bundle_adjustment(
     error = average_error(cameras, points_2d, median=True)
 
     logger.info(f"Reprojection error before bundle adjustment: {error:.4f} pixels ")
+    if on_error_px is not None and np.isfinite(error):
+        on_error_px(error)
 
     mus = np.exp(np.linspace(np.log(damping_start), np.log(damping_end), num=num_iterations))
 
@@ -251,6 +256,7 @@ def iterative_bundle_adjustment(
             loss="linear",
             ftol=ftol,
             max_nfev=max_nfev,
+            on_error_px=on_error_px,
         )
 
     points_2d, board_observations = resample_points(
@@ -278,6 +284,7 @@ def iterative_bundle_adjustment(
         loss="linear",
         ftol=ftol,
         max_nfev=max(200, max_nfev),
+        on_error_px=on_error_px,
     )
 
     observed = ~np.isnan(points_2d[:, :, 0])
@@ -293,6 +300,7 @@ def bundle_adjust(
         ftol: float = 1e-4,
         max_nfev: int = 1000,
         start_params: NDArray[np.float64] | None = None,
+        on_error_px: Callable[[float], None] | None = None,
 ) -> float:
     """Single scipy.least_squares bundle-adjust pass; mutates cameras in place."""
     if points_2d.shape[0] != len(cameras):
@@ -311,6 +319,13 @@ def bundle_adjust(
 
     jac_sparse = _jac_sparsity_bundle(cameras, points_2d, num_camera_params, board_observations)
 
+    observed_values = int((~np.isnan(points_2d)).sum())
+
+    def tell_error(intermediate_result: optimize.OptimizeResult) -> None:
+        # The residuals start with the distance in x and y of every observed corner; what follows keeps the board rigid.
+        offsets = intermediate_result.fun[:observed_values].reshape(-1, 2)
+        on_error_px(float(np.median(np.linalg.norm(offsets, axis=1))))
+
     opt = optimize.least_squares(
         _error_fun_bundle,
         x0,
@@ -324,6 +339,7 @@ def bundle_adjust(
         verbose=2,
         max_nfev=max_nfev,
         args=(cameras, points_2d, num_camera_params, board_observations),
+        callback=None if on_error_px is None else tell_error,
     )
 
     for camera_index, cam in enumerate(cameras):
@@ -538,6 +554,7 @@ def calibrate_cameras_from_rows(
         cameras: list[CameraModel],
         all_rows: list[list[dict[str, Any]]],
         board: CharucoBoardDefinition,
+        on_error_px: Callable[[float], None] | None = None,
 ) -> SolvedCalibration:
     """Calibrate cameras from charuco board observation rows. Mutates `cameras` in place."""
     num_cameras = len(cameras)
@@ -614,7 +631,8 @@ def calibrate_cameras_from_rows(
     apply_extrinsics(cameras, rvecs, tvecs)
 
     logger.info("Starting iterative bundle adjustment...")
-    used, rejected = iterative_bundle_adjustment(cameras, image_points, board_observations, error_threshold=1.0)
+    used, rejected = iterative_bundle_adjustment(
+        cameras, image_points, board_observations, error_threshold=1.0, on_error_px=on_error_px)
     errors = corner_errors(cameras, image_points)
     unplaced = [camera.id for camera, camera_errors in zip(cameras, errors) if not np.isfinite(camera_errors).any()]
     if unplaced:

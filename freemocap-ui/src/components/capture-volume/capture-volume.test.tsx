@@ -38,7 +38,7 @@ const load = (ageDays: number, ids = 'abc') => store.dispatch(calibrationLoadedF
     cameras: [...ids].map((id, index) => ({id, index})), metadata: {reprojection_error_px: .31, recording_info: null},
 } as unknown as LoadedCalibration));
 const measured = (check: Partial<CalibrationCheck>) => store.dispatch(calibrationCheckReceived(
-    {reprojection_error_px: 3.04, is_high: false, checked_camera_ids: ['a', 'b', 'c'], nudges: [], ...check}));
+    {reprojection_error_px: 3.04, is_high: false, nudges: [], ...check}));
 
 beforeEach(() => {
     store.dispatch(serverDisconnected());
@@ -104,14 +104,14 @@ test('the notice comes only while real-time runs and cannot reconstruct', () => 
 test('a high error names the camera, and the nudge that brings it back', () => {
     load(1);
     live('abc');
-    measured({is_high: true, reprojection_error_px: 7.12, checked_camera_ids: [], nudges: [
+    measured({is_high: true, reprojection_error_px: 7.12, nudges: [
         {camera_id: 'b', right_degrees: 1.24, up_degrees: -.6, clockwise_degrees: .05, reprojection_error_px: 2.1}]});
     const hint = 'Nudge it 1.2° right and 0.6° down, seen from behind the camera. Reprojection error after that: 2.1 px.';
     assert.match(text(panel), /^Capture volume \(i\) High reprojection error Calibrate/);
     assert.equal(text(details), `Age 1 day Cameras 0 1 2 Reprojection error 0.3 px Live reprojection error 7.1 px Camera 1 Bumped or moved? ${hint}`);
     assert.equal(text(notice), `Reprojection error is high: 7.1 px Camera 1 bumped or moved? ${hint} Calibrate Capture Volume`);
     assert.equal(isFilled(), true);
-    measured({is_high: true, reprojection_error_px: 40, checked_camera_ids: []});
+    measured({is_high: true, reprojection_error_px: 40});
     assert.match(text(details), /40\.0 px Cameras Bumped or moved\?$/);
     assert.equal(text(notice), 'Reprojection error is high: 40.0 px Cameras bumped or moved? Calibrate Capture Volume');
 });

@@ -12,7 +12,7 @@ const calibration = (ageMs: number, ids = ['a', 'b', 'c']): LoadedCalibration =>
 });
 const connected = (...ids: string[]) => ids.map(id => ({id, index: 'abcdef'.indexOf(id)}));
 const check = (extra: Partial<CalibrationCheck> = {}): CalibrationCheck =>
-    ({reprojection_error_px: 3, is_high: false, checked_camera_ids: ['a', 'b', 'c'], nudges: [], ...extra});
+    ({reprojection_error_px: 3, is_high: false, nudges: [], ...extra});
 const health = (extra: Partial<Parameters<typeof calibrationHealth>[0]> = {}) => calibrationHealth(
     {calibration: calibration(HOUR), isKnown: true, connected: connected('a', 'b', 'c'), live: [], check: null, ...extra});
 

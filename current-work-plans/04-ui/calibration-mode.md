@@ -114,8 +114,7 @@ is never replaced. The first line that applies counts:
 
 `core/tasks/calibration/live_check/`, in the aggregator. It keeps the last 3 s of detections, 15 samples 0.2 s apart. Once
 a second a thread of its own measures them; the last word stays until there is a newer one or the cameras stand to each
-other in another way. Another ground plane does not start it over. Only "seen to fit" ends after 5 minutes: a camera that was
-knocked so far that it sees nobody any more is not measured.
+other in another way. Another ground plane does not start it over.
 
 - The samples go by the time of capture. Taken by the clock on a slow computer they covered half a second, and someone
   moving one way past cameras that are milliseconds apart looked like a turned camera (1 to 2 of 106 windows, none of 102
@@ -132,8 +131,7 @@ knocked so far that it sees nobody any more is not measured.
   board, 4 px. Two checks in a row must agree. It ends at two thirds of these limits, on the cameras that were named, so a
   small bump does not switch it on and off.
 - With two cameras only the limits without a turn count, and there is no nudge: some turn lowers their error whatever is the
-  matter with it, and in 4 of 6 pairs of one recording that raised alarms where nothing was turned. Two cameras are never
-  called fitting either, so an old calibration of theirs stays an old one.
+  matter with it, and in 4 of 6 pairs of one recording that raised alarms where nothing was turned.
 - Before an alarm, the cameras must follow the same person (`same_person.py`): each needs another camera with which some
   position of the two to each other makes their points agree, whatever the calibration says. If not, nothing is measured.
 - Points that no turn makes agree are left out. A pose detector is just as sure of legs behind a desk, but puts them
@@ -305,6 +303,7 @@ the board still, 3 px when it moves more than 16 px per frame.
   leaves 2 to 7 px; pushed 10 mm it goes unnoticed. A camera turned about its own line of sight barely raises the error: 3°
   gave 2.5 px in a simulation. With several cameras bumped it says so without a nudge.
 - It needs Real-time processing and a person or the board in view of three cameras at once. Hands alone are not measured.
+  A camera that was knocked so far that it sees nobody any more is not measured either, and nothing says so.
 - SkellyTracker passes on only the first person it finds, so nothing says that there are two. Cameras that follow different
   people are found out by their points, mostly: in 6 of 76 trials of 24 to 40 s an alarm was raised all the same.
 - Videos in Playback have no colored frame yet: the server does not say which camera a video is from.

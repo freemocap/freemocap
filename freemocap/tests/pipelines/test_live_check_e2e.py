@@ -72,4 +72,3 @@ def test_the_live_view_says_whether_the_calibration_fits(
         assert nudge.reprojection_error_px < 0.6 * checks[-1].reprojection_error_px
     else:
         assert checks[-1].reprojection_error_px < 8
-        assert set(checks[-1].checked_camera_ids) == set(camera_ids)

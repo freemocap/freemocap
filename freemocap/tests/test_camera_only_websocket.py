@@ -291,7 +291,7 @@ async def test_images_without_a_result_keep_what_live_tracking_says_of_the_calib
         get_frontend_payload_by_frame_number=Mock(return_value=(b"matched", 9.25))))
     server._app.realtime_pipeline_manager = SimpleNamespace(pipelines={"live": pipeline})
     server._app.wait_for_realtime_result = AsyncMock()
-    check = CalibrationCheck(reprojection_error_px=14.2, is_high=True, checked_camera_ids=(), nudges=())
+    check = CalibrationCheck(reprojection_error_px=14.2, is_high=True, nudges=())
     output = completed_output(pipeline, 9)
     output.calibration_check = check
     server._app.get_latest_aggregator_outputs = Mock(return_value=[output])

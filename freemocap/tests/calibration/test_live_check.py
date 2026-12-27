@@ -283,16 +283,14 @@ def test_the_check_follows_a_camera_that_is_bumped_and_nudged_back(clock: Clock)
     assert clock.check.latest is None
     clock.play(fits, seconds=4)
     assert not clock.check.latest.is_high and clock.check.latest.nudges == ()
-    assert clock.check.latest.checked_camera_ids == ("camera 0", "camera 1", "camera 2")
 
     clock.play(bumped, seconds=8)
-    assert clock.check.latest.is_high and clock.check.latest.checked_camera_ids == ()
+    assert clock.check.latest.is_high
     assert clock.check.latest.nudges[0].camera_id == "camera 1"
     assert clock.check.latest.nudges[0].right_degrees == pytest.approx(-3.0, abs=0.3)
 
     clock.play(fits, seconds=8)
     assert not clock.check.latest.is_high and clock.check.latest.nudges == ()
-    assert len(clock.check.latest.checked_camera_ids) == 3
 
 
 @pytest.mark.parametrize("answers", ["high fits", "high nothing high nothing"])
@@ -301,7 +299,6 @@ def test_only_two_high_measurements_in_a_row_raise_an_alarm(
 ) -> None:
     cameras = cameras_around(3)
     clock.play(frames_of(cameras, seen_by(cameras)), seconds=4)
-    calm = clock.check.latest
     real, coming = live_check.measure, answers.split()
 
     def scripted(**kwargs: object) -> live_check.Measurement | None:
@@ -312,7 +309,6 @@ def test_only_two_high_measurements_in_a_row_raise_an_alarm(
     monkeypatch.setattr(live_check, "measure", scripted)
     clock.play(frames_of(cameras, seen_by(cameras)), seconds=6)
     assert not coming and not clock.check.latest.is_high
-    assert clock.check.latest.checked_camera_ids == calm.checked_camera_ids
 
 
 def test_the_alarm_ends_only_when_the_bumped_camera_is_seen_to_fit(tmp_path: Path) -> None:
@@ -337,16 +333,15 @@ def test_a_camera_that_is_nudged_back_only_halfway_keeps_the_alarm(clock: Clock)
         assert clock.check.latest.is_high is is_high
 
 
-def test_two_cameras_are_never_seen_to_fit(tmp_path: Path) -> None:
-    """One of them may be turned towards the other without raising their error."""
+def test_two_cameras_raise_an_alarm_too_and_end_it(tmp_path: Path) -> None:
     cameras = cameras_around(12)[:2]
     check = LiveCalibrationCheck(calibration=loaded(cameras, tmp_path / "calibration.toml"))
     clock = Clock(check)
     clock.play(frames_of(cameras, seen_by(cameras)), seconds=4)
-    assert check.latest.reprojection_error_px < 2 and not check.latest.is_high and check.latest.checked_camera_ids == ()
+    assert check.latest.reprojection_error_px < 2 and not check.latest.is_high
     for degrees, is_high in ((5.0, True), (0.0, False)):
         clock.play(frames_of(cameras, seen_by(one_turned(cameras, 1, up=degrees))), seconds=8)
-        assert check.latest.is_high is is_high and check.latest.checked_camera_ids == ()
+        assert check.latest.is_high is is_high
     check.close()
 
 
@@ -365,38 +360,6 @@ def test_the_last_word_stays_when_nobody_is_in_view(clock: Clock) -> None:
     known = clock.check.latest
     clock.play([], seconds=10)
     assert clock.check.latest == known
-
-
-def test_a_camera_that_was_knocked_so_far_that_it_sees_nobody_is_not_called_fitting_forever(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(live_check, "MAX_FIT_AGE_S", 8.0)
-    cameras = cameras_around(4)
-    check = LiveCalibrationCheck(calibration=loaded(cameras, tmp_path / "calibration.toml"))
-    clock = Clock(check)
-    pixels = seen_by(cameras)
-    clock.play(frames_of(cameras, pixels), seconds=4)
-    assert len(check.latest.checked_camera_ids) == 4
-    pixels[3] = np.nan
-    clock.play(frames_of(cameras, pixels), seconds=6)
-    assert len(check.latest.checked_camera_ids) == 4, "it may only be out of view for a moment"
-    clock.play(frames_of(cameras, pixels), seconds=6)
-    check.close()
-    assert check.latest.checked_camera_ids == ("camera 0", "camera 1", "camera 2") and not check.latest.is_high
-
-
-def test_nobody_in_view_for_minutes_ends_only_what_was_seen_to_fit(clock: Clock) -> None:
-    cameras = cameras_around(3)
-    clock.now = 5000.0
-    clock.play(frames_of(cameras, seen_by(cameras)), seconds=4)
-    known = clock.check.latest
-    clock.now = 0.0  # the capture clock starts over
-    clock.play([], seconds=live_check.MAX_FIT_AGE_S - 5)
-    assert clock.check.latest == known
-    clock.play([], seconds=10)
-    assert clock.check.latest == replace(known, checked_camera_ids=())
-    clock.play(frames_of(cameras, seen_by(cameras)), seconds=4)
-    assert clock.check.latest.checked_camera_ids == known.checked_camera_ids
 
 
 def test_another_calibration_starts_the_check_over(clock: Clock, tracker: CalibrationStateTracker, tmp_path: Path) -> None:

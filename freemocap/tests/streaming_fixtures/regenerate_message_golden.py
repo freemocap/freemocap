@@ -209,7 +209,7 @@ def build_checked_frame_message() -> bytes:
     return encode_message(FrameMessage(
         envelope=MessageEnvelope(timestamp=3.5), frame_number=101,
         calibration_check=CalibrationCheck(
-            reprojection_error_px=7.5, is_high=True, checked_camera_ids=(),
+            reprojection_error_px=7.5, is_high=True,
             nudges=(CameraNudge(camera_id="cam-golden-1", right_degrees=1.25, up_degrees=-0.5, clockwise_degrees=0.0,
                                 reprojection_error_px=2.5),),
         ),

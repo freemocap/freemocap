@@ -16,7 +16,7 @@ const plain = () => frame('message_frame_golden.bin'), checked = () => frame('me
 
 test('a frame says how well the loaded calibration fits and which camera to nudge', () => {
     assert.deepEqual(checked().calibration_check, {
-        reprojection_error_px: 7.5, is_high: true, checked_camera_ids: [],
+        reprojection_error_px: 7.5, is_high: true,
         nudges: [{camera_id: 'cam-golden-1', right_degrees: 1.25, up_degrees: -.5, clockwise_degrees: 0, reprojection_error_px: 2.5}],
     });
     assert.equal(plain().calibration_check, undefined);

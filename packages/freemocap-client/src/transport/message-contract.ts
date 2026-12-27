@@ -295,8 +295,6 @@ export const CalibrationCheckSchema = z.object({
   /** Median. */
   reprojection_error_px: z.number().nonnegative(),
   is_high: z.boolean(),
-  /** The cameras that took part in a check since the calibration was loaded, or since its error was last high. */
-  checked_camera_ids: z.array(z.string()),
   /** While the error is high: the cameras of which a single turn would explain it, the likeliest first. */
   nudges: z.array(CameraNudgeSchema),
 });

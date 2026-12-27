@@ -110,9 +110,9 @@ def test_a_frame_says_everything_about_the_calibration_being_recorded():
 def test_the_check_of_the_loaded_calibration_travels_with_its_nudges() -> None:
     from freemocap.core.tasks.calibration.live_check.check_status import CalibrationCheck, CameraNudge
     nudge = CameraNudge(camera_id="b", right_degrees=1.5, up_degrees=-0.25, clockwise_degrees=0.0, reprojection_error_px=2.5)
-    check = CalibrationCheck(reprojection_error_px=7.5, is_high=True, checked_camera_ids=(), nudges=(nudge,))
+    check = CalibrationCheck(reprojection_error_px=7.5, is_high=True, nudges=(nudge,))
     assert cbor2.loads(encode_message(FrameMessage(calibration_check=check)))["calibration_check"] == {
-        "reprojection_error_px": 7.5, "is_high": True, "checked_camera_ids": [],
+        "reprojection_error_px": 7.5, "is_high": True,
         "nudges": [{"camera_id": "b", "right_degrees": 1.5, "up_degrees": -0.25, "clockwise_degrees": 0.0,
                     "reprojection_error_px": 2.5}],
     }

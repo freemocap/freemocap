@@ -4,7 +4,6 @@ import logging
 from collections import deque
 from collections.abc import Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import replace
 
 import numpy as np
 from numpy.typing import NDArray
@@ -24,8 +23,6 @@ MIN_SAMPLES = 10
 MAX_SAMPLE_AGE_S = 6.0
 CHECK_INTERVAL_S = 1.0
 AGREEING_CHECKS = 2
-# A camera may have been knocked so far that it sees nobody any more, which no measurement shows.
-MAX_FIT_AGE_S = 300.0
 
 
 def _rig(cameras: Sequence[CameraModel]) -> NDArray[np.float64]:
@@ -57,8 +54,6 @@ class LiveCalibrationCheck:
         self._now_s = -np.inf
         self._last_check_s = -np.inf
         self._disagreeing = 0
-        # When each camera was last seen to fit, since the error was last high.
-        self._fitted_s: dict[CameraIdString, float] = {}
         # The alarm lasts until they are seen to fit again.
         self._suspects: set[CameraIdString] = set()
         self._has_failed = False
@@ -84,14 +79,8 @@ class LiveCalibrationCheck:
         if capture_time_s < self._now_s:  # The capture clock has started over.
             self._frames.clear()
             self._last_check_s = -np.inf
-            self._fitted_s = dict.fromkeys(self._fitted_s, capture_time_s)
         self._now_s = capture_time_s
         self._take_in_measurement()
-        if self.latest is not None:
-            fitting = tuple(camera_id for camera_id in self._bound if camera_id in self._fitted_s
-                            and capture_time_s - self._fitted_s[camera_id] <= MAX_FIT_AGE_S)
-            if fitting != self.latest.checked_camera_ids:
-                self.latest = replace(self.latest, checked_camera_ids=fitting)
         if (observations and not any(ambiguous_instances(seen) for detected in observations.values() for seen in detected)
                 and (not self._frames or capture_time_s - self._frames[-1][0] >= SAMPLE_INTERVAL_S)):
             self._frames.append((capture_time_s, dict(observations)))
@@ -127,13 +116,8 @@ class LiveCalibrationCheck:
             self._disagreeing = 0
         if is_high and found.is_high:
             self._suspects = {nudge.camera_id for nudge in found.nudges} or set(found.camera_ids)
-        if is_high:
-            self._fitted_s.clear()
-        # Two cameras never show that they fit: one may be turned towards or away from the other.
-        elif not found.is_high and len(found.camera_ids) > 2:
-            self._fitted_s.update(dict.fromkeys(found.camera_ids, self._now_s))
         self.latest = CalibrationCheck(
-            reprojection_error_px=found.reprojection_error_px, is_high=is_high, checked_camera_ids=(),
+            reprojection_error_px=found.reprojection_error_px, is_high=is_high,
             nudges=(found.nudges if found.is_high else self.latest.nudges) if is_high else (),
         )
 

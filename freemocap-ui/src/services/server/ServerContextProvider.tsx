@@ -21,6 +21,7 @@ import {CanvasManager} from "@/services/server/server-helpers/canvas-manager";
 import {serverUrls} from "@/services";
 import {CalibrationCaptureStore} from "@/services/server/server-helpers/calibration-capture-store";
 import {FramerateStore} from "@/services/server/server-helpers/framerate-store";
+import {ImageLightStore} from "@/services/server/server-helpers/image-light-store";
 import {LiveBoardCheck} from "@/services/server/server-helpers/live-board-check";
 import {LogStore} from "@/services/server/server-helpers/log-store";
 import {
@@ -71,6 +72,7 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
     const framerateStoreRef = useRef<FramerateStore>(new FramerateStore());
     const [calibrationCapture] = useState(() => new CalibrationCaptureStore());
     const [boardCheck] = useState(() => new LiveBoardCheck());
+    const [imageLight] = useState(() => new ImageLightStore());
     const [logStore] = useState(() => new LogStore());
     const logStoreRef = useRef<LogStore>(logStore);
 
@@ -106,7 +108,7 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
             url: serverUrls.getWebSocketUrl(),
         });
         frameProcessorRef.current = new FrameProcessor();
-        canvasManagerRef.current = new CanvasManager();
+        canvasManagerRef.current = new CanvasManager((cameraId, light) => imageLight.receive(cameraId, light));
 
         const subs: (() => void)[] = [];
         const transport = transportRef.current;
@@ -443,6 +445,11 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
         if (!traces) canvasManagerRef.current?.clearTraces();
     }, []);
 
+    const setLightMeasured = useCallback((enabled: boolean): void => {
+        canvasManagerRef.current?.setLightMeasured(enabled);
+        if (!enabled) imageLight.clear();
+    }, [imageLight]);
+
     const updateServerConnection = useCallback((host: string, port: number): void => {
         const currentUrl = serverUrls.getWebSocketUrl();
         serverUrls.setHost(host);
@@ -473,6 +480,7 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
         getLatestKeypoints,
         setOverlayVisibility,
         calibrationCapture, boardCheck, setBoardView,
+        imageLight, setLightMeasured,
         subscribeToModels,
         getModels,
         subscribeToModelFrames,
@@ -480,7 +488,7 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
     }), [isConnected, isFailed, connectedCameraIds, connect, disconnect, sendWebsocketMessage,
         setCanvasForCamera, getFps, getServerFps, getFramerateStore, getLogStore,
         updateServerConnection, subscribeToKeypoints, getLatestKeypoints, setOverlayVisibility,
-        calibrationCapture, boardCheck, setBoardView,
+        calibrationCapture, boardCheck, setBoardView, imageLight, setLightMeasured,
         subscribeToModels, getModels, subscribeToModelFrames, getLatestModelFrames, subscribeToDiagnostics, getLatestDiagnostics]);
 
     return (

@@ -1,5 +1,6 @@
 import type { SkeletonObservation } from "@/services/server/server-helpers/image-overlay/skeleton-types";
 import type { CornerTrace } from "@/services/server/transport/message-contract";
+import type { ImageLight } from "@/services/server/server-helpers/image-light";
 
 export interface CanvasWorker {
     worker: Worker;
@@ -20,6 +21,9 @@ export class CanvasManager {
     private visibility: { charuco: boolean; skeleton: boolean } = { charuco: true, skeleton: true };
     private boardView = false;
     private readonly traces = new Map<string, CornerTrace>();
+    private isLightMeasured = false;
+
+    constructor(private readonly onLight: (cameraId: string, light: ImageLight) => void) {}
 
     /**
      * Set or update the canvas for a camera.
@@ -55,6 +59,7 @@ export class CanvasManager {
             worker.postMessage({ type: 'visibility', charuco: this.visibility.charuco, skeleton: this.visibility.skeleton });
             worker.postMessage(this.boardViewMessage());
             worker.postMessage({ type: 'trace', trace: this.traces.get(cameraId) ?? null });
+            worker.postMessage({ type: 'measureLight', enabled: this.isLightMeasured });
 
             this.workers.set(cameraId, {
                 worker,
@@ -206,6 +211,10 @@ export class CanvasManager {
             { type: "module" },
         );
 
+        worker.addEventListener("message", ({ data }: MessageEvent<{ type: string; light: ImageLight }>) => {
+            if (data.type === "light") this.onLight(cameraId, data.light);
+        });
+
         // Set up error handling
         worker.onerror = (error) => {
             console.error(`Worker error for camera ${cameraId}:`, error);
@@ -224,6 +233,14 @@ export class CanvasManager {
         this.visibility = { charuco, skeleton };
         for (const { worker, initialized } of this.workers.values()) {
             if (initialized) worker.postMessage({ type: "visibility", charuco, skeleton });
+        }
+    }
+
+    /** Have every camera worker report how bright its images are, before anything is drawn over them. */
+    public setLightMeasured(enabled: boolean): void {
+        this.isLightMeasured = enabled;
+        for (const { worker, initialized } of this.workers.values()) {
+            if (initialized) worker.postMessage({ type: "measureLight", enabled });
         }
     }
 

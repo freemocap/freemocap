@@ -3,7 +3,7 @@ import IconButton from '@/components/ui-components/IconButton';
 import {useAppSelector} from '@/store/hooks';
 import {selectCalibrationModeOpen} from '@/store/slices/calibration-mode';
 import {calibratedAt, CalibrationHealth} from './calibration-health';
-import {BumpedOrMoved, CalibrateButton, CameraMark, isPoor} from './capture-volume-parts';
+import {BumpedOrMoved, CameraMark, EnterCalibrationMode, isPoor} from './capture-volume-parts';
 import {useCaptureVolume, type CaptureVolume} from './useCalibrationHealth';
 
 function Reason({health, check, uncoveredCameras, suspects, connectedCount}: CaptureVolume) {
@@ -33,7 +33,7 @@ export function CalibrationNotice() {
     if (!isNeeded || isCalibrating || dismissed[health] === subject) return null;
     return <div className="capture-volume-notice" role="region" aria-label="Calibration">
         <div><Reason {...volume}/></div>
-        <CalibrateButton/>
+        <EnterCalibrationMode/>
         <IconButton icon="close-icon" ariaLabel="Dismiss" onClick={() => setDismissed({...dismissed, [health]: subject})}/>
     </div>;
 }

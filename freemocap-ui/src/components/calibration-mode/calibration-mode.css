@@ -1,20 +1,32 @@
-/* The view that takes over the window while calibrating. Its tint and its one added color are in color.css. */
+/* The mode that takes over the window while calibrating. Its tint and its one added color are in color.css. */
+
+/* ---------- a frame around the whole window, with the title in it ---------- */
+
+:root[data-calibration] .main-app-container {
+  padding: 0 10px 10px;
+  background: var(--color-calibration);
+}
+
+:root[data-calibration] .app-container {
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--color-surface-ground);
+}
 
 .calibration-title-bar {
   flex: none;
   display: flex;
   align-items: center;
   gap: 16px;
-  height: 48px;
-  padding: 0 16px;
-  background: var(--color-calibration);
+  height: 52px;
+  padding: 0 6px;
   color: var(--color-text-primary);
 }
 
 .calibration-title-bar h1 {
   margin: 0;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 18px;
+  line-height: 24px;
   font-weight: 600;
 }
 
@@ -76,8 +88,10 @@
 
 .calibration-sidebar h3 {
   display: flex;
-  justify-content: space-between;
-  margin: 0 0 6px;
+  align-items: center;
+  gap: 4px;
+  min-height: 25px;
+  margin: 0 0 4px;
   color: var(--color-text-muted);
   font-size: 11px;
   line-height: 16px;
@@ -86,11 +100,36 @@
   text-transform: uppercase;
 }
 
-.calibration-sidebar h3 span {
+.calibration-sidebar h3 > span:not(.pos-rel) {
+  margin-left: auto;
   color: var(--color-text-help);
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
+}
+
+.calibration-sidebar h3 > .calibration-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.calibration-state::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.calibration-sidebar h3 > .calibration-state.is-set {
+  color: var(--color-success);
+}
+
+.calibration-state.is-set::before {
+  background: currentColor;
 }
 
 .calibration-row {
@@ -113,7 +152,14 @@
 
 .calibration-capture.is-pair {
   grid-template-columns: 1fr 1fr;
+  align-items: stretch;
   gap: 8px;
+}
+
+.calibration-capture.is-pair > .calibration-action {
+  height: auto;
+  border-radius: 6px;
+  font-size: 16px;
 }
 
 .calibration-action {
@@ -135,7 +181,16 @@
   background: var(--color-surface-hover);
 }
 
-.calibration-capture:not(.is-pair) > .calibration-action:not(.is-stop)::before,
+.calibration-action.is-small {
+  height: 32px;
+  font-size: 13px;
+}
+
+.calibration-sidebar .record-button {
+  min-height: 52px;
+  font-size: 16px;
+}
+
 .calibration-recording > :first-child::before {
   content: "";
   display: inline-block;
@@ -143,15 +198,6 @@
   height: 10px;
   border-radius: 50%;
   background: var(--color-record-dot);
-}
-
-.calibration-action.is-stop {
-  border-color: transparent;
-  background: var(--color-danger);
-}
-
-.calibration-action.is-stop:hover {
-  background: var(--red-600);
 }
 
 .calibration-action.is-done {
@@ -168,7 +214,52 @@
   cursor: progress;
 }
 
+.calibration-sidebar section > .calibration-action {
+  width: 100%;
+  margin-bottom: 6px;
+}
+
+.calibration-sidebar .calibration-source {
+  margin: 0 -5px 8px 0;
+}
+
+.calibration-note {
+  margin: 0 0 6px;
+  color: var(--color-warning-text);
+}
+
+.calibration-offset {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: right;
+}
+
+.calibration-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-calibration-line);
+  font: inherit;
+  cursor: pointer;
+}
+
+.calibration-link:hover {
+  color: var(--color-text-primary);
+}
+
+/* ---------- loading another calibration ---------- */
+
+.calibration-sidebar .calibration-load {
+  flex: none;
+  width: auto;
+  margin: 0 -6px 0 auto;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 .calibration-title-bar button:focus-visible,
+.calibration-link:focus-visible,
 .calibration-action:focus-visible {
   outline: 2px solid var(--color-text-primary);
   outline-offset: 2px;
@@ -423,8 +514,9 @@
   padding: 0;
 }
 
+/* Wider than its two columns in a narrow sidebar, it reaches over the empty space on its left. */
 .calibration-cameras thead th[colspan] span {
-  display: inline-block;
+  float: right;
   padding-bottom: 3px;
   border-bottom: 1px solid var(--color-white-alpha-22);
   white-space: nowrap;

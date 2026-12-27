@@ -2,15 +2,16 @@ import assert from 'node:assert/strict';
 import {test, beforeEach} from 'node:test';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {Provider} from 'react-redux';
+import {MemoryRouter} from 'react-router-dom';
 import {store} from '@/store';
 import {ServerContext, type ServerContextValue} from '@/services/server/server-context';
 import {CalibrationCaptureStore} from '@/services/server/server-helpers/calibration-capture-store';
 import {LiveBoardCheck} from '@/services/server/server-helpers/live-board-check';
 import {OverlayLayer, type OverlayFrame} from '@/services/server/transport/frame-types';
 import type {CalibrationCapture, TaskOperation} from '@/services/server/transport/message-contract';
-import {startCalibrationRecording, stopCalibrationRecording} from '@/store/slices/calibration';
+import {setGroundPlane, startCalibrationRecording, stopCalibrationRecording} from '@/store/slices/calibration';
 import {calibrationLoadedFromBundle} from '@/store/slices/calibration/calibration-slice';
-import type {CalibrationMetadata, LoadedCalibration} from '@/store/slices/calibration/calibration-types';
+import type {CalibrationMetadata, GroundPlaneSet, LoadedCalibration} from '@/store/slices/calibration/calibration-types';
 import {calibrationModeOpened} from '@/store/slices/calibration-mode';
 import {serverDisconnected, serverStateReceived, wsConnectionChanged} from '@/store/slices/connection/connection-slice';
 import {taskSnapshotReceived} from '@/store/slices/pipelines/pipelines-slice';
@@ -27,11 +28,11 @@ const PATH = 'C:\\recordings\\walk_calibration';
 const calibrationCapture = new CalibrationCaptureStore();
 const boardCheck = new LiveBoardCheck();
 const context = {connectedCameraIds: ['a', 'b', 'c'], calibrationCapture, boardCheck} as unknown as ServerContextValue;
-const text = (element: React.ReactNode) => renderToStaticMarkup(
-    <Provider store={store}><ServerContext.Provider value={context}>{element}</ServerContext.Provider></Provider>)
+const html = (element: React.ReactNode, server = context) => renderToStaticMarkup(<Provider store={store}><MemoryRouter>
+    <ServerContext.Provider value={server}>{element}</ServerContext.Provider></MemoryRouter></Provider>);
+const text = (element: React.ReactNode) => html(element)
     .replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-const markup = () => renderToStaticMarkup(
-    <Provider store={store}><ServerContext.Provider value={context}><CalibrationSidebar/></ServerContext.Provider></Provider>);
+const markup = () => html(<CalibrationSidebar/>);
 
 const metadata = (errors: number[]): CalibrationMetadata => ({
     board: {squares_x: 7, squares_y: 5, square_length_mm: 58, marker_length_ratio: .8, aruco_dictionary_enum: 2, aruco_marker_length_mm: 46.4},
@@ -56,23 +57,63 @@ beforeEach(() => {
 });
 
 test('ready: one button records, and without a calibration there is no error to show', () => {
-    assert.match(text(<CalibrationTitleBar/>), /^Calibration Close$/);
+    assert.match(text(<CalibrationTitleBar/>), /^Calibration mode Close$/);
     const shown = text(<CalibrationSidebar/>);
-    assert.match(shown, /^Record Calibration Cameras Board Camera 0 – Camera 1 – Camera 2 – Charuco board/);
+    assert.match(shown, /^Record Calibration Cameras Load Board Camera 0 – Camera 1 – Camera 2 – Ground plane Not set Set Ground Plane Automatic while recording Charuco board/,
+        'an offset needs a calibration it could move');
     assert.doesNotMatch(shown, /Reprojection|Shared views/);
     store.dispatch(calibrationLoadedFromBundle(calibration('C:\\old.toml', [.4])));
-    assert.match(text(<CalibrationSidebar/>), /Current calibration Reprojection error, px Board Median 90th pct\. Camera 0 – – –/);
+    assert.match(text(<CalibrationSidebar/>), /Current calibration Load File old\.toml Open folder Reprojection error, px Board Median 90th pct\. Camera 0 – – –.*Reference frame offset None Edit…/);
+});
+
+const toml = 'C:\\old.toml';
+const answer = (changes: Partial<GroundPlaneSet> = {}): GroundPlaneSet => ({camera_ids: ['a', 'b'], calibration: null, kept_calibration: null, ...changes});
+
+test('ready: one click sets the ground plane, of the calibration in use and for the next one', () => {
+    const groundPlane = () => /Ground plane (.*) Charuco board/.exec(text(<CalibrationSidebar/>))![1];
+    store.dispatch(setGroundPlane.pending('set', undefined));
+    assert.match(markup(), /aria-busy="true"[^>]*>Set Ground Plane</);
+    store.dispatch(setGroundPlane.fulfilled(answer(), 'set', undefined));
+    assert.equal(groundPlane(), 'Set Set Ground Plane Automatic while recording', 'the next one, since there is none in use');
+    idleState();
+    assert.match(groundPlane(), /^Not set /, 'the server has let go of it');
+    store.dispatch(calibrationLoadedFromBundle(calibration(toml, [.4])));
+    store.dispatch(setGroundPlane.fulfilled(answer({kept_calibration: 'The calibration in use does not fit the board.'}), 'set', undefined));
+    assert.match(groundPlane(), /^Set Set Ground Plane The calibration in use does not fit the board\. Only the next calibration will stand on it\./);
+    const standing = calibration(toml, [.4]);
+    standing.metadata.aligned = true;
+    store.dispatch(setGroundPlane.fulfilled(answer({calibration: standing}), 'set', undefined));
+    idleState();
+    assert.match(groundPlane(), /^Set Set Ground Plane Automatic/, 'it was saved with the calibration');
+});
+
+test('why the ground plane could not be set stands under the button that was clicked, until the next click', () => {
+    const groundPlane = () => /Ground plane (.*) Charuco board/.exec(text(<CalibrationSidebar/>))![1];
+    store.dispatch(setGroundPlane.rejected(null, 'set', undefined, 'Fewer than two cameras see the board.'));
+    assert.match(groundPlane(), /^Not set Set Ground Plane Fewer than two cameras see the board\. Automatic/);
+    store.dispatch(setGroundPlane.pending('again', undefined));
+    assert.match(groundPlane(), /^Not set Set Ground Plane Automatic/);
+});
+
+test('ready: the ground plane of a calibration of other cameras is not the one of these', () => {
+    const others = {...calibration(toml, [.4]), cameras: [{id: 'x', index: 7}, {id: 'y', index: 8}]} as unknown as LoadedCalibration;
+    others.metadata.aligned = true;
+    store.dispatch(calibrationLoadedFromBundle(others));
+    const configs = Object.fromEntries(['a', 'b'].map((id, index) => [id, createDefaultCameraConfig(id, index, 'Camera')]));
+    store.dispatch(serverStateReceived({server_pid: 1, state: {realtime_pipelines: [], camera_groups: {group: {
+        id: 'group', configs, cameras: {}, alive: true, recording_in_progress: false, paused: false}}}}));
+    assert.match(text(<CalibrationSidebar/>), /The cameras don’t match this calibration\..*Ground plane Not set/);
 });
 
 test('a lost server is named in every phase, for as long as it is away', () => {
     recordingState();
     assert.doesNotMatch(text(<CalibrationTitleBar/>), /Server/);
     store.dispatch(wsConnectionChanged(false));
-    assert.match(text(<CalibrationTitleBar/>), /^Calibration walk_calibration Server not connected$/);
+    assert.match(text(<CalibrationTitleBar/>), /^Calibration mode walk_calibration Server not connected$/);
     store.dispatch(serverDisconnected());
-    assert.match(text(<CalibrationTitleBar/>), /^Calibration Server not connected Close$/);
+    assert.match(text(<CalibrationTitleBar/>), /^Calibration mode Server not connected Close$/);
     store.dispatch(wsConnectionChanged(true));
-    assert.match(text(<CalibrationTitleBar/>), /^Calibration Close$/);
+    assert.match(text(<CalibrationTitleBar/>), /^Calibration mode Close$/);
 });
 
 test('ready: a camera is not said to miss the board before live tracking has looked for it', async () => {
@@ -100,8 +141,7 @@ test('ready: cameras that are still being connected are listed as starting', () 
             connectionStatus: 'available', selected, realtimeEnabled: true, deviceInfo: {}};
     };
     store.dispatch(detectCameras.fulfilled([camera('b', 2), camera('unused', 0, false), camera('a', 1)], 'detect', undefined));
-    const shown = () => renderToStaticMarkup(<Provider store={store}><ServerContext.Provider value={{...context, connectedCameraIds: []}}>
-        <CalibrationSidebar/></ServerContext.Provider></Provider>).match(/Camera \d|Starting/g);
+    const shown = () => html(<CalibrationSidebar/>, {...context, connectedCameraIds: []}).match(/Camera \d|Starting/g);
     assert.equal(shown(), null);
     store.dispatch(applyRealtimePipeline.pending('apply', defaultRealtimePipelineConfig));
     assert.deepEqual(shown(), ['Camera 1', 'Starting', 'Camera 2', 'Starting']);
@@ -113,34 +153,38 @@ test('ready: cameras that are still being connected are listed as starting', () 
 test('recording without live tracking says that nothing is known, and counts as soon as it joins in', () => {
     calibrationCapture.clear();
     recordingState();
-    assert.match(text(<CalibrationSidebar/>), /Calibrate Cameras .*Camera 0 – – – – Camera 1 .* 0 1 2 0 – – 1 – – 2 – –$/);
+    assert.match(text(<CalibrationSidebar/>), /Calibrate Ground plane Not set Set Ground Plane Cameras .*Camera 0 – – – – Camera 1 .* 0 1 2 0 – – 1 – – 2 – –$/);
     store.dispatch(applyRealtimePipeline.pending('apply', defaultRealtimePipelineConfig));
     assert.equal(markup().match(/aria-label="Starting"/g)?.length, 3);
 });
 
 test('recording: the counts and errors of every camera and every pair', async () => {
     recordingState();
-    calibrationCapture.receive({
+    const capture = {
         board: {squares_x: 7, squares_y: 5, square_length_mm: 58, seen: true},
         cameras: [['a', 135, 2.04], ['b', 84, undefined], ['c', 181, 1.8]].map(([id, shared_views, median_error_px]) => ({
             id, shared_views, median_error_px, p90_error_px: undefined, sees_board: id === 'a', placed: true,
             trace: {cell_px: 4, columns: 1, rows: 1, bits: new Uint8Array(1)}, position_estimates: new Uint8Array()})),
         pairs: [{camera_ids: ['a', 'b'], shared_views: 38}, {camera_ids: ['a', 'c'], shared_views: 135}, {camera_ids: ['b', 'c'], shared_views: 84}],
-        ground_plane: {still_frames: 4, longest_still_frames: 6, needed_frames: 10, applied: false},
-    } as CalibrationCapture);
+        ground_plane: {still_frames: 4, longest_still_frames: 6, needed_frames: 10, applied: false, set_by_user: false},
+    } as CalibrationCapture;
+    calibrationCapture.receive(capture);
     await new Promise(resolve => setTimeout(resolve, 5));
-    assert.match(text(<CalibrationTitleBar/>), /^Calibration walk_calibration$/, 'nothing but the red button ends a recording');
+    assert.match(text(<CalibrationTitleBar/>), /^Calibration mode walk_calibration$/, 'nothing but the red button ends a recording');
     const shown = text(<CalibrationSidebar/>);
-    assert.match(shown, /^Recording 00:07 Stop Recording & Calibrate Ground plane Status Not set Board stationary 4 \/ 10 frames/);
+    assert.match(shown, /^Recording 00:07 Stop Recording & Calibrate Ground plane Not set Set Ground Plane Board stationary 4 \/ 10 frames/);
     assert.match(shown, /Camera 0 135 2\.0 – Camera 1 84 – – Camera 2 181 1\.8 –/);
     assert.match(shown, /Shared views per camera pair of 200 0 1 2 0 38 135 1 38 84 2 135 84 Charuco board Squares 7 × 5 Square length 58 mm$/,
         'every camera on both sides');
     assert.equal(markup().match(/Sees the board/g)?.length, 1);
+    calibrationCapture.receive({...capture, ground_plane: {...capture.ground_plane!, set_by_user: true}});
+    await new Promise(resolve => setTimeout(resolve, 120));
+    assert.match(text(<CalibrationSidebar/>), /Calibrate Ground plane Set Set Ground Plane Cameras/, 'the board no longer has to lie still');
 });
 
 test('the button says the same while the server works on it, and stays usable after it failed', () => {
     recordingState();
-    const button = () => /<button[^>]*is-stop[^>]*>([^<]*)</.exec(markup())!;
+    const button = () => /<button[^>]*is-recording[^>]*>([^<]*)</.exec(markup())!;
     store.dispatch(stopCalibrationRecording.pending('stop', undefined));
     assert.match(button()[0], /aria-busy="true"/);
     assert.equal(button()[1], 'Stop Recording &amp; Calibrate');
@@ -172,7 +216,7 @@ test('calibrating: how long already, that it goes on without the view, and how t
         'also before the server has told about the job');
     job('running');
     assert.match(text(<CalibrationSidebar/>), /^Calibrating 01:2[34] Close Cancel Calibration/);
-    assert.match(text(<CalibrationTitleBar/>), /^Calibration walk_calibration Close$/, 'the corner that closes the view never ends the calibration');
+    assert.match(text(<CalibrationTitleBar/>), /^Calibration mode walk_calibration Close$/, 'the corner that closes the view never ends the calibration');
 });
 
 test('calibrating: the frames of each camera, then the error on its way down', () => {
@@ -197,8 +241,8 @@ test('calibrated: the numbers of this recording, never those of the calibration 
     assert.match(text(<CalibrationSidebar/>), /^Record Again Done$/);
     store.dispatch(calibrationLoadedFromBundle(calibration(`${PATH}\\walk_calibration.toml`, [.31, .36, .3])));
     const shown = text(<CalibrationSidebar/>);
-    assert.match(shown, /^Record Again Done Ground plane Status Not set Cameras/);
+    assert.match(shown, /^Record Again Done Ground plane Not set Set Ground Plane Reference frame offset None Edit… Cameras/);
     assert.match(shown, /Camera 0 100 0\.3 0\.9 Camera 1 101 0\.4 1\.1 Camera 2 102 0\.3 0\.9/);
     assert.match(shown, /0 45 142 1 45 152 2 142 152/);
-    assert.match(text(<CalibrationTitleBar/>), /^Calibration walk_calibration$/);
+    assert.match(text(<CalibrationTitleBar/>), /^Calibration mode walk_calibration$/);
 });

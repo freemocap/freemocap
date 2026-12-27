@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import type {CalibrationCamera} from './calibration-cameras';
 import {formatPx, sharedViewsOf, type CameraRow, type PairViews} from './calibration-numbers';
 
@@ -14,15 +15,16 @@ function BoardMark({seen, isStarting}: {seen: boolean | null; isStarting: boolea
         aria-label={seen ? 'Sees the board' : 'Does not see the board'}/>;
 }
 
-export function CameraTable({title, rows, isStarting = false}: {
-    title: string; rows: readonly CameraRow[]; isStarting?: boolean;
+export function CameraTable({title, aside, children, rows, isStarting = false}: {
+    title: string; aside?: ReactNode; children?: ReactNode; rows: readonly CameraRow[]; isStarting?: boolean;
 }) {
     const showsBoard = rows.some(row => row.seesBoard !== undefined);
     const showsViews = rows.some(row => row.sharedViews !== undefined);
     const showsError = rows.some(row => row.medianPx !== undefined);
     return <section>
-        <h3>{title}</h3>
-        <table className="calibration-cameras">
+        <h3>{title}{aside}</h3>
+        {children}
+        {rows.length > 0 && <table className="calibration-cameras">
             <colgroup><col/><col/><col/><col/><col/></colgroup>
             <thead>
                 {showsError && <tr><th/><th/><th/><th colSpan={2} scope="colgroup"><span>Reprojection error, px</span></th></tr>}
@@ -38,7 +40,7 @@ export function CameraTable({title, rows, isStarting = false}: {
                 <td>{showsError && formatPx(medianPx)}</td>
                 <td>{showsError && formatPx(p90Px)}</td>
             </tr>)}</tbody>
-        </table>
+        </table>}
     </section>;
 }
 

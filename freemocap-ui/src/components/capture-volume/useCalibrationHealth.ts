@@ -65,7 +65,7 @@ export function useCaptureVolume(): CaptureVolume {
     }, [calibration, isKnown, cameras, connected, isLive, layout, now]);
 }
 
-export function useCalibrateCaptureVolume(): () => void {
+export function useEnterCalibrationMode(): () => void {
     const dispatch = useAppDispatch();
     return useCallback(() => {
         dispatch(calibrationAutoLoadDismissed(null));

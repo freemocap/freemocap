@@ -1,5 +1,6 @@
 import {matchesByIndex} from '@/components/camera-views/camera-colors';
 import type {CalibratedCamera, CalibrationCheck, CameraNudge} from '@/services/server/transport/message-contract';
+import {splitParentAndName} from '@/store/slices/active-recording/active-recording-slice';
 import type {LoadedCalibration} from '@/store/slices/calibration/calibration-types';
 
 export enum CalibrationHealth {
@@ -28,6 +29,16 @@ export function uncoveredCameras<Camera extends ConnectedCamera>(
     const covered = new Set(cameras.map(({id}) => id));
     for (const {id, match_kind} of live) if (match_kind !== 'unmatched') covered.add(id);
     return connected.filter(({id}) => !covered.has(id));
+}
+
+/** The folder of the recording it was made from. A file that does not say lies in that folder itself, unless it was moved. */
+export function recordingPathOf({path, metadata}: LoadedCalibration): string | null {
+    if (metadata.recording_info) {
+        const {recording_directory: directory, recording_name} = metadata.recording_info;
+        return `${directory}${directory.includes('\\') ? '\\' : '/'}${recording_name}`;
+    }
+    const file = splitParentAndName(path), folder = file && splitParentAndName(file.baseDirectory);
+    return folder && file.recordingName.startsWith(folder.recordingName) ? file.baseDirectory : null;
 }
 
 export function calibratedAt({metadata, mtimeMs}: LoadedCalibration): number {

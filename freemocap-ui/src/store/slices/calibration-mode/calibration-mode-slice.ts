@@ -2,7 +2,7 @@ import {createSelector, createSlice, type PayloadAction} from '@reduxjs/toolkit'
 import type {RootState} from '@/store/root-state-types';
 import {serverDisconnected, serverStateReceived} from '@/store/slices/connection/connection-slice';
 import {isCalibrationCapture} from '@/store/slices/connection/connection-types';
-import {stopCalibrationRecording} from '@/store/slices/calibration/calibration-thunks';
+import {calibrateRecording, stopCalibrationRecording} from '@/store/slices/calibration/calibration-thunks';
 import type {LoadedCalibration} from '@/store/slices/calibration/calibration-types';
 import {selectActivePipelines, taskSnapshotReceived, type PipelineProgress} from '@/store/slices/pipelines/pipelines-slice';
 
@@ -66,6 +66,13 @@ export const calibrationModeSlice = createSlice({
             })
             .addCase(stopCalibrationRecording.fulfilled, (state, action) => {
                 state.recordingPath = action.payload.recording_path ?? state.recordingPath;
+            })
+            // Videos can be calibrated from this view too.
+            .addCase(calibrateRecording.pending, (state, action) => {
+                if (state.open) state.recordingPath = action.meta.arg.recordingPath;
+            })
+            .addCase(calibrateRecording.rejected, (state) => {
+                if (state.open) state.recordingPath = null;
             })
             // What the server says from here on decides whether it still records, calibrates or neither.
             .addCase(stopCalibrationRecording.rejected, (state) => {

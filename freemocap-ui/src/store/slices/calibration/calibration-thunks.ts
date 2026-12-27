@@ -5,7 +5,7 @@ import {RootState} from "@/store";
 import {selectCalibrationRecordingPath} from "./calibration-slice";
 import {getDetailedErrorMessage, describeError} from "@/store/slices/thunk-helpers";
 import {serverUrls} from "@/services";
-import {LoadedCalibrationSchema} from "./calibration-types";
+import {GroundPlaneSetSchema, LoadedCalibrationSchema, type GroundPlaneSet} from "./calibration-types";
 import type {LoadedCalibration} from "./calibration-slice";
 import {fetchTaskSnapshot} from "@/store/slices/pipelines/pipelines-thunks";
 import {getTimestampString} from "@/store/slices/recording/getTimestampString";
@@ -223,6 +223,21 @@ export const stopCalibrationRecording = createAsyncThunk<
             return rejectWithValue(errorMessage);
         }
     }
+);
+
+/** The board lies on the ground, where the cameras see it now. */
+export const setGroundPlane = createAsyncThunk<GroundPlaneSet, void, {state: RootState; rejectValue: string}>(
+    'calibration/setGroundPlane',
+    async (_, {rejectWithValue}) => {
+        try {
+            const response = await serverClient().responses.set_ground_plane_freemocap_calibration_ground_plane_post();
+            if (response.status === 409) return rejectWithValue(describeError(await response.json()));
+            if (!response.ok) return rejectWithValue(await getDetailedErrorMessage(response));
+            return GroundPlaneSetSchema.parse(await response.json());
+        } catch (error) {
+            return rejectWithValue(describeError(error));
+        }
+    },
 );
 
 export const calibrateRecording = createAsyncThunk<

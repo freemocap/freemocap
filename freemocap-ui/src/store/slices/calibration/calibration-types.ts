@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {CalibrationCameraDataSchema, CalibrationSolverMethodSchema, CalibrationCreationAlignmentMethodSchema, type CalibrationSolverMethod} from '@freemocap/client/recording';
+import {CalibrationCameraDataSchema, CalibrationSolverMethodSchema, CalibrationCreationAlignmentMethodSchema, LoadedCalibrationSchema, type CalibrationSolverMethod} from '@freemocap/client/recording';
 export * from '@freemocap/client/recording';
 
 export enum CalibrationBoardMode { AUTO = "auto", EXPLICIT = "explicit" }
@@ -23,6 +23,16 @@ export interface CalibrationConfig {
     solverMethod: CalibrationSolverMethod;
     alignmentMethod: z.infer<typeof CalibrationCreationAlignmentMethodSchema> | null;
 }
+
+/** The answer to a click on Set Ground Plane. */
+export const GroundPlaneSetSchema = z.object({
+    camera_ids: z.array(z.string()),
+    /** The calibration in use, which stands on the board now. */
+    calibration: LoadedCalibrationSchema.nullable(),
+    /** Why the calibration in use was left as it is. */
+    kept_calibration: z.string().nullable(),
+});
+export type GroundPlaneSet = z.infer<typeof GroundPlaneSetSchema>;
 
 export const SceneCalibrationSchema = z.object({
     /** `index` is the one the camera goes by now, `color` as #rrggbb the one around its image. */

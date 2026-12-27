@@ -11,6 +11,7 @@ import {
     loadRecordingCalibrationDefault,
     loadCalibrationToml,
     loadMostRecentCalibration, loadRealtimeCalibrationDefault, restoreCalibrationSelection,
+    setGroundPlane,
     startCalibrationRecording,
     stopCalibrationRecording,
 } from '@/store/slices/calibration/calibration-thunks';
@@ -44,6 +45,13 @@ export interface CalibrationState {
     recordingProgress: number;
     isLoading: boolean;
     isSaving: boolean;
+    isSettingGroundPlane: boolean;
+    /** Why the last click did not set the ground plane. It is said beside the button and not with the other errors. */
+    groundPlaneError: string | null;
+    /** The server keeps a ground plane for the next calibration. */
+    isGroundPlaneSet: boolean;
+    /** Why the calibration in use was left as it is when the ground plane was set. */
+    keptCalibration: string | null;
     error: string | null;
     directoryInfo: CalibrationDirectoryInfo | null;
     loadedCalibration: LoadedCalibration | null;
@@ -82,6 +90,10 @@ const initialState: CalibrationState = {
     recordingProgress: 0,
     isLoading: false,
     isSaving: false,
+    isSettingGroundPlane: false,
+    groundPlaneError: null,
+    isGroundPlaneSet: false,
+    keptCalibration: null,
     error: null,
     directoryInfo: null,
     loadedCalibration: null,
@@ -111,6 +123,7 @@ export const calibrationSlice = createSlice({
         },
         calibrationErrorCleared: (state) => {
             state.error = null;
+            state.groundPlaneError = null;
         },
         calibrationDirectoryInfoUpdated: (state, action: PayloadAction<CalibrationDirectoryInfo>) => {
             state.directoryInfo = action.payload;
@@ -137,6 +150,10 @@ export const calibrationSlice = createSlice({
             // Without an answer nothing is known about the calibration the server uses, so ask the next one.
             state.mostRecentLoadAttempted = state.loadedCalibration !== null;
             state.isSaving = false;
+            state.isSettingGroundPlane = false;
+            state.groundPlaneError = null;
+            state.isGroundPlaneSet = false;
+            state.keptCalibration = null;
             state.isLoading = false;
             state.isRecording = false;
             state.recordingProgress = 0;
@@ -145,6 +162,8 @@ export const calibrationSlice = createSlice({
         // The server says what is being recorded, also when another window started or stopped it.
         builder.addCase(serverStateReceived, (state, action) => {
             state.isRecording = isCalibrationCapture(action.payload.state.capture);
+            state.isGroundPlaneSet = (action.payload.state.realtime_pipelines ?? []).some(pipeline => pipeline.alive && pipeline.ground_plane_set);
+            if (!state.isGroundPlaneSet) state.keptCalibration = null;
         });
         builder
             .addCase(saveCalibrationTransform.pending, (state) => {
@@ -160,6 +179,22 @@ export const calibrationSlice = createSlice({
             .addCase(saveCalibrationTransform.rejected, (state, action) => {
                 state.isSaving = false;
                 state.error = action.payload ?? action.error.message ?? 'Could not save calibration.';
+            });
+        builder
+            .addCase(setGroundPlane.pending, (state) => {
+                state.isSettingGroundPlane = true;
+                state.groundPlaneError = null;
+                state.keptCalibration = null;
+            })
+            .addCase(setGroundPlane.fulfilled, (state, action) => {
+                state.isSettingGroundPlane = false;
+                state.isGroundPlaneSet = true;
+                state.keptCalibration = action.payload.kept_calibration;
+                if (action.payload.calibration) state.loadedCalibration = action.payload.calibration;
+            })
+            .addCase(setGroundPlane.rejected, (state, action) => {
+                state.isSettingGroundPlane = false;
+                state.groundPlaneError = action.payload ?? action.error.message ?? 'Could not set the ground plane.';
             });
         builder
             .addCase(startCalibrationRecording.pending, (state) => {

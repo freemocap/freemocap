@@ -176,67 +176,57 @@ button.capture-volume-status[aria-expanded="true"]::after {
   }
 }
 
+/* ---------- the recording a calibration was made from ---------- */
+
+.calibration-source {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 25px;
+  margin-right: -5px;
+}
+
+.calibration-source > :first-child {
+  margin-right: 10px;
+  color: var(--color-text-muted);
+}
+
+.calibration-source > :nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  margin-right: 4px;
+  overflow: hidden;
+  font-weight: 600;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---------- actions ---------- */
 
-.capture-volume-calibrate {
-  min-height: 32px;
+.capture-volume-enter {
+  min-height: 28px;
   padding: 4px 12px;
-  border: 1px solid var(--color-info-medium);
+  border: 1px solid var(--color-border-control);
   border-radius: 4px;
-  background: var(--color-info-idle);
+  background: none;
   color: var(--color-text-primary);
-  font: 600 13px/18px var(--font-sans);
+  font: 600 12px/18px var(--font-sans);
   cursor: pointer;
 }
 
-.capture-volume-calibrate:hover {
-  background: var(--color-info-muted);
+.capture-volume-enter:hover {
+  background: var(--color-surface-hover);
 }
 
-.capture-volume-calibrate.is-next {
+.capture-volume-enter.is-next {
   border-color: transparent;
   background: var(--color-primary-fill);
   color: var(--color-on-primary);
 }
 
-.capture-volume-calibrate.is-next:hover {
+.capture-volume-enter.is-next:hover {
   background: var(--color-primary-fill-hover);
-}
-
-.capture-volume-more {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 12px;
-}
-
-.capture-volume-more > .w-full {
-  width: auto;
-}
-
-.capture-volume-more :is(.button.sm, .capture-volume-board) {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 24px;
-  margin: 0 -6px;
-  padding: 2px 6px;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--color-text-muted);
-  font: 500 12px/18px var(--font-sans);
-  cursor: pointer;
-}
-
-.capture-volume-more :is(.button.sm, .capture-volume-board):hover {
-  background: var(--color-surface-hover);
-  color: var(--color-text-primary);
-}
-
-.capture-volume-more .dropdown-container.calibration-source-menu {
-  right: auto;
-  left: 0;
 }
 
 .capture-volume-suspect {
@@ -262,7 +252,7 @@ button.capture-volume-status[aria-expanded="true"]::after {
   text-align: left;
 }
 
-.capture-volume :is(.capture-volume-status, .capture-volume-calibrate, .capture-volume-suspect, .capture-volume-board):focus-visible,
+.capture-volume :is(.capture-volume-status, .capture-volume-enter, .capture-volume-suspect):focus-visible,
 .capture-volume-notice button:focus-visible {
   outline: 2px solid var(--color-text-primary);
   outline-offset: 2px;

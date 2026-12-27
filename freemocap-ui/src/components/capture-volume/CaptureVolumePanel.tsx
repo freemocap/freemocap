@@ -1,6 +1,8 @@
 import {useState, type ReactNode} from 'react';
+import {CalibrationHelp} from '@/components/calibration-mode/CalibrationHelp';
+import {useCalibrationTomlLoader} from '@/components/viewport3d/hooks/useCalibrationTomlLoader';
 import {ageText, calibratedAt, CalibrationHealth, NextStep} from './calibration-health';
-import {BumpedOrMoved, CalibrateButton, CameraMark, isPoor} from './capture-volume-parts';
+import {BumpedOrMoved, CalibrationSource, CameraMark, EnterCalibrationMode, isPoor} from './capture-volume-parts';
 import {useCaptureVolume} from './useCalibrationHealth';
 
 const STATES: Record<CalibrationHealth, string> = {
@@ -23,6 +25,7 @@ export function CalibrationDetails() {
     if (!calibration) return null;
     const isHigh = health === CalibrationHealth.HighError;
     return <div>
+        <CalibrationSource calibration={calibration}/>
         <Row label="Age" title={`${new Date(calibratedAt(calibration)).toLocaleString()}\n${calibration.path}`}>{ageText(ageMs)}</Row>
         <Row label="Cameras">{calibratedCameras.map((index, i) => <CameraMark key={i} index={index}/>)}</Row>
         {health === CalibrationHealth.Unmatched && <Row label="Not calibrated" isPoor>
@@ -40,25 +43,23 @@ export function CalibrationDetails() {
     </div>;
 }
 
-/** The capture volume section of the sidebar while streaming: whether there is a calibration, which opens its details, and
- *  the button that makes one. What else can be done with calibrations comes in from the calibration module. */
-export function CaptureVolumePanel({problem, help, menu, board, advanced}: {
-    problem: ReactNode; help: ReactNode; menu: ReactNode; board: ReactNode; advanced: ReactNode;
-}) {
+/** The capture volume section of the sidebar while streaming: how the calibration is, in a word. A click on it opens what
+ *  there is to know, and the way into calibration mode. That stands there by itself as long as there is no calibration that
+ *  fits. */
+export function CaptureVolumePanel() {
+    useCalibrationTomlLoader(true);
     const {health, step, calibration} = useCaptureVolume();
     const [isOpen, setIsOpen] = useState(false);
     const status = `capture-volume-status ${tone(health)}`;
+    const isNeeded = isPoor(health) || health === CalibrationHealth.None;
     return <section className="capture-volume" data-onboarding="calibration:what-is-calibration">
-        {problem}
         <header>
             <h3>Capture volume</h3>
-            {help}
+            <CalibrationHelp/>
             {calibration ? <button type="button" className={status} aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>{STATES[health]}</button>
                 : STATES[health] && <strong className={status}>{STATES[health]}</strong>}
         </header>
         {isOpen && <CalibrationDetails/>}
-        <CalibrateButton isNext={step === NextStep.Calibrate}/>
-        <div className="capture-volume-more">{menu}{board}</div>
-        {advanced}
+        {(isOpen || isNeeded) && <EnterCalibrationMode isNext={step === NextStep.Calibrate}/>}
     </section>;
 }

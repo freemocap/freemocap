@@ -1,7 +1,5 @@
-import { useNavigate } from "react-router-dom";
+import { useRecording } from "@/components/capture-volume/useRecording";
 import { useAppDispatch } from "@/store/hooks";
-import { activeRecordingSet, splitParentAndName } from "@/store/slices/active-recording/active-recording-slice";
-import { useElectronIPC } from "@/services";
 import {
   CALIBRATION_STAGES,
   PipelineType,
@@ -103,8 +101,6 @@ export default function PipelineGroupCard({
   onDismiss?: () => void;
 }) {
   const dispatch = useAppDispatch();
-  const navigate = useNavigate();
-  const { api } = useElectronIPC();
 
 
   const borderColor = group.isFailed
@@ -122,29 +118,7 @@ export default function PipelineGroupCard({
   const videoNodes = group.aggregator?.operations?.length
     ? group.videoNodes.filter(({ phase }) => phase !== PipelinePhase.SETTING_UP) : group.videoNodes;
 
-  const handleOpenFolder = async () => {
-    if (!fullPath) return;
-    try {
-      await api?.fileSystem.openFolder.mutate({ path: fullPath });
-    } catch (err) {
-      console.error("Failed to open recording folder:", err);
-    }
-  };
-
-  const handleLoadPlayback = () => {
-    if (!group.recordingName) return;
-    if (!fullPath) throw new Error('Completed pipeline has no recording directory');
-    const location = splitParentAndName(fullPath);
-    if (!location) throw new Error('Completed pipeline has no recording directory');
-    dispatch(
-      activeRecordingSet({
-        recordingName: location.recordingName,
-        baseDirectory: location.baseDirectory,
-        origin: "browsed",
-      }),
-    );
-    navigate("/playback");
-  };
+  const { openFolder, loadInPlayback } = useRecording(fullPath ?? null);
 
   const borderClass = group.isFailed
     ? "pipeline-group-card__border-failed"
@@ -187,7 +161,7 @@ export default function PipelineGroupCard({
               title="Open folder"
               icon="subfolder-icon"
               className="icon-size-25 p-01"
-              onClick={handleOpenFolder}
+              onClick={openFolder}
               disabled={!fullPath}
               tooltip={true}
               tooltipText="Open folder"
@@ -196,7 +170,7 @@ export default function PipelineGroupCard({
               title="Load in playback"
               icon="play-icon"
               className="icon-size-25 p-01"
-              onClick={handleLoadPlayback}
+              onClick={loadInPlayback}
               tooltip={true}
               tooltipText="Load in playback"
             />

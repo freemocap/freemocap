@@ -3,7 +3,7 @@ import {defaultRealtimePipelineConfig, PipelineState, RealtimePipelineConfig} fr
 import {applyRealtimePipeline, closePipeline, fetchTemporalConfig, applyTemporalConfig} from "@/store/slices/realtime/realtime-thunks";
 import {serverStateReceived, serverDisconnected} from "@/store/slices/connection/connection-slice";
 import {matchesSavedManualOffset, saveCalibrationTransform} from '@/store/slices/calibration/calibration-save';
-import {loadCalibrationForRecording} from '@/store/slices/calibration/calibration-thunks';
+import {loadCalibrationForRecording, setGroundPlane} from '@/store/slices/calibration/calibration-thunks';
 import {realtimePipelineSettings, acceptedRealtimeSettings} from './realtime-settings';
 import {isStartupStopped} from '@/services/server/startup-stopped';
 
@@ -79,6 +79,10 @@ export const realtimeSlice = createSlice({
             })
             .addCase(saveCalibrationTransform.rejected, (state) => {
                 state.isLoading = false;
+            })
+            // The calibration stands on another ground plane now than the offset was made for.
+            .addCase(setGroundPlane.fulfilled, (state, action) => {
+                if (action.payload.calibration) state.pipelineConfig.aggregator_config.reference_transform = null;
             })
             // The manual offset moves the calibration it was made for, and this is a new one.
             .addCase(loadCalibrationForRecording.fulfilled, (state) => {

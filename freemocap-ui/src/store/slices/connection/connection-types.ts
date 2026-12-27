@@ -17,6 +17,8 @@ export interface RealtimePipelineSnapshot {
     alive: boolean;
     /** Only the calibration board is tracked, whatever the settings say. */
     board_only?: boolean;
+    /** The user has set the ground plane for the next calibration. */
+    ground_plane_set?: boolean;
 }
 
 /** A recording that ends in more than a set of videos. */

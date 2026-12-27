@@ -12,7 +12,7 @@ export function CalibrationTitleBar() {
     const recordingPath = useAppSelector(state => state.connection.capture?.recordingPath) ?? calibratedPath;
     const isConnected = useAppSelector(state => state.connection.isConnected);
     return <header className="calibration-title-bar">
-        <h1>Calibration</h1>
+        <h1>Calibration mode</h1>
         {phase !== CalibrationPhase.Ready && <span title={recordingPath ?? undefined}>{recordingPath?.split(/[\\/]/).at(-1)}</span>}
         {!isConnected && <strong role="alert"><i className="icon icon-size-20 warning-icon"/>Server not connected</strong>}
         {(phase === CalibrationPhase.Ready || phase === CalibrationPhase.Calibrating)

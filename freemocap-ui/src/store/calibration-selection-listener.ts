@@ -2,7 +2,7 @@ import {createListenerMiddleware} from '@reduxjs/toolkit';
 import {snapshotEqual} from '@/services/server/transport/snapshot-equality';
 import type {RootState} from './root-state-types';
 import {applyRealtimePipeline} from './slices/realtime/realtime-thunks';
-import {restoreCalibrationSelection, loadRealtimeCalibrationDefault} from './slices/calibration/calibration-thunks';
+import {restoreCalibrationSelection, loadRealtimeCalibrationDefault, setGroundPlane} from './slices/calibration/calibration-thunks';
 import {saveCalibrationTransform} from './slices/calibration/calibration-save';
 import {selectActiveRecordingFullPath} from './slices/active-recording/active-recording-slice';
 import {calibrationConfigUpdated, recordingCalibrationDefaultReset} from './slices/calibration/calibration-slice';
@@ -35,6 +35,7 @@ startListening({
         && !loadRealtimeCalibrationDefault.rejected.match(action)
         && !restoreCalibrationSelection.rejected.match(action)
         && !saveCalibrationTransform.fulfilled.match(action)
+        && !setGroundPlane.fulfilled.match(action)
         && current.calibration.loadedCalibration !== previous.calibration.loadedCalibration,
     effect: (_, api) => {
         const state = api.getState();

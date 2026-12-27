@@ -12,7 +12,7 @@ function tests(directory){return readdirSync(directory,{withFileTypes:true}).fla
 const inputs=tests('src');
 const outputs=inputs.map(file=>`${output}/${file.split('/').at(-1).replace(/\.tsx?$/,'.cjs')}`);
 await Promise.all(inputs.map((file,index)=>build({entryPoints:[file],outfile:outputs[index],bundle:true,
- platform:'node',format:'cjs',external:['cbor-extract'],loader:{'.yaml':'text'}})));
+ platform:'node',format:'cjs',external:['cbor-extract'],loader:{'.yaml':'text','.webp':'dataurl'}})));
 const commands=[['--test',...outputs],
  ['tools/test-camera-settings.mjs',`${output}/camera-server-settings.test.cjs`],
  ['tools/test-camera-settings.mjs',`${output}/camera-control-requests.test.cjs`,'src/store/slices/cameras/camera-control-requests.test.ts'],

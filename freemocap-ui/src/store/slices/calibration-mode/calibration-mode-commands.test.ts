@@ -7,7 +7,7 @@ import {createDefaultCameraConfig} from '@/store/slices/cameras/cameras-types';
 import {serverDisconnected, serverStateReceived} from '@/store/slices/connection/connection-slice';
 import type {CaptureSnapshot} from '@/store/slices/connection/connection-types';
 import {
-    loadCalibrationForRecording, restoreCalibrationSelection, stopCalibrationRecording,
+    calibrateRecording, loadCalibrationForRecording, restoreCalibrationSelection, setGroundPlane, stopCalibrationRecording,
 } from '@/store/slices/calibration/calibration-thunks';
 import {taskSnapshotReceived} from '@/store/slices/pipelines/pipelines-slice';
 import {applyRealtimePipeline, pipelineConfigUpdated} from '@/store/slices/realtime';
@@ -260,6 +260,54 @@ test('a new calibration starts without the manual offset that was meant for the 
     await settled();
     assert.equal(applies().at(-1)!.realtimeConfig.aggregator_config.calibration_toml_path, '/r/walk/walk.toml');
     assert.equal(applies().at(-1)!.realtimeConfig.aggregator_config.reference_transform, null);
+});
+
+test('setting the ground plane asks the server once, which moves the calibration itself', async () => {
+    const offset = {matrix: [1, 0, 0, 500, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]};
+    store.dispatch(calibrationLoadedFromBundle(calibration([7, 5])));
+    store.dispatch(pipelineConfigUpdated({...defaultRealtimePipelineConfig,
+        aggregator_config: {...defaultRealtimePipelineConfig.aggregator_config, reference_transform: offset}}));
+    serverSays([live]);
+    store.dispatch(openCalibrationMode());
+    await settled();
+    sent = [];
+    const answer = globalThis.fetch, standing = {...calibration([7, 5]), mtimeMs: 2};
+    standing.metadata = {...standing.metadata, aligned: true};
+    let reply = () => new Response(JSON.stringify({camera_ids: ['0', '1'], calibration: null, kept_calibration: 'It does not fit.'}));
+    globalThis.fetch = async (input, init) => {
+        const response = await answer(input, init);
+        return new URL(String(input)).pathname === '/freemocap/calibration/ground-plane' ? reply() : response;
+    };
+    await store.dispatch(setGroundPlane());
+    assert.equal(store.getState().calibration.keptCalibration, 'It does not fit.');
+    assert.deepEqual(store.getState().realtime.pipelineConfig.aggregator_config.reference_transform, offset, 'the calibration in use is the same');
+    reply = () => new Response(JSON.stringify({camera_ids: ['0', '1'], calibration: standing, kept_calibration: null}));
+    await store.dispatch(setGroundPlane());
+    await settled();
+    assert.deepEqual(sent.map(({method, path}) => `${method} ${path}`), Array(2).fill('POST /freemocap/calibration/ground-plane'));
+    assert.deepEqual(store.getState().calibration.loadedCalibration, standing);
+    assert.equal(store.getState().realtime.pipelineConfig.aggregator_config.reference_transform, null);
+    reply = () => new Response(JSON.stringify({detail: 'Fewer than two cameras see the board.'}), {status: 409});
+    await store.dispatch(setGroundPlane());
+    assert.equal(store.getState().calibration.groundPlaneError, 'Fewer than two cameras see the board.');
+    assert.equal(store.getState().calibration.error, null, 'it is said once');
+    assert.deepEqual(store.getState().calibration.loadedCalibration, standing);
+    reply = () => new Response('<html>Bad gateway</html>', {status: 502});
+    await store.dispatch(setGroundPlane());
+    assert.match(store.getState().calibration.groundPlaneError ?? '', /^HTTP 502/);
+    store.dispatch(openCalibrationMode());
+    assert.equal(store.getState().calibration.groundPlaneError, null);
+});
+
+test('videos calibrated from the view are followed like a recording', async () => {
+    store.dispatch(openCalibrationMode());
+    store.dispatch(calibrateRecording.pending('calibrate', {recordingPath: '/r/imported'}));
+    assert.equal(selectCalibrationPhase(store.getState()), CalibrationPhase.Calibrating);
+    jobs(job('imported', 'complete'));
+    assert.equal(selectCalibrationPhase(store.getState()), CalibrationPhase.Calibrated);
+    store.dispatch(calibrateRecording.rejected(new Error('no videos'), 'calibrate', {recordingPath: '/r/imported'}));
+    assert.equal(selectCalibrationPhase(store.getState()), CalibrationPhase.Ready);
+    jobs();
 });
 
 test('outside the view, live tracking uses the board of the calibration, and recognizes one when there is none', async () => {

@@ -1,13 +1,16 @@
 # Calibration view
 
-2026-12-26. Built on `jon/calibration-ui-redesign`, which starts at 4c0a8bbb. "Calibrate Capture Volume" opens it. It
-takes the whole window until the calibration is done. [How the calibration shows from the outside](#from-the-outside)
-is described below.
+2026-12-26. Built on `jon/calibration-ui-redesign`, which starts at 4c0a8bbb. "Enter Calibration Mode" opens it. It
+takes the whole window, with a blue frame around it, until the calibration is done. [How the calibration shows from the
+outside](#from-the-outside) is described below.
 
 ## Owner decisions
 
-- Guided capture in the live view. The videos and the 3D view stay; a title bar and the sidebar say that this is
-  calibration and nothing else.
+- Guided capture in the live view. The videos and the 3D view stay; a blue frame around the window, with the title
+  "Calibration mode", and the sidebar say that this is calibration and nothing else.
+- Everything that has to do with calibrating is in here: the board, the ground plane, the reference frame, loading a
+  calibration. Outside there is only how the calibration is, where it comes from and the way in.
+- A record button is plain with a red dot. Only what is recording is filled red, with a square that stops it.
 - Every camera has one color, around its image, in the tables and in 3D, in the normal view too: MATLAB's `lines`
   ([orderedcolors](https://www.mathworks.com/help/matlab/ref/orderedcolors.html), R2025a values; the older purple and dark
   red have too little contrast on black). It goes by the camera's index, so it stays when other cameras come and go
@@ -28,7 +31,7 @@ is described below.
 
 | | Sidebar | Videos | 3D |
 |---|---|---|---|
-| Ready | Record Calibration; which camera sees the board, reprojection error of the loaded calibration on it; board settings | corners found now; the frame of a camera that does not see the board is dimmed | cameras of the loaded calibration, board |
+| Ready | Record Calibration; the loaded calibration with its recording, Load; which camera sees the board, reprojection error of the loaded calibration on it; ground plane; board settings | corners found now; the frame of a camera that does not see the board is dimmed | cameras of the loaded calibration, board |
 | Recording | time, Stop Recording & Calibrate; ground plane; shared views and error per camera; shared views per pair | also a dim trace of every corner so far, shared views | estimated cameras with one point per estimate, board |
 | Calibrating | time, Close, Cancel Calibration; the steps of the job: frames per camera, then the reprojection error as it falls; ground plane; shared views per pair | live | the last estimate |
 | Calibrated | Record Again, Done; ground plane; shared views and error per camera; shared views per pair | live | the finished cameras |
@@ -85,11 +88,36 @@ Each row is its own process, so each has its own 33.3 ms per frame. None was add
   only from a board that comes out about as large as it is.
 - If the estimate throws, the message says so in `problem`. Counting, recording and the finished calibration go on.
 
+## The ground plane
+
+**Set Ground Plane** takes the board where the cameras see it at that moment. It works before a recording, during it and
+after it: `POST /freemocap/calibration/ground-plane`.
+
+- `BoardNow` in the aggregator keeps the last second. The click takes the mean since the board has been lying still, and of
+  a board in a hand the last frame alone. It needs two cameras that see the board. When it fails, the reason stands under
+  the button.
+- It is kept as pixels (`BoardOnGround`), since there may be no calibration yet. The calibration in use is put on it at once,
+  in its file and in the copies the next start reads. So are the live estimate and the finished calibration of the next
+  recording. `output_data/ground_plane_board.json` keeps it with that recording, so calibrating it again gives the same ground.
+- Cameras that disagree on the corners by more than 5 px were moved in between. The calibration in use then stays where it is
+  and the sidebar says why; a finished calibration goes back to the automatic way.
+- It is forgotten when the view is closed or an image is turned. By the next time the cameras may have been moved.
+
+**Automatic while recording** is the way without a click: where the board lay still the longest, for 10 frames or more. A
+click counts more. **Reference frame offset** turns and moves the calibration in use against its ground plane, and belongs to
+the settings of live tracking until it is saved to the calibration.
+
+The solver does not get to see the clicked board. In simulated recordings of four cameras 2.5 m from the ground that costs
+a little: their heights were off by 8 to 23 mm (0.1 to 0.3°), against 2 to 11 mm when the board lay still in the recording
+itself. But when a camera had been moved after the click, a single such frame in the solver bent the whole calibration by 0.2
+to 1.9 m, and the reprojection error stayed below 0.5 px.
+
 ## From the outside
 
-The section "Capture volume" of the sidebar has one word for the calibration. The notice over the 3D view tells why
-Real-time processing cannot reconstruct, and comes only while that runs (`components/capture-volume/`). The 3D view itself
-is never replaced. The first line that applies counts:
+The section "Capture volume" of the sidebar has one word for the calibration. A click on it opens the rest, with **Enter
+Calibration Mode** at the end. That button stands there by itself only while there is no calibration that fits. The notice
+over the 3D view tells why Real-time processing cannot reconstruct, and comes only while that runs
+(`components/capture-volume/`). The 3D view itself is never replaced. The first line that applies counts:
 
 | What is known | Section | Notice |
 |---|---|---|
@@ -98,9 +126,10 @@ is never replaced. The first line that applies counts:
 | live tracking measures a high error | High reprojection error | Reprojection error is high: 5.7 px, Camera 1 bumped or moved? |
 | otherwise, however old it is | Calibrated | none |
 
-- A click on that word opens the details: age, cameras, reprojection error and, while live tracking measures it, the live
-  reprojection error. The first error is of the board corners the calibration was made from, the live one of what is
-  tracked now. The points of a person are never as exact: 3 px beside 0.3 is normal.
+- The details: the recording it was made from, with its folder and its videos in Playback one click away, age, cameras,
+  reprojection error and, while live tracking measures it, the live reprojection error. The first error is of the board
+  corners the calibration was made from, the live one of what is tracked now. The points of a person are never as exact:
+  3 px beside 0.3 is normal.
 - Age is the time since the recording it was made from, however late that was calibrated. The time of the file changes when
   its ground plane is saved. A recording that does not say when it was made, such as imported videos, counts from now.
 - The live error stays while the cameras are paused.
@@ -113,8 +142,8 @@ is never replaced. The first line that applies counts:
   to check on or off, and a large **Connect** below (`camera-views/CameraPicker.tsx`). It is the same choice as in the camera
   list. **Start Real-time processing** is checked at first and starts it as soon as the cameras are connected. The
   calibration view has the picker without that box, since it tracks the board anyway.
-- One button of the sidebar is filled at a time: Connect Cameras, Calibrate Capture Volume, Start Recording. None is ever blocked. A
-  single camera needs no calibration, so nothing asks for one.
+- What comes next stands out: Connect Cameras and Enter Calibration Mode are filled then, Start Mocap Recording gets lighter.
+  None is ever blocked. A single camera needs no calibration, so nothing asks for one.
 
 ### The live check
 
@@ -181,13 +210,14 @@ cameras 29.4 to 29.8 of 30 fps reach the client, with and without it.
   and while a calibration is recorded. It and `frame.cameras` stay in the images that come without a result, while the
   cameras are paused or processing takes more than half a second.
 - `frame.calibration_capture`: board, cameras (sees the board, shared views, errors, trace as one bit per cell, estimated
-  positions), pairs, ground plane, problem. Complete in every message while a calibration is recorded, absent otherwise.
+  positions), pairs, ground plane and whether the user has set it, problem. Complete in every message while a calibration is
+  recorded, absent otherwise.
 - `progress.tasks[].operations` of a calibration: detect points, calibrate cameras, save results. The first has the frames
   done per camera (`items`), empty until the workers have loaded. The second has the reprojection error after every step of the
   solver (`measure`): the median over the corners it works with, so not exactly what the finished calibration says. Every
   message has all values so far.
 - `app_state.capture`: `{kind, recording_name, recording_path, started_at}` while one is recorded.
-  `app_state.realtime_pipelines[].board_only`.
+  `app_state.realtime_pipelines[].board_only` and `.ground_plane_set`, for the next recording.
 - Saved calibrations gain `camera_shared_views` and `camera_pair_shared_views`; empty in older files.
 
 ## When something goes wrong
@@ -198,6 +228,7 @@ cameras 29.4 to 29.8 of 30 fps reach the client, with and without it.
 | The loaded calibration cannot be read | live tracking goes on without it, because a new one is being made |
 | There was an unsaved manual offset | it is dropped with the calibration it was made for |
 | The server refuses to start or stop | its reason above the videos; the same button works again |
+| Fewer than two cameras see the board when the ground plane is set | the reason under the button; the ground plane stays as it was |
 | The recording cannot be calibrated | every window says why; the view is ready again |
 | The server is gone | the title bar says so; after 5 s the view is ready again |
 | The server is restarted | the camera view offers to connect the cameras again; then the board is tracked |

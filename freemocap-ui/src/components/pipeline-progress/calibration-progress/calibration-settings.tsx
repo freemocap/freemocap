@@ -162,23 +162,25 @@ const CalibrationSettings = ({ anchor, onClose }: CalibrationSettingsProps) => {
                 tooltipText="Learn about ChArUco"
                 tooltipPosition="pos-left"
               />
-              <PromptTooltip
-                show={showTooltip}
-                title="Understand board settings"
-                text={
-                  "Preset: The type of tile-based charuco board, either 3×5 or 7×5.\n" +
-                  "Square length: The exact dimension of each black square. Measure this square precisely in millimeters.\n" +
-                  "Solver method: Anipose estimates the camera calibration from board observations."
-                }
-                image={true}
-                imageSrc={charucoSettingsImage}
-                position="pos-right"
-                variant="default"
-                onClose={closeTooltip}
-              />
             </div>
           </div>
         </div>
+
+        {/* It keeps beside its parent, so its parent is the whole popup and not the button that opens it. */}
+        <PromptTooltip
+          show={showTooltip}
+          title="Understand board settings"
+          text={
+            "Preset: The type of tile-based charuco board, either 3×5 or 7×5.\n" +
+            "Square length: The exact dimension of each black square. Measure this square precisely in millimeters.\n" +
+            "Solver method: Anipose estimates the camera calibration from board observations."
+          }
+          image={true}
+          imageSrc={charucoSettingsImage}
+          position="pos-right"
+          variant="default"
+          onClose={closeTooltip}
+        />
 
         {/* Preset dropdown */}
         <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">

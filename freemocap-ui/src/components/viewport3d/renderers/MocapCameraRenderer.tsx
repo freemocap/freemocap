@@ -9,9 +9,9 @@ import { CameraFigure } from "./CameraFigure";
 
 function MocapCamera({ camera }: { camera: SceneCalibration["cameras"][number] }) {
     const placed = useMemo((): PlacedCamera => {
-        const { index, image_size: [width, height], intrinsics: { fx, fy }, world_position, world_orientation } = camera;
+        const { image_size: [width, height], intrinsics: { fx, fy }, world_position, world_orientation } = camera;
         return {
-            label: String(index ?? ''), position: world_position, orientation: world_orientation,
+            position: world_position, orientation: world_orientation,
             halfView: [width / (2 * fx), height / (2 * fy)],
         };
     }, [camera]);

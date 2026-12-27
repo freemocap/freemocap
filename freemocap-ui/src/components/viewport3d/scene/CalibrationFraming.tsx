@@ -2,7 +2,7 @@ import {useCallback, useEffect, useRef} from 'react';
 import {useThree} from '@react-three/fiber';
 import type CameraControlsImpl from 'camera-controls';
 import {Matrix4, PerspectiveCamera, Vector3} from 'three';
-import {cameraPose, frustumCorners, labelPosition, type CalibrationView} from '../helpers/calibration-view';
+import {cameraPose, frustumCorners, type CalibrationView} from '../helpers/calibration-view';
 import {workerDataStore} from '../WorkerDataStore';
 import {calibrationViewpoint, imagesUp, showsAll, type ViewedCamera} from './calibration-viewpoint';
 
@@ -17,7 +17,7 @@ const viewed = ({cameras}: CalibrationView): ViewedCamera[] => cameras.map(camer
         position: new Vector3().applyMatrix4(pose),
         forward: new Vector3(0, 0, 1).transformDirection(pose),
         up: new Vector3(0, -1, 0).transformDirection(pose),
-        points: [new Vector3(), ...frustumCorners(camera.halfView), labelPosition()].map(point => point.applyMatrix4(pose)),
+        points: [new Vector3(), ...frustumCorners(camera.halfView)].map(point => point.applyMatrix4(pose)),
     };
 });
 

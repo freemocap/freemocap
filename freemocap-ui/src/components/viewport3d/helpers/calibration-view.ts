@@ -1,11 +1,9 @@
 import {Matrix4, Vector3} from 'three';
 
-const FRUSTUM_MM = 300;
-const LABEL_ABOVE_MM = 260;
+const FRUSTUM_MM = 75;
 
 /** A camera as the 3D worker draws it. */
 export interface PlacedCamera {
-    label: string;
     /** Calibration frame, mm. */
     position: readonly [number, number, number];
     /** Rows of the rotation from camera to calibration frame. */
@@ -33,8 +31,6 @@ export const cameraPose = ({position, orientation: [x, y, z]}: PlacedCamera): Ma
 export const frustumCorners = ([halfWidth, halfHeight]: PlacedCamera['halfView']): Vector3[] =>
     [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([right, down]) =>
         new Vector3(right * halfWidth, down * halfHeight, 1).multiplyScalar(FRUSTUM_MM));
-
-export const labelPosition = (): Vector3 => new Vector3(0, -LABEL_ABOVE_MM, 0);
 
 /** What the 3D view shows while calibrating. Null for the normal scene. */
 export interface CalibrationView {

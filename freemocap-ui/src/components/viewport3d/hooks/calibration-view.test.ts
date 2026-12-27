@@ -4,6 +4,7 @@ import '@/store';
 import type {CalibratedCamera, CalibrationCapture} from '@/services/server/transport/message-contract';
 import type {LoadedCalibration} from '@/store/slices/calibration/calibration-types';
 import {CalibrationPhase} from '@/store/slices/calibration-mode';
+import {frustumCorners} from '../helpers/calibration-view';
 import {calibrationView} from './CalibrationViewForwarder';
 
 const identities = ['a', 'b'].map((id, i) => ({id, label: String(i), color: i ? 'orange' : 'blue'}));
@@ -19,12 +20,17 @@ const finished = {path: 'new.toml', cameras: [camera('a', 300, 'exact'), camera(
 const base = {identities, live: [], livePath: 'old.toml', capture: null, finished: null, isAligned: false, checks: {}, held: null};
 const places = (view: ReturnType<typeof calibrationView>) => view.cameras.map(({id, position}) => [id, position[0]]);
 
+test('a camera is drawn about as large as it is', () => {
+    const [{x, y, z}] = frustumCorners([1, .5]);
+    assert.deepEqual([x, y, z], [-75, -37.5, 75]);
+});
+
 test('before recording, the cameras stand where the calibration in use puts them', () => {
     const live = [camera('a', 100, 'geometry'), camera('b', 0, 'unmatched')];
     const view = calibrationView({...base, phase: CalibrationPhase.Ready, live,
         checks: {a: {sees: true, medianPx: null, p90Px: null}}});
     assert.deepEqual(places(view), [['a', 100]], 'a camera the calibration does not know is not drawn');
-    assert.deepEqual([view.cameras[0].label, view.cameras[0].color, view.cameras[0].seesBoard], ['0', 'blue', true]);
+    assert.deepEqual([view.cameras[0].color, view.cameras[0].seesBoard], ['blue', true]);
     assert.deepEqual(view.cameras[0].halfView, [1, .5]);
     assert.deepEqual([view.onGroundPlane, view.calibrationPath], [false, 'old.toml']);
     assert.equal(calibrationView({...base, phase: CalibrationPhase.Ready, live, isAligned: true}).onGroundPlane, true);

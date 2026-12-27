@@ -1,14 +1,17 @@
 import {useEffect, useMemo} from 'react';
-import {BufferAttribute, BufferGeometry, Color} from 'three';
+import {BufferAttribute, BufferGeometry, CanvasTexture, Color} from 'three';
 import type {CalibrationView, CalibrationViewCamera} from '../helpers/calibration-view';
 import {useViewportState} from '../scene/ViewportStateContext';
-import {CameraFigure, drawing} from './CameraFigure';
+import {CameraFigure} from './CameraFigure';
 
-const DOT = drawing(32, context => {
+function dot(): CanvasTexture {
+    const canvas = new OffscreenCanvas(32, 32), context = canvas.getContext('2d')!;
     context.fillStyle = 'white';
     context.arc(16, 16, 15, 0, 2 * Math.PI);
     context.fill();
-});
+    return new CanvasTexture(canvas as unknown as HTMLCanvasElement);
+}
+const DOT = dot();
 
 /** Where single frames of the recording put the camera. The tighter they lie, the better its place is known. */
 function PositionEstimates({positions, color}: {positions: Float32Array; color: Color}) {

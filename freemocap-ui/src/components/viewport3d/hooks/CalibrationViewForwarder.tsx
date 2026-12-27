@@ -36,13 +36,13 @@ export function calibrationView({phase, identities, live, livePath, capture, fin
     const sources: ReadonlyArray<CalibratedCamera | CalibrationCameraData> = isCalibrated
         ? finished?.cameras ?? []
         : live.filter(camera => (camera.match_kind === 'estimated') === isRecording);
-    const cameras = identities.flatMap(({id, label, color}): CalibrationViewCamera[] => {
+    const cameras = identities.flatMap(({id, color}): CalibrationViewCamera[] => {
         const source = sources.find(camera => camera.id === id);
         if (!source?.intrinsics) return [];
         const [width, height] = source.image_size, {fx, fy} = source.intrinsics;
         const estimates = isRecording && capture?.cameras.find(camera => camera.id === id)?.position_estimates;
         return [{
-            id, label, color: resolvedColor(color), seesBoard: checks[id]?.sees ?? false,
+            id, color: resolvedColor(color), seesBoard: checks[id]?.sees ?? false,
             position: source.world_position, orientation: source.world_orientation,
             halfView: [width / (2 * fx), height / (2 * fy)],
             positionEstimates: estimates ? new Float32Array(estimates.slice().buffer) : NO_ESTIMATES,

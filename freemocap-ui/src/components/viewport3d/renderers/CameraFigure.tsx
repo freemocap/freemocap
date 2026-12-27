@@ -1,33 +1,11 @@
-import {useEffect, useMemo} from 'react';
+import {useMemo} from 'react';
 import {Line} from '@react-three/drei';
-import {CanvasTexture, Color, SRGBColorSpace, Vector3} from 'three';
-import {cameraPose, frustumCorners, labelPosition, type PlacedCamera} from '../helpers/calibration-view';
+import {type Color, Vector3} from 'three';
+import {cameraPose, frustumCorners, type PlacedCamera} from '../helpers/calibration-view';
 
-const BODY_MM = [46, 46, 60] as const;
+const BODY_MM = [20, 20, 12] as const;
 
-export function drawing(size: number, draw: (context: OffscreenCanvasRenderingContext2D) => void): CanvasTexture {
-    const canvas = new OffscreenCanvas(size, size);
-    draw(canvas.getContext('2d')!);
-    const texture = new CanvasTexture(canvas as unknown as HTMLCanvasElement);
-    texture.colorSpace = SRGBColorSpace;
-    return texture;
-}
-
-function Label({text}: {text: string}) {
-    const texture = useMemo(() => drawing(64, context => {
-        context.fillStyle = 'rgb(226 228 233)';
-        context.font = '600 46px "Segoe UI", system-ui, sans-serif';
-        context.textAlign = 'center';
-        context.textBaseline = 'middle';
-        context.fillText(text, 32, 35);
-    }), [text]);
-    useEffect(() => () => texture.dispose(), [texture]);
-    return <sprite position={labelPosition()} scale={[0.036, 0.036, 1]} renderOrder={20}>
-        <spriteMaterial map={texture} sizeAttenuation={false} depthTest={false} transparent toneMapped={false}/>
-    </sprite>;
-}
-
-/** A camera where it stands, with what it sees and its number, in the color of the frame around its image. */
+/** A camera where it stands, with what it sees, in the color of the frame around its image. */
 export function CameraFigure({camera, color}: {camera: PlacedCamera; color: string | Color}) {
     const [halfWidth, halfHeight] = camera.halfView;
     const pose = useMemo(() => cameraPose(camera), [camera]);
@@ -38,6 +16,5 @@ export function CameraFigure({camera, color}: {camera: PlacedCamera; color: stri
     return <group matrix={pose} matrixAutoUpdate={false}>
         <mesh><boxGeometry args={[...BODY_MM]}/><meshBasicMaterial color={color} toneMapped={false}/></mesh>
         <Line segments points={frustum} color={color} lineWidth={1.5} toneMapped={false}/>
-        <Label text={camera.label}/>
     </group>;
 }

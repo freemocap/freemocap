@@ -23,6 +23,7 @@ from freemocap.core.tasks.calibration.anipose_calibration.helpers.anipose_calibr
 from freemocap.core.tasks.calibration.anipose_calibration.helpers.bundle_adjust import (
     calibrate_cameras_from_rows,
 )
+from freemocap.core.tasks.calibration.shared.board_on_ground import BoardOnGround
 from freemocap.core.tasks.calibration.shared.camera_intrinsics import CameraIntrinsics
 from freemocap.core.tasks.calibration.shared.camera_extrinsics import CameraExtrinsics
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
@@ -57,6 +58,7 @@ def run_anipose_calibration(
     recording_info: RecordingInfo,
     pin_camera_0_to_origin: bool = True,
     use_charuco_as_groundplane: bool = True,
+    board_on_ground: BoardOnGround | None = None,
     on_error_px: Callable[[float], None] | None = None,
 ) -> tuple[CalibrationResult, GroundPlaneResult | None]:
     """Run anipose calibration from charuco observations."""
@@ -132,6 +134,7 @@ def run_anipose_calibration(
             cameras=cameras,
             board=board,
             recording_folder_path=Path(recording_info.full_recording_path),
+            board_on_ground=board_on_ground,
         )
         if groundplane_success.success:
             logger.info("Successfully set charuco board as groundplane")

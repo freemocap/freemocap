@@ -20,6 +20,7 @@ from freemocap.core.pipeline.realtime.realtime_pipeline import RealtimePipeline
 from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
 from freemocap.core.streaming.message_model import AppStateMessage, encode_message
 from freemocap.core.tasks.calibration.calibration_task_config import PosthocCalibrationPipelineConfig
+from freemocap.core.tasks.calibration.shared.board_on_ground import BoardOnGround
 from freemocap.core.tracking.board_selection import CharucoBoardMode
 
 AUTO = PosthocCalibrationPipelineConfig(
@@ -37,7 +38,7 @@ class FakeServer:
         self.group = Mock(spec=RustCameraGroup)
         self.group.to_state.side_effect = lambda: SimpleNamespace(recording_in_progress=self.recording)
         self.camera_group_manager = SimpleNamespace(camera_groups={"group": self.group})
-        self.live = Mock(spec=RealtimePipeline, alive=True, id="live")
+        self.live = Mock(spec=RealtimePipeline, alive=True, id="live", board_on_ground=None)
         self.live.begin_calibration_capture.side_effect = lambda **_: self.calls.append("board only")
         self.live.finish_calibration_capture = AsyncMock(side_effect=self._finish)
         self.realtime_pipeline_manager = SimpleNamespace(pipelines={"live": self.live, "dead": Mock(spec=RealtimePipeline, alive=False)})
@@ -111,6 +112,15 @@ async def test_stopping_calibrates_with_the_board_that_was_seen(server: FakeServ
     # No moment in between where the client would believe nothing is going on.
     assert server.state_while_starting_the_job is not None
     assert server.calibration_recording.state() is None
+
+
+async def test_a_ground_plane_that_was_set_is_there_for_the_job_even_when_the_recording_shall_not_give_one(server: FakeServer) -> None:
+    server.live.board_on_ground = BoardOnGround(squares_x=7, squares_y=5, corners_px={"a": ((1.0, 2.0),), "b": (None,)})
+    await server.calibration_recording.start(recording_info=server.recording_info, config=AUTO)
+    assert AUTO.alignment_method is None
+    await server.calibration_recording.stop(config=AUTO)
+    assert BoardOnGround.load(recording_info=server.recording_info) == server.live.board_on_ground
+    assert server.create_posthoc_calibration_pipeline.await_args.kwargs["calibration_config"].use_groundplane
 
 
 async def test_a_board_that_was_chosen_is_not_replaced(server: FakeServer) -> None:

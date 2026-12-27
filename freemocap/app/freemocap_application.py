@@ -339,6 +339,7 @@ class FreemocapApplication:
                     "camera_ids": list(pipeline.camera_ids),
                     "alive": pipeline.alive,
                     "board_only": pipeline.tracking.board_only,
+                    "ground_plane_set": pipeline.board_on_ground is not None,
                     "error": pipeline.failure,
                 }
                 for pipeline in self.realtime_pipeline_manager.pipelines.values()

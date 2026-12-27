@@ -17,6 +17,7 @@ from freemocap.core.tasks.calibration.anipose_calibration.helpers.camera_model_s
     stack_rodrigues,
     stack_translations,
 )
+from freemocap.core.tasks.calibration.shared.board_on_ground import BoardOnGround, ground_plane_of
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
 from freemocap.core.tasks.calibration.shared.calibration_transform import CalibrationTransform
 from freemocap.core.tasks.calibration.shared.groundplane_alignment import (
@@ -71,8 +72,9 @@ def set_charuco_board_as_groundplane(
     cameras: list[CameraModel],
     board: CharucoBoardDefinition,
     recording_folder_path: "Path | None" = None,
+    board_on_ground: BoardOnGround | None = None,
 ) -> tuple[list[CameraModel], GroundPlaneSuccess, GroundPlaneResult | None]:
-    """Set the charuco board plane as the world groundplane."""
+    """Set the charuco board plane as the world groundplane: where the user set it, or else where it lay still the longest."""
     from freemocap.core.tasks.calibration.anipose_calibration.helpers.bundle_adjust import triangulate
 
     logger.info("Getting 2D Charuco data")
@@ -109,24 +111,32 @@ def set_charuco_board_as_groundplane(
         ]
     )
 
-    try:
-        rmat_charuco_to_world, charuco_origin_in_world = estimate_board_groundplane(
-            charuco3d_fr_id_xyz,
-            board_points=board.corner_positions_board_frame,
-            camera_centers=camera_centers,
-        )
-    except (CharucoStabilityError, CharucoVisibilityError, CharucoGeometryError) as e:
-        logger.info(
-            "Ground-plane alignment skipped — reverting to original calibration: %s",
-            e,
-        )
-        return cameras, GroundPlaneSuccess(success=False, error=str(e)), None
+    ground_plane_result = None
+    if board_on_ground is not None and board_on_ground.fits(board):
+        try:
+            ground_plane_result = ground_plane_of(
+                cameras=cameras, corners_px=board_on_ground.pixels(camera_ids=[cam.id for cam in cameras]), board=board)
+        except CharucoGeometryError as e:
+            logger.warning("The ground plane that was set does not fit this calibration, so the board has to have lain still: %s", e)
+    if ground_plane_result is None:
+        try:
+            rmat_charuco_to_world, charuco_origin_in_world = estimate_board_groundplane(
+                charuco3d_fr_id_xyz,
+                board_points=board.corner_positions_board_frame,
+                camera_centers=camera_centers,
+            )
+        except (CharucoStabilityError, CharucoVisibilityError, CharucoGeometryError) as e:
+            logger.info(
+                "Ground-plane alignment skipped — reverting to original calibration: %s",
+                e,
+            )
+            return cameras, GroundPlaneSuccess(success=False, error=str(e)), None
 
-    ground_plane_result = GroundPlaneResult(
-        origin=charuco_origin_in_world,
-        rotation_matrix=rmat_charuco_to_world,
-        method=CalibrationAlignmentMethod.CHARUCO,
-    )
+        ground_plane_result = GroundPlaneResult(
+            origin=charuco_origin_in_world,
+            rotation_matrix=rmat_charuco_to_world,
+            method=CalibrationAlignmentMethod.CHARUCO,
+        )
 
     cameras = CalibrationTransform.from_ground_plane(
         result=ground_plane_result,

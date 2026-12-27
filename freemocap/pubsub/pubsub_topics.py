@@ -26,6 +26,7 @@ from freemocap.core.pipeline.realtime.hand_observations import HandObservation
 from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
 from freemocap.core.tasks.calibration.live_capture.capture_status import CalibrationCaptureStatus
 from freemocap.core.tasks.calibration.live_check.check_status import CalibrationCheck
+from freemocap.core.tasks.calibration.shared.board_on_ground import BoardOnGround
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
 from freemocap.core.tasks.calibration.shared.calibration_update import CalibrationUpdateRequest
 from freemocap.core.tasks.calibration.shared.loaded_calibration import LoadedCalibration
@@ -198,6 +199,8 @@ class CalibrationRecordingStateMessage(TopicMessageABC):
     is_active: bool = False
     keep_detections: bool = True
     align_to_ground_plane: bool = False
+    board_on_ground: BoardOnGround | None = None
+    """Where the user has set the ground plane, before this recording."""
     image_sizes: dict[CameraIdString, tuple[int, int]] = field(default_factory=dict)
     """Width and height of the rotated images. The aggregator's own copy of the camera settings can be out of date."""
 
@@ -209,6 +212,26 @@ class CalibrationDetectionsSavedMessage(TopicMessageABC):
     recording_uuid: str = ""
     board: CharucoBoardDefinition | None = None
     """The board the cameras saw. None when they saw none."""
+
+
+@dataclass
+class SetGroundPlaneMessage(TopicMessageABC):
+    """To the aggregator: the board lies on the ground now, where the cameras see it."""
+
+    request_id: str = ""
+
+
+@dataclass
+class GroundPlaneSetMessage(TopicMessageABC):
+    """The answer to it."""
+
+    request_id: str = ""
+    board_on_ground: BoardOnGround | None = None
+    calibration: LoadedCalibration | None = None
+    """The calibration in use, which stands on it now and was saved that way."""
+    kept_calibration: str | None = None
+    """Why the calibration in use was left as it is. The next one stands on the board all the same."""
+    error: str | None = None
 
 
 @dataclass
@@ -237,6 +260,8 @@ AggregationNodeOutputTopic = create_topic(AggregationNodeOutputMessage)
 PipelineTimingTopic = create_topic(PipelineTimingMessage)
 CalibrationRecordingStateTopic = create_topic(CalibrationRecordingStateMessage)
 CalibrationDetectionsSavedTopic = create_topic(CalibrationDetectionsSavedMessage)
+SetGroundPlaneTopic = create_topic(SetGroundPlaneMessage)
+GroundPlaneSetTopic = create_topic(GroundPlaneSetMessage)
 BoardRecognizedTopic = create_topic(BoardRecognizedMessage)
 SkeletonFitterResetTopic = create_topic(SkeletonFitterResetMessage)
 

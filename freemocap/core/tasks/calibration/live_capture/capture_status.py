@@ -41,6 +41,8 @@ class CapturedGroundPlane:
     needed_frames: int
     applied: bool
     """The cameras are already drawn standing on it."""
+    set_by_user: bool = False
+    """The user said where the board lay on the ground, so it no longer has to lie still for that."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +60,6 @@ class CalibrationCaptureStatus:
     cameras: tuple[CapturedCamera, ...]
     pairs: tuple[CameraPairViews, ...]
     ground_plane: CapturedGroundPlane | None = None
-    """None when the calibration is not to be aligned to the board."""
+    """None when the calibration is not to be aligned to the board, and the user has not set a ground plane either."""
     problem: str | None = None
     """Why the camera estimate stopped. The recording and the finished calibration do not depend on it."""

@@ -40,6 +40,7 @@ from freemocap.core.pipeline.realtime.realtime_skeleton_inference_node import (
 from freemocap.core.types.type_overloads import PipelineIdString, TopicSubscriptionQueue, FrameNumberInt
 from freemocap.pubsub.pubsub_manager import PubSubTopicManager
 from freemocap.core.tasks.calibration.calibration_task_config import PosthocCalibrationPipelineConfig
+from freemocap.core.tasks.calibration.shared.board_on_ground import BoardOnGround
 from freemocap.core.tasks.calibration.shared.calibration_update import CalibrationUpdateRequest
 from freemocap.core.tasks.calibration.shared.loaded_calibration import LoadedCalibration
 from freemocap.core.tracking.board_selection import CharucoBoardMode
@@ -53,6 +54,10 @@ from freemocap.pubsub.pubsub_topics import (
     CalibrationUpdateCommand,
     CalibrationUpdateResultMessage,
     CalibrationUpdateResultTopic,
+    GroundPlaneSetMessage,
+    GroundPlaneSetTopic,
+    SetGroundPlaneMessage,
+    SetGroundPlaneTopic,
     AggregationNodeOutputTopic,
     AggregationNodeOutputMessage,
     PipelineConfigUpdateMessage,
@@ -102,6 +107,10 @@ class RealtimePipeline:
     _config_lock: RLockType = field(default_factory=threading.RLock, repr=False)
     _calibration_update_subscription: TopicSubscriptionQueue | None = None
     _calibration_update_task: asyncio.Task[LoadedCalibration] | None = None
+    board_on_ground: BoardOnGround | None = None
+    """Where the user has set the ground plane since the calibration view was opened. The next calibration stands on it."""
+    _ground_plane_subscription: TopicSubscriptionQueue | None = None
+    _ground_plane_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
     @property
     def tracking(self) -> LiveTracking:
@@ -176,12 +185,46 @@ class RealtimePipeline:
                 raise ValueError(result.error)
             if result.calibration is None:
                 raise ValueError("The worker returned no saved calibration.")
-            with self._config_lock:
-                settings = self.settings.model_copy(deep=True)
-                settings.aggregator_config.reference_transform = None
-                self._tracking = replace(self.tracking, settings=settings)
-                self.config = self._tracking.config()
+            self._forget_reference_transform()
             return result.calibration
+
+    def _forget_reference_transform(self) -> None:
+        """The worker has just saved it with the calibration, or replaced it by another ground plane."""
+        with self._config_lock:
+            settings = self.settings.model_copy(deep=True)
+            settings.aggregator_config.reference_transform = None
+            self._tracking = replace(self.tracking, settings=settings)
+            self.config = self._tracking.config()
+
+    async def set_ground_plane(self) -> GroundPlaneSetMessage:
+        """The board lies on the ground now. The calibration in use stands on it at once, the next one when it is made."""
+        # A disconnected HTTP client must not cancel the runtime-state handoff.
+        return await asyncio.shield(asyncio.create_task(self._set_ground_plane()))
+
+    async def _set_ground_plane(self, *, timeout_s: float = 10.0) -> GroundPlaneSetMessage:
+        async with self._ground_plane_lock:
+            if self.calibration_update_pending:
+                raise ValueError("Wait for the calibration save before setting the ground plane.")
+            if self._ground_plane_subscription is None:
+                self._ground_plane_subscription = self.pubsub.get_subscription(GroundPlaneSetTopic)
+            request_id = str(uuid.uuid4())
+            self.pubsub.publish(SetGroundPlaneTopic, SetGroundPlaneMessage(request_id=request_id))
+            give_up_at = time.perf_counter() + timeout_s
+            while self.alive and time.perf_counter() < give_up_at:
+                try:
+                    answer: GroundPlaneSetMessage = self._ground_plane_subscription.get_nowait()
+                except Empty:
+                    await asyncio.sleep(0.01)
+                    continue
+                if answer.request_id != request_id:
+                    continue
+                if answer.error is not None:
+                    raise ValueError(answer.error)
+                self.board_on_ground = answer.board_on_ground
+                if answer.calibration is not None:
+                    self._forget_reference_transform()
+                return answer
+            raise ValueError("Live tracking did not answer.")
 
     @property
     def alive(self) -> bool:
@@ -422,6 +465,9 @@ class RealtimePipeline:
     def _track(self, tracking: LiveTracking) -> None:
         self._run_config(tracking.config())
         self._tracking = tracking
+        if not tracking.board_only and tracking.calibration is None:
+            # By the time somebody calibrates again, the cameras may have been moved.
+            self.board_on_ground = None
 
     def _run_config(self, new_config: RealtimePipelineConfig) -> None:
         """Keep inference subscribed while paused; create its worker before enabling it."""
@@ -492,6 +538,7 @@ class RealtimePipeline:
         logger.info(f"RealtimePipeline [{self.id}]: tracking only the board while a calibration is recorded")
         self.pubsub.publish(CalibrationRecordingStateTopic, CalibrationRecordingStateMessage(
             recording_info=recording_info, is_active=True, align_to_ground_plane=config.use_groundplane,
+            board_on_ground=self.board_on_ground,
             image_sizes={camera_id: (camera.width, camera.height)
                          for camera_id, camera in self.camera_configs.items() if camera_id in self.camera_nodes},
         ))
@@ -554,6 +601,7 @@ class RealtimePipeline:
                 logger.exception(f"RealtimePipeline [{self.id}] could not switch to the recognized board")
 
     async def update_camera_configs(self, camera_configs: CameraConfigs) -> CameraConfigs:
+        self.board_on_ground = None  # its pixels are those of the images from before
         return await self.camera_group.update_camera_settings(
             requested_configs=camera_configs,
         )

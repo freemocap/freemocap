@@ -102,7 +102,8 @@ def test_a_frame_says_everything_about_the_calibration_being_recorded():
         "cameras": [{"id": "a", "sees_board": True, "shared_views": 3, "placed": False, "position_estimates": b"",
                      "trace": {"cell_px": 4, "columns": 2, "rows": 1, "bits": b"\x80"}}],
         "pairs": [{"camera_ids": ["a", "b"], "shared_views": 3}],
-        "ground_plane": {"still_frames": 0, "longest_still_frames": 4, "needed_frames": 10, "applied": False},
+        "ground_plane": {"still_frames": 0, "longest_still_frames": 4, "needed_frames": 10, "applied": False,
+                         "set_by_user": False},
     }
     assert "calibration_capture" not in cbor2.loads(encode_message(FrameMessage()))
 
@@ -119,10 +120,11 @@ def test_the_check_of_the_loaded_calibration_travels_with_its_nudges() -> None:
     assert "calibration_check" not in cbor2.loads(encode_message(FrameMessage()))
 
 
-def test_a_pipeline_that_tracks_only_the_board_says_so() -> None:
+def test_a_pipeline_that_tracks_only_the_board_says_so_and_whether_the_ground_plane_is_set() -> None:
     state = {"realtime_pipelines": [
-        {"id": "a", "camera_group_id": "g", "camera_ids": ["0"], "alive": True, "board_only": True},
+        {"id": "a", "camera_group_id": "g", "camera_ids": ["0"], "alive": True, "board_only": True, "ground_plane_set": True},
         {"id": "b", "camera_group_id": "g", "camera_ids": ["1"], "alive": True},
     ]}
     wire = cbor2.loads(encode_message(AppStateMessage(state=AppStateSnapshot.from_state_dict(state))))
     assert [pipeline["board_only"] for pipeline in wire["state"]["realtime_pipelines"]] == [True, False]
+    assert [pipeline["ground_plane_set"] for pipeline in wire["state"]["realtime_pipelines"]] == [True, False]

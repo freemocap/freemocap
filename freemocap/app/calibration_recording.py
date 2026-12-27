@@ -13,6 +13,7 @@ from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoard
 
 from freemocap.core.pipeline.realtime.realtime_pipeline import RealtimePipeline
 from freemocap.core.tasks.calibration.calibration_task_config import PosthocCalibrationPipelineConfig
+from freemocap.core.tasks.calibration.shared.groundplane_alignment import CalibrationAlignmentMethod
 from freemocap.core.tracking.board_selection import CharucoBoardMode
 
 logger = logging.getLogger(__name__)
@@ -80,9 +81,13 @@ class CalibrationRecording:
             if recording_info is None:
                 return None
             try:
-                board = None
+                board = board_on_ground = None
                 for pipeline in self._live_pipelines():
+                    board_on_ground = pipeline.board_on_ground or board_on_ground
                     board = await self._leave(pipeline, recording_info=recording_info, keep_detections=True) or board
+                if board_on_ground is not None:
+                    board_on_ground.save(recording_info=recording_info)
+                    config = config.model_copy(update={"alignment_method": CalibrationAlignmentMethod.CHARUCO})
                 if board is not None and config.board_mode is CharucoBoardMode.AUTO:
                     board = board.model_copy(update={"square_length_mm": config.charuco_board.square_length_mm})
                     config = config.model_copy(update={"charuco_board": board, "board_mode": CharucoBoardMode.EXPLICIT})

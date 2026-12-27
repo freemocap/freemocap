@@ -3,8 +3,11 @@ from freemocap.api.http.capture.capture_models import LegacyCaptureStopped
 from freemocap.core.recording.recording_access import RecordingBusyError
 from freemocap.core.recording.recording_info import saved_recording_start
 from freemocap.core.pipeline.posthoc.pipeline_phases import PosthocPipelineType
+from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
+from freemocap.pubsub.pubsub_topics import GroundPlaneSetMessage
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from copy import deepcopy
 from pathlib import Path
 
@@ -59,17 +62,55 @@ def calibration_content(path: Path) -> LoadedCalibration:
 
 @calibration_router.post("/transform")
 async def transform_calibration(request: CalibrationUpdateRequest, http_request: Request) -> LoadedCalibration:
+    return await _edit_calibration(
+        path=request.path, http_request=http_request, edit=lambda: _save_calibration_transform(request))
+
+
+async def _edit_calibration(
+    *, path: Path, http_request: Request, edit: Callable[[], Awaitable[LoadedCalibration | GroundPlaneSetMessage]],
+) -> LoadedCalibration | GroundPlaneSetMessage:
     # A short file-locked write must finish before queued processing can take over.
     # The existing calibration revision check serializes competing edits.
     try:
-        with http_request.app.state.recording_access.read(path=request.path, cancel=lambda: None):
-            return await _save_calibration_transform(request)
+        with http_request.app.state.recording_access.read(path=path, cancel=lambda: None):
+            return await edit()
     except RecordingBusyError as error:
         if get_freemocap_app().posthoc_pipeline_manager.only_annotates_videos(task_id=error.owner.task_id):
-            return await _save_calibration_transform(request)
+            return await edit()
         raise HTTPException(status_code=409, detail={
             'code': 'recording_busy', 'owner': error.owner.model_dump(mode='json'),
+            'message': 'The recording with this calibration is being processed.',
         }) from error
+
+
+def _calibration_in_use(live: RealtimePipelineConfig) -> Path:
+    selected = live.aggregator_config.calibration_toml_path
+    return Path(selected) if selected is not None else get_last_successful_calibration_toml_path()
+
+
+class GroundPlaneSet(BaseModel):
+    camera_ids: list[str]
+    """The cameras that saw the board."""
+    calibration: LoadedCalibration | None
+    """The calibration in use, which stands on the board now and was saved that way."""
+    kept_calibration: str | None
+    """Why the calibration in use was left as it is."""
+
+
+@calibration_router.post("/ground-plane")
+async def set_ground_plane(http_request: Request) -> GroundPlaneSet:
+    """The board lies on the ground where the cameras see it now. The calibration in use stands on it from here on, and so
+    does the next one, unless the cameras are moved or live tracking of the board ends before that."""
+    pipelines = [pipeline for pipeline in get_freemocap_app().realtime_pipeline_manager.pipelines.values() if pipeline.alive]
+    if not pipelines:
+        raise HTTPException(status_code=409, detail="The board is not being tracked.")
+    try:
+        answer = await _edit_calibration(
+            path=_calibration_in_use(pipelines[0].config), http_request=http_request, edit=pipelines[0].set_ground_plane)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    return GroundPlaneSet(camera_ids=list(answer.board_on_ground.corners_px), calibration=answer.calibration,
+                          kept_calibration=answer.kept_calibration)
 
 
 async def _save_calibration_transform(request: CalibrationUpdateRequest) -> LoadedCalibration:
@@ -83,10 +124,8 @@ async def _save_calibration_transform(request: CalibrationUpdateRequest) -> Load
             raise ValueError("Saving a transform requires at most one active realtime pipeline.")
         if pipelines:
             pipeline = pipelines[0]
-            selected = pipeline.config.aggregator_config.calibration_toml_path
-            selected_path = Path(selected) if selected is not None else get_last_successful_calibration_toml_path()
             if (
-                selected_path.expanduser().resolve()
+                _calibration_in_use(pipeline.config).expanduser().resolve()
                 != request.path.expanduser().resolve()
             ):
                 raise ValueError("The active pipeline is using a different calibration.")

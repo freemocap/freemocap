@@ -14,11 +14,7 @@ from numpy.typing import NDArray
 
 from freemocap.core.tasks.calibration.live_capture.pose_arrays import average_poses, invert_poses, triangulate
 from freemocap.core.tasks.calibration.shared.camera_intrinsics import CameraIntrinsics
-from freemocap.core.tasks.calibration.shared.groundplane_math import (
-    CharucoGeometryError,
-    fit_board_pose_kabsch,
-    orient_up_toward_cameras,
-)
+from freemocap.core.tasks.calibration.shared.groundplane_math import CharucoGeometryError, board_ground_plane
 from freemocap.core.tasks.calibration.shared.shared_views import MIN_CORNERS, count_shared_views
 
 # A frame is kept when the board is this far, in parts of the image diagonal, from where it was in every kept frame.
@@ -29,10 +25,6 @@ FIRST_LENS_VIEWS = 4
 ENOUGH_LENS_VIEWS = 40
 MAX_LENS_VIEWS_PER_SOLVE = 25
 MAX_SCORED_FRAMES_PER_CAMERA = 40
-# How far, in parts of the board's length, its corners may come out from a flat board of the right size. In 25 calibration
-# recordings of three and four cameras it settled at 0.13 or less. Without depth they come out anywhere, and the ground
-# plane would take all cameras with it.
-MAX_GROUND_ERROR = 0.2
 FIRST_FOCAL_LENGTH = 0.75  # of the longest image side
 LENS_FLAGS = (
     cv2.CALIB_USE_INTRINSIC_GUESS | cv2.CALIB_FIX_ASPECT_RATIO | cv2.CALIB_FIX_PRINCIPAL_POINT
@@ -289,18 +281,12 @@ class LiveCalibration:
     def _ground_plane(self, still_corners_px: NDArray[np.float64]) -> NDArray[np.float64] | None:
         """(4, 4) ground to world, from the corners of the board where it lay still."""
         points = triangulate(self._directions(still_corners_px), self.world_to_camera)
-        solved = np.isfinite(points).all(axis=1)
-        try:
-            rotation, origin = fit_board_pose_kabsch(self._board[solved], points[solved])
-        except CharucoGeometryError:
-            return None
-        off_mm = np.linalg.norm(points[solved] - (self._board[solved] @ rotation.T + origin), axis=1)
-        if np.median(off_mm) > MAX_GROUND_ERROR * np.ptp(self._board, axis=0).max():
-            return None
         centers = invert_poses(self.world_to_camera[self.placed])[:, :3, 3]
         ground = np.eye(4)
-        ground[:3, :3] = orient_up_toward_cameras(rotation, origin, centers)
-        ground[:3, 3] = origin
+        try:
+            ground[:3, :3], ground[:3, 3] = board_ground_plane(points, board_points=self._board, camera_centers=centers)
+        except CharucoGeometryError:
+            return None
         return ground
 
     def _grow(self) -> None:

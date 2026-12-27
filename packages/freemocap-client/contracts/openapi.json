@@ -2683,6 +2683,28 @@
         }
       }
     },
+    "/freemocap/calibration/ground-plane": {
+      "post": {
+        "tags": [
+          "Calibration tools"
+        ],
+        "summary": "Set Ground Plane",
+        "description": "The board lies on the ground where the cameras see it now. The calibration in use stands on it from here on, and so\ndoes the next one, unless the cameras are moved or live tracking of the board ends before that.",
+        "operationId": "set_ground_plane_freemocap_calibration_ground_plane_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroundPlaneSet"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/freemocap/calibration/files": {
       "get": {
         "tags": [
@@ -6431,6 +6453,45 @@
         ],
         "title": "GroundPlaneResult",
         "description": "Result of ground plane estimation from any method."
+      },
+      "GroundPlaneSet": {
+        "properties": {
+          "camera_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Camera Ids"
+          },
+          "calibration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LoadedCalibration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kept_calibration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kept Calibration"
+          }
+        },
+        "type": "object",
+        "required": [
+          "camera_ids",
+          "calibration",
+          "kept_calibration"
+        ],
+        "title": "GroundPlaneSet"
       },
       "GroupStages": {
         "properties": {

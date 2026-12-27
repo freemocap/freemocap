@@ -681,6 +681,8 @@ class RealtimePipelineSnapshot:
     alive: bool = False
     board_only: bool = False
     """Only the calibration board is tracked, whatever the settings say: a calibration view is open somewhere."""
+    ground_plane_set: bool = False
+    """The user has set the ground plane for the next calibration."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -721,6 +723,7 @@ class AppStateSnapshot:
                 camera_ids=tuple(CameraIdString(c) for c in pipeline.get("camera_ids", ())),
                 alive=bool(pipeline.get("alive", False)),
                 board_only=bool(pipeline.get("board_only", False)),
+                ground_plane_set=bool(pipeline.get("ground_plane_set", False)),
             )
             for pipeline in state.get("realtime_pipelines", [])
         )

@@ -27,6 +27,7 @@ from freemocap.core.tasks.calibration.live_capture.detection_log import Detectio
 from freemocap.core.tasks.calibration.live_capture.live_calibration import LensResult, LiveCalibration
 from freemocap.core.tasks.calibration.live_capture.pose_arrays import invert_poses
 from freemocap.core.tasks.calibration.live_capture.still_board import StillBoard
+from freemocap.core.tasks.calibration.shared.board_on_ground import BoardOnGround
 from freemocap.core.tasks.calibration.shared.camera_extrinsics import CameraExtrinsics
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
 from freemocap.core.tasks.calibration.shared.groundplane_math import MIN_STILL_FRAMES
@@ -55,12 +56,14 @@ class LiveCapture:
         camera_indices: Mapping[CameraIdString, CameraIndexInt],
         image_sizes: Mapping[CameraIdString, tuple[int, int]],
         align_to_ground_plane: bool,
+        board_on_ground: BoardOnGround | None = None,
     ) -> None:
         self.recording_info = recording_info
         self._camera_indices = dict(camera_indices)
         self._ids = tuple(camera_indices)
         self._image_sizes = [image_sizes[camera_id] for camera_id in self._ids]
         self._align_to_ground_plane = align_to_ground_plane
+        self._board_on_ground = board_on_ground
         # One lens at a time: solving one takes up to a second, and OpenCV lets the frame loop run meanwhile.
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="LiveCalibrationLens")
         self._start(board)
@@ -69,6 +72,11 @@ class LiveCapture:
         """Start over when the board turns out to be another one than was looked for."""
         if board != self._board:
             self._start(board)
+
+    def set_ground_plane(self, board_on_ground: BoardOnGround) -> None:
+        """The board lay on the ground there. That counts more than any time it lies still."""
+        self._board_on_ground = board_on_ground
+        self._ground_is_new = True
 
     def _start(self, board: CharucoBoardDefinition) -> None:
         corners_mm = board.corner_positions_board_frame
@@ -79,6 +87,7 @@ class LiveCapture:
         self._calibration = LiveCalibration(board_corners_mm=corners_mm, image_sizes=self._image_sizes)
         self._lens: Future[LensResult] | None = None
         self._ground_from_frames = 0
+        self._ground_is_new = False
         self._sees_board = np.zeros(len(self._ids), dtype=bool)
         self._board_seen = False
         self._errors_px = np.full((len(self._ids), 2), np.nan)
@@ -88,6 +97,10 @@ class LiveCapture:
     @property
     def recognized_board(self) -> CharucoBoardDefinition | None:
         return self._board if self._board_seen else None
+
+    @property
+    def _ground_is_set(self) -> bool:
+        return self._board_on_ground is not None and self._board_on_ground.fits(self._board)
 
     def update(
         self, *, frame_number: int, observations: Mapping[CameraIdString, Observation | None],
@@ -121,14 +134,18 @@ class LiveCapture:
             self._lens, changed = None, True
         if self._lens is None and (job := self._calibration.next_lens_job()) is not None:
             self._lens = self._executor.submit(job.solve)
-        still_corners_px = self._still.longest_still_corners_px if self._align_to_ground_plane else None
-        if still_corners_px is not None and self._still.longest_still_frames >= 1.5 * self._ground_from_frames:
-            changed = True
+        if self._ground_is_set:
+            ground_corners_px = self._board_on_ground.pixels(camera_ids=self._ids)
+            changed, self._ground_is_new = changed or self._ground_is_new, False
+        else:
+            ground_corners_px = self._still.longest_still_corners_px if self._align_to_ground_plane else None
+            if ground_corners_px is not None and self._still.longest_still_frames >= 1.5 * self._ground_from_frames:
+                changed = True
         if not changed:
             return None
-        self._ground_from_frames = self._still.longest_still_frames if still_corners_px is not None else 0
+        self._ground_from_frames = self._still.longest_still_frames if ground_corners_px is not None else 0
         before = invert_poses(self._calibration.world_to_camera)[:, :3, 3]
-        self._calibration.place_cameras(still_corners_px=still_corners_px)
+        self._calibration.place_cameras(still_corners_px=ground_corners_px)
         after = invert_poses(self._calibration.world_to_camera)[:, :3, 3]
         self._errors_px = self._calibration.errors_px()
         self._position_estimates = [
@@ -179,8 +196,8 @@ class LiveCapture:
             ),
             ground_plane=CapturedGroundPlane(
                 still_frames=self._still.still_frames, longest_still_frames=self._still.longest_still_frames,
-                needed_frames=MIN_STILL_FRAMES, applied=self._calibration.on_ground_plane,
-            ) if self._align_to_ground_plane else None,
+                needed_frames=MIN_STILL_FRAMES, applied=self._calibration.on_ground_plane, set_by_user=self._ground_is_set,
+            ) if self._align_to_ground_plane or self._ground_is_set else None,
             problem=self._problem,
         )
 

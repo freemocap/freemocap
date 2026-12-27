@@ -28,6 +28,11 @@ class StillBoard:
         """(cameras, corners, 2) mean over the longest still time, or None while no time was long enough."""
         return self._longest if self.longest_still_frames >= MIN_STILL_FRAMES else None
 
+    @property
+    def current_corners_px(self) -> NDArray[np.float64] | None:
+        """(cameras, corners, 2) mean since the board last moved, or None before two cameras have seen it."""
+        return None if self._sum is None else np.where(self._count > 0, self._sum / np.maximum(self._count, 1), np.nan)
+
     def add_frame(self, *, frame_number: int, corners_px: NDArray[np.float64]) -> None:
         sees = np.isfinite(corners_px[..., 0]).sum(axis=1) >= MIN_CORNERS
         seen = np.where(sees[:, None, None], corners_px, np.nan)
@@ -45,7 +50,7 @@ class StillBoard:
         if self.still_frames > self.longest_still_frames:
             self.longest_still_frames = self.still_frames
             if self.still_frames >= MIN_STILL_FRAMES:
-                self._longest = np.where(self._count > 0, self._sum / np.maximum(self._count, 1), np.nan)
+                self._longest = self.current_corners_px
 
     def _moved_mm_per_frame(self, frame_number: int, corners_px: NDArray[np.float64]) -> float:
         """Median over every corner of every camera, with pixels turned into mm by how large the squares look there."""

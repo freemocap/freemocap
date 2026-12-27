@@ -3,7 +3,7 @@
 import asyncio
 import threading
 import time
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 from concurrent.futures import Future
 from inspect import unwrap
 from queue import Queue
@@ -23,14 +23,19 @@ from freemocap.core.pipeline.realtime import realtime_skeleton_inference_node as
 from freemocap.core.pipeline.realtime.realtime_pipeline import RealtimePipeline
 from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
 from freemocap.core.pipeline.realtime.realtime_skeleton_inference_node import RealtimeSkeletonInferenceNode
+from freemocap.core.reconstruction.reference_transform import ReferenceTransform
 from freemocap.core.tasks.calibration.calibration_task_config import PosthocCalibrationPipelineConfig
 from freemocap.core.tasks.mocap.realtime_filtering.realtime_filter_config import RealtimeFilterConfig
+from freemocap.core.tasks.calibration.shared.board_on_ground import BoardOnGround
+from freemocap.core.tasks.calibration.shared.loaded_calibration import LoadedCalibration
 from freemocap.pubsub.pubsub_topics import (
     CalibrationDetectionsSavedMessage,
     CalibrationRecordingStateTopic,
+    GroundPlaneSetMessage,
     PipelineConfigUpdateMessage,
     PipelineConfigUpdateTopic,
     ProcessFrameNumberMessage,
+    SetGroundPlaneTopic,
     SkeletonInferenceResultMessage,
 )
 
@@ -53,6 +58,7 @@ def make_pipeline(*, node: Mock | None) -> RealtimePipeline:
     pipeline.worker_registry = Mock()
     pipeline.inference_service = Mock()
     pipeline._config_lock = threading.RLock()
+    pipeline._ground_plane_lock = asyncio.Lock()
     return pipeline
 
 
@@ -266,3 +272,62 @@ def test_inference_loop_skips_paused_frames_and_resumes_without_reregistering() 
     assert [outputs.get_nowait().frame_number for _ in range(3)] == [1, 2, 3]
     service.register.assert_called_once()
     client.close.assert_called_once()
+
+
+ON_THE_GROUND = BoardOnGround(squares_x=5, squares_y=3, corners_px={'selected': ((1.0, 2.0), None)})
+
+
+def answering(pipeline: RealtimePipeline, **answer: object) -> None:
+    """Let the aggregator answer the next click, after an answer to somebody else."""
+    answers = pipeline.pubsub.get_subscription.return_value
+
+    def publish(topic: type, message: object) -> None:
+        if topic is SetGroundPlaneTopic:
+            answers.put(GroundPlaneSetMessage(request_id='an earlier one', error='not for you'))
+            answers.put(GroundPlaneSetMessage(request_id=message.request_id, **answer))
+
+    pipeline.pubsub.publish.side_effect = lambda *args, **kwargs: publish(*args) if args else None
+
+
+async def test_the_ground_plane_that_was_set_goes_along_with_the_next_recording() -> None:
+    pipeline = make_pipeline(node=Mock(is_alive=True))
+    pipeline.update_config(pipeline.config, board_only=True)
+    answering(pipeline, board_on_ground=ON_THE_GROUND, kept_calibration='it does not fit')
+    assert (await pipeline.set_ground_plane()).kept_calibration == 'it does not fit'
+    pipeline.begin_calibration_capture(recording_info=RECORDING, config=SEVEN_BY_FIVE)
+    assert published(pipeline, CalibrationRecordingStateTopic)[-1].board_on_ground == ON_THE_GROUND
+    await pipeline.finish_calibration_capture(recording_info=RECORDING, keep_detections=False)
+    assert pipeline.board_on_ground == ON_THE_GROUND, 'the same is good for recording once more'
+    pipeline.update_config(pipeline.settings, board_only=False)
+    assert pipeline.board_on_ground is None, 'the cameras may be moved once the calibration view is closed'
+
+
+async def test_the_manual_offset_ends_with_the_ground_plane_it_was_meant_for() -> None:
+    pipeline = make_pipeline(node=None)
+    settings = pipeline.config.model_copy(deep=True)
+    settings.aggregator_config.reference_transform = ReferenceTransform(matrix=(1, 0, 0, 5, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1))
+    pipeline.update_config(settings, board_only=True)
+    answering(pipeline, board_on_ground=ON_THE_GROUND)
+    await pipeline.set_ground_plane()
+    assert pipeline.settings.aggregator_config.reference_transform is not None, 'no calibration was changed'
+    answering(pipeline, board_on_ground=ON_THE_GROUND, calibration=Mock(spec=LoadedCalibration))
+    await pipeline.set_ground_plane()
+    assert pipeline.settings.aggregator_config.reference_transform is None
+    assert pipeline.config.aggregator_config.reference_transform is None and pipeline.tracking.board_only
+
+
+async def test_a_board_nobody_sees_leaves_the_ground_plane_as_it_was() -> None:
+    pipeline = make_pipeline(node=None)
+    pipeline.board_on_ground = ON_THE_GROUND
+    answering(pipeline, error='Fewer than two cameras see the board.')
+    with pytest.raises(ValueError, match='two cameras'):
+        await pipeline.set_ground_plane()
+    assert pipeline.board_on_ground == ON_THE_GROUND
+
+
+async def test_turning_a_camera_image_makes_the_pixels_worthless() -> None:
+    pipeline = make_pipeline(node=None)
+    pipeline.board_on_ground = ON_THE_GROUND
+    pipeline.camera_group.update_camera_settings = AsyncMock(return_value={})
+    await pipeline.update_camera_configs({})
+    assert pipeline.board_on_ground is None

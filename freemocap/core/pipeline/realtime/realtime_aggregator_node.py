@@ -31,6 +31,7 @@ from multiprocessing.sharedctypes import Synchronized
 from pathlib import Path
 
 import numpy as np
+from filelock import Timeout
 from skellyforge.core.data_tensors.channel_values import ChannelValues, SPATIAL_COMPONENTS
 from skellyforge.core.biomechanics.ground_reference import (
     GRAVITY_ACCELERATION,
@@ -84,9 +85,11 @@ from freemocap.core.tasks.calibration.shared.calibration_state import (
     CalibrationStateTracker,
 )
 from freemocap.core.tasks.calibration.camera_matching.live_matching import LiveGeometryMatcher
+from freemocap.core.tasks.calibration.live_capture.board_now import BoardNow
 from freemocap.core.tasks.calibration.live_capture.live_capture import LiveCapture
 from freemocap.core.tasks.calibration.live_check.live_check import LiveCalibrationCheck
 from skellytracker.core.data_primitives.observation import Observation
+from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
 from freemocap.core.tasks.triangulation.helpers.angulation_result import (
     AngulationResult,
 )
@@ -105,6 +108,8 @@ from freemocap.pubsub.pubsub_topics import (
     CalibrationUpdateResultTopic,
     CameraNodeOutputMessage,
     CameraNodeOutputTopic,
+    GroundPlaneSetMessage,
+    GroundPlaneSetTopic,
     PipelineConfigUpdateTopic,
     ProcessFrameNumberTopic,
     ProcessFrameNumberMessage,
@@ -112,6 +117,8 @@ from freemocap.pubsub.pubsub_topics import (
     LiveCameraCalibrationBinding,
     AggregationNodeOutputTopic,
     PipelineConfigUpdateMessage,
+    SetGroundPlaneMessage,
+    SetGroundPlaneTopic,
     SkeletonInferenceResultMessage,
     SkeletonInferenceResultTopic,
     PipelineTimingTopic,
@@ -304,6 +311,30 @@ def _save_detections(*, live_capture: LiveCapture, publication: TopicPublication
     ))
 
 
+def _set_ground_plane(
+    *, request_id: str, board_now: BoardNow, board: CharucoBoardDefinition, live_capture: LiveCapture | None,
+    calibration: CalibrationStateTracker, live_camera_indices: dict[CameraIdString, int],
+) -> GroundPlaneSetMessage:
+    """The board lies on the ground now: put the cameras on it that are being recorded, or else those of the calibration in use."""
+    try:
+        board_on_ground = board_now.on_ground(board=board)
+    except ValueError as error:
+        return GroundPlaneSetMessage(request_id=request_id, error=str(error))
+    answer = GroundPlaneSetMessage(request_id=request_id, board_on_ground=board_on_ground)
+    if live_capture is not None:
+        live_capture.set_ground_plane(board_on_ground)
+        return answer
+    if calibration.check_for_update():
+        calibration.bind_live_cameras(live_camera_indices=live_camera_indices)
+    if calibration.is_applicable():
+        try:
+            answer.calibration = calibration.stand_on(board_on_ground=board_on_ground, board=board)
+        except (ValueError, OSError, Timeout) as error:
+            logger.warning(f"The calibration in use keeps its ground plane: {error}")
+            answer.kept_calibration = str(error)
+    return answer
+
+
 @dataclass
 class RealtimeAggregatorNode(AggregatorNode):
     @classmethod
@@ -369,6 +400,8 @@ class RealtimeAggregatorNode(AggregatorNode):
                 detections_saved_pub=pubsub.get_publication_queue(
                     CalibrationDetectionsSavedTopic,
                 ),
+                set_ground_plane_sub=pubsub.get_subscription(SetGroundPlaneTopic),
+                ground_plane_set_pub=pubsub.get_publication_queue(GroundPlaneSetTopic),
             ),
         )
         return cls(
@@ -398,6 +431,8 @@ class RealtimeAggregatorNode(AggregatorNode):
         skeleton_fitter_reset_sub: TopicSubscriptionQueue,
         calibration_recording_sub: TopicSubscriptionQueue,
         detections_saved_pub: TopicPublicationQueue,
+        set_ground_plane_sub: TopicSubscriptionQueue,
+        ground_plane_set_pub: TopicPublicationQueue,
     ) -> None:
         logger.debug(f"RealtimeAggregationNode [{camera_group_id}] initializing")
         aggregator_config = pipeline_config.aggregator_config
@@ -436,6 +471,7 @@ class RealtimeAggregatorNode(AggregatorNode):
         geometry_matcher = LiveGeometryMatcher(calibration=calibration, camera_indices=live_camera_indices)
         calibration_check = LiveCalibrationCheck(calibration=calibration)
         live_capture: LiveCapture | None = None
+        board_now = BoardNow()
 
         hand_association = HandAssociation()
         hand_states = {}
@@ -656,12 +692,35 @@ class RealtimeAggregatorNode(AggregatorNode):
                             board=pipeline_config.camera_node_config.charuco_board,
                             camera_indices=live_camera_indices, image_sizes=recording_state.image_sizes,
                             align_to_ground_plane=recording_state.align_to_ground_plane,
+                            board_on_ground=recording_state.board_on_ground,
                         )
                         calibration.begin_estimate()
                     temporal_pipeline.reset()
                     adaptive_reproj_gate.reset()
                     skeleton_set.reset()
                     hand_states.clear()
+
+                # ---- The user says that the board lies on the ground ----
+                while True:
+                    try:
+                        request: SetGroundPlaneMessage = set_ground_plane_sub.get_nowait()
+                    except queue.Empty:
+                        break
+                    answer = _set_ground_plane(
+                        request_id=request.request_id, board_now=board_now,
+                        board=pipeline_config.camera_node_config.charuco_board, live_capture=live_capture,
+                        calibration=calibration, live_camera_indices=live_camera_indices)
+                    if answer.calibration is not None:
+                        pipeline_config = pipeline_config.model_copy(deep=True)
+                        pipeline_config.aggregator_config.reference_transform = None
+                        aggregator_config = pipeline_config.aggregator_config
+                        calibration.bind_live_cameras(live_camera_indices=live_camera_indices)
+                        temporal_pipeline.reset()
+                        adaptive_reproj_gate.reset()
+                        skeleton_set.reset()
+                        hand_states.clear()
+                        skeleton_observability_logged.clear()
+                    ground_plane_set_pub.put(answer)
 
                 # ---- Handle skeleton fitter reset signals ----
                 # Drain unconditionally so the queue can't grow while skeleton
@@ -934,11 +993,11 @@ class RealtimeAggregatorNode(AggregatorNode):
                             if set(matching_observations[source].stages).intersection(observation.stages):
                                 raise ValueError("Duplicate detector stages in matching observations")
                             matching_observations[source].stages.update(observation.stages)
+                board_observations = {source: output.charuco_observation for source, output in frame_n_outputs.items()
+                                      if isinstance(output, CameraNodeOutputMessage)}
+                board_now.add_frame(frame_number=last_received_frame, observations=board_observations)
                 if live_capture is not None:
-                    estimate = live_capture.update(frame_number=last_received_frame, observations={
-                        source: output.charuco_observation for source, output in frame_n_outputs.items()
-                        if isinstance(output, CameraNodeOutputMessage)
-                    })
+                    estimate = live_capture.update(frame_number=last_received_frame, observations=board_observations)
                     if estimate is not None:
                         calibration.install_estimate(
                             cameras=estimate.cameras, live_camera_ids=tuple(live_camera_indices))

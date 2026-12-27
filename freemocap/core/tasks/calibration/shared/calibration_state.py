@@ -21,14 +21,17 @@ from skellyforge.core.data_tensors.channel_values import ChannelValues, SPATIAL_
 from numpy.typing import NDArray
 from skellycam.core.types.type_overloads import CameraIdString, CameraIndexInt
 from skellytracker.core.data_primitives.observation import Observation
+from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
 from freemocap.core.tracking.observation_arrays import observation_arrays, aligned_coordinates
 
+from freemocap.core.tasks.calibration.shared.board_on_ground import BoardOnGround, ground_plane_of
 from freemocap.core.tasks.calibration.shared.calibration_result import CalibrationResult
 from freemocap.core.tasks.calibration.shared import calibration_paths
 from freemocap.core.tasks.calibration.shared.calibration_transform import (
     CalibrationTransform, CalibrationTransformType,
 )
 from freemocap.core.tasks.calibration.shared.calibration_update import CalibrationUpdateRequest
+from freemocap.core.tasks.calibration.shared.groundplane_math import CharucoGeometryError
 from freemocap.core.tasks.calibration.shared.loaded_calibration import LoadedCalibration
 from freemocap.core.tasks.calibration.camera_matching.matching_models import CameraMatchingResult, CameraMatchingStatus, MatchingFailurePolicy
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
@@ -372,6 +375,32 @@ class CalibrationStateTracker:
             transformations=(expected,),
             recording_id=request.recording_id,
         )
+        return self._save_transformed(request=request)
+
+    def stand_on(self, *, board_on_ground: BoardOnGround, board: CharucoBoardDefinition) -> LoadedCalibration:
+        """Make the place of the board the ground plane of the calibration in use, in its file too.
+
+        A manual offset ends with it: it was meant for the ground plane from before.
+        """
+        if not self.is_applicable():
+            raise ValueError("No calibration of these cameras is in use.")
+        saved = {camera.id: camera for camera in self._source_calibration.cameras}
+        cameras = {live_id: saved[camera.id] for live_id, camera in self._binding.by_live_id.items()
+                   if camera is not None and live_id in board_on_ground.corners_px}
+        if len(cameras) < 2:
+            raise ValueError("Fewer than two cameras of the calibration in use see the board.")
+        try:
+            ground = ground_plane_of(
+                cameras=tuple(cameras.values()), corners_px=board_on_ground.pixels(camera_ids=tuple(cameras)), board=board)
+        except CharucoGeometryError as error:
+            raise ValueError(f"The calibration in use does not fit the board. {error}") from error
+        return self._save_transformed(request=CalibrationUpdateRequest(
+            path=self._calibration_path,
+            expected_mtime_ms=self._calibration_path.stat().st_mtime_ns / 1_000_000,
+            transformations=(CalibrationTransform.from_ground_plane(result=ground),),
+        ))
+
+    def _save_transformed(self, *, request: CalibrationUpdateRequest) -> LoadedCalibration:
         with request.prepare() as prepared:
             triangulator = Triangulator(cameras=prepared.calibration.cameras)
             response = prepared.commit()
@@ -380,7 +409,7 @@ class CalibrationStateTracker:
             self._calibration = prepared.calibration
             self._triangulator = triangulator
             self._calibration_path = response.path
-            self._calibration_file_mtime = response.mtime_ms / 1000
+            self._calibration_file_mtime = response.path.stat().st_mtime
             self._is_valid = True
             self._consecutive_failure_count = 0
             self._calibration_generation += 1

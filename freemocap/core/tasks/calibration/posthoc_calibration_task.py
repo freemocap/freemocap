@@ -27,6 +27,7 @@ from freemocap.core.pipeline.posthoc.video_group_helper import VideoMetadata
 from freemocap.core.tasks.calibration.anipose_calibration.run_anipose_calibration import run_anipose_calibration
 from freemocap.core.tasks.calibration.calibration_task_config import PosthocCalibrationPipelineConfig, \
     CalibrationSolverMethod
+from freemocap.core.tasks.calibration.shared.board_on_ground import BoardOnGround
 from freemocap.core.tasks.calibration.shared.calibration_result import CalibrationResult
 from freemocap.core.tasks.calibration.charuco_board.charuco_corners import CornerObservation, CharucoCornersObservation
 from freemocap.core.tasks.calibration.shared.calibration_save import save_calibration_copies
@@ -153,6 +154,7 @@ def _run_anipose_path(
         recording_info=recording_info,
         video_metadata=video_metadata,
         use_charuco_as_groundplane=task_config.use_groundplane,
+        board_on_ground=BoardOnGround.load(recording_info=recording_info),
         on_error_px=on_error_px,
     )
 

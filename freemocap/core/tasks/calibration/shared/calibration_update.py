@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+import logging
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -10,9 +11,12 @@ from tempfile import NamedTemporaryFile
 from filelock import FileLock
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 
+from freemocap.core.tasks.calibration.shared import calibration_paths
 from freemocap.core.tasks.calibration.shared.calibration_result import CalibrationResult
 from freemocap.core.tasks.calibration.shared.calibration_transform import CalibrationTransform
 from freemocap.core.tasks.calibration.shared.loaded_calibration import LoadedCalibration
+
+logger = logging.getLogger(__name__)
 
 
 class CalibrationFileChangedError(ValueError):
@@ -33,6 +37,7 @@ class PreparedCalibrationUpdate:
     def commit(self) -> LoadedCalibration:
         """Commit while the request's preparation context holds the file lock."""
         _require_revision(self.path, self.expected_mtime_ms)
+        before = self.path.read_bytes()
         with NamedTemporaryFile(
             dir=self.path.parent, prefix=f".{self.path.stem}-",
             suffix=".toml", delete=False,
@@ -48,9 +53,22 @@ class PreparedCalibrationUpdate:
             )
             _require_revision(self.path, self.expected_mtime_ms)
             os.replace(temporary_path, self.path)
+            self._update_copies(before)
             return response
         finally:
             temporary_path.unlink(missing_ok=True)
+
+    def _update_copies(self, before: bytes) -> None:
+        """A calibration is saved beside the others and as the last successful one too, which the next start reads."""
+        for copy in calibration_paths.get_calibrations_folder_path().glob("*.toml"):
+            partial = copy.with_suffix(".partial")
+            try:
+                if copy.stat().st_size == len(before) and copy.resolve() != self.path and copy.read_bytes() == before:
+                    partial.write_bytes(self.path.read_bytes())
+                    os.replace(partial, copy)
+            except OSError as error:
+                logger.warning(f"The calibration was saved, but its copy {copy} was not updated: {error}")
+                partial.unlink(missing_ok=True)
 
 
 class CalibrationUpdateRequest(BaseModel):

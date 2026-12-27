@@ -32,7 +32,7 @@ test('one frame of a calibration recording says everything the calibration view 
     assert.ok(capture);
     assert.deepEqual(capture.board, {squares_x: 7, squares_y: 5, square_length_mm: 58, seen: true});
     assert.deepEqual(capture.pairs, [{camera_ids: ['cam-golden-0', 'cam-golden-1'], shared_views: 12}]);
-    assert.deepEqual(capture.ground_plane, {still_frames: 4, longest_still_frames: 11, needed_frames: 10, applied: true});
+    assert.deepEqual(capture.ground_plane, {still_frames: 4, longest_still_frames: 11, needed_frames: 10, applied: true, set_by_user: true});
     assert.equal(capture.problem, undefined);
     const [placed, waiting] = capture.cameras;
     assert.deepEqual([placed.id, placed.sees_board, placed.shared_views, placed.placed], ['cam-golden-0', true, 12, true]);
@@ -74,10 +74,12 @@ test('the application state names the recording that is running and what it is',
         recording_path: '/recordings/golden_calibration', started_at: 1766700000.25,
     });
     assert.equal(message.state.realtime_pipelines[0].board_only, true);
+    assert.equal(message.state.realtime_pipelines[0].ground_plane_set, true);
     const idle = decodeMessage(encode({kind: 'app_state', version: 0, timestamp: 0, sequence: 0, server_pid: 1,
         state: {camera_groups: {}, realtime_pipelines: [{id: 'live', camera_group_id: 'group', camera_ids: [], alive: true}]}})) as AppStateMessage;
     assert.equal(idle.state.capture, undefined);
     assert.equal(idle.state.realtime_pipelines[0].board_only, false);
+    assert.equal(idle.state.realtime_pipelines[0].ground_plane_set, false);
 });
 
 test('a calibration from an older version has no errors or shared views per camera', () => {

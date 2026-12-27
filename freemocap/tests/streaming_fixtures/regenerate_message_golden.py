@@ -196,7 +196,7 @@ def build_calibration_frame_message() -> bytes:
             ),
         ),
         pairs=(CameraPairViews(camera_ids=("cam-golden-0", "cam-golden-1"), shared_views=12),),
-        ground_plane=CapturedGroundPlane(still_frames=4, longest_still_frames=11, needed_frames=10, applied=True),
+        ground_plane=CapturedGroundPlane(still_frames=4, longest_still_frames=11, needed_frames=10, applied=True, set_by_user=True),
     )
     return encode_message(FrameMessage(
         envelope=MessageEnvelope(timestamp=2.5), frame_number=100, cameras=(placed, waiting),
@@ -222,6 +222,7 @@ def build_calibration_state_message() -> bytes:
         state=AppStateSnapshot(
             realtime_pipelines=(RealtimePipelineSnapshot(
                 id="live", camera_group_id="group", camera_ids=("cam-golden-0", "cam-golden-1"), alive=True, board_only=True,
+                ground_plane_set=True,
             ),),
             capture=CaptureSnapshot(
                 kind="calibration", recording_name="golden_calibration", recording_path="/recordings/golden_calibration",

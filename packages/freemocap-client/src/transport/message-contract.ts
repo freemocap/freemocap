@@ -267,12 +267,14 @@ export const CalibrationCaptureSchema = z.object({
     p90_error_px: z.number().nonnegative().optional(),
   })),
   pairs: z.array(z.object({camera_ids: z.tuple([z.string(), z.string()]), shared_views: FramesSchema})),
-  /** Absent when the calibration is not to be aligned to the board. */
+  /** Absent when the calibration is not to be aligned to the board, and the user has not set a ground plane either. */
   ground_plane: z.object({
     still_frames: FramesSchema,
     longest_still_frames: FramesSchema,
     needed_frames: FramesSchema,
     applied: z.boolean(),
+    /** The user said where the board lay on the ground, so it no longer has to lie still for that. */
+    set_by_user: z.boolean().default(false),
   }).optional(),
   /** Why the estimate stopped. The recording and the finished calibration do not depend on it. */
   problem: z.string().optional(),
@@ -375,6 +377,8 @@ export const AppStateMessageSchema = z.object({
         alive: z.boolean(),
         /** Only the calibration board is tracked, whatever the settings say. */
         board_only: z.boolean().default(false),
+        /** The user has set the ground plane for the next calibration. */
+        ground_plane_set: z.boolean().default(false),
       }),
     ),
     /** A recording that ends in more than a set of videos. `started_at` is in unix seconds, by the server's clock. */

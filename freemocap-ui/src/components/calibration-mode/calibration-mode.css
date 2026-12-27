@@ -310,9 +310,21 @@
   border-spacing: 0 2px;
 }
 
-.calibration-pairs thead th {
+.calibration-sidebar .calibration-pairs thead th {
   padding: 0 0 2px;
   text-align: center;
+}
+
+.calibration-pairs thead .calibration-camera-name {
+  gap: 5px;
+}
+
+.calibration-pairs th:first-child {
+  width: 40px;
+}
+
+.calibration-pairs .is-itself {
+  background: var(--color-white-alpha-10);
 }
 
 .calibration-pairs td {

@@ -1,9 +1,10 @@
 import type {CalibrationCamera} from './calibration-cameras';
 import {formatPx, sharedViewsOf, type CameraRow, type PairViews} from './calibration-numbers';
 
-function CameraName({camera, short = false}: {camera: CalibrationCamera; short?: boolean}) {
-    return <span className="calibration-camera-name">
-        <i style={{background: camera.color}}/>{short ? camera.label : `Camera ${camera.label}`}
+export function CameraName({camera, short = false}: {camera: CalibrationCamera; short?: boolean}) {
+    const name = `Camera ${camera.label}`;
+    return <span className="calibration-camera-name" title={short ? name : undefined}>
+        <i style={{background: camera.color}}/>{short ? camera.label : name}
     </span>;
 }
 
@@ -41,20 +42,19 @@ export function CameraTable({title, rows, isStarting = false}: {
     </section>;
 }
 
-/** Every pair once: each camera against the ones before it. */
+/** Every camera against every other one, with the same cameras in the same order on both sides. */
 export function PairTable({cameras, pairs, wanted}: {
     cameras: readonly CalibrationCamera[]; pairs: readonly PairViews[] | null; wanted: number;
 }) {
     if (cameras.length < 2) return null;
-    const columns = cameras.slice(0, -1), short = cameras.length > 4;
     return <section>
         <h3>Shared views per camera pair<span>of {wanted}</span></h3>
         <table className="calibration-pairs">
-            <thead><tr><th/>{columns.map(camera => <th key={camera.id} scope="col"><CameraName camera={camera} short={short}/></th>)}</tr></thead>
-            <tbody>{cameras.slice(1).map((row, above) => <tr key={row.id}>
-                <th scope="row"><CameraName camera={row} short={short}/></th>
-                {columns.map((column, position) => {
-                    if (position > above) return <td key={column.id}/>;
+            <thead><tr><th/>{cameras.map(camera => <th key={camera.id} scope="col"><CameraName camera={camera} short/></th>)}</tr></thead>
+            <tbody>{cameras.map(row => <tr key={row.id}>
+                <th scope="row"><CameraName camera={row} short/></th>
+                {cameras.map(column => {
+                    if (column.id === row.id) return <td key={column.id} className="is-itself"/>;
                     if (pairs === null) return <td key={column.id}>–</td>;
                     const views = sharedViewsOf(pairs, row.id, column.id);
                     const share = Math.round(10 + 62 * Math.min(1, views / wanted));

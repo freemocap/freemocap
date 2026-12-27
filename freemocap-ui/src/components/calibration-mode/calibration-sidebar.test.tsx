@@ -113,12 +113,12 @@ test('ready: cameras that are still being connected are listed as starting', () 
 test('recording without live tracking says that nothing is known, and counts as soon as it joins in', () => {
     calibrationCapture.clear();
     recordingState();
-    assert.match(text(<CalibrationSidebar/>), /Calibrate Cameras .*Camera 0 – – – – Camera 1 .* Camera 1 – Camera 2 – –$/);
+    assert.match(text(<CalibrationSidebar/>), /Calibrate Cameras .*Camera 0 – – – – Camera 1 .* 0 1 2 0 – – 1 – – 2 – –$/);
     store.dispatch(applyRealtimePipeline.pending('apply', defaultRealtimePipelineConfig));
     assert.equal(markup().match(/aria-label="Starting"/g)?.length, 3);
 });
 
-test('recording: the counts and errors of every camera and every pair once', async () => {
+test('recording: the counts and errors of every camera and every pair', async () => {
     recordingState();
     calibrationCapture.receive({
         board: {squares_x: 7, squares_y: 5, square_length_mm: 58, seen: true},
@@ -133,7 +133,8 @@ test('recording: the counts and errors of every camera and every pair once', asy
     const shown = text(<CalibrationSidebar/>);
     assert.match(shown, /^Recording 00:07 Stop Recording & Calibrate Ground plane Status Not set Board stationary 4 \/ 10 frames/);
     assert.match(shown, /Camera 0 135 2\.0 – Camera 1 84 – – Camera 2 181 1\.8 –/);
-    assert.match(shown, /Shared views per camera pair of 200 Camera 0 Camera 1 Camera 1 38 Camera 2 135 84 Charuco board Squares 7 × 5 Square length 58 mm$/);
+    assert.match(shown, /Shared views per camera pair of 200 0 1 2 0 38 135 1 38 84 2 135 84 Charuco board Squares 7 × 5 Square length 58 mm$/,
+        'every camera on both sides');
     assert.equal(markup().match(/Sees the board/g)?.length, 1);
 });
 
@@ -172,6 +173,6 @@ test('calibrated: the numbers of this recording, never those of the calibration 
     const shown = text(<CalibrationSidebar/>);
     assert.match(shown, /^Record Again Done Ground plane Status Not set Cameras/);
     assert.match(shown, /Camera 0 100 0\.3 0\.9 Camera 1 101 0\.4 1\.1 Camera 2 102 0\.3 0\.9/);
-    assert.match(shown, /Camera 1 45 Camera 2 142 152/);
+    assert.match(shown, /0 45 142 1 45 152 2 142 152/);
     assert.match(text(<CalibrationTitleBar/>), /^Calibration walk_calibration$/);
 });

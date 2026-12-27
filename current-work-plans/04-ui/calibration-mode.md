@@ -13,8 +13,10 @@ is described below.
   red have too little contrast on black). It goes by the camera's index, so it stays when other cameras come and go
   (`camera-colors.ts`). The frame hugs the image, never the black around it: `CanvasManager` gives the view the shape of
   the images that arrive.
+- In 3D a camera is about as large as it is, without a number; its color says which one it is.
 - Live detections are reused. After Stop, only frames that live tracking missed are detected.
 - **Reprojection error is the measure of quality.** Camera positions are for looking at.
+- **A calibration does not get bad with age.** The age is one of its details and nothing follows from it.
 - **Nothing is remembered per camera between calibrations.** `camera_id` is 16 bits of a hash of the USB device
   path (SkellyCam `detect_cameras_devices.py:64`), so it names the port. Two swapped cameras keep their IDs.
 - **Only the user stops a capture.** Automatic stopping is a separate design, to be worked out together.
@@ -78,21 +80,23 @@ Each row is its own process, so each has its own 33.3 ms per frame. None was add
 
 ## From the outside
 
-The section "Capture volume" of the sidebar and a notice over the 3D view say the same (`components/capture-volume/`).
-The 3D view itself is never replaced. The first line that applies counts:
+The section "Capture volume" of the sidebar has one word for the calibration. The notice over the 3D view tells why
+Real-time processing cannot reconstruct, and comes only while that runs (`components/capture-volume/`). The 3D view itself
+is never replaced. The first line that applies counts:
 
 | What is known | Section | Notice |
 |---|---|---|
 | no calibration | Not calibrated | No calibration |
-| a connected camera is not in it | Cameras don't match, and which | Not in this calibration: Camera 5 |
-| live tracking measures a high error | High reprojection error; Camera 1: Bumped or moved? | the same, with the error |
-| it was recorded more than 2 days ago (`OLD_AFTER_MS`) and not seen to fit all cameras in the last 5 minutes | Old calibration, its age | Calibration is 12 days old |
-| otherwise | Calibrated | none |
+| a connected camera is not in it | Cameras don't match | Not in this calibration: Camera 5 |
+| live tracking measures a high error | High reprojection error | Reprojection error is high: 5.7 px, Camera 1 bumped or moved? |
+| otherwise, however old it is | Calibrated | none |
 
+- A click on that word opens the details: age, cameras, reprojection error and, while live tracking measures it, the live
+  reprojection error. The first error is of the board corners the calibration was made from, the live one of what is
+  tracked now. The points of a person are never as exact: 3 px beside 0.3 is normal.
 - Age is the time since the recording it was made from, however late that was calibrated. The time of the file changes when
   its ground plane is saved. A recording that does not say when it was made, such as imported videos, counts from now.
-- The error is what live tracking measures, and it stays while the cameras are paused. Without that, it is the calibration's
-  own, "when calibrated".
+- The live error stays while the cameras are paused.
 - Cameras go by the index and the color they have now. One that is gone keeps its old index, or shows as – without a color
   if another camera has that index now. Until live tracking says which cameras are in the calibration, the section expects
   what the server will do (`matchesByIndex`): go by the IDs or, if it does not know all of them, by the indices.
@@ -305,7 +309,6 @@ the board still, 3 px when it moves more than 16 px per frame.
 
 ## Not covered
 
-- A setting for the age from which a calibration is old.
 - Automatic stopping, and a playback view for calibrations.
 - `freemocap-ui/prototypes/calibration-mode` predates these decisions: it stops by itself and shows position
   numbers.

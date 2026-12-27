@@ -9,14 +9,10 @@ export enum CalibrationHealth {
     /** Cameras are connected that it does not cover. */
     Unmatched = 'unmatched',
     HighError = 'high-error',
-    Old = 'old',
     Good = 'good',
 }
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
-
-/** Meant to become a setting. */
-const OLD_AFTER_MS = 2 * DAY;
 
 interface ConnectedCamera {
     id: string;
@@ -39,22 +35,20 @@ export function calibratedAt({metadata, mtimeMs}: LoadedCalibration): number {
     return recorded === undefined ? mtimeMs : recorded * 1000;
 }
 
-export function calibrationHealth({calibration, isKnown, connected, live, check, now}: {
+export function calibrationHealth({calibration, isKnown, connected, live, check}: {
     calibration: LoadedCalibration | null;
     isKnown: boolean;
     connected: readonly ConnectedCamera[];
     live: readonly CalibratedCamera[];
     check: CalibrationCheck | null;
-    now: number;
 }): CalibrationHealth {
     if (calibration === null) return isKnown ? CalibrationHealth.None : CalibrationHealth.Unknown;
     // A single camera is not placed with a calibration.
     if (connected.length > 1) {
         if (uncoveredCameras(calibration, connected, live).length > 0) return CalibrationHealth.Unmatched;
         if (check?.is_high) return CalibrationHealth.HighError;
-        if (check && connected.every(({id}) => check.checked_camera_ids.includes(id))) return CalibrationHealth.Good;
     }
-    return now - calibratedAt(calibration) > OLD_AFTER_MS ? CalibrationHealth.Old : CalibrationHealth.Good;
+    return CalibrationHealth.Good;
 }
 
 export enum NextStep { Connect = 'connect', Calibrate = 'calibrate', Record = 'record' }

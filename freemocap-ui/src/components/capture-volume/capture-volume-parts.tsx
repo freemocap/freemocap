@@ -5,7 +5,7 @@ import {useCalibrateCaptureVolume, type SuspectedCamera} from './useCalibrationH
 import './capture-volume.css';
 
 export const isPoor = (health: CalibrationHealth): boolean =>
-    [CalibrationHealth.Unmatched, CalibrationHealth.HighError, CalibrationHealth.Old].includes(health);
+    [CalibrationHealth.Unmatched, CalibrationHealth.HighError].includes(health);
 
 export function CalibrateButton({isNext = false}: {isNext?: boolean}) {
     const calibrate = useCalibrateCaptureVolume();

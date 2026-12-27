@@ -14,30 +14,21 @@ const connected = (...ids: string[]) => ids.map(id => ({id, index: 'abcdef'.inde
 const check = (extra: Partial<CalibrationCheck> = {}): CalibrationCheck =>
     ({reprojection_error_px: 3, is_high: false, checked_camera_ids: ['a', 'b', 'c'], nudges: [], ...extra});
 const health = (extra: Partial<Parameters<typeof calibrationHealth>[0]> = {}) => calibrationHealth(
-    {calibration: calibration(HOUR), isKnown: true, connected: connected('a', 'b', 'c'), live: [], check: null, now: NOW, ...extra});
+    {calibration: calibration(HOUR), isKnown: true, connected: connected('a', 'b', 'c'), live: [], check: null, ...extra});
 
 test('without a calibration there is nothing to judge', () => {
     assert.equal(health({calibration: null}), CalibrationHealth.None);
     assert.equal(health({calibration: null, isKnown: false}), CalibrationHealth.Unknown, 'the server has not said yet what it uses');
 });
 
-test('a calibration is old after two days, whether cameras are connected or not', () => {
-    assert.equal(health(), CalibrationHealth.Good);
-    assert.equal(health({calibration: calibration(2 * DAY - HOUR)}), CalibrationHealth.Good);
-    assert.equal(health({calibration: calibration(2 * DAY + HOUR)}), CalibrationHealth.Old);
-    assert.equal(health({calibration: calibration(12 * DAY), connected: []}), CalibrationHealth.Old);
-});
-
-test('an old calibration that was measured to fit all cameras is a good one', () => {
-    const old = {calibration: calibration(12 * DAY)};
-    assert.equal(health({...old, check: check()}), CalibrationHealth.Good);
-    assert.equal(health({...old, check: check({checked_camera_ids: ['a', 'b']})}), CalibrationHealth.Old, 'camera c was not in view yet');
-});
-
-test('a high error counts more than any age', () => {
-    const high = check({is_high: true, checked_camera_ids: []});
-    assert.equal(health({check: high}), CalibrationHealth.HighError);
-    assert.equal(health({calibration: calibration(12 * DAY), check: high}), CalibrationHealth.HighError);
+test('no age makes a calibration a bad one, a high error does', () => {
+    for (const ageMs of [HOUR, 12 * DAY, 800 * DAY]) {
+        const aged = {calibration: calibration(ageMs)};
+        assert.equal(health(aged), CalibrationHealth.Good);
+        assert.equal(health({...aged, connected: []}), CalibrationHealth.Good);
+        assert.equal(health({...aged, check: check()}), CalibrationHealth.Good);
+        assert.equal(health({...aged, check: check({is_high: true})}), CalibrationHealth.HighError);
+    }
 });
 
 test('a camera the calibration does not cover is found by its ID, or by what the server says', () => {
@@ -65,7 +56,7 @@ test('one camera needs no calibration, so none is asked for', () => {
 test('one step comes next: connect, then calibrate, then record', () => {
     assert.equal(nextStep(0, CalibrationHealth.None), NextStep.Connect);
     assert.equal(nextStep(0, CalibrationHealth.Good), NextStep.Connect);
-    for (const poor of [CalibrationHealth.None, CalibrationHealth.Unmatched, CalibrationHealth.HighError, CalibrationHealth.Old])
+    for (const poor of [CalibrationHealth.None, CalibrationHealth.Unmatched, CalibrationHealth.HighError])
         assert.equal(nextStep(3, poor), NextStep.Calibrate, poor);
     assert.equal(nextStep(3, CalibrationHealth.Good), NextStep.Record);
     assert.equal(nextStep(1, CalibrationHealth.None), NextStep.Record);

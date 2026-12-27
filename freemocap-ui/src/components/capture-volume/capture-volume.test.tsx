@@ -13,7 +13,7 @@ import {detectCameras} from '@/store/slices/cameras/cameras-thunks';
 import {createDefaultCameraConfig, type Camera} from '@/store/slices/cameras/cameras-types';
 import {serverDisconnected, serverStateReceived, wsConnectionChanged} from '@/store/slices/connection/connection-slice';
 import {CalibrationNotice} from './CalibrationNotice';
-import {CaptureVolumePanel} from './CaptureVolumePanel';
+import {CalibrationDetails, CaptureVolumePanel} from './CaptureVolumePanel';
 
 Object.assign(globalThis, {localStorage: {getItem: () => null, setItem: () => undefined}});
 // The store asks the server for live tracking by itself. That must not reach an app that happens to run.
@@ -23,21 +23,20 @@ const DAY = 86_400_000;
 const html = (element: React.ReactNode) => renderToStaticMarkup(<Provider store={store}>{element}</Provider>);
 const text = (element: React.ReactNode) => html(element).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const panel = <CaptureVolumePanel problem={null} help="(i)" menu={<b>Load</b>} board={<b>Board</b>} advanced="Alignment"/>;
+const details = <CalibrationDetails/>;
 const notice = <CalibrationNotice/>;
 const isFilled = () => html(panel).includes('capture-volume-calibrate is-next');
 
-const camera = (id: string, index: number, connectionStatus: Camera['connectionStatus']): Camera => {
-    const config = createDefaultCameraConfig(id, index, 'Camera');
-    return {id, index, name: 'Camera', actualConfig: config, desiredConfig: config, hasConfigMismatch: false, connectionStatus,
-        selected: true, realtimeEnabled: true, deviceInfo: {}};
-};
-const connect = (...ids: string[]) => store.dispatch(detectCameras.fulfilled(ids.map(id => camera(id, 'abcdef'.indexOf(id), 'connected')), 'detect', undefined));
+const config = (id: string, index = 'abcdef'.indexOf(id)) => createDefaultCameraConfig(id, index, 'Camera');
+/** What the server says: which cameras are connected, and whether real-time runs. */
+const server = (ids: string, isLive = false) => store.dispatch(serverStateReceived({server_pid: 1, timestamp: 1, state: {
+    camera_groups: {group: {id: 'group', configs: Object.fromEntries([...ids].map(id => [id, config(id)])), cameras: {}, alive: true, recording_in_progress: false, paused: false}},
+    realtime_pipelines: [{id: 'live', camera_group_id: 'group', camera_ids: [...ids], alive: isLive, board_only: false}]}}));
+const live = (ids: string) => server(ids, true);
 const load = (ageDays: number, ids = 'abc') => store.dispatch(calibrationLoadedFromBundle({
     path: 'C:\\calibrations\\walk.toml', mtimeMs: Date.now() - ageDays * DAY,
     cameras: [...ids].map((id, index) => ({id, index})), metadata: {reprojection_error_px: .31, recording_info: null},
 } as unknown as LoadedCalibration));
-const live = (alive = true) => store.dispatch(serverStateReceived({server_pid: 1, timestamp: 1, state: {camera_groups: {}, realtime_pipelines:
-    [{id: 'live', camera_group_id: 'group', camera_ids: ['a'], alive, board_only: false}]}}));
 const measured = (check: Partial<CalibrationCheck>) => store.dispatch(calibrationCheckReceived(
     {reprojection_error_px: 3.04, is_high: false, checked_camera_ids: ['a', 'b', 'c'], nudges: [], ...check}));
 
@@ -49,84 +48,105 @@ beforeEach(() => {
     store.dispatch(camerasReceived([]));
     store.dispatch(loadMostRecentCalibration.fulfilled(null as unknown as LoadedCalibration, 'load', undefined));
     store.dispatch(calibrationLoadedFromBundle(null));
-    connect();
+    store.dispatch(detectCameras.fulfilled([], 'detect', undefined));
 });
 
-test('nothing connected and nothing calibrated: both views say so, and connecting comes first', () => {
+test('without a calibration the section says so, and connecting comes first', () => {
     store.dispatch(loadMostRecentCalibration.pending('load', undefined));
     assert.equal(text(panel), 'Capture volume (i) Calibrate Capture Volume Load Board Alignment', 'nothing is claimed before the server answers');
-    assert.equal(text(notice), '');
     store.dispatch(calibrationLoadedFromBundle(null));
     assert.equal(text(panel), 'Capture volume (i) Not calibrated Calibrate Capture Volume Load Board Alignment');
-    assert.equal(text(notice), 'No calibration Calibrate Capture Volume');
+    assert.doesNotMatch(html(panel), /aria-expanded/, 'there is nothing to open');
     assert.equal(isFilled(), false);
-    connect('a', 'b', 'c');
+    server('abc');
     assert.equal(isFilled(), true);
 });
 
-test('an old calibration is named by its age, with its cameras and the error it was made with', () => {
-    load(12.4);
-    assert.match(text(panel), /^Capture volume \(i\) Old calibration Age 12 days Cameras 0 1 2 Reprojection error 0\.3 px when calibrated Calibrate/);
-    assert.equal(text(notice), 'Calibration is 12 days old Calibrate Capture Volume');
-    assert.match(html(panel), /title="[^"]*walk\.toml"/);
-    load(.1);
-    assert.match(text(panel), /Calibrated Age 2 hours/);
+test('a calibration is one word until it is opened, however old it is', () => {
+    load(800);
+    server('abc');
+    assert.equal(text(panel), 'Capture volume (i) Calibrated Calibrate Capture Volume Load Board Alignment');
+    assert.match(html(panel), /<button[^>]*aria-expanded="false"[^>]*>Calibrated/);
+    assert.equal(isFilled(), false, 'recording comes next');
     assert.equal(text(notice), '');
 });
 
-test('what live tracking measures takes the place of the old number, and of the age', () => {
-    load(12);
-    live();
-    connect('a', 'b', 'c');
+test('opened, it tells its age, its cameras and its error, and beside that the error of live tracking', () => {
+    load(12.4);
+    server('abc');
+    assert.equal(text(details), 'Age 12 days Cameras 0 1 2 Reprojection error 0.3 px');
+    assert.match(html(details), /title="[^"]*walk\.toml"/);
+    live('abc');
     measured({});
-    assert.match(text(panel), / Calibrated Age 12 days Cameras 0 1 2 Reprojection error 3\.0 px Calibrate/);
+    assert.equal(text(details), 'Age 12 days Cameras 0 1 2 Reprojection error 0.3 px Live reprojection error 3.0 px');
     assert.equal(text(notice), '');
-    assert.equal(isFilled(), false);
-    live(false);
-    assert.match(text(panel), /Old calibration .* 0\.3 px when calibrated/, 'nothing is measured once live tracking has stopped');
+    server('abc');
+    assert.equal(text(details), 'Age 12 days Cameras 0 1 2 Reprojection error 0.3 px', 'nothing is measured once live tracking has stopped');
+});
+
+test('the notice comes only while real-time runs and cannot reconstruct', () => {
+    const problems = {
+        'No calibration': () => store.dispatch(calibrationLoadedFromBundle(null)),
+        'Not in this calibration: Camera 2': () => load(1, 'ab'),
+        'Reprojection error is high: 7.1 px Cameras bumped or moved?': () => { load(1); measured({is_high: true, reprojection_error_px: 7.1}); },
+    };
+    for (const [problem, cause] of Object.entries(problems)) {
+        server('abc');
+        cause();
+        assert.equal(text(notice), '', problem);
+        live('abc');
+        assert.equal(text(notice), `${problem} Calibrate Capture Volume`);
+    }
+    measured({});
+    assert.equal(text(notice), '');
 });
 
 test('a high error names the camera, and the nudge that brings it back', () => {
     load(1);
-    live();
-    connect('a', 'b', 'c');
+    live('abc');
     measured({is_high: true, reprojection_error_px: 7.12, checked_camera_ids: [], nudges: [
         {camera_id: 'b', right_degrees: 1.24, up_degrees: -.6, clockwise_degrees: .05, reprojection_error_px: 2.1}]});
     const hint = 'Nudge it 1.2° right and 0.6° down, seen from behind the camera. Reprojection error after that: 2.1 px.';
-    assert.match(text(panel), /High reprojection error Age 1 day Cameras 0 1 2 Reprojection error 7\.1 px Camera 1 Bumped or moved\? Nudge/);
-    assert.ok(text(panel).includes(hint));
+    assert.match(text(panel), /^Capture volume \(i\) High reprojection error Calibrate/);
+    assert.equal(text(details), `Age 1 day Cameras 0 1 2 Reprojection error 0.3 px Live reprojection error 7.1 px Camera 1 Bumped or moved? ${hint}`);
     assert.equal(text(notice), `Reprojection error is high: 7.1 px Camera 1 bumped or moved? ${hint} Calibrate Capture Volume`);
     assert.equal(isFilled(), true);
     measured({is_high: true, reprojection_error_px: 40, checked_camera_ids: []});
-    assert.match(text(panel), /40\.0 px Cameras Bumped or moved\? Calibrate/);
+    assert.match(text(details), /40\.0 px Cameras Bumped or moved\?$/);
     assert.equal(text(notice), 'Reprojection error is high: 40.0 px Cameras bumped or moved? Calibrate Capture Volume');
 });
 
 test('a connected camera that was not calibrated is named', () => {
     load(1, 'ab');
-    connect('a', 'b', 'f');
-    assert.match(text(panel), /Cameras don’t match Age 1 day Cameras 0 1 Not calibrated 5 Reprojection/);
+    server('abf');
+    assert.match(text(panel), /Cameras don’t match Calibrate/);
+    assert.equal(text(details), 'Age 1 day Cameras 0 1 Not calibrated 5 Reprojection error 0.3 px');
+    live('abf');
     assert.equal(text(notice), 'Not in this calibration: Camera 5 Calibrate Capture Volume');
-    live();
-    connect('d', 'e');
+    live('de');
     assert.equal(text(notice), 'The cameras don’t match this calibration Calibrate Capture Volume');
     store.dispatch(camerasReceived([{id: 'd', index: 3, match_kind: 'geometry', calibration_camera_id: 'a'},
         {id: 'e', index: 4, match_kind: 'geometry', calibration_camera_id: 'b'}] as CalibratedCamera[]));
-    assert.match(text(panel), /Calibrated Age 1 day Cameras 3 4 Reprojection/, 'the server found out which camera is which');
+    assert.match(text(panel), / Calibrated Calibrate/, 'the server found out which camera is which');
+    assert.match(text(details), /Cameras 3 4 Reprojection/);
+    assert.equal(text(notice), '');
 });
 
 test('a calibrated camera that is unplugged does not take the number of another one', () => {
     load(1);
-    store.dispatch(detectCameras.fulfilled([camera('b', 0, 'connected'), camera('c', 1, 'connected')], 'detect', undefined));
-    assert.match(text(panel), /Calibrated Age 1 day Cameras 0 1 – Reprojection/);
-    assert.match(html(panel), /title="Not connected"/);
+    store.dispatch(detectCameras.fulfilled([['b', 0], ['c', 1]].map(([id, index]): Camera => ({id: String(id), index: Number(index), name: 'Camera',
+        actualConfig: config(String(id), Number(index)), desiredConfig: config(String(id), Number(index)), hasConfigMismatch: false,
+        connectionStatus: 'connected', selected: true, realtimeEnabled: true, deviceInfo: {}})), 'detect', undefined));
+    assert.match(text(panel), / Calibrated Calibrate/);
+    assert.match(text(details), /Cameras 0 1 – Reprojection/);
+    assert.match(html(details), /title="Not connected"/);
 });
 
 test('the notice stays out of the way of one camera and of the calibration view', () => {
-    connect('a');
+    live('a');
     assert.equal(text(notice), '');
     assert.equal(isFilled(), false);
-    connect('a', 'b');
+    live('ab');
     assert.notEqual(text(notice), '');
     store.dispatch(calibrationModeOpened({realtimeWasOn: false}));
     assert.equal(text(notice), '');

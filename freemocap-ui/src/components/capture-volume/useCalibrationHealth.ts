@@ -27,6 +27,8 @@ export interface SuspectedCamera extends CameraNudge {
 export interface CaptureVolume {
     health: CalibrationHealth;
     step: NextStep;
+    /** Real-time processing runs. */
+    isLive: boolean;
     connectedCount: number;
     calibration: LoadedCalibration | null;
     ageMs: number;
@@ -50,9 +52,9 @@ export function useCaptureVolume(): CaptureVolume {
     return useMemo(() => {
         const live = isLive ? layout.cameras : [], check = isLive ? layout.calibrationCheck : null;
         const uncovered = calibration ? uncoveredCameras(calibration, connected, live) : [];
-        const health = calibrationHealth({calibration, isKnown, connected, live, check, now});
+        const health = calibrationHealth({calibration, isKnown, connected, live, check});
         return {
-            health, step: nextStep(connected.length, health), connectedCount: connected.length, calibration, check,
+            health, step: nextStep(connected.length, health), isLive, connectedCount: connected.length, calibration, check,
             ageMs: calibration ? Math.max(0, now - calibratedAt(calibration)) : 0,
             calibratedCameras: calibration ? currentCameraIndices(calibration.cameras, live, cameras)
                 .sort((a, b) => (a ?? Infinity) - (b ?? Infinity)) : [],

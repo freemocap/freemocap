@@ -204,13 +204,6 @@ const CalibrationModule = ({
       className: presentation === 'settings' ? 'button sm' : 'button sm min-w-full justify-center', buttonType: 'secondary'}}
     dropdownItems={dropdownItems}/>;
 
-  const errorBanner = error && (
-    <div className="toast-notification gap-4 error flex items-center justify-content-space-between elevated-sharp">
-      <p className="text sm">{error}</p>
-      <IconButton icon="close-icon" onClick={clearError} />
-    </div>
-  );
-
   const boardSettings = showCalibrationSettings && boardRow.current
     && <CalibrationSettings anchor={boardRow.current} onClose={handleCloseSettings} />;
   const importVideosModal = (
@@ -225,7 +218,11 @@ const CalibrationModule = ({
   if (presentation === 'settings') {
     return <>
       {importVideosModal}
-      {errorBanner}
+      {/* The message above the page lies behind the window with these settings. */}
+      {error && <div className="toast-notification gap-4 error flex items-center justify-content-space-between elevated-sharp">
+        <p className="text sm">{error}</p>
+        <IconButton icon="close-icon" onClick={clearError} />
+      </div>}
       <SettingRow label="Calibration source" info={{title: 'Calibration source',
         text: 'Load the latest calibration, choose a TOML file, or create a calibration from videos.'}}
         control={<>{calibrationDropdown}{loadedCalibration && <IconButton icon="cancelcalibrate-icon"
@@ -249,7 +246,6 @@ const CalibrationModule = ({
         className="calibration-module-calibarted z-4 flex flex-col p-1 bg-middark br-1 pos-rel"
         style={{ minWidth: 0 }}
       >
-        {errorBanner}
         <div className="flex flex-row items-center">
           <div
             className="flex flex-row flex-1 justify-content-space-between items-center w-full"
@@ -341,7 +337,6 @@ const CalibrationModule = ({
     {importVideosModal}
     
     <div data-onboarding="calibration:what-is-calibration" className="calibration-module-idle  flex flex-col p-1 bg-middark br-2 pos-rel order-2 ">
-      {errorBanner}
       <div className="flex flex-row items-center">
         <div className="flex flex-row flex-1 justify-content-space-between items-center w-100">
           <SubactionHeader text="Capture volume" />

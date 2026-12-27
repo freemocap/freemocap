@@ -377,80 +377,85 @@
 }
 
 /* ============================================================
-   Start/Stop Recording Button
+   Record buttons, of a motion capture and of a calibration
    ============================================================ */
 
+/* A red dot on a plain button waits. Only what records is red all over, with a square that stops it. */
 .record-button {
-  padding: 6px 8px;
-  min-height: 36px;
-  cursor: pointer;
-  border-radius: 4px;
+  flex: 1;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  transition: background-color var(--speed-1) ease-in-out;
-}
-
-.record-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.record-button-duration {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--color-text-primary);
-  letter-spacing: 0.5px;
-}
-
-/* Idle: a secondary button whose record dot carries the colour */
-.record-button-idle {
-  background-color: var(--color-surface-control);
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 12px;
   border: 1px solid var(--color-border-control);
+  border-radius: 6px;
+  background: var(--color-surface-control);
+  color: var(--color-text-primary);
+  font: 600 14px/20px var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.record-button-idle:not(:disabled):hover {
-  background-color: var(--color-surface-hover);
+.record-button::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-record-dot);
 }
 
-.record-button-idle .record-icon {
-  background-color: var(--color-record-dot);
+.record-button:hover {
+  background: var(--color-surface-hover);
 }
 
-.record-button-idle.is-next {
+.record-button.is-next:not(.is-recording) {
+  border-color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-text-primary) 16%, var(--color-surface-control));
+}
+
+.record-button.is-next:not(.is-recording):hover {
+  background: color-mix(in srgb, var(--color-text-primary) 24%, var(--color-surface-control));
+}
+
+.record-button.is-recording {
   border-color: transparent;
-  background-color: var(--color-primary-fill);
+  background: var(--color-record-fill);
 }
 
-.record-button-idle.is-next:not(:disabled):hover {
-  background-color: var(--color-primary-fill-hover);
+.record-button.is-recording:hover {
+  background: var(--color-record-fill-dim);
 }
 
-.record-button-idle.is-next :is(p, .record-icon) {
-  color: var(--color-on-primary);
+.record-button.is-recording::before {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: currentColor;
 }
 
-/* Recording: the only state with a red fill */
-.record-button-active {
-  background-color: var(--color-record-fill);
-  animation: recording-button-pulse 2s infinite ease-in-out;
+.record-button.is-pending::before {
+  border: 2px solid var(--color-white-alpha-22);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  background: none;
+  animation: spin-ramp 3.6s linear infinite;
 }
 
-.record-button-pending {
-  background-color: var(--color-border-secondary);
+.record-button[aria-busy="true"] {
+  opacity: 0.6;
+  cursor: progress;
 }
 
-@keyframes recording-button-pulse {
-  0%,
-  100% {
-    background-color: var(--color-record-fill);
-  }
+.record-button:focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 2px;
+}
 
-  50% {
-    background-color: var(--color-record-fill-dim);
-  }
+.record-button time {
+  font: 500 13px/20px var(--font-mono);
 }
 
 /* ============================================================

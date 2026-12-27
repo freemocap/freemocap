@@ -30,10 +30,23 @@ const BOARD_PRESETS: Record<BoardPreset.LETTER | BoardPreset.TEST, BoardPresetDi
 const PRESET_OPTIONS: BoardPreset[] = Object.values(BoardPreset);
 
 interface CalibrationSettingsProps {
+  /** What was clicked to open it. It opens beside that. */
+  anchor: HTMLElement;
   onClose?: () => void;
 }
 
-const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
+const WIDTH = 320, GAP = 12;
+
+/** On the side with room for it, growing towards the middle of the window. */
+function besideAnchor(anchor: HTMLElement): React.CSSProperties {
+  const { left, right, top, bottom } = anchor.getBoundingClientRect();
+  return {
+    left: right + GAP + WIDTH <= window.innerWidth ? right + GAP : Math.max(GAP, left - GAP - WIDTH),
+    ...(top > window.innerHeight / 2 ? { bottom: Math.max(GAP, window.innerHeight - bottom) } : { top: Math.max(GAP, top) }),
+  };
+}
+
+const CalibrationSettings = ({ anchor, onClose }: CalibrationSettingsProps) => {
   const modalRef = useRef<HTMLDivElement>(null);
   const { config, updateCalibrationConfig } = useCalibration();
   const board = config.charucoBoard;
@@ -46,7 +59,8 @@ const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
     const handleClickOutside = (event: MouseEvent) => {
       if (
         modalRef.current &&
-        !modalRef.current.contains(event.target as Node)
+        !modalRef.current.contains(event.target as Node) &&
+        !anchor.contains(event.target as Node)
       ) {
         handleClose();
       }
@@ -62,7 +76,9 @@ const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
       document.removeEventListener("mousedown", handleClickOutside);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [handleClose]);
+  }, [anchor, handleClose]);
+
+  const [place] = useState(() => besideAnchor(anchor));
 
   const currentPreset = useMemo<BoardPreset>(() => {
     if (config.boardMode === CalibrationBoardMode.AUTO) return BoardPreset.AUTO;
@@ -122,7 +138,7 @@ const CalibrationSettings = ({ onClose }: CalibrationSettingsProps) => {
   );
 
   return createPortal(
-    <div role="dialog" aria-label="ChArUco board settings" className="calibration-settings-flyout pos-fixed draggable border-1 border-black elevated-sharp flex flex-col p-1 bg-dark br-2 reveal fadeIn gap-1">
+    <div role="dialog" aria-label="ChArUco board settings" style={place} className="calibration-settings-flyout pos-fixed draggable border-1 border-black elevated-sharp flex flex-col p-1 bg-dark br-2 reveal fadeIn gap-1">
       <div
         className="gap-1 flex flex-col right-0 p-2 bg-middark br-1 z-1"
         ref={modalRef}

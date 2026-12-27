@@ -4,7 +4,7 @@ import SettingRow from '@/components/common/settings-layout/setting-row';
 import CalibrationAlignmentSettings from '@/components/mocap-setup/calibration-alignment-settings';
 import {CalibrationBoardMode, CALIBRATION_SOLVER_LABELS} from "@/store/slices/calibration/calibration-types";
 import {CalibrationHelp} from '@/components/calibration-mode/CalibrationHelp';
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import SubactionHeader from "@/components/ui-components/SubactionHeader";
 import IconButton from "@/components/ui-components/IconButton";
 import DropdownButton from "@/components/ui-components/DropdownButton";
@@ -62,6 +62,7 @@ const CalibrationModule = ({
     clearError,
   } = useCalibration();
 
+  const boardRow = useRef<HTMLDivElement>(null);
   const [showCalibrationSettings, setShowCalibrationSettings] = useState(false);
   const [calibrationSource, setCalibrationSource] =
     useState<CalibrationSource>("record");
@@ -210,7 +211,8 @@ const CalibrationModule = ({
     </div>
   );
 
-  const boardSettings = showCalibrationSettings && <CalibrationSettings onClose={handleCloseSettings} />;
+  const boardSettings = showCalibrationSettings && boardRow.current
+    && <CalibrationSettings anchor={boardRow.current} onClose={handleCloseSettings} />;
   const importVideosModal = (
     <ImportVideosModal
       open={showImportVideosModal}
@@ -230,7 +232,7 @@ const CalibrationModule = ({
           onClick={handleClearCalibration} tooltip tooltipText={appMode === 'streaming' ? 'Use most recent calibration' : 'Clear calibration'}/>}</>}/>
       <SettingRow label="Board and solver" info={{title: 'Board and solver',
         text: 'Configure the ChArUco board dimensions, measured square size, and calibration solver. These settings apply when creating a calibration.'}}
-        control={<ButtonSm text="Configure board…" iconClass="settings-icon" buttonType="secondary" onClick={handleToggleSettings}/>}/>
+        control={<div ref={boardRow}><ButtonSm text="Configure board…" iconClass="settings-icon" buttonType="secondary" onClick={handleToggleSettings}/></div>}/>
       {boardSettings}
       {alignment}
     </>;
@@ -350,6 +352,7 @@ const CalibrationModule = ({
         </div>
       </div>
       <div
+        ref={boardRow}
         className="button sm trigger-charuco-settings-flyout flex-wrap flex pos-rel p-1 br-1 flex-row items-center justify-content-space-between"
         onClick={handleToggleSettings}
       >

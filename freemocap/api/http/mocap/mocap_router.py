@@ -3,8 +3,6 @@ from freemocap.api.http.capture.capture_models import LegacyCaptureStopped
 from freemocap.core.recording.recording_access import RecordingBusyError
 from freemocap.core.pipeline.posthoc.pipeline_phases import PosthocPipelineType
 import logging
-import shutil
-import tempfile
 from copy import deepcopy
 from pathlib import Path, PureWindowsPath
 
@@ -17,6 +15,7 @@ from skelly_synchronize.core.config import synced_video_filename
 from skelly_synchronize.core.models import SyncMethod, SyncRequest, SyncResult, VideoBackendKind
 
 from freemocap.app.freemocap_application import get_freemocap_app
+from freemocap.core.pipeline.posthoc.sync_job_folder import create_sync_folder, delete_sync_folder
 from freemocap.core.tasks.mocap.mocap_task_config import PosthocMocapPipelineConfig
 from freemocap.system.default_paths import FREEMOCAP_TEST_DATA_PATH, default_recording_name, get_default_freemocap_recordings_path
 
@@ -231,6 +230,22 @@ async def check_video_sync(request: CheckVideoSyncRequest) -> CheckVideoSyncResp
     return _check_video_sync(request.video_paths)
 
 
+def _copy_videos_for_sync(*, paths: list[Path], job_folder: Path) -> VideoCopyPlan:
+    try:
+        VideoCopyPlan.create(
+            source_files=tuple(paths), destination_folder=job_folder / "synchronized",
+            destination_names=tuple(synced_video_filename(raw_video_filename=path.stem) for path in paths),
+        )
+        staging = VideoCopyPlan.create(
+            source_files=tuple(paths), destination_folder=job_folder / "raw",
+            destination_names=tuple(path.name for path in paths),
+        )
+        staging.copy_files()
+    except (ValueError, FileNotFoundError, FileExistsError) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return staging
+
+
 @mocap_router.post("/recording/synchronize", status_code=201)
 async def synchronize_videos(request: SynchronizeVideosRequest) -> SynchronizeVideosStartResponse:
     """Start a background job that aligns/trims a group of videos to a shared frame count.
@@ -251,32 +266,22 @@ async def synchronize_videos(request: SynchronizeVideosRequest) -> SynchronizeVi
     # skelly_synchronize discovers videos by globbing a folder, not an explicit file
     # list, and the user's selected files may live in different source directories —
     # so stage copies under one job-local temp root (raw/ and synchronized/ side by
-    # side, so cleanup after import is a single rmtree of the root).
-    job_tmp_dir = Path(tempfile.mkdtemp(prefix="freemocap_sync_"))
-    raw_folder = job_tmp_dir / "raw"
-    raw_folder.mkdir(parents=True)
+    # side), which the job deletes when it ends.
+    job_folder = create_sync_folder()
     try:
-        VideoCopyPlan.create(
-            source_files=tuple(paths), destination_folder=job_tmp_dir / "synchronized",
-            destination_names=tuple(synced_video_filename(raw_video_filename=path.stem) for path in paths),
+        staging = _copy_videos_for_sync(paths=paths, job_folder=job_folder)
+        sync_request = SyncRequest(
+            raw_video_folder_path=job_folder / "raw",
+            synchronized_video_folder_path=job_folder / "synchronized",
+            method=request.method,
+            video_handler=VideoBackendKind.FFMPEG,
+            brightness_ratio_threshold=request.brightness_ratio_threshold,
+            create_debug_artifacts=True,
         )
-        staging = VideoCopyPlan.create(
-            source_files=tuple(paths), destination_folder=raw_folder,
-            destination_names=tuple(path.name for path in paths),
-        )
-        staging.copy_files()
-    except (ValueError, FileNotFoundError, FileExistsError) as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
-
-    sync_request = SyncRequest(
-        raw_video_folder_path=raw_folder,
-        synchronized_video_folder_path=job_tmp_dir / "synchronized",
-        method=request.method,
-        video_handler=VideoBackendKind.FFMPEG,
-        brightness_ratio_threshold=request.brightness_ratio_threshold,
-        create_debug_artifacts=True,
-    )
-    job = get_freemocap_app().create_sync_job(sync_request)
+        job = get_freemocap_app().create_sync_job(sync_request, folder=job_folder)
+    except Exception:
+        delete_sync_folder(job_folder)
+        raise
     job.import_sources = dict(zip(staging.sources, staging.destinations, strict=True))
     logger.info(f"Started sync job [{job.id}] for {len(paths)} video(s), method={request.method}")
     return SynchronizeVideosStartResponse(job_id=job.id)
@@ -372,10 +377,7 @@ async def import_videos(request: ImportVideosRequest) -> ImportVideosResponse:
             raise
         raise HTTPException(status_code=500, detail=str(e))
 
-    if sync_result is not None and request.sync_job_id:
-        # job_tmp_dir is the shared parent of both `raw/` and `synchronized/`
-        # (see synchronize_videos()) — one rmtree cleans up both.
-        shutil.rmtree(sync_result.synchronized_video_folder_path.parent, ignore_errors=True)
+    if request.sync_job_id:
         get_freemocap_app().sync_job_manager.cleanup_job(request.sync_job_id)
 
     logger.info(f"Imported {len(request.video_paths)} video(s) into {recording_path}")

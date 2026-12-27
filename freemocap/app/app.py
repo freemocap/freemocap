@@ -7,6 +7,7 @@ import multiprocessing
 import platform
 import subprocess
 import sys
+import threading
 from contextlib import asynccontextmanager, suppress
 from multiprocessing.sharedctypes import Synchronized
 from pathlib import Path
@@ -28,6 +29,7 @@ from freemocap.api.routers import SKELLYCAM_ROUTERS, FREEMOCAP_ROUTERS, APP_ROUT
 from freemocap.api.server_constants import PROTOCOL, HOSTNAME
 from freemocap.api.websocket.websocket_connect import websocket_router
 from freemocap.app.freemocap_application import create_freemocap_app, get_freemocap_app
+from freemocap.core.pipeline.posthoc.sync_job_folder import delete_abandoned_sync_folders
 from freemocap.core.pipeline.realtime.camera_node_config import CameraNodeConfig
 from freemocap.core.skeletons.tracked_skeleton_set import build_tracked_skeletons
 from freemocap.system.default_paths import (
@@ -361,6 +363,9 @@ async def app_lifespan(
         base_path = Path(get_default_freemocap_base_folder_path())
         base_path.mkdir(parents=True, exist_ok=True)
         logger.info(f"Base folder: {base_path}")
+
+        # In a thread, because a start must not wait for large videos to be deleted.
+        threading.Thread(target=delete_abandoned_sync_folders, name="AbandonedSyncFolders", daemon=True).start()
 
         # Start anonymous usage telemetry (no-op if the user opted out)
         initialize_telemetry()

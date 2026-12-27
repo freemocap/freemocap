@@ -10,6 +10,7 @@ import asyncio
 from freemocap.core.recording.recording_access import RecordingAccess
 from dataclasses import dataclass, field
 from multiprocessing.sharedctypes import Synchronized
+from pathlib import Path
 
 from fastapi import FastAPI
 from skellycam.core.camera.config.camera_config import CameraConfigs
@@ -290,8 +291,8 @@ class FreemocapApplication:
         )
         return pipeline
 
-    def create_sync_job(self, request: SyncRequest) -> SyncJob:
-        return self.sync_job_manager.create_job(request=request)
+    def create_sync_job(self, request: SyncRequest, folder: Path) -> SyncJob:
+        return self.sync_job_manager.create_job(request=request, folder=folder)
 
     async def wait_for_realtime_result(self, timeout: float = 0.5) -> None:
         """Yield until at least one realtime pipeline has a processed frame ready.

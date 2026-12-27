@@ -36,8 +36,8 @@ class _FakeApp:
     def __init__(self, sync_job_manager: SyncJobManager):
         self.sync_job_manager = sync_job_manager
 
-    def create_sync_job(self, request):
-        return self.sync_job_manager.create_job(request=request)
+    def create_sync_job(self, request, folder):
+        return self.sync_job_manager.create_job(request=request, folder=folder)
 
 
 @pytest.fixture
@@ -272,6 +272,16 @@ class TestSynchronizeVideos:
         assert len(frame_counts_after) == 1
 
         base_directory = tmp_path / "recordings"
+        (base_directory / "taken").mkdir(parents=True)
+        refused = client.post(client.import_url, json={
+            "videoPaths": [str(video_a), str(video_b)],
+            "recordingName": "taken",
+            "baseDirectory": str(base_directory),
+            "syncJobId": job_id,
+        })
+        assert refused.status_code == 409
+
+        # A refused import keeps the synchronized videos, so it can be repeated under another name.
         import_response = client.post(client.import_url, json={
             "videoPaths": [str(video_a), str(video_b)],
             "baseDirectory": str(base_directory),

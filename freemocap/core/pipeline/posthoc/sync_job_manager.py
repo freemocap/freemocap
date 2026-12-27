@@ -9,12 +9,16 @@ folder), so completed jobs are NOT auto-evicted from `jobs`. The worker
 process itself is reaped as soon as it exits (to free OS resources) while the
 SyncJob object (holding the drained progress/result) stays queryable until the
 caller explicitly calls `cleanup_job()` once it's done with the result.
+
+The job's folder, with the copied and the synchronized videos, goes with the job.
+A failed job stays queryable, but its folder goes at once: there is nothing to import.
 """
 import logging
 import multiprocessing
 import multiprocessing.synchronize
 from dataclasses import dataclass, field
 from multiprocessing.sharedctypes import Synchronized
+from pathlib import Path
 
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skelly_synchronize.core.models import SyncRequest
@@ -23,6 +27,7 @@ from freemocap.core.pipeline.abcs.pipeline_manager_abc import PipelineManagerABC
 from freemocap.core.pipeline.posthoc.pipeline_phases import SyncStage
 from freemocap.core.pipeline.posthoc.progress_messages import SyncJobProgressMessage
 from freemocap.core.pipeline.posthoc.sync_job import SyncJob
+from freemocap.core.pipeline.posthoc.sync_job_folder import delete_sync_folder
 from freemocap.core.types.type_overloads import PipelineIdString
 from freemocap.core.tasks.background_task_state import BackgroundTaskState
 from freemocap.core.pipeline.posthoc.task_snapshot import TaskProgress
@@ -40,9 +45,10 @@ class SyncJobManager(PipelineManagerABC):
     _reaped: set[PipelineIdString] = field(default_factory=set)
     pending_stop_messages: list[SyncJobProgressMessage] = field(default_factory=list)
 
-    def create_job(self, *, request: SyncRequest) -> SyncJob:
+    def create_job(self, *, request: SyncRequest, folder: Path) -> SyncJob:
         job = SyncJob.create(
             request=request,
+            folder=folder,
             worker_registry=self.worker_registry,
             global_kill_flag=self.global_kill_flag,
         )
@@ -70,7 +76,7 @@ class SyncJobManager(PipelineManagerABC):
         with self.lock:
             job = self.jobs.pop(job_id, None)
             self._reaped.discard(job_id)
-        if job is not None and job.is_alive:
+        if job is not None:
             job.shutdown()
 
     def _reap_dead(self) -> None:
@@ -78,15 +84,16 @@ class SyncJobManager(PipelineManagerABC):
         for job_id, job in self.jobs.items():
             if job_id in self._reaped:
                 continue
-            if job.started and not job.is_alive:
+            if job.started and job.finished and not job.is_alive:
                 job.worker._reap()
+                if job.error is not None:
+                    delete_sync_folder(job.folder)
                 self._reaped.add(job_id)
 
     def get_progress_updates(self) -> list[SyncJobProgressMessage]:
         """Drain once into retained state; delivery clients read snapshots only."""
         with self.lock:
             progress_messages, self.pending_stop_messages = self.pending_stop_messages, []
-            self._reap_dead()
             for job in self.jobs.values():
                 key = f'sync:{job.id}'
                 messages = []
@@ -110,6 +117,7 @@ class SyncJobManager(PipelineManagerABC):
                         result=result.model_dump(mode='json') if result is not None else None,
                         progress=TaskProgress(phase=status, progress_fraction=None if error else 1,
                                               detail=error or 'Synchronization complete'))
+            self._reap_dead()
             return progress_messages
 
     def refresh_progress(self) -> None:
@@ -140,8 +148,7 @@ class SyncJobManager(PipelineManagerABC):
     def shutdown(self) -> None:
         with self.lock:
             for job in self.jobs.values():
-                if job.is_alive:
-                    job.shutdown()
+                job.shutdown()
             self.jobs.clear()
             self._reaped.clear()
         logger.info("SyncJobManager: all jobs shut down")

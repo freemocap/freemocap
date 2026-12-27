@@ -74,7 +74,7 @@ def test_sync_progress_and_result_survive_cleanup_and_client_reconnect(task_app)
     from freemocap.core.pipeline.posthoc.progress_messages import SyncJobProgressMessage
     job = SimpleNamespace(id='one', started=False, is_alive=False, queued_message=None,
         get_progress_messages=Mock(return_value=[SyncJobProgressMessage(phase='complete', progress_fraction=1.0)]),
-        finished=False, result=None, error=None)
+        finished=False, result=None, error=None, shutdown=Mock())
     manager.jobs[job.id] = job
     manager.task_state.register('sync:one', 'sync')
     manager.refresh_progress()

@@ -25,6 +25,7 @@ from freemocap.core.pipeline.abcs.base_node_abc import BaseNode
 from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC
 from freemocap.core.pipeline.posthoc.pipeline_phases import SyncStage
 from freemocap.core.pipeline.posthoc.progress_messages import SyncJobProgressMessage
+from freemocap.core.pipeline.posthoc.sync_job_folder import delete_sync_folder
 from freemocap.core.types.type_overloads import PipelineIdString
 
 logger = logging.getLogger(__name__)
@@ -35,6 +36,7 @@ class SyncJob(BaseNode):
     id: PipelineIdString
     progress_subscription: multiprocessing.queues.Queue
     result_subscription: multiprocessing.queues.Queue
+    folder: Path
     started: bool = False
     import_sources: dict[Path, Path] = field(default_factory=dict)
     queued_message: SyncJobProgressMessage | None = None
@@ -48,6 +50,7 @@ class SyncJob(BaseNode):
         cls,
         *,
         request: SyncRequest,
+        folder: Path,
         worker_registry: WorkerRegistry,
         global_kill_flag: Synchronized,
     ) -> "SyncJob":
@@ -84,7 +87,12 @@ class SyncJob(BaseNode):
             worker=worker,
             progress_subscription=progress_queue,
             result_subscription=result_queue,
+            folder=folder,
         )
+
+    def shutdown(self) -> None:
+        super().shutdown()
+        delete_sync_folder(self.folder)
 
     @staticmethod
     def _run(

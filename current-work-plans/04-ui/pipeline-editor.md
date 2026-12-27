@@ -58,7 +58,7 @@ environment cannot sync. Python tests of the tracker router run in a temporary u
 ## Reading list
 
 - `skellytracker/skellytracker/core/pipelines/config.py`: the config model, port types, `check_structure` rule IDs.
-- `skellytracker/skellytracker/core/pipelines/nodes.py`: `list_node_types()`.
+- `skellytracker/skellytracker/core/pipelines/nodes/catalog.py`: `list_node_types()`.
 - `skellytracker/skellytracker/core/pipelines/loading.py`: `export_pipeline` canonical form.
 - `packages/freemocap-client/contracts/README.md`: how a new operation enters the ledger.
 - `freemocap-ui/src/components/processing-graph/`: house node look and test pattern.

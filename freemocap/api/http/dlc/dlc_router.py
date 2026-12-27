@@ -7,12 +7,12 @@ from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel, ConfigDict
-from skellytracker.core.config.dlc_conversion import (
+from skellytracker.core.legacy.config.dlc_conversion import (
     DlcConversionRequest, prepare_dlc_model, dlc_conversion_readiness,
 )
-from skellytracker.core.sessions.model_registry import DEFAULT_CACHE_DIR
-from skellytracker.core.sidecar.errors import SidecarError
-from skellytracker.core.tracker.tracker_presets import dlc_tracker_metadata
+from skellytracker.core.legacy.sessions.model_registry import DEFAULT_CACHE_DIR
+from skellytracker.core.legacy.sidecar.errors import SidecarError
+from skellytracker.core.legacy.tracker.tracker_presets import dlc_tracker_metadata
 
 dlc_router = APIRouter(prefix="/dlc", tags=["DeepLabCut"])
 

@@ -53,7 +53,7 @@ def test_object_live_reconstruction_publishes_one_tracker_and_mesh_frame(object_
     from freemocap.core.streaming.message_model import encode_message
     from freemocap.pubsub.pubsub_topics import AggregationNodeOutputMessage, CameraNodeOutputMessage
     from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
-    from skellytracker.core.tracker.tracker_presets import dlc_tracker_metadata
+    from skellytracker.core.legacy.tracker.tracker_presets import dlc_tracker_metadata
     from skellyforge.core.data_tensors.channel_values import ChannelValues
     from skellytracker.core.data_primitives.observation import Observation, StageObservation
     from skellytracker.core.data_primitives.keypoints import Keypoints

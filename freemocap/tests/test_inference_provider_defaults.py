@@ -6,10 +6,10 @@ import numpy as np
 import pytest
 from skellycam.core.ipc.process_management.managed_worker import WorkerMode
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
-from skellytracker.core.config.tracker_config import TrackerConfig
-from skellytracker.core.sessions.onnx_model_spec import OnnxSessionConfig
-from skellytracker.core.sessions.onnx_session import OnnxSession
-from skellytracker.core.sessions.shared_sessions import SessionRequest
+from skellytracker.core.legacy.config.tracker_config import TrackerConfig
+from skellytracker.core.legacy.sessions.onnx_model_spec import OnnxSessionConfig
+from skellytracker.core.legacy.sessions.onnx_session import OnnxSession
+from skellytracker.core.legacy.sessions.shared_sessions import SessionRequest
 
 from freemocap.core.pipeline.inference_service import (
     InferenceMode, InferenceRegistration, InferenceRequest, InferenceService,

@@ -15,7 +15,7 @@ PROVIDER_NAMES = {
 
 def advertised_providers() -> list[str]:
     import onnxruntime
-    from skellytracker.core.sessions.ort_session_utils import cuda_is_a_pack, provider_loads
+    from skellytracker.core.legacy.sessions.ort_session_utils import cuda_is_a_pack, provider_loads
     installed = set(onnxruntime.get_available_providers())
     # ONNX Runtime lists the CUDA EP pack only after a session registers it.
     if cuda_is_a_pack() and provider_loads('cuda'):
@@ -28,7 +28,7 @@ def application_provider(requested: str | None) -> str:
     """Use CUDA for Auto and obsolete TensorRT settings, with platform fallback."""
     if requested not in (None, 'trt'):
         return requested
-    from skellytracker.core.sessions.ort_session_utils import provider_loads
+    from skellytracker.core.legacy.sessions.ort_session_utils import provider_loads
     available = advertised_providers()
     # Advertised means built into the installed wheel; Auto needs a provider that loads here.
     # DirectML is in every Windows install and can crash the legacy models, so only an explicit choice uses it.
@@ -62,7 +62,7 @@ def inspect_onnx_session(session, config) -> tuple[ModelProviderStatus, ...]:
                     model.name, config.execution_provider or 'auto', actual)
         result.append(status)
         if config.execution_provider is not None and PROVIDER_NAMES[config.execution_provider] not in actual:
-            from skellytracker.core.sessions.session_errors import SessionCreationError
+            from skellytracker.core.legacy.sessions.session_errors import SessionCreationError
             raise SessionCreationError(
                 f'Model {model.name!r}: requested provider {config.execution_provider!r} did not load; '
                 f'actual providers: {actual}. Choose Auto to permit fallback or select another provider.')

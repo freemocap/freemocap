@@ -14,7 +14,7 @@ from time import perf_counter
 import cv2
 import numpy as np
 from skellytracker.core.io.tracker_profiles import tracker_profile
-from skellytracker.core.tracker.tracker_presets import human_tracker_config
+from skellytracker.core.legacy.tracker.tracker_presets import human_tracker_config
 
 from freemocap.core.pipeline.dataflow.tracker_adapter import recording_timestamps_ms
 from freemocap.core.pipeline.dataflow.video_sources import RecordingVideoSources

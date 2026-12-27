@@ -14,7 +14,7 @@ import multiprocessing
 import multiprocessing.synchronize
 import uuid
 from dataclasses import dataclass
-from skellytracker.core.tracker.tracker_presets import DlcTrackerMetadata, dlc_tracker_metadata
+from skellytracker.core.legacy.tracker.tracker_presets import DlcTrackerMetadata, dlc_tracker_metadata
 from queue import Empty
 
 from pydantic import BaseModel, ConfigDict

@@ -9,13 +9,13 @@ from skellytracker.core import TrackerConfig
 from skellytracker.core.detectors.keypoint_detectors.mediapipe.mediapipe_model_manager import (
     MediapipePoseModelComplexity,
 )
-from skellytracker.core.sessions.execution_provider_name import ExecutionProviderName
+from skellytracker.core.legacy.sessions.execution_provider_name import ExecutionProviderName
 
 from freemocap.core.tasks.triangulation.helpers.triangulation_config import TriangulationConfig
 from freemocap.core.tasks.calibration.camera_matching.matching_models import CameraMatchingConfig
 from freemocap.core.tracking.board_selection import CharucoBoardMode
 from freemocap.core.tracking.pipeline_tracker import RECORDING_NEEDS, PipelineSelection
-from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
+from skellytracker.core.detectors.marker_detectors.charuco import CharucoBoardDefinition
 
 
 

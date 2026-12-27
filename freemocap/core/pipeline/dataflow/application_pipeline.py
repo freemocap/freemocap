@@ -58,7 +58,7 @@ def resolve_tracking_provider(config: PosthocMocapPipelineConfig) -> str:
         return 'cpu'
     provider = config.execution_provider or config.graph_execution_provider
     if provider == 'auto' and config.start_stage == 'observations':
-        from skellytracker.core.sessions.ort_session_utils import auto_detect_provider, provider_loads
+        from skellytracker.core.legacy.sessions.ort_session_utils import auto_detect_provider, provider_loads
         # Preserve the application's CUDA preference over cold TensorRT builds.
         # Other hardware uses Tracker's existing discovery, including Apple CoreML.
         # Installed is not loadable: onnxruntime-gpu lists CUDA on machines without NVIDIA.

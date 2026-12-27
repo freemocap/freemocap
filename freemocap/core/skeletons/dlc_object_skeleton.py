@@ -6,7 +6,7 @@ from skellyforge.core.biomechanics.center_of_mass import CenterOfMassDefinitions
 from skellyforge.core.skeleton.pose.rest_pose import RestPose
 from skellyforge.core.skeleton.stl_rigid_body import load_stl_rigid_body
 from skellytracker.core.io.tracker_mapping import TrackerMapping
-from skellytracker.core.tracker.tracker_presets import dlc_tracker_metadata
+from skellytracker.core.legacy.tracker.tracker_presets import dlc_tracker_metadata
 
 from freemocap.core.skeletons.rigid_object_geometry import RigidObjectGeometry
 from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle

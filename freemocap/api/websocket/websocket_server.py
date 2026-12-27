@@ -30,7 +30,7 @@ from skellycam.core.camera.config.image_rotation_types import RotationTypes
 from skellycam.core.camera.config.camera_config import CameraConfigs
 from skellylogs.handlers.websocket_log_queue_handler import MIN_LOG_LEVEL_FOR_WEBSOCKET
 from starlette.websockets import WebSocket, WebSocketState, WebSocketDisconnect
-from skellytracker.core.tracker.tracker_presets import DlcTrackerMetadata
+from skellytracker.core.legacy.tracker.tracker_presets import DlcTrackerMetadata
 
 from freemocap.api.websocket.client_messages import ClientMessageError, FrameAcknowledgment, FramesInterest, PipelineTimingInterest
 from freemocap.api.websocket.frame_relay import FrameRelay

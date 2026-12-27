@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from skellycam.core.ipc.process_management.managed_worker import ManagedWorker, WorkerMode
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellycam.core.recorders.videos.recording_info import RecordingInfo
-from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardSelector, CharucoBoardSelectionError
+from skellytracker.core.detectors.marker_detectors.charuco import CharucoBoardSelector, CharucoBoardSelectionError
 
 from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC
 from freemocap.core.pipeline.posthoc.pipeline_phases import AggregatorPhase, PosthocPipelineType

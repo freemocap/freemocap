@@ -12,7 +12,7 @@ from freemocap.core.tracking.execution_providers import (
 )
 from freemocap.core.tasks.mocap.mocap_task_config import PosthocMocapPipelineConfig
 from freemocap.core.pipeline.realtime import realtime_pipeline as live
-from skellytracker.core.sessions.session_errors import SessionCreationError
+from skellytracker.core.legacy.sessions.session_errors import SessionCreationError
 
 pytestmark = pytest.mark.usefixtures('simulated_providers_load')
 
@@ -216,7 +216,7 @@ def test_session_status_endpoint_reports_actual_values():
 def test_graph_auto_uses_available_coreml_instead_of_forcing_cpu(no_cuda_pack):
     from freemocap.core.pipeline.dataflow.application_pipeline import resolve_tracking_provider
     with patch('onnxruntime.get_available_providers', return_value=['CoreMLExecutionProvider', 'CPUExecutionProvider']), \
-         patch('skellytracker.core.sessions.ort_session_utils.sys.platform', 'darwin'):
+         patch('skellytracker.core.legacy.sessions.ort_session_utils.sys.platform', 'darwin'):
         assert resolve_tracking_provider(PosthocMocapPipelineConfig()) == 'coreml'
 
 
@@ -233,7 +233,7 @@ def test_auto_skips_cuda_that_is_installed_but_does_not_load():
     from freemocap.core.tracking.execution_providers import application_provider
     listed = ['TensorrtExecutionProvider', 'CUDAExecutionProvider', 'CPUExecutionProvider']
     with patch('onnxruntime.get_available_providers', return_value=listed), \
-         patch('skellytracker.core.sessions.ort_session_utils.provider_loads', side_effect=lambda p: p == 'cpu'):
+         patch('skellytracker.core.legacy.sessions.ort_session_utils.provider_loads', side_effect=lambda p: p == 'cpu'):
         assert resolve_tracking_provider(PosthocMocapPipelineConfig()) == 'cpu'
         assert application_provider(None) == 'cpu'
         assert application_provider('trt') == 'cpu'

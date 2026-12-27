@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from skellycam.core.ipc.process_management.managed_worker import WorkerMode
 from skellytracker.core import TrackerConfig
-from skellytracker.core.detectors.keypoint_detectors.charuco import (
+from skellytracker.core.detectors.marker_detectors.charuco import (
     CharucoBoardDefinition,
 )
 from skellytracker.core.detectors.keypoint_detectors.mediapipe.mediapipe_model_manager import (
@@ -20,7 +20,7 @@ DEFAULT_DETECTOR_TYPE: Literal["rtmpose", "mediapipe", "rtmw_mediapipe_hands"] =
 
 
 def _charuco_tracker_config_for_board(board: CharucoBoardDefinition) -> TrackerConfig:
-    from skellytracker.core.tracker.tracker_presets import charuco_tracker_config
+    from skellytracker.core.legacy.tracker.tracker_presets import charuco_tracker_config
     return charuco_tracker_config(board)
 
 #TODO - JSM - Yee-ikes! this is awful and ugly and NEEDS FIXED

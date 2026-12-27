@@ -24,7 +24,7 @@ from numpy.typing import NDArray
 IntArray = np.ndarray
 
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel  # noqa: TC001
-from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition  # noqa: TC002
+from skellytracker.core.detectors.marker_detectors.charuco import CharucoBoardDefinition  # noqa: TC002
 
 
 

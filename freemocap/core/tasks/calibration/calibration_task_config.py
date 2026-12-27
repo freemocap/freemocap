@@ -5,7 +5,7 @@ from freemocap.core.tasks.calibration.shared.groundplane_alignment import Calibr
 
 from pydantic import BaseModel, ConfigDict, Field
 from skellytracker.core import DetectionStageConfig, TrackerConfig
-from skellytracker.core.detectors.keypoint_detectors.charuco import (
+from skellytracker.core.detectors.marker_detectors.charuco import (
     CharucoBoardDefinition,
     CharucoDetectorConfig,
 )

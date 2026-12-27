@@ -26,7 +26,7 @@ def test_two_sided_count_matches_tracker_recipe(config_type):
     (CameraNodeConfig, "skeleton_tracker_config"), (PosthocMocapPipelineConfig, "tracker_config")])
 def test_configuration_is_resolved_once_and_conflicting_inputs_rejected(config_type, field_name):
     from unittest.mock import patch
-    from skellytracker.core.config.tracker_config import TrackerConfig
+    from skellytracker.core.legacy.config.tracker_config import TrackerConfig
     from freemocap.core.tracking.tracker_factory import tracker_config_for_settings
     with patch("freemocap.core.tracking.tracker_factory.tracker_config_for_settings",
                wraps=tracker_config_for_settings) as resolve:

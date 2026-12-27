@@ -2,7 +2,7 @@
 import pytest
 
 from skellytracker.core.io.tracker_profiles import tracker_profile
-from skellytracker.core.tracker import tracker_presets
+from skellytracker.core.legacy.tracker import tracker_presets
 from freemocap.core.tracking import tracker_factory
 from freemocap.core.pipeline.realtime.camera_node_config import CameraNodeConfig
 from freemocap.core.tasks.mocap.mocap_task_config import PosthocMocapPipelineConfig
@@ -46,7 +46,7 @@ def test_combined_registry_requests_include_hand_backend():
 
 
 def test_board_composition_preserves_combined_output_contract():
-    from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
+    from skellytracker.core.detectors.marker_detectors.charuco import CharucoBoardDefinition
     config = tracker_presets.combined_tracker_config()
     with_board = tracker_presets.with_charuco_tracker(config, CharucoBoardDefinition.create_letter_size_5x3())
     assert with_board.keypoint_assembly == config.keypoint_assembly

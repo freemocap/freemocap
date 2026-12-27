@@ -7,10 +7,10 @@ from unittest.mock import Mock
 import numpy as np
 from skellytracker.core import DetectionStageConfig, TrackerConfig
 from skellytracker.core.data_primitives.observation import Observation, StageObservation
-from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition, CharucoDetectorConfig
-from skellytracker.core.detectors.keypoint_detectors.rtmpose import RTMPoseDetectorConfig
-from skellytracker.core.tracker.tracker_state import TrackerState
-from skellytracker.core.tracker.tracker import Tracker
+from skellytracker.core.detectors.marker_detectors.charuco import CharucoBoardDefinition, CharucoDetectorConfig
+from skellytracker.core.legacy.detectors.keypoint_detectors.rtmpose import RTMPoseDetectorConfig
+from skellytracker.core.legacy.tracker.tracker_state import TrackerState
+from skellytracker.core.legacy.tracker.tracker import Tracker
 
 from freemocap.core.pipeline.posthoc.video_node import CACHE_FILENAME, _get_observation, _load_cache_by_connection_frame
 

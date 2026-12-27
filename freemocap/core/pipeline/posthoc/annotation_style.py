@@ -4,16 +4,16 @@ skeleton-overlay-renderer.ts: classifySide/classifyHand/classifyFace/styleFor).
 """
 from __future__ import annotations
 
-from skellytracker.core.annotation.keypoint_annotator import (
+from skellytracker.core.legacy.annotation.keypoint_annotator import (
     ConnectionGroupSchema,
     StageAnnotationSchema,
 )
 
 from skellytracker.core import TrackerConfig  # noqa: TC002 - evaluated by beartype
-from skellytracker.core.annotation.keypoint_annotator import KeypointAnnotator, KeypointAnnotatorConfig, StageKeypointAnnotator
-from skellytracker.core.detectors.keypoint_detectors.charuco.charuco_annotator import CharucoAnnotator, CharucoAnnotatorConfig
-from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoDetectorConfig
-from skellytracker.core.detectors.keypoint_detectors.mediapipe.body.mediapipe_pose_detector import MediapipePoseDetectorConfig
+from skellytracker.core.legacy.annotation.keypoint_annotator import KeypointAnnotator, KeypointAnnotatorConfig, StageKeypointAnnotator
+from skellytracker.core.detectors.marker_detectors.charuco.charuco_annotator import CharucoAnnotator, CharucoAnnotatorConfig
+from skellytracker.core.detectors.marker_detectors.charuco import CharucoDetectorConfig
+from skellytracker.core.legacy.detectors.keypoint_detectors.mediapipe.body.mediapipe_pose_detector import MediapipePoseDetectorConfig
 from freemocap.core.tracking.tracker_definitions import MEDIAPIPE_WHOLEBODY_DEFINITION, RTMPOSE_WHOLEBODY_DEFINITION, tracker_definition
 
 # BGR (cv2 convention) equivalents of the realtime renderer's hex colors.
@@ -136,7 +136,7 @@ def build_observation_annotator(tracker_config: TrackerConfig) -> KeypointAnnota
     """Compose configured stage annotations on the supplied image."""
     stage_annotators: dict[str, StageKeypointAnnotator] = {}
     if tracker_config.preset_name == "dlc":
-        from skellytracker.core.tracker.tracker_presets import dlc_tracker_metadata
+        from skellytracker.core.legacy.tracker.tracker_presets import dlc_tracker_metadata
         schemas = {}
         for stage in tracker_config.stages:
             for detector in stage.keypoint_detectors:

@@ -17,8 +17,8 @@ import numpy as np
 from skellycam.core.ipc.process_management.managed_worker import WorkerMode
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellytracker.core import DetectionStageConfig, TrackerConfig
-from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoDetectorConfig
-from skellytracker.core.sessions.onnx_session import OnnxSession
+from skellytracker.core.detectors.marker_detectors.charuco import CharucoDetectorConfig
+from skellytracker.core.legacy.sessions.onnx_session import OnnxSession
 
 from freemocap.core.pipeline.dataflow.tracker_adapter import SkellyTrackerAdapter, TrackedCameraFrame, recording_timestamps_ms
 from freemocap.core.pipeline.dataflow.video_sources import RecordingVideoSources, VideoSourceFinished

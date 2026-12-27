@@ -15,8 +15,9 @@ from freemocap.tools import generate_tracker_mapping_ratios as authoring
 
 @pytest.fixture(params=['rtmpose', 'mediapipe'])
 def mapping_path(request):
-    return (Path(skellytracker.__file__).resolve().parent / 'core/detectors/keypoint_detectors'
-            / request.param / 'body' / f'{request.param}_body_to_standard_human_mapping.yaml')
+    folder = {'rtmpose': 'io/rtmpose_schema', 'mediapipe': 'detectors/keypoint_detectors/mediapipe/body'}[request.param]
+    return (Path(skellytracker.__file__).resolve().parent / 'core' / folder
+            / f'{request.param}_body_to_standard_human_mapping.yaml')
 
 
 def test_authoring_solves_perturbed_offsets_using_the_actual_tracker_and_forge(mapping_path):

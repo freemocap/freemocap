@@ -10,7 +10,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from freemocap.core.types.channel_kind import ChannelKind
-from skellytracker.core.detectors.keypoint_detectors.charuco.charuco_board_definition import (
+from skellytracker.core.detectors.marker_detectors.charuco.charuco_board_definition import (
     CharucoBoardDefinition,
 )
 

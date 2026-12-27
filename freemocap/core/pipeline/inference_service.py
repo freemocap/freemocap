@@ -19,8 +19,8 @@ from skellycam.core.ipc.process_management.managed_worker import WorkerMode
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellytracker.core import TrackerConfig
 from skellytracker.core.data_primitives.observation import Observation
-from skellytracker.core.sessions.shared_sessions import SessionRequest, SharedSessionPool, TrackerLease
-from skellytracker.core.tracker.tracker_state import TrackerState
+from skellytracker.core.legacy.sessions.shared_sessions import SessionRequest, SharedSessionPool, TrackerLease
+from skellytracker.core.legacy.tracker.tracker_state import TrackerState
 
 from freemocap.core.tracking.pipeline_tracker import PipelineSelection, PipelineTracker, board_only
 

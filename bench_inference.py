@@ -19,9 +19,9 @@ import numpy as np
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 
-from skellytracker.core.detectors.keypoint_detectors.rtmpose import RTMPoseKeypointDetector
-from skellytracker.core.detectors.object_detectors.yolox import YoloxPersonDetector
-from skellytracker.core.sessions.onnx_session import OnnxSession, OnnxSessionConfig
+from skellytracker.core.legacy.detectors.keypoint_detectors.rtmpose import RTMPoseKeypointDetector
+from skellytracker.core.legacy.detectors.object_detectors.yolox import YoloxPersonDetector
+from skellytracker.core.legacy.sessions.onnx_session import OnnxSession, OnnxSessionConfig
 
 BATCH = 5
 ITERS = 30

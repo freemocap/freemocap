@@ -12,7 +12,7 @@ from typing import Any
 from freemocap.core.pipeline.realtime.camera_node_config import DEFAULT_DETECTOR_TYPE
 from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle  # noqa: TC001
 from freemocap.core.streaming.message_model import CalibratedCamera  # noqa: TC001
-from skellytracker.core.tracker.tracker_presets import DlcTrackerMetadata
+from skellytracker.core.legacy.tracker.tracker_presets import DlcTrackerMetadata
 
 
 @dataclass

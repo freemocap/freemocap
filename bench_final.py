@@ -28,11 +28,11 @@ import numpy as np
 logging.basicConfig(level=logging.WARNING, format="%(message)s")
 
 from skellytracker.core.data_primitives.bounding_box import BoundingBox
-from skellytracker.core.detectors.keypoint_detectors.rtmpose.rtmpose_preprocessing import (
+from skellytracker.core.legacy.detectors.keypoint_detectors.rtmpose.rtmpose_preprocessing import (
     bbox_xyxy2cs,
 )
-from skellytracker.core.sessions.onnx_session import OnnxSession
-from skellytracker.core.temporal_processing.temporal_processing_config import (
+from skellytracker.core.legacy.sessions.onnx_session import OnnxSession
+from skellytracker.core.legacy.temporal_processing.temporal_processing_config import (
     BBoxAreaCollapseConfig,
     KeypointsWithinBBoxRatioConfig,
 )

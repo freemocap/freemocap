@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
-from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
+from skellytracker.core.detectors.marker_detectors.charuco import CharucoBoardDefinition
 from skellytracker.core.pipelines import list_pipeline_offers, open_pipeline_for_edit, save_pipeline
-from skellytracker.core.tracker.tracker_presets import human_tracker_config, with_charuco_tracker
+from skellytracker.core.legacy.tracker.tracker_presets import human_tracker_config, with_charuco_tracker
 
 from freemocap.core.pipeline.realtime.camera_node_config import CameraNodeConfig
 from freemocap.core.tasks.mocap.mocap_task_config import PosthocMocapPipelineConfig

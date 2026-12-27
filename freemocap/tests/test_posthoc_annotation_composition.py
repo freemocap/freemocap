@@ -4,7 +4,7 @@ import numpy as np
 from skellytracker.core import DetectionStageConfig, TrackerConfig
 from skellytracker.core.data_primitives.observation import Observation, StageObservation
 from skellytracker.core.data_primitives.keypoints import Keypoints
-from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition, CharucoDetectorConfig
+from skellytracker.core.detectors.marker_detectors.charuco import CharucoBoardDefinition, CharucoDetectorConfig
 
 from freemocap.core.pipeline.posthoc.annotation_style import build_observation_annotator
 

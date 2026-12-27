@@ -18,8 +18,8 @@ from skellycam.core.recorders.videos.recording_info import RecordingInfo
 from skellycam.core.recorders.videos.sequential_video_reader import SequentialVideoReader
 from skellytracker.core import Tracker
 from skellytracker.core.data_primitives.observation import Observation
-from skellytracker.core.sessions.model_registry import ModelSource, DEFAULT_CACHE_DIR
-from skellytracker.core.sessions.onnx_session import OnnxSession, OnnxSessionConfig
+from skellytracker.core.legacy.sessions.model_registry import ModelSource, DEFAULT_CACHE_DIR
+from skellytracker.core.legacy.sessions.onnx_session import OnnxSession, OnnxSessionConfig
 
 from experiments.executable_graph_lab.graph.runtime import Binding, Executor, Node, Window, compile_plan
 from freemocap.core.pipeline.posthoc.video_group_helper import VideoGroupHelper, VideoMetadata

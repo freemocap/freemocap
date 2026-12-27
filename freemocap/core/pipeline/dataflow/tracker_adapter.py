@@ -14,7 +14,7 @@ from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellycam.core.ipc.process_management.managed_worker import WorkerMode
 from skellytracker.core import TrackerConfig
 from skellytracker.core.data_primitives.observation import Observation
-from skellytracker.core.sessions.execution_provider_name import ExecutionProviderName
+from skellytracker.core.legacy.sessions.execution_provider_name import ExecutionProviderName
 
 from freemocap.core.pipeline.dataflow.camera_join import CameraFrameKey, ProducerOutcome
 from freemocap.core.pipeline.dataflow.video_sources import (

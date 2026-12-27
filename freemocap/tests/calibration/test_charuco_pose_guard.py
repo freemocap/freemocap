@@ -13,7 +13,7 @@ from freemocap.core.tasks.calibration.charuco_board.charuco_board_ops import (
 from freemocap.core.tasks.calibration.shared.camera_extrinsics import CameraExtrinsics
 from freemocap.core.tasks.calibration.shared.camera_intrinsics import CameraIntrinsics
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
-from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
+from skellytracker.core.detectors.marker_detectors.charuco import CharucoBoardDefinition
 
 
 def _board_and_camera() -> tuple[CharucoBoardDefinition, CameraModel]:

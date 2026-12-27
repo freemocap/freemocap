@@ -1,6 +1,6 @@
 """Config for the centralized RealtimeSkeletonInferenceNode."""
 from pydantic import BaseModel
-from skellytracker.core.sessions.execution_provider_name import ExecutionProviderName
+from skellytracker.core.legacy.sessions.execution_provider_name import ExecutionProviderName
 
 
 class RealtimeSkeletonInferenceNodeConfig(BaseModel):

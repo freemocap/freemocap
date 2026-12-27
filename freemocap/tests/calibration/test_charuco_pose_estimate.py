@@ -8,7 +8,7 @@ from unittest import TestCase
 
 import cv2
 import numpy as np
-from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
+from skellytracker.core.detectors.marker_detectors.charuco import CharucoBoardDefinition
 
 from freemocap.core.tasks.calibration.charuco_board.charuco_board_ops import estimate_pose_points, get_object_points
 from freemocap.core.tasks.calibration.shared.camera_extrinsics import CameraExtrinsics

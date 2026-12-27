@@ -103,7 +103,7 @@ def build_recording_pipeline(*, sources: RecordingVideoSources, recording: Recor
     # no board. Keep that result in provenance without fabricating a board model
     # from the configuration's default layout or blocking body processing.
     if config.charuco_tracking_enabled and config.board_mode == CharucoBoardMode.EXPLICIT:
-        from skellytracker.core.tracker.tracker_presets import with_charuco_tracker
+        from skellytracker.core.legacy.tracker.tracker_presets import with_charuco_tracker
         tracker_config = with_charuco_tracker(tracker_config, config.charuco_board)
         bundles += (build_charuco_board_bundle(board=config.charuco_board),)
     model_name = config.rtmpose_model_name if config.detector_type == "rtmpose" else MEDIAPIPE_WHOLEBODY_DEFINITION.name
@@ -113,7 +113,7 @@ def build_recording_pipeline(*, sources: RecordingVideoSources, recording: Recor
         model_name = config.tracking_pipeline.used.key
     dlc_metadata = None
     if config.detector_type == "dlc":
-        from skellytracker.core.tracker.tracker_presets import dlc_tracker_metadata
+        from skellytracker.core.legacy.tracker.tracker_presets import dlc_tracker_metadata
         dlc_metadata = dlc_tracker_metadata(sidecar_path=config.dlc_model_path)
         model_name = f"dlc:{dlc_metadata.model_sha256}"
     tracker_source = f"keypoint_model:{model_name}"

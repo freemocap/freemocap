@@ -12,7 +12,7 @@ import numpy as np
 from numpy.typing import NDArray
 from skellycam.core.recorders.videos.pyav_video_writer import PyavVideoWriter
 from skellycam.core.recorders.videos.video_derivation import VideoDerivation
-from skellytracker.core.annotation.keypoint_annotator import KeypointAnnotator
+from skellytracker.core.legacy.annotation.keypoint_annotator import KeypointAnnotator
 from skellytracker.core.data_primitives.observation import Observation
 
 from freemocap.core.pipeline.posthoc.annotation_input import AnnotationInput

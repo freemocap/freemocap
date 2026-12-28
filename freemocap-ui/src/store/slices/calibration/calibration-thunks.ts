@@ -5,7 +5,7 @@ import {RootState} from "@/store";
 import {selectCalibrationRecordingPath} from "./calibration-slice";
 import {getDetailedErrorMessage, describeError} from "@/store/slices/thunk-helpers";
 import {serverUrls} from "@/services";
-import {LoadedCalibrationSchema} from "./calibration-types";
+import {GroundPlaneSetSchema, LoadedCalibrationSchema, type GroundPlaneSet} from "./calibration-types";
 import type {LoadedCalibration} from "./calibration-slice";
 import {fetchTaskSnapshot} from "@/store/slices/pipelines/pipelines-thunks";
 import {getTimestampString} from "@/store/slices/recording/getTimestampString";
@@ -22,9 +22,7 @@ export const loadRecordingCalibrationDefault = createAsyncThunk<
         const isCurrent = () => getState().calibration.loadRequestId === requestId
             && selectActiveRecordingFullPath(getState()) === directory;
         try {
-            const response = await serverClient().responses.calibration_file_options_freemocap_calibration_files_get({query:{recording_directory:directory},});
-            if (!response.ok) throw new Error(await getDetailedErrorMessage(response));
-            const {recording_path: path}: {recording_path: string | null} = await response.json();
+            const path = await findRecordingCalibration(directory);
             if (!isCurrent()) throw Object.assign(new Error('Recording selection changed'), {name: 'AbortError'});
             // A recording without a calibration can still use the existing selection.
             const calibration = path ? await readCalibration(path) : getState().calibration.loadedCalibration;
@@ -40,26 +38,17 @@ export const loadRecordingCalibrationDefault = createAsyncThunk<
 );
 
 export const loadCalibrationForRecording = createAsyncThunk<
-    LoadedCalibration | null,
-    { recordingId: string; recordingParentDirectory?: string | null },
-    { state: RootState; rejectValue: string }
+    LoadedCalibration | null, string, {state: RootState; rejectValue: string}
 >(
     'calibration/loadCalibrationForRecording',
-    async ({ recordingId, recordingParentDirectory }, { rejectWithValue }) => {
+    async (directory, {rejectWithValue}) => {
         try {
-            const resp = await serverClient().responses.recordings_get_recording_calibration({path:{recording_id:recordingId},query:{recording_parent_directory:recordingParentDirectory},});
-            if (resp.status === 404) {
-                return null;
-            }
-            if (!resp.ok) {
-                return rejectWithValue(`Calibration fetch failed: ${resp.status}`);
-            }
-            return LoadedCalibrationSchema.parse(await resp.json());
+            const path = await findRecordingCalibration(directory);
+            return path === null ? null : await readCalibration(path);
         } catch (error) {
-            const msg = error instanceof Error ? error.message : 'Unknown error';
-            return rejectWithValue(msg);
+            return rejectWithValue(describeError(error));
         }
-    }
+    },
 );
 
 export const loadCalibrationToml = createAsyncThunk<
@@ -82,6 +71,13 @@ export const loadCalibrationToml = createAsyncThunk<
         }
     }
 );
+
+/** Answers also while the recording's videos are still being annotated, when the rest of it cannot be read. */
+async function findRecordingCalibration(directory: string): Promise<string | null> {
+    const response = await serverClient().responses.calibration_file_options_freemocap_calibration_files_get({query:{recording_directory:directory},});
+    if (!response.ok) throw new Error(await getDetailedErrorMessage(response));
+    return (await response.json()).recording_path;
+}
 
 async function readCalibration(path: string): Promise<LoadedCalibration> {
     const response = await serverClient().responses.calibration_content_freemocap_calibration_content_get({query:{path},});
@@ -227,6 +223,21 @@ export const stopCalibrationRecording = createAsyncThunk<
             return rejectWithValue(errorMessage);
         }
     }
+);
+
+/** The board lies on the ground, where the cameras see it now. */
+export const setGroundPlane = createAsyncThunk<GroundPlaneSet, void, {state: RootState; rejectValue: string}>(
+    'calibration/setGroundPlane',
+    async (_, {rejectWithValue}) => {
+        try {
+            const response = await serverClient().responses.set_ground_plane_freemocap_calibration_ground_plane_post();
+            if (response.status === 409) return rejectWithValue(describeError(await response.json()));
+            if (!response.ok) return rejectWithValue(await getDetailedErrorMessage(response));
+            return GroundPlaneSetSchema.parse(await response.json());
+        } catch (error) {
+            return rejectWithValue(describeError(error));
+        }
+    },
 );
 
 export const calibrateRecording = createAsyncThunk<

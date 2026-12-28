@@ -45,11 +45,12 @@ def test_concurrent_submission_is_rejected() -> None:
         lifecycle.begin()
 
 
-def test_missing_track_window_preserves_previous_assignment() -> None:
+@pytest.mark.parametrize("status", [CameraMatchingStatus.INITIAL_ACCEPTED, CameraMatchingStatus.MATCHED])
+def test_accepted_match_is_final_until_reset(status: CameraMatchingStatus) -> None:
     lifecycle = MatchingLifecycle()
-    accepted = CameraMatchingResult(status=CameraMatchingStatus.MATCHED, assignment=(1, 0), fitness=None, search=None)
-    lifecycle.finish(attempt=lifecycle.begin(), result=accepted)
-    lifecycle.finish(attempt=lifecycle.begin(), result=CameraMatchingResult(
-        status=CameraMatchingStatus.INSUFFICIENT, assignment=None, fitness=None, search=None,
-    ))
-    assert lifecycle.result is accepted
+    attempt = lifecycle.begin()
+    lifecycle.finish(attempt=attempt, result=CameraMatchingResult(status=status, assignment=(1, 0), fitness=None, search=None))
+    with pytest.raises(ValueError, match="done"):
+        lifecycle.begin()
+    lifecycle.reset()
+    assert lifecycle.begin().generation != attempt.generation

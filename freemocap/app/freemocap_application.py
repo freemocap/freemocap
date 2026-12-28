@@ -21,6 +21,7 @@ from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellycam.core.recorders.videos.recording_info import RecordingInfo
 from skellycam.core.types.type_overloads import CameraIdString
 
+from freemocap.app.calibration_recording import CalibrationRecording
 from freemocap.core.pipeline.inference_service import InferenceService
 from freemocap.core.pipeline.posthoc.mocap_pipeline import MocapPipeline
 from freemocap.core.pipeline.posthoc.posthoc_pipeline_manager import PosthocPipelineManager
@@ -69,6 +70,7 @@ class FreemocapApplication:
     sync_job_manager: SyncJobManager
     camera_group_manager: CameraBackendManager
     streaming_outputs: StreamingOutputManager = field(init=False)
+    calibration_recording: CalibrationRecording = field(init=False)
     startup_status: RealtimeStartupStatus = field(default_factory=RealtimeStartupStatus, init=False)
     _realtime_lifecycle_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
     _realtime_startup_operation: asyncio.Task | None = field(default=None, init=False, repr=False)
@@ -80,6 +82,7 @@ class FreemocapApplication:
         from freemocap.core.streaming.outputs.source import RuntimeOutputSource
         self.streaming_outputs = StreamingOutputManager(
             source=RuntimeOutputSource(self), protocols=builtin_protocols())
+        self.calibration_recording = CalibrationRecording(self)
 
     @classmethod
     def create(cls, fastapi_app: FastAPI) -> "FreemocapApplication":
@@ -134,7 +137,10 @@ class FreemocapApplication:
             camera_configs: CameraConfigs,
             pipeline_config: RealtimePipelineConfig,
             realtime_camera_ids: list[CameraIdString] | None = None,
+            board_only: bool = False,
     ) -> RealtimePipeline:
+        if self.calibration_recording.state() is not None:
+            raise RealtimeStartupConfigurationError("Stop the calibration recording before changing the processing settings.")
         # Keep the lock until a cancelled caller's actual operation has drained.
         # Cancelling to_thread's await does not stop its native work.
         if self._realtime_stop_task is not None:
@@ -144,7 +150,7 @@ class FreemocapApplication:
             self._startup_pipeline_owned = False
             operation = asyncio.create_task(self._apply_realtime_pipeline(
                 camera_configs=camera_configs, pipeline_config=pipeline_config,
-                realtime_camera_ids=realtime_camera_ids,
+                realtime_camera_ids=realtime_camera_ids, board_only=board_only,
             ))
             self._realtime_startup_operation = operation
             try:
@@ -190,6 +196,12 @@ class FreemocapApplication:
                 self.startup_status.stopped("Startup request stopped; the existing pipeline remains running")
         return True
 
+    async def stop_realtime_pipelines(self) -> None:
+        """End live processing, also one that still waits for its cameras and would come up after the stop."""
+        await self.stop_realtime_startup()
+        async with self._realtime_lifecycle_lock:
+            await asyncio.to_thread(self.realtime_pipeline_manager.shutdown)
+
     async def _stop_created_startup_pipeline(self) -> None:
         async with self._realtime_lifecycle_lock:
             pipeline_id = self.startup_status.snapshot()["pipeline_id"]
@@ -208,12 +220,12 @@ class FreemocapApplication:
 
     async def _apply_realtime_pipeline(
         self, *, camera_configs: CameraConfigs, pipeline_config: RealtimePipelineConfig,
-        realtime_camera_ids: list[CameraIdString] | None,
+        realtime_camera_ids: list[CameraIdString] | None, board_only: bool,
     ) -> RealtimePipeline:
         try:
             return await self._apply_realtime_pipeline_steps(
                 camera_configs=camera_configs, pipeline_config=pipeline_config,
-                realtime_camera_ids=realtime_camera_ids,
+                realtime_camera_ids=realtime_camera_ids, board_only=board_only,
             )
         except RealtimeStartupStopped:
             self.startup_status.stopped(
@@ -226,17 +238,19 @@ class FreemocapApplication:
 
     async def _apply_realtime_pipeline_steps(
         self, *, camera_configs: CameraConfigs, pipeline_config: RealtimePipelineConfig,
-        realtime_camera_ids: list[CameraIdString] | None,
+        realtime_camera_ids: list[CameraIdString] | None, board_only: bool,
     ) -> RealtimePipeline:
         for pipeline in list(self.realtime_pipeline_manager.pipelines.values()):
             self._check_startup_stop()
-            if not pipeline.alive:
+            # Live tracking can be limited to some cameras, but every one of them has to be calibrated.
+            is_other_task = board_only != pipeline.tracking.board_only
+            if not pipeline.alive or (is_other_task and not pipeline.covers(realtime_camera_ids)):
                 self.startup_status.phase("stopping_pipeline")
                 await asyncio.to_thread(self.realtime_pipeline_manager.stop_pipeline, pipeline_id=pipeline.id)
                 continue
             self.startup_status.phase("updating_pipeline")
             await asyncio.to_thread(self.realtime_pipeline_manager.update_pipeline_config,
-                                    pipeline_id=pipeline.id, new_config=pipeline_config)
+                                    pipeline_id=pipeline.id, new_config=pipeline_config, board_only=board_only)
             self._check_startup_stop()
             self.startup_status.pipeline_created(pipeline.id)
             return pipeline
@@ -257,6 +271,7 @@ class FreemocapApplication:
                 camera_group=capture,
                 pipeline_config=pipeline_config,
                 realtime_camera_ids=realtime_camera_ids,
+                board_only=board_only,
             )
         except BaseException:
             await asyncio.to_thread(capture.close_transport)
@@ -324,10 +339,13 @@ class FreemocapApplication:
                     "camera_group_id": pipeline.camera_group_id,
                     "camera_ids": list(pipeline.camera_ids),
                     "alive": pipeline.alive,
+                    "board_only": pipeline.tracking.board_only,
+                    "ground_plane_set": pipeline.board_on_ground is not None,
                     "error": pipeline.failure,
                 }
                 for pipeline in self.realtime_pipeline_manager.pipelines.values()
             ],
+            "capture": self.calibration_recording.state(),
         }
 
     def shutdown_all_processing(self) -> None:

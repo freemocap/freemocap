@@ -10,6 +10,13 @@ Used by calibration ground plane alignment.
 import numpy as np
 from numpy.typing import NDArray
 
+STILL_MM_PER_FRAME = 2.0
+MIN_STILL_FRAMES = 10
+# How far, in parts of the board's length, its corners may come out from a flat board of the right size. In 25 live
+# estimates from calibration recordings of three and four cameras it settled at 0.13 or less. Without depth they come out
+# anywhere, and the ground plane would take all cameras with it.
+MAX_SHAPE_ERROR = 0.2
+
 
 class CharucoVisibilityError(RuntimeError):
     """Raised when too few charuco corners are observed in the stable window to estimate the board."""
@@ -26,9 +33,9 @@ class CharucoGeometryError(RuntimeError):
 def find_stable_window(
     charuco_3d: NDArray[np.float64],
     *,
-    velocity_threshold: float = 2.0,
+    velocity_threshold: float = STILL_MM_PER_FRAME,
     min_visible_corners_per_frame: int = 3,
-    min_run_frames: int = 10,
+    min_run_frames: int = MIN_STILL_FRAMES,
 ) -> tuple[int, int]:
     """Find the longest contiguous run of frames over which the board is still.
 
@@ -231,14 +238,32 @@ def orient_up_toward_cameras(
     return rotation_matrix.copy()
 
 
+def board_ground_plane(
+    points_3d: NDArray[np.float64], *, board_points: NDArray[np.float64], camera_centers: NDArray[np.float64],
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The pose of a board that is known to lie still, from its corners triangulated once, NaN where unseen.
+
+    Returns what `estimate_board_groundplane` returns, which has to find the still time first.
+
+    Raises:
+        CharucoGeometryError: too few corners, or they do not come out as the flat board they are.
+    """
+    solved = np.isfinite(points_3d).all(axis=1)
+    rotation, origin = fit_board_pose_kabsch(board_points[solved], points_3d[solved])
+    off_mm = np.linalg.norm(points_3d[solved] - (board_points[solved] @ rotation.T + origin), axis=1)
+    if np.median(off_mm) > MAX_SHAPE_ERROR * np.ptp(board_points, axis=0).max():
+        raise CharucoGeometryError("The corners do not come out as a flat board of the right size.")
+    return orient_up_toward_cameras(rotation, origin, camera_centers), origin
+
+
 def estimate_board_groundplane(
     charuco_3d: NDArray[np.float64],
     *,
     board_points: NDArray[np.float64],
     camera_centers: NDArray[np.float64],
-    velocity_threshold: float = 2.0,
+    velocity_threshold: float = STILL_MM_PER_FRAME,
     min_visible_corners_per_frame: int = 3,
-    min_run_frames: int = 10,
+    min_run_frames: int = MIN_STILL_FRAMES,
     min_observations_per_corner: int = 3,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """Estimate the board ground-plane pose robustly from triangulated corners.

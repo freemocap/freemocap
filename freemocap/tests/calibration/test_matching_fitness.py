@@ -1,12 +1,16 @@
 """Geometry fitness distinguishes missing detections from incompatible geometry."""
 
+import re
+
 import numpy as np
 import pytest
 from numpy.typing import NDArray
 
 from freemocap.core.tasks.calibration.camera_matching.matching_fitness import evaluate_geometry_fitness
 from freemocap.core.tasks.calibration.camera_matching.matching_models import (
+    CameraFitness,
     CameraMatchingConfig,
+    GeometryFitness,
     GeometryFitnessRequest,
     GeometryFitnessStatus,
 )
@@ -96,3 +100,31 @@ def test_one_bad_tracking_frame_does_not_reject_healthy_window() -> None:
         cameras=cameras, pixels=pixels, config=CameraMatchingConfig(),
     ))
     assert result.status is GeometryFitnessStatus.ACCEPTABLE
+
+
+def test_fitness_prints_a_row_per_camera_with_three_decimals() -> None:
+    text = str(GeometryFitness(status=GeometryFitnessStatus.ACCEPTABLE, mean_cost=0.014444919467816819, cameras=(
+        CameraFitness(camera_id="8752", observed_points=333, qualifying_frames=12, valid_fraction=0.98765,
+                      median_error=0.43736755934333654, p90_error=0.9285144459693638),
+        # As a number, this camera id would be a 3 with 59 zeros.
+        CameraFitness(camera_id="3e59", observed_points=360, qualifying_frames=11, valid_fraction=1.0,
+                      median_error=0.3641548034159283, p90_error=float("inf")),
+    )))
+    rows = [line.split() for line in text.splitlines()]
+    assert ["8752", "333", "12", "0.988", "0.437", "0.929"] in rows
+    assert ["3e59", "360", "11", "1.000", "0.364", "inf"] in rows
+    assert "acceptable" in text and "0.014" in text
+    assert not re.search(r"\.\d{4}", text)
+
+
+def test_fitness_without_enough_evidence_prints_its_status() -> None:
+    text = str(GeometryFitness(status=GeometryFitnessStatus.INSUFFICIENT, cameras=()))
+    assert "insufficient" in text and "None" not in text
+
+
+def test_thresholds_print_one_per_line_with_three_decimals() -> None:
+    lines = [line.rsplit(maxsplit=1) for line in str(CameraMatchingConfig()).splitlines()]
+    assert len(lines) == len(CameraMatchingConfig.model_fields)
+    assert ["maximum median error", "2.000"] in lines
+    assert ["minimum frames", "6"] in lines
+    assert ["failure policy", "continue"] in lines

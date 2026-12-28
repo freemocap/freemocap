@@ -8,6 +8,7 @@ import {videosSlice} from "@/store/slices/videos";
 import {realtimeSlice} from "@/store/slices/realtime";
 import {connectionSlice} from "@/store/slices/connection";
 import {calibrationSlice} from "@/store/slices/calibration/calibration-slice";
+import {calibrationModeSlice} from "@/store/slices/calibration-mode/calibration-mode-slice";
 import {mocapSlice} from "@/store/slices/mocap/mocap-slice";
 import {localeSlice} from "@/store/slices/locale";
 import {pipelinesSlice} from "@/store/slices/pipelines/pipelines-slice";
@@ -34,6 +35,7 @@ export const store = configureStore({
         realtime: realtimeSlice.reducer,
         connection: connectionSlice.reducer,
         calibration: calibrationSlice.reducer,
+        calibrationMode: calibrationModeSlice.reducer,
         mocap: mocapSlice.reducer,
         locale: localeSlice.reducer,
         pipelines: pipelinesSlice.reducer,

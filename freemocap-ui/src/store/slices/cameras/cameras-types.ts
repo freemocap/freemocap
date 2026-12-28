@@ -107,6 +107,8 @@ export interface CamerasState {
     cameras: Camera[];
     isPaused: boolean;
     isLoading: boolean;
+    /** The chosen cameras are being opened. Looking for cameras is only loading. */
+    isConnecting: boolean;
     autoApply: boolean;
     filterVirtualCameras: boolean;
     error: string | null;
@@ -139,6 +141,11 @@ export interface ConnectCamerasResponse {
 }
 
 // ==================== Helper Functions ====================
+/** Width divided by height of the images as they arrive, turned the way the settings say. */
+export function imageAspect({resolution: {width, height}, rotation}: CameraConfig): number {
+    return rotation === 0 || rotation === 2 ? height / width : width / height;
+}
+
 // Request an explicit rate. A camera's own default (framerate -1) can be its
 // maximum: 200 fps for some global-shutter USB cameras, which reserves enough
 // USB bandwidth that several such cameras cannot stream on one controller.

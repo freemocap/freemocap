@@ -34,6 +34,8 @@ import {
 import type {
     AppStateMessage,
     CalibratedCamera,
+    CalibrationCapture,
+    CalibrationCheck,
     CoordinateConvention,
     FramerateMessage,
     FrameMessage,
@@ -86,6 +88,10 @@ function fanOut<T>(subscribers: Set<(value: T) => void>, value: T): void {
 
 export interface DiagnosticsFrame {frameNumber: number; values: FrameMessage['diagnostics']}
 export type DiagnosticsCallback = (frame: DiagnosticsFrame | null) => void;
+/** Null once the calibration recording has ended or the connection is gone. */
+export type CalibrationCaptureCallback = (capture: CalibrationCapture | null) => void;
+/** Null without a check, or once the connection is gone. */
+export type CalibrationCheckCallback = (check: CalibrationCheck | null) => void;
 
 export class TransportService<Kinds extends ApplicationKinds = {}> {
     private readonly decoder = new MessageDecoder();
@@ -102,6 +108,42 @@ export class TransportService<Kinds extends ApplicationKinds = {}> {
     subscribeToDiagnostics(cb: DiagnosticsCallback): () => void {
         this.diagnosticsSubscribers.add(cb);
         return () => this.diagnosticsSubscribers.delete(cb);
+    }
+    private calibrationCaptureLatest: CalibrationCapture | null = null;
+    private readonly calibrationCaptureSubscribers = new Set<CalibrationCaptureCallback>();
+
+    getLatestCalibrationCapture(): CalibrationCapture | null {
+        return this.calibrationCaptureLatest;
+    }
+
+    /** Called with every frame of a calibration recording, and once with null after it. */
+    subscribeToCalibrationCapture(cb: CalibrationCaptureCallback): () => void {
+        this.calibrationCaptureSubscribers.add(cb);
+        return () => this.calibrationCaptureSubscribers.delete(cb);
+    }
+
+    private updateCalibrationCapture(capture: CalibrationCapture | null): void {
+        if (capture === null && this.calibrationCaptureLatest === null) return;
+        this.calibrationCaptureLatest = capture;
+        fanOut(this.calibrationCaptureSubscribers, capture);
+    }
+    private calibrationCheckLatest: CalibrationCheck | null = null;
+    private readonly calibrationCheckSubscribers = new Set<CalibrationCheckCallback>();
+
+    getLatestCalibrationCheck(): CalibrationCheck | null {
+        return this.calibrationCheckLatest;
+    }
+
+    /** Called when the check changes, about once a second at most. */
+    subscribeToCalibrationCheck(cb: CalibrationCheckCallback): () => void {
+        this.calibrationCheckSubscribers.add(cb);
+        return () => this.calibrationCheckSubscribers.delete(cb);
+    }
+
+    private updateCalibrationCheck(check: CalibrationCheck | null): void {
+        if (snapshotEqual(check, this.calibrationCheckLatest)) return;
+        this.calibrationCheckLatest = check;
+        fanOut(this.calibrationCheckSubscribers, check);
     }
     private readonly connection: WebSocketConnection;
     private readonly messages = new Set<(message: Message) => void>();
@@ -220,6 +262,8 @@ export class TransportService<Kinds extends ApplicationKinds = {}> {
         this.diagnosticsLatest = {frameNumber: frame.frame_number, values: frame.diagnostics};
         fanOut(this.diagnosticsSubscribers, this.diagnosticsLatest);
         this.updateStaticModel(frame);
+        this.updateCalibrationCapture(frame.calibration_capture ?? null);
+        this.updateCalibrationCheck(frame.calibration_check ?? null);
         const resolved = this.frameResolver.resolve({...frame, models: this.modelsLatest!, convention: this.conventionLatest!, cameras: this.camerasLatest!});
 
         this.keypointsLatest = resolved.keypoints ?? {names: [], sources: []};
@@ -413,6 +457,8 @@ export class TransportService<Kinds extends ApplicationKinds = {}> {
         fanOut(this.channelSubscribers, null);
         this.diagnosticsLatest = null;
         fanOut(this.diagnosticsSubscribers, null);
+        this.updateCalibrationCapture(null);
+        this.updateCalibrationCheck(null);
         this.keypointsLatest = null;
         this.modelFramesLatest = null;
         this.modelsLatest = null;

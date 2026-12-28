@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import logging
 import multiprocessing.synchronize  # noqa: TC003
+from collections.abc import Callable  # noqa: TC003
+from dataclasses import dataclass
 from typing import Any
 
 import cv2
@@ -42,6 +44,20 @@ from freemocap.core.tasks.calibration.shared.camera_model import CameraModel  # 
 from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition  # noqa: TC002
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class SolvedCalibration:
+    """What the solver can say about the cameras it left in the caller's list.
+
+    An observation is one corner detected by one camera.
+    """
+
+    # (cameras, corners two or more cameras saw); NaN where a camera did not see it, or too few others could place it.
+    corner_errors_px: NDArray[np.float64]
+    observations_used: int                 # in the final solve
+    observations_rejected: int             # drawn for the final solve, then dropped as outliers
+
 
 def camera_ids_from_camera_models(cameras: list[CameraModel]) -> list[CameraIdString]:
     return [CameraIdString(cam.id) for cam in cameras]
@@ -128,6 +144,11 @@ def reprojection_error(
     return errors
 
 
+def _median_error(errors: NDArray[np.float64]) -> float:
+    """A corner that cannot be placed counts as the worst. Leaving it out would stop the solver on the easy ones."""
+    return float(np.median(np.where(np.isnan(errors), np.inf, errors)))
+
+
 def average_error(
         cameras: list[CameraModel],
         points_2d: NDArray[np.float64],
@@ -135,7 +156,27 @@ def average_error(
 ) -> float:
     points_3d = triangulate(cameras, points_2d)
     errors = reprojection_error(cameras, points_3d, points_2d, mean=True)
-    return float(np.median(errors)) if median else float(np.mean(errors))
+    return _median_error(errors) if median else float(np.nanmean(errors))
+
+
+def corner_errors(
+        cameras: list[CameraModel],
+        points_2d: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """(cameras, points) distance in px from each detected corner to the one triangulated from every camera that saw it."""
+    from freemocap.core.tasks.triangulation.helpers.triangulation_config import TriangulationConfig
+    triangulator = _make_triangulator(cameras)
+    # Outlier rejection would set a disagreeing camera aside, and the median over all cameras would look fine.
+    placed = triangulator.triangulate(data2d=points_2d, config=TriangulationConfig(use_outlier_rejection=False))
+    errors = np.linalg.norm(points_2d - triangulator.project(placed.points_3d), axis=2)
+    # A corner past the reach of its camera's lens does not help to place itself. If the others cannot place it either,
+    # it still counts, by the least it can be off: how far outside the reach it lies.
+    for camera, pixels, camera_errors in zip(cameras, points_2d, errors):
+        lens = camera.intrinsics
+        outside = np.linalg.norm(pixels - np.array([lens.cx, lens.cy]), axis=1) - lens.reach_px
+        unplaced = np.isnan(camera_errors) & (outside > 0)
+        camera_errors[unplaced] = outside[unplaced]
+    return errors
 
 
 def iterative_bundle_adjustment(
@@ -150,10 +191,12 @@ def iterative_bundle_adjustment(
         num_samples_per_iteration: int = 100,
         num_samples_full: int = 1000,
         error_threshold: float = 0.3,
-) -> float:
+        on_error_px: Callable[[float], None] | None = None,
+) -> tuple[int, int]:
     """Iterative bundle adjustment with a decaying outlier-rejection schedule.
 
-    Mutates `cameras` in place. Returns the final median reprojection error.
+    Mutates `cameras` in place. Returns how many observations the final solve used and how many it dropped.
+    `on_error_px` hears the median reprojection error at the start and after every step.
     """
     if points_2d.shape[0] != len(cameras):
         raise ValueError(
@@ -170,6 +213,8 @@ def iterative_bundle_adjustment(
     error = average_error(cameras, points_2d, median=True)
 
     logger.info(f"Reprojection error before bundle adjustment: {error:.4f} pixels ")
+    if on_error_px is not None and np.isfinite(error):
+        on_error_px(error)
 
     mus = np.exp(np.linspace(np.log(damping_start), np.log(damping_end), num=num_iterations))
 
@@ -196,7 +241,7 @@ def iterative_bundle_adjustment(
             points_2d[:, good], board_observations_good, num_samples=num_samples_per_iteration
         )
 
-        error = float(np.median(errors_norm))
+        error = _median_error(errors_norm)
 
         if error < error_threshold:
             break
@@ -211,6 +256,7 @@ def iterative_bundle_adjustment(
             loss="linear",
             ftol=ftol,
             max_nfev=max_nfev,
+            on_error_px=on_error_px,
         )
 
     points_2d, board_observations = resample_points(
@@ -238,9 +284,11 @@ def iterative_bundle_adjustment(
         loss="linear",
         ftol=ftol,
         max_nfev=max(200, max_nfev),
+        on_error_px=on_error_px,
     )
 
-    return average_error(cameras, points_2d, median=True)
+    observed = ~np.isnan(points_2d[:, :, 0])
+    return int(observed[:, good].sum()), int(observed[:, ~good].sum())
 
 
 def bundle_adjust(
@@ -252,6 +300,7 @@ def bundle_adjust(
         ftol: float = 1e-4,
         max_nfev: int = 1000,
         start_params: NDArray[np.float64] | None = None,
+        on_error_px: Callable[[float], None] | None = None,
 ) -> float:
     """Single scipy.least_squares bundle-adjust pass; mutates cameras in place."""
     if points_2d.shape[0] != len(cameras):
@@ -270,6 +319,13 @@ def bundle_adjust(
 
     jac_sparse = _jac_sparsity_bundle(cameras, points_2d, num_camera_params, board_observations)
 
+    observed_values = int((~np.isnan(points_2d)).sum())
+
+    def tell_error(intermediate_result: optimize.OptimizeResult) -> None:
+        # The residuals start with the distance in x and y of every observed corner; what follows keeps the board rigid.
+        offsets = intermediate_result.fun[:observed_values].reshape(-1, 2)
+        on_error_px(float(np.median(np.linalg.norm(offsets, axis=1))))
+
     opt = optimize.least_squares(
         _error_fun_bundle,
         x0,
@@ -283,6 +339,7 @@ def bundle_adjust(
         verbose=2,
         max_nfev=max_nfev,
         args=(cameras, points_2d, num_camera_params, board_observations),
+        callback=None if on_error_px is None else tell_error,
     )
 
     for camera_index, cam in enumerate(cameras):
@@ -497,12 +554,9 @@ def calibrate_cameras_from_rows(
         cameras: list[CameraModel],
         all_rows: list[list[dict[str, Any]]],
         board: CharucoBoardDefinition,
-) -> tuple[float, list, list]:
-    """Calibrate cameras from charuco board observation rows.
-
-    Mutates `cameras` in place. Returns (reprojection_error, merged_rows,
-    charuco_frame_numbers).
-    """
+        on_error_px: Callable[[float], None] | None = None,
+) -> SolvedCalibration:
+    """Calibrate cameras from charuco board observation rows. Mutates `cameras` in place."""
     num_cameras = len(cameras)
     if len(all_rows) != num_cameras:
         raise ValueError(
@@ -552,14 +606,18 @@ def calibrate_cameras_from_rows(
             )
         logger.info(f"  Camera {cam_idx} ({camera.id}): {valid_poses}/{len(rows)} frames have valid board pose")
 
-    charuco_frames = [f["framenum"][1] for f in all_rows[0]]
-
     logger.info("Merging observations across cameras...")
     cam_ids = camera_ids_from_camera_models(cameras)
     merged = merge_rows(all_rows=all_rows, camera_ids=cam_ids)
 
     image_points, board_observations = extract_points(merged, board, camera_ids=cam_ids, min_cameras=2)
     logger.info(f"Extracted points: shape={image_points.shape}")
+    alone = [camera.id for camera, seen in zip(cameras, ~np.isnan(image_points[:, :, 0])) if not seen.any()]
+    if alone:
+        raise ValueError(
+            f"No other camera ever saw the same corner of the board as {', '.join(map(repr, alone))}, "
+            "so there is nothing to place it by. Hold the whole board where it and another camera both see it."
+        )
 
     logger.info("Initializing camera extrinsics...")
     rtvecs = extract_roration_translation_vectors(merged, camera_ids=cam_ids)
@@ -573,7 +631,15 @@ def calibrate_cameras_from_rows(
     apply_extrinsics(cameras, rvecs, tvecs)
 
     logger.info("Starting iterative bundle adjustment...")
-    error = iterative_bundle_adjustment(cameras, image_points, board_observations, error_threshold=1.0)
-    logger.info(f"Calibration complete — final error: {error:.4f}")
+    used, rejected = iterative_bundle_adjustment(
+        cameras, image_points, board_observations, error_threshold=1.0, on_error_px=on_error_px)
+    errors = corner_errors(cameras, image_points)
+    unplaced = [camera.id for camera, camera_errors in zip(cameras, errors) if not np.isfinite(camera_errors).any()]
+    if unplaced:
+        raise ValueError(
+            f"The other cameras saw the corners they share with {', '.join(map(repr, unplaced))} only past the end of "
+            "their lens model, so none could be placed. Hold the board nearer the middle of their images."
+        )
+    logger.info(f"Calibration complete — median error over every corner: {np.nanmedian(errors):.4f} px")
 
-    return error, merged, charuco_frames
+    return SolvedCalibration(corner_errors_px=errors, observations_used=used, observations_rejected=rejected)

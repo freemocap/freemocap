@@ -5,9 +5,8 @@ import { useElectronIPC } from '@/services';
 import { useServer } from '@/services/server/ServerContextProvider';
 import { LanguageSwitcher } from '@/components/languages/LanguageSwitcher';
 import { VersionChip } from '@/components/ui-components/VersionChip';
-import { useAppDispatch, useAppSelector } from '@/store';
-import { camerasConnectOrUpdate, detectCameras } from '@/store/slices/cameras/cameras-thunks';
-import { selectCameras, selectFilterVirtualCameras } from '@/store/slices/cameras/cameras-selectors';
+import { useAppDispatch } from '@/store';
+import { connectCameras } from '@/store/slices/cameras/cameras-thunks';
 import { EXTERNAL_URLS } from '@/constants/external-urls';
 import ButtonSm from '@/components/ui-components/ButtonSm';
 import ButtonCard from '@/components/ui-components/ButtonCard';
@@ -28,8 +27,6 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({ open, onClose }) => 
     const [telemetryLoaded, setTelemetryLoaded] = useState<boolean>(false);
     const { isElectron, api } = useElectronIPC();
     const { connectedCameraIds } = useServer();
-    const cameras = useAppSelector(selectCameras);
-    const filterVirtualCameras = useAppSelector(selectFilterVirtualCameras);
     const { startTour, completed: tourCompleted } = useTutorial();
     const prevCountRef = useRef(connectedCameraIds.length);
 
@@ -78,18 +75,11 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({ open, onClose }) => 
         }
     }, [isElectron, api]);
 
-    const handleGoToCameras = useCallback(async () => {
+    const handleGoToCameras = useCallback(() => {
         navigate('/streaming');
         onClose();
-        if (cameras.length === 0) {
-            try {
-                await dispatch(detectCameras({ filterVirtual: filterVirtualCameras })).unwrap();
-            } catch {
-                return;
-            }
-        }
-        dispatch(camerasConnectOrUpdate());
-    }, [navigate, onClose, dispatch, cameras.length, filterVirtualCameras]);
+        void dispatch(connectCameras());
+    }, [navigate, onClose, dispatch]);
 
     const handleGoToPlayback = useCallback(() => {
         navigate('/playback');

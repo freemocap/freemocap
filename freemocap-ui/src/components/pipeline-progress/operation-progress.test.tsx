@@ -10,7 +10,7 @@ import fullPlan from '@/components/processing-graph/fixtures/plan-full.json';
 
 const operation = (operation_id: string, changes: Partial<TaskOperation> = {}): TaskOperation => ({
     operation_id, label: operation_id, status: 'running', progress_fraction: null,
-    completed: null, total: null, unit: null, items: [], detail: '', elapsed_seconds: null, seconds_per_motion_frame: null, ...changes,
+    completed: null, total: null, unit: null, items: [], measure: null, detail: '', elapsed_seconds: null, seconds_per_motion_frame: null, ...changes,
 });
 function snapshot(revision: number, operations: TaskOperation[], status = 'running') {
     return TaskRegistrySnapshotSchema.parse({server_instance_id: '20000000-0000-4000-8000-000000000003',
@@ -129,4 +129,11 @@ test('a planned task reporting an operation outside its plan shows the mismatch 
     const html = renderToStaticMarkup(<OperationProgressBars operations={[operation('unplanned_work')]} plan={plan}/>);
     assert.match(html, /role="alert"/);
     assert.match(html, /unplanned_work/);
+});
+
+test('an operation with a measure tells the last value', () => {
+    const bars = (values: number[]) => renderToStaticMarkup(<OperationProgressBars plan={null}
+        operations={[operation('Calibrate cameras', {measure: {label: 'Reprojection error', unit: 'px', values}})]}/>).replace(/<[^>]+>/g, ' ');
+    assert.match(bars([7.54, 1.2, .5783]), /Reprojection error 0\.58 px/);
+    assert.match(bars([12.4]), /Reprojection error 12\.4 px/);
 });

@@ -1,5 +1,11 @@
 # Current Work Plans
 
+2026-12-26: the [calibration view](04-ui/calibration-mode.md) is built: guided capture in the live view with shared views,
+corner traces, live camera estimates and the ground plane, and a solver that starts from the live detections. The page says
+how it works, what was measured and what is left. [Step 1](04-ui/calibration-step-1-plan.md) before it fixed a solver bug
+in which a board held still in view of every camera pushed all other views out of the solve. The
+[notes on a new solver](04-ui/calibration-solver-plan.md), which uses every corner, wait for a test against ground truth.
+
 2026-10-31: [recording API organization and terminology cleanup](03-transport/recording-api-and-terminology-plan.md)
 maps the agreed recording-resource direction to existing handlers, UI callers,
 Swagger categories, compatibility contracts, and independently reviewable work

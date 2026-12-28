@@ -1,3 +1,4 @@
+import { cameraColor } from "@/components/camera-views/camera-colors";
 import { BONE_SIDE_HEX } from "../renderers/RigidBodyBoneInstances";
 import { SKELETON_KEYPOINT_COLORS } from "../helpers/skeleton-colors";
 import { COLORS } from "../helpers/colors";
@@ -137,7 +138,7 @@ export const LAYER_GROUPS: readonly LayerGroup[] = [
                 null),
             layer("cameras", "Cameras",
                 "Calibrated camera positions and viewing directions.",
-                { shape: "bar", colors: [LAYER_HEX.cameras] }, "cameras"),
+                { shape: "bar", colors: [0, 1, 2].map(cameraColor) }, "cameras"),
         ],
     },
 ];

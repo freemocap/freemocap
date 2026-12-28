@@ -2,14 +2,36 @@ import {serverClient} from '@/services/server/sdk';
 import {createAsyncThunk} from "@reduxjs/toolkit";
 import {TemporalConfig} from '@/types/temporal-config';
 import {requestTemporalSettings} from '@/services/server/temporal-settings';
-import {RootState, selectRealtimeEnabledCameraConfigs, selectSelectedCameraConfigs} from "@/store";
+import {type AppThunk, connectCameras, RootState, selectRealtimeEnabledCameraConfigs, selectSelectedCameraConfigs} from "@/store";
 import {serverUrls} from "@/services";
-import {PipelineApplyResponse, RealtimePipelineConfig} from "@/store/slices/realtime/realtime-types";
+import type {CameraNodeConfig, PipelineApplyResponse, RealtimePipelineConfig} from "@/store/slices/realtime/realtime-types";
+import {CalibrationBoardMode} from '@/store/slices/calibration/calibration-types';
 import {selectCalibrationConfig, selectLoadedCalibration} from "@/store/slices/calibration/calibration-slice";
 import {loadRealtimeCalibrationDefault} from '@/store/slices/calibration/calibration-thunks';
 import {getDetailedErrorMessage} from '@/store/slices/thunk-helpers';
 import {realtimeExecutionSettings} from './realtime-settings';
 import {checkStartupStopped} from '@/services/server/startup-stopped';
+
+/** Live tracking uses the board of the loaded calibration, which can be another one than is entered for the next
+ *  calibration. While calibrating it is the entered one that is held up. */
+function boardToTrack(state: RootState): Pick<CameraNodeConfig, 'charuco_board' | 'charuco_board_mode'> {
+    const {boardMode, charucoBoard} = selectCalibrationConfig(state);
+    const saved = selectLoadedCalibration(state)?.metadata.board;
+    const savedBoard = saved && {
+        squares_x: saved.squares_x,
+        squares_y: saved.squares_y,
+        square_length_mm: saved.square_length_mm,
+        marker_length_ratio: saved.marker_length_ratio,
+        aruco_dictionary_enum: saved.aruco_dictionary_enum,
+    };
+    if (!state.calibrationMode.open && savedBoard) {
+        return {charuco_board: savedBoard, charuco_board_mode: CalibrationBoardMode.EXPLICIT};
+    }
+    if (boardMode === CalibrationBoardMode.AUTO && savedBoard) {
+        return {charuco_board: {...savedBoard, square_length_mm: charucoBoard.square_length_mm}, charuco_board_mode: boardMode};
+    }
+    return {charuco_board: charucoBoard, charuco_board_mode: boardMode};
+}
 
 export const applyRealtimePipeline = createAsyncThunk<
     PipelineApplyResponse,
@@ -18,14 +40,17 @@ export const applyRealtimePipeline = createAsyncThunk<
 >(
     'realtime/apply',
     async (realtimeConfig, {getState, dispatch}) => {
-        const isDlc = realtimeConfig.camera_node_config.detector_type === 'dlc';
-        if ((!isDlc || realtimeConfig.aggregator_config.triangulation_enabled) && getState().calibration.loadRequestId) throw new Error('Wait for the selected calibration to finish loading.');
+        const boardOnly = getState().calibrationMode.open;
+        const isDlc = !boardOnly && realtimeConfig.camera_node_config.detector_type === 'dlc';
+        // A new calibration does not depend on the one before, which may be the very reason to make it.
+        const needsCalibration = !boardOnly && (!isDlc || realtimeConfig.aggregator_config.triangulation_enabled);
+        if (needsCalibration && getState().calibration.loadRequestId) throw new Error('Wait for the selected calibration to finish loading.');
         // Null is the product's default-calibration selection. The backend also
         // resolves null independently; load it here to keep the displayed file
         // and board definition in agreement before submitting the live config.
-        if (!isDlc && !selectLoadedCalibration(getState())) {
+        if (!isDlc && !selectLoadedCalibration(getState()) && !getState().calibration.loadRequestId) {
             const selection = await dispatch(loadRealtimeCalibrationDefault());
-            if (loadRealtimeCalibrationDefault.rejected.match(selection) && !selectLoadedCalibration(getState())) {
+            if (needsCalibration && loadRealtimeCalibrationDefault.rejected.match(selection) && !selectLoadedCalibration(getState())) {
                 throw new Error(selection.payload ?? selection.error.message ?? 'Could not load the most recent calibration.');
             }
         }
@@ -39,27 +64,16 @@ export const applyRealtimePipeline = createAsyncThunk<
         const selectedCameraConfigs = selectSelectedCameraConfigs(getState());
         const cameraConfigs = Object.keys(selectedCameraConfigs).length > 0 ? selectedCameraConfigs : null;
         const realtimeEnabledIds = Object.keys(selectRealtimeEnabledCameraConfigs(getState()));
-        const realtimeCameraIds = realtimeEnabledIds.length > 0 ? realtimeEnabledIds : null;
-        const calibrationConfig = selectCalibrationConfig(getState());
-        if ((!isDlc || realtimeConfig.aggregator_config.triangulation_enabled) && getState().calibration.loadRequestId) throw new Error('Wait for the selected calibration to finish loading.');
-        const selectedCalibration = selectLoadedCalibration(getState());
-        const calibrationTomlPath = selectedCalibration?.path ?? null;
-        // Automatic calibration may detect a different board than the editable
-        // creation settings. Live detections must use the selected file's board.
-        const savedBoard = selectedCalibration?.metadata.board;
-        const liveBoard = savedBoard ? {
-            squares_x: savedBoard.squares_x,
-            squares_y: savedBoard.squares_y,
-            square_length_mm: savedBoard.square_length_mm,
-            marker_length_ratio: savedBoard.marker_length_ratio,
-            aruco_dictionary_enum: savedBoard.aruco_dictionary_enum,
-        } : calibrationConfig.charucoBoard;
+        // Whatever is chosen for live tracking, a calibration is of every camera.
+        const realtimeCameraIds = !boardOnly && realtimeEnabledIds.length > 0 ? realtimeEnabledIds : null;
+        if (needsCalibration && getState().calibration.loadRequestId) throw new Error('Wait for the selected calibration to finish loading.');
+        const calibrationTomlPath = selectLoadedCalibration(getState())?.path ?? null;
 
         const configWithBoard = realtimeExecutionSettings({
             ...realtimeConfig,
             camera_node_config: {
                 ...realtimeConfig.camera_node_config,
-                charuco_board: liveBoard,
+                ...boardToTrack(getState()),
             },
             aggregator_config: {
                 ...realtimeConfig.aggregator_config,
@@ -71,6 +85,7 @@ export const applyRealtimePipeline = createAsyncThunk<
                 realtimeConfig: configWithBoard,
                 cameraConfigs,
                 realtimeCameraIds,
+                boardOnly,
             }});
 
         if (!response.ok) {
@@ -81,6 +96,11 @@ export const applyRealtimePipeline = createAsyncThunk<
         return response.json() as Promise<PipelineApplyResponse>;
     }
 );
+
+/** Connect the chosen cameras and start real-time processing on them. */
+export const connectCamerasForRealtime = (): AppThunk<Promise<void>> => async (dispatch, getState) => {
+    if (await dispatch(connectCameras())) await dispatch(applyRealtimePipeline(getState().realtime.pipelineConfig));
+};
 
 export const closePipeline = createAsyncThunk<void, void, { state: RootState }>(
     'realtime/close',

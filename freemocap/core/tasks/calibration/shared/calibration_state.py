@@ -21,16 +21,20 @@ from skellyforge.core.data_tensors.channel_values import ChannelValues, SPATIAL_
 from numpy.typing import NDArray
 from skellycam.core.types.type_overloads import CameraIdString, CameraIndexInt
 from skellytracker.core.data_primitives.observation import Observation
+from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
 from freemocap.core.tracking.observation_arrays import observation_arrays, aligned_coordinates
 
+from freemocap.core.tasks.calibration.shared.board_on_ground import BoardOnGround, ground_plane_of
 from freemocap.core.tasks.calibration.shared.calibration_result import CalibrationResult
 from freemocap.core.tasks.calibration.shared import calibration_paths
 from freemocap.core.tasks.calibration.shared.calibration_transform import (
     CalibrationTransform, CalibrationTransformType,
 )
 from freemocap.core.tasks.calibration.shared.calibration_update import CalibrationUpdateRequest
+from freemocap.core.tasks.calibration.shared.groundplane_math import CharucoGeometryError
 from freemocap.core.tasks.calibration.shared.loaded_calibration import LoadedCalibration
 from freemocap.core.tasks.calibration.camera_matching.matching_models import CameraMatchingResult, CameraMatchingStatus, MatchingFailurePolicy
+from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
 from freemocap.core.tasks.calibration.shared.calibration_camera_binding import (
     CalibrationBinding,
     CalibrationMatchKind,
@@ -80,7 +84,7 @@ class CalibrationStateTracker:
          calibration is invalidated. A single bad frame does not kill 3D.
       4. check_for_update() polls the calibration file mtime and reloads
          if the file has changed. Unreadable calibration invalidates geometry
-         and raises an error.
+         and raises an error, unless the calibration is not required.
     """
 
     def __init__(self) -> None:
@@ -108,18 +112,25 @@ class CalibrationStateTracker:
         # Bumped on every successful load. Part of the binding key so that reloading a
         # DIFFERENT calibration with the same camera set still re-evaluates.
         self._calibration_generation: int = 0
+        # Set while a calibration is being recorded: cameras come from `install_estimate`, not from the file.
+        self._estimating: bool = False
+        self.is_required: bool = True
 
         # self._timer = PipelineStageTimer(name="CalibrationStateTracker")
 
     @classmethod
-    def create_and_try_load(cls, calibration_toml_path: Path | None = None) -> "CalibrationStateTracker":
+    def create_and_try_load(
+        cls, calibration_toml_path: Path | None = None, *, is_required: bool = True,
+    ) -> "CalibrationStateTracker":
         """Create a tracker and optimistically try to load a calibration.
 
         Args:
             calibration_toml_path: Explicit calibration TOML to load from.
                 If None, use and watch the latest successful calibration.
+            is_required: Whether a calibration that cannot be read is an error.
         """
         tracker = cls()
+        tracker.is_required = is_required
         tracker._configured_path = calibration_toml_path
         tracker._try_load_latest()
         return tracker
@@ -168,6 +179,8 @@ class CalibrationStateTracker:
             f"Calibration source path changed: {self._configured_path} -> {calibration_toml_path}"
         )
         self._configured_path = calibration_toml_path
+        if self._estimating:
+            return False  # `end_estimate` loads it
         self._invalidate()
         self._try_load_latest()
         return True
@@ -221,6 +234,30 @@ class CalibrationStateTracker:
         self._is_valid = True
         self._consecutive_failure_count = 0
         return assignment_changed or was_applicable != self.is_applicable()
+
+    def begin_estimate(self) -> None:
+        """Put the loaded calibration aside: the cameras being calibrated may have been moved since it was made."""
+        self._invalidate()
+        self._estimating = True
+
+    def install_estimate(self, *, cameras: tuple[CameraModel, ...], live_camera_ids: tuple[CameraIdString, ...]) -> None:
+        """Triangulate with the cameras placed so far. The others stay unbound until they have a place too."""
+        self._triangulator = Triangulator(cameras=list(cameras))
+        self._subset_triangulator_cache.clear()
+        by_id = {camera.id: camera for camera in cameras}
+        self._binding = CalibrationBinding(
+            by_live_id={camera_id: by_id.get(camera_id) for camera_id in live_camera_ids},
+            kind=CalibrationMatchKind.ESTIMATED, applicable=True,
+            reason="Estimated from the calibration that is being recorded.",
+            live_camera_ids=live_camera_ids, calibration_camera_ids=tuple(by_id),
+        )
+        self._is_valid = True
+        self._consecutive_failure_count = 0
+
+    def end_estimate(self) -> None:
+        self._estimating = False
+        self._invalidate()
+        self._try_load_latest()
 
     def is_applicable(self) -> bool:
         """Whether the loaded calibration actually describes the current camera set.
@@ -338,6 +375,32 @@ class CalibrationStateTracker:
             transformations=(expected,),
             recording_id=request.recording_id,
         )
+        return self._save_transformed(request=request)
+
+    def stand_on(self, *, board_on_ground: BoardOnGround, board: CharucoBoardDefinition) -> LoadedCalibration:
+        """Make the place of the board the ground plane of the calibration in use, in its file too.
+
+        A manual offset ends with it: it was meant for the ground plane from before.
+        """
+        if not self.is_applicable():
+            raise ValueError("No calibration of these cameras is in use.")
+        saved = {camera.id: camera for camera in self._source_calibration.cameras}
+        cameras = {live_id: saved[camera.id] for live_id, camera in self._binding.by_live_id.items()
+                   if camera is not None and live_id in board_on_ground.corners_px}
+        if len(cameras) < 2:
+            raise ValueError("Fewer than two cameras of the calibration in use see the board.")
+        try:
+            ground = ground_plane_of(
+                cameras=tuple(cameras.values()), corners_px=board_on_ground.pixels(camera_ids=tuple(cameras)), board=board)
+        except CharucoGeometryError as error:
+            raise ValueError(f"The calibration in use does not fit the board. {error}") from error
+        return self._save_transformed(request=CalibrationUpdateRequest(
+            path=self._calibration_path,
+            expected_mtime_ms=self._calibration_path.stat().st_mtime_ns / 1_000_000,
+            transformations=(CalibrationTransform.from_ground_plane(result=ground),),
+        ))
+
+    def _save_transformed(self, *, request: CalibrationUpdateRequest) -> LoadedCalibration:
         with request.prepare() as prepared:
             triangulator = Triangulator(cameras=prepared.calibration.cameras)
             response = prepared.commit()
@@ -346,7 +409,7 @@ class CalibrationStateTracker:
             self._calibration = prepared.calibration
             self._triangulator = triangulator
             self._calibration_path = response.path
-            self._calibration_file_mtime = response.mtime_ms / 1000
+            self._calibration_file_mtime = response.path.stat().st_mtime
             self._is_valid = True
             self._consecutive_failure_count = 0
             self._calibration_generation += 1
@@ -357,11 +420,13 @@ class CalibrationStateTracker:
 
     def check_for_update(self) -> bool:
         """Watch the selected/default file, including the first calibration save."""
+        if self._estimating:
+            return False
         path = self._resolve_source_path()
         try:
             mtime = path.stat().st_mtime
         except FileNotFoundError:
-            if self._configured_path is not None:
+            if self._configured_path is not None and self.is_required:
                 self._invalidate()
                 raise
             if self.is_valid:
@@ -390,7 +455,7 @@ class CalibrationStateTracker:
         """Attempt to load calibration from an anipose-format TOML file.
 
         On success, replaces the current calibration state.
-        On failure, invalidates calibration and propagates the error.
+        On failure, invalidates calibration and propagates the error if the calibration is required.
 
         Returns:
             True if calibration was loaded successfully.
@@ -421,7 +486,11 @@ class CalibrationStateTracker:
             return True
         except Exception:
             self._invalidate()
-            raise
+            if self.is_required:
+                raise
+            logger.exception(f"Cannot read the calibration {path}; going on without it")
+            self._calibration_file_mtime = path.stat().st_mtime if path.exists() else None
+            return False
 
     def try_angulate(
         self,

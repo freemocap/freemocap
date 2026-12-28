@@ -33,6 +33,7 @@ const initialState: CamerasState = {
     cameras: [],
     isPaused: false,
     isLoading: false,
+    isConnecting: false,
     autoApply: true,
     filterVirtualCameras: loadFromStorage('cameras.filterVirtualCameras', true),
     error: null,
@@ -57,9 +58,7 @@ export const cameraSlice = createSlice({
             if (camera) {
                 camera.selected = !camera.selected;
                 camera.desiredConfig.use_this_camera = camera.selected;
-                if (!camera.selected) {
-                    camera.realtimeEnabled = false;
-                }
+                camera.realtimeEnabled = camera.selected;
             }
             persistAllCameraSettings(state);
         },
@@ -176,10 +175,12 @@ export const cameraSlice = createSlice({
             // ========== Connect Cameras ==========
             .addCase(camerasConnectOrUpdate.pending, (state) => {
                 state.isLoading = true;
+                state.isConnecting = true;
                 state.error = null;
             })
             .addCase(camerasConnectOrUpdate.fulfilled, (state, action) => {
                 state.isLoading = false;
+                state.isConnecting = false;
                 // Update both actual and desired configs from server response
                 Object.entries(action.payload.camera_configs).forEach(
                     ([cameraId, config]) => {
@@ -196,6 +197,7 @@ export const cameraSlice = createSlice({
             })
             .addCase(camerasConnectOrUpdate.rejected, (state, action) => {
                 state.isLoading = false;
+                state.isConnecting = false;
                 state.error = action.error.message || 'Failed to connect to cameras';
             })
 

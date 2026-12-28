@@ -12,7 +12,9 @@ from freemocap.api.http.mocap import mocap_router as mocap
 from freemocap.api.http.calibration import calibration_router as calibration
 from freemocap.api.http.realtime.realtime_router import realtime_router
 from freemocap.api.http.recordings.processing_router import processing_router
+from freemocap.app.calibration_recording import CalibrationRecording
 from freemocap.app.server_process import ServerProcess
+from freemocap.core.pipeline.realtime.realtime_pipeline import RealtimePipeline
 from freemocap.core.recording.recording_access import RecordingAccess
 from freemocap.system.recording_structure.recording_structure import RecordingStructure
 
@@ -22,14 +24,17 @@ def control(tmp_path, monkeypatch):
     folder = tmp_path / 'clip'
     folder.mkdir()
     info = RecordingInfo(recording_directory=str(tmp_path), recording_name='clip')
-    live = Mock(alive=True)
+    live = Mock(spec=RealtimePipeline, alive=True, id='live')
+    live.finish_calibration_capture = AsyncMock(return_value=None)
     service = SimpleNamespace(
         start_recording_all=AsyncMock(), stop_recording_all=AsyncMock(return_value=info),
         create_posthoc_mocap_pipeline=AsyncMock(return_value=SimpleNamespace(id='mocap-task')),
         create_posthoc_calibration_pipeline=AsyncMock(return_value=SimpleNamespace(id='calibration-task')),
         realtime_pipeline_manager=SimpleNamespace(pipelines={'live': live}, stop_pipeline=Mock(return_value=True),
                                                   stop_pipelines=Mock()),
+        camera_group_manager=SimpleNamespace(camera_groups={}), should_continue=True,
     )
+    service.calibration_recording = CalibrationRecording(service)
     monkeypatch.setattr(mocap, 'get_freemocap_app', lambda: service)
     monkeypatch.setattr(calibration, 'get_freemocap_app', lambda: service)
     app = FastAPI()
@@ -92,8 +97,7 @@ def test_capture_stop_returns_recording_and_task(control, kind):
     service.stop_recording_all.assert_awaited_once()
     if kind == 'calibration':
         live = service.realtime_pipeline_manager.pipelines['live']
-        assert live.pubsub.publish.call_args.args[1].is_active is False
-        live.exit_calibration_charuco_only_mode.assert_called_once()
+        live.finish_calibration_capture.assert_awaited_once()
 
 
 def test_shutdown_requires_post(control, monkeypatch):

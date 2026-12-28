@@ -21,6 +21,7 @@ import logging
 import multiprocessing
 from dataclasses import dataclass
 from multiprocessing.sharedctypes import Synchronized
+from multiprocessing.synchronize import Event
 from pathlib import Path
 from typing import Callable
 
@@ -30,6 +31,7 @@ from skellycam.core.types.type_overloads import CameraIdString, TopicSubscriptio
 
 from freemocap.core.pipeline.abcs.aggregator_node_abc import AggregatorNode
 from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC
+from freemocap.core.pipeline.posthoc.calibration_progress import CalibrationProgress
 from freemocap.core.pipeline.posthoc.pipeline_phases import AggregatorPhase, PosthocPipelineType
 from freemocap.core.pipeline.posthoc.task_progress_reporter import TaskProgressReporter
 from freemocap.core.pipeline.posthoc.video_group_helper import VideoMetadata
@@ -86,6 +88,7 @@ class PosthocAggregationNode(AggregatorNode):
             worker_registry: WorkerRegistry,
             ipc: PipelineIPC,
             pubsub: PubSubTopicManager,
+            aggregation_finished: Event,
     ) -> "PosthocAggregationNode":
         _progress_queue: multiprocessing.queues.Queue = multiprocessing.Queue()
         shutdown_self_flag, worker = cls._create_worker(
@@ -103,6 +106,7 @@ class PosthocAggregationNode(AggregatorNode):
                 video_metadata=video_metadata,
                 ipc=ipc,
                 aggregator_progress_pub=_progress_queue,
+                aggregation_finished=aggregation_finished,
                 video_node_output_subscription=pubsub.get_subscription(
                     VideoNodeOutputTopic,
                 ),
@@ -126,6 +130,7 @@ class PosthocAggregationNode(AggregatorNode):
             shutdown_self_flag: Synchronized,
             video_node_output_subscription: TopicSubscriptionQueue,
             aggregator_progress_pub: TopicPublicationQueue,
+            aggregation_finished: Event,
     ) -> None:
 
         rec_path = Path(recording_info.full_recording_path)
@@ -149,15 +154,22 @@ class PosthocAggregationNode(AggregatorNode):
             else "Processing camera videos"
         )
 
-        aggregator_progress_pub.put(AggregatorNodeProgressMessage(
-            pipeline_id=pipeline_id,
-            pipeline_type=str(pipeline_type),
-            phase=AggregatorPhase.COLLECTING_CAMERA_OUTPUT,
-            progress_fraction=0.0,
-            detail=f"{collection_label}: 0/{total_expected} camera frames processed ({len(camera_ids)} cameras)",
-            recording_name=rec_name,
-            recording_path=rec_path_str,
-        ))
+        progress = CalibrationProgress(frames_per_camera=len(frame_numbers), frames_done=dict.fromkeys(camera_ids, 0))
+
+        def report(phase: str, detail: str = "", fraction: float = 0.0) -> None:
+            aggregator_progress_pub.put(AggregatorNodeProgressMessage(
+                pipeline_id=pipeline_id,
+                pipeline_type=str(pipeline_type),
+                phase=phase,
+                progress_fraction=fraction,
+                detail=detail,
+                recording_name=rec_name,
+                recording_path=rec_path_str,
+                operations=progress.operations(phase) if pipeline_type == PosthocPipelineType.CALIBRATION else None,
+            ))
+
+        report(AggregatorPhase.COLLECTING_CAMERA_OUTPUT,
+               f"{collection_label}: 0/{total_expected} camera frames processed ({len(camera_ids)} cameras)")
         logger.debug(
             f"PosthocAggregationNode [{pipeline_id}] starting — "
             f"expecting {len(frame_numbers)} frames × {len(camera_ids)} cameras "
@@ -204,19 +216,14 @@ class PosthocAggregationNode(AggregatorNode):
 
                     video_outputs_by_frame[msg.frame_number][msg.camera_id] = msg
                     received_count += 1
+                    progress.frames_done[msg.camera_id] += 1
                     pbar.update(1)
 
                     update_interval = max(1, total_expected // 50)
                     if received_count % update_interval == 0:
-                        aggregator_progress_pub.put(AggregatorNodeProgressMessage(
-                            pipeline_id=pipeline_id,
-                            pipeline_type=str(pipeline_type),
-                            phase=AggregatorPhase.COLLECTING_CAMERA_OUTPUT,
-                            progress_fraction=received_count / total_expected,
-                            detail=f"{collection_label}: {received_count}/{total_expected} camera frames processed",
-                            recording_name=rec_name,
-                            recording_path=rec_path_str,
-                        ))
+                        report(AggregatorPhase.COLLECTING_CAMERA_OUTPUT,
+                               f"{collection_label}: {received_count}/{total_expected} camera frames processed",
+                               received_count / total_expected)
 
                     if all(
                             isinstance(v, VideoNodeOutputMessage)
@@ -250,25 +257,17 @@ class PosthocAggregationNode(AggregatorNode):
                     observations[cam_id] = output_msg.observation
                 observations_by_frame.append(observations)
 
-            reporter = TaskProgressReporter(
-                callback=lambda stage, detail, fraction: aggregator_progress_pub.put(
-                    AggregatorNodeProgressMessage(
-                        pipeline_id=pipeline_id,
-                        pipeline_type=str(pipeline_type),
-                        phase=stage,
-                        progress_fraction=fraction,
-                        detail=detail,
-                        recording_name=rec_name,
-                        recording_path=rec_path_str,
-                    )
-                )
-            )
+            def report_stage(stage: str, detail: str, fraction: float, reprojection_error_px: float | None) -> None:
+                progress.enter(stage)
+                if reprojection_error_px is not None:
+                    progress.reprojection_errors_px.append(reprojection_error_px)
+                report(stage, detail, fraction)
 
             aggregation_task_fn(
                 frame_observations=observations_by_frame,
                 recording_info=recording_info,
                 video_metadata=video_metadata,
-                reporter=reporter,
+                reporter=TaskProgressReporter(callback=report_stage),
             )
 
             logger.info(f"PosthocAggregationNode [{pipeline_id}] — task completed")
@@ -280,30 +279,16 @@ class PosthocAggregationNode(AggregatorNode):
                 exc_info=True,
             )
             _error_occurred = True
-            aggregator_progress_pub.put(AggregatorNodeProgressMessage(
-                pipeline_id=pipeline_id,
-                pipeline_type=str(pipeline_type),
-                phase=AggregatorPhase.FAILED,
-                progress_fraction=0.0,
-                detail=f"{type(e).__name__}: {e}",
-                recording_name=rec_name,
-                recording_path=rec_path_str,
-            ))
+            report(AggregatorPhase.FAILED, f"{type(e).__name__}: {e}")
             ipc.shutdown_pipeline()
             # Do NOT re-raise: an unhandled exception here kills the worker, and the WorkerRegistry
             # child monitor treats that as a fatal failure and shuts down the parent server.
             # The error has already been surfaced via the progress message so the frontend can
             # display a meaningful message to the user.
         finally:
+            aggregation_finished.set()
             if not _error_occurred:
-                aggregator_progress_pub.put(AggregatorNodeProgressMessage(
-                    pipeline_id=pipeline_id,
-                    pipeline_type=str(pipeline_type),
-                    phase=AggregatorPhase.COMPLETE,
-                    progress_fraction=1.0,
-                    recording_name=rec_name,
-                    recording_path=rec_path_str,
-                ))
+                report(AggregatorPhase.COMPLETE, fraction=1.0)
             logger.debug(
                 f"PosthocAggregationNode [{pipeline_id}] exiting"
             )

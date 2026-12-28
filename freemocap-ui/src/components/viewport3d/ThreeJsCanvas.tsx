@@ -13,10 +13,13 @@ import {
 import type { ResolvedModelFrame } from "@/services/server/transport/frame-types";
 import { useAppSelector } from "@/store";
 import {selectIsPaused} from '@/store/slices/cameras/cameras-selectors';
+import {selectCalibrationModeOpen} from '@/store/slices/calibration-mode';
 import {
   selectCalibrationConfig,
   type LoadedCalibration,
 } from "@/store/slices/calibration/calibration-slice";
+import {CalibrationNotice} from '@/components/capture-volume/CalibrationNotice';
+import {CalibrationViewForwarder} from './hooks/CalibrationViewForwarder';
 import {useReferenceFrameForwarder} from './hooks/useReferenceFrameForwarder';
 import { type InspectionTarget, type ViewportStats } from "./helpers/viewport3d-types";
 import {ViewportFrameSender} from './viewport-frame-transfer';
@@ -258,7 +261,12 @@ export function ThreeJsCanvas({calibration}: {calibration: LoadedCalibration | n
     });
   }, [calibrationConfig]);
 
+  const isCalibrating = useAppSelector(selectCalibrationModeOpen);
   const handleFit = useCallback(() => {
+    if (isCalibrating) {
+      VIEWPORT_WORKER.postMessage({ type: "fitCamera", data: null }); // frames the cameras
+      return;
+    }
     // Frame every RECONSTRUCTED thing — a person and a board both belong in the shot —
     // rather than the raw keypoint cloud, whose untriangulated outliers would blow the
     // bounding box open.
@@ -286,7 +294,7 @@ export function ThreeJsCanvas({calibration}: {calibration: LoadedCalibration | n
       }
       postFit();
     }, 150);
-  }, [getLatestModelFrames, cameraFitWorkspace]);
+  }, [getLatestModelFrames, cameraFitWorkspace, isCalibrating]);
 
   const handleReset = useCallback(() => {
     VIEWPORT_WORKER.postMessage({ type: "resetCamera" });
@@ -382,6 +390,7 @@ export function ThreeJsCanvas({calibration}: {calibration: LoadedCalibration | n
   return (
     <ViewportStateProvider>
       <VisibilityForwarder />
+      {isLive && <CalibrationViewForwarder target={VIEWPORT_WORKER} />}
       <WorkerStatsReceiver />
       <InspectionReceiver />
       <div
@@ -401,6 +410,7 @@ export function ThreeJsCanvas({calibration}: {calibration: LoadedCalibration | n
       
         />
         <ViewportOverlay onFitCamera={handleFit} onResetCamera={handleReset} />
+        {isLive && <CalibrationNotice />}
         <PinnedInspection />
       </div>
     </ViewportStateProvider>

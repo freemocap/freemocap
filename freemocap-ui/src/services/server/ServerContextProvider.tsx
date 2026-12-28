@@ -19,7 +19,9 @@ import {ConnectionState} from "@/services/server/server-helpers/websocket-connec
 import {FrameProcessor} from "@/services/server/server-helpers/frame-processor/frame-processor";
 import {CanvasManager} from "@/services/server/server-helpers/canvas-manager";
 import {serverUrls} from "@/services";
+import {CalibrationCaptureStore} from "@/services/server/server-helpers/calibration-capture-store";
 import {FramerateStore} from "@/services/server/server-helpers/framerate-store";
+import {LiveBoardCheck} from "@/services/server/server-helpers/live-board-check";
 import {LogStore} from "@/services/server/server-helpers/log-store";
 import {
     KeypointsCallback,
@@ -31,7 +33,7 @@ import {store} from "@/store";
 import {serverStateReceived, wsConnectionChanged, serverDisconnected, streamErrorReceived} from "@/store/slices/connection/connection-slice";
 import {modelsReceived} from "@/store/slices/model";
 import {conventionReceived} from "@/store/slices/convention";
-import {camerasReceived} from "@/store/slices/camera-layout";
+import {calibrationCheckReceived, camerasReceived} from "@/store/slices/camera-layout";
 
 import {TransportService} from "@/services/server/transport/TransportService";
 import {
@@ -67,6 +69,8 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
     const frameProcessorRef = useRef<FrameProcessor | null>(null);
     const canvasManagerRef = useRef<CanvasManager | null>(null);
     const framerateStoreRef = useRef<FramerateStore>(new FramerateStore());
+    const [calibrationCapture] = useState(() => new CalibrationCaptureStore());
+    const [boardCheck] = useState(() => new LiveBoardCheck());
     const [logStore] = useState(() => new LogStore());
     const logStoreRef = useRef<LogStore>(logStore);
 
@@ -109,7 +113,12 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
         subs.push(subscribeToStreamErrors(transport, message => store.dispatch(streamErrorReceived(message))));
         subs.push(transport.subscribeToDiagnostics((frame) => {
             diagnosticsRef.current = frame;
+            if (store.getState().calibrationMode.open) boardCheck.addDiagnostics(frame?.values);
             for (const cb of diagnosticsSubscribersRef.current) cb(frame);
+        }));
+        subs.push(transport.subscribeToCalibrationCapture((capture) => {
+            calibrationCapture.receive(capture);
+            for (const camera of capture?.cameras ?? []) canvasManagerRef.current?.setTrace(camera.id, camera.trace);
         }));
 
         subs.push(transport.subscribeToKeypoints((frame) => {
@@ -122,6 +131,7 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
             for (const cb of modelFramesSubscribersRef.current) cb(models);
         }));
         subs.push(transport.subscribeToOverlay((overlay) => {
+            if (store.getState().calibrationMode.open) boardCheck.addOverlay(overlay);
             if (overlay.layer !== OverlayLayer.DETECTIONS
                 && overlay.layer !== OverlayLayer.REPROJECTIONS
                 && overlay.layer !== OverlayLayer.BOXES) return;
@@ -169,6 +179,9 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
             camerasRef.current = cameras;
             store.dispatch(camerasReceived(cameras));
         }));
+        subs.push(transport.subscribeToCalibrationCheck((check) => {
+            store.dispatch(calibrationCheckReceived(check));
+        }));
         subs.push(transport.subscribeToLog((record) => {
             logStoreRef.current.add(record);
         }));
@@ -181,6 +194,12 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
             if (previousPid !== null && previousPid !== message.server_pid) {
                 store.dispatch(serverDisconnected());
                 store.dispatch(wsConnectionChanged(true));
+            }
+            if (!message.state.realtime_pipelines?.some(({alive}) => alive)) boardCheck.clear();
+            const recording = message.state.capture?.recording_path;
+            if (recording !== undefined && recording !== store.getState().connection.capture?.recordingPath) {
+                calibrationCapture.clear();
+                canvasManagerRef.current?.clearTraces();
             }
             const activeCameraIds = Object.values(message.state.camera_groups)
                 .filter((group) => group.alive !== false)
@@ -226,6 +245,7 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
                 modelsRef.current = null;
                 camerasRef.current = null;
                 setConnectedCameraIds([]);
+                boardCheck.clear();
                 transport.reset();
                 store.dispatch(serverDisconnected());
             }
@@ -418,6 +438,11 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
         canvasManagerRef.current?.setOverlayVisibility(charuco, skeleton);
     }, []);
 
+    const setBoardView = useCallback(({enabled, traces}: {enabled: boolean; traces: boolean}): void => {
+        canvasManagerRef.current?.setBoardView(enabled);
+        if (!traces) canvasManagerRef.current?.clearTraces();
+    }, []);
+
     const updateServerConnection = useCallback((host: string, port: number): void => {
         const currentUrl = serverUrls.getWebSocketUrl();
         serverUrls.setHost(host);
@@ -447,6 +472,7 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
         subscribeToKeypoints,
         getLatestKeypoints,
         setOverlayVisibility,
+        calibrationCapture, boardCheck, setBoardView,
         subscribeToModels,
         getModels,
         subscribeToModelFrames,
@@ -454,6 +480,7 @@ export const ServerContextProvider: React.FC<{ children: ReactNode }> = ({childr
     }), [isConnected, isFailed, connectedCameraIds, connect, disconnect, sendWebsocketMessage,
         setCanvasForCamera, getFps, getServerFps, getFramerateStore, getLogStore,
         updateServerConnection, subscribeToKeypoints, getLatestKeypoints, setOverlayVisibility,
+        calibrationCapture, boardCheck, setBoardView,
         subscribeToModels, getModels, subscribeToModelFrames, getLatestModelFrames, subscribeToDiagnostics, getLatestDiagnostics]);
 
     return (

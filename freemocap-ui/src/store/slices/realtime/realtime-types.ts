@@ -1,5 +1,6 @@
 import {CameraMatchingOptions, defaultCameraMatchingOptions} from '@/types/camera-matching';
 import type {TemporalConfig, TemporalStatus} from '@/types/temporal-config';
+import type {CalibrationBoardMode} from '@/store/slices/calibration/calibration-types';
 import {DetectorType, ExecutionProviderName, MediapipeModelComplexity, RTMPoseModelName} from "@/store/slices/mocap";
 
 export interface CharucoBoardConfigForPipeline {
@@ -18,6 +19,8 @@ export interface CameraNodeConfig {
     charuco_tracking_enabled: boolean;
     skeleton_tracking_enabled: boolean;
     charuco_board?: CharucoBoardConfigForPipeline;
+    /** 'auto' starts with charuco_board and switches to whichever standard board a camera recognizes. */
+    charuco_board_mode?: CalibrationBoardMode;
     detector_type?: RealtimeDetectorType;
     dlc_model_path?: string | null;
     dlc_geometry_path?: string | null;

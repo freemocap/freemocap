@@ -4,7 +4,7 @@ import asyncio
 from dataclasses import dataclass
 from types import SimpleNamespace
 from threading import Condition
-from threading import Event
+from threading import Event, Timer
 from queue import Queue
 from unittest.mock import AsyncMock, Mock
 
@@ -16,13 +16,16 @@ from starlette.websockets import WebSocket
 from freemocap.api.websocket import websocket_server
 from freemocap.api.websocket.websocket_server import WebsocketServer
 from freemocap.app.freemocap_application import FreemocapApplication
+from freemocap.core.pipeline.realtime import realtime_pipeline
+from freemocap.core.pipeline.realtime.realtime_aggregator_node_config import RealtimeAggregatorNodeConfig
 from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
 from freemocap.core.pipeline.realtime.realtime_pipeline import RealtimePipeline
 from freemocap.core.pipeline.realtime.startup_status import RealtimeStartupStatus
 from freemocap.core.pipeline.inference_service import InferenceService
+from freemocap.core.tasks.calibration.live_check.check_status import CalibrationCheck
 from freemocap.pubsub.pubsub_topics import AggregationNodeOutputMessage
 from freemocap.core.streaming.message_composer import compose_messages
-from freemocap.core.streaming.producers.producer_contexts import StreamContext
+from freemocap.core.streaming.producers.producer_contexts import FrameContext, StreamContext
 
 
 @dataclass
@@ -176,7 +179,7 @@ async def test_preview_during_model_loading_upgrades_to_matching_processed_frame
     capture = SimpleNamespace(get_frontend_payload_by_frame_number=Mock(return_value=(b"matched", 9.25)))
     pipeline = SimpleNamespace(alive=True, config=RealtimePipelineConfig(), camera_group=capture)
     server._app.realtime_pipeline_manager = SimpleNamespace(pipelines={"live": pipeline})
-    output = Mock(spec=AggregationNodeOutputMessage, pipeline_id="live", camera_group_id="capture", frame_number=9,
+    output = Mock(spec=AggregationNodeOutputMessage, calibration_check=None, pipeline_id="live", camera_group_id="capture", frame_number=9,
                   pipeline_config=pipeline.config, camera_node_outputs={})
     server._app.get_latest_aggregator_outputs = Mock(return_value=[output])
     server._app.wait_for_realtime_result = AsyncMock()
@@ -276,6 +279,47 @@ async def test_failed_or_cancelled_processing_preserves_raw_preview(server: Webs
     server._app.wait_for_realtime_result.assert_not_awaited()
 
 
+async def test_images_without_a_result_keep_what_live_tracking_says_of_the_calibration(
+    server: WebsocketServer, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The cameras stand no differently because they are paused, or because processing takes half a second."""
+    clock = [100.0]
+    monkeypatch.setattr(websocket_server, "time", SimpleNamespace(perf_counter=lambda: clock[0]))
+    camera = CameraPayload(id="capture", frame_number=100)
+    server._app.camera_group_manager.camera_groups = {"capture": camera}
+    pipeline = SimpleNamespace(alive=True, config=RealtimePipelineConfig(), camera_group=SimpleNamespace(
+        get_frontend_payload_by_frame_number=Mock(return_value=(b"matched", 9.25))))
+    server._app.realtime_pipeline_manager = SimpleNamespace(pipelines={"live": pipeline})
+    server._app.wait_for_realtime_result = AsyncMock()
+    check = CalibrationCheck(reprojection_error_px=14.2, is_high=True, nudges=())
+    output = completed_output(pipeline, 9)
+    output.calibration_check = check
+    server._app.get_latest_aggregator_outputs = Mock(return_value=[output])
+
+    async def next_frame() -> FrameContext:
+        camera.frame_number += 1
+        clock[0] += 0.51
+        return await server._await_next_frame()
+
+    assert (await next_frame()).calibration_check == check
+    server._app.get_latest_aggregator_outputs.return_value = []
+    for _ in range(2):
+        paused = await next_frame()
+        assert paused.aggregator_output is None and paused.calibration_check == check
+        server._ensure_composition.assert_awaited_with(output)
+    message = compose_messages(StreamContext(skeletons=())).compose_frame_message(paused)
+    assert message.calibration_check == check
+
+    # Meant for the calibration that was loaded then.
+    pipeline.config = RealtimePipelineConfig(aggregator_config=RealtimeAggregatorNodeConfig(calibration_toml_path="other.toml"))
+    assert (await next_frame()).calibration_check is None
+    server._ensure_composition.assert_awaited_with(None)
+    pipeline.config = output.pipeline_config
+    pipeline.alive = False
+    assert (await next_frame()).calibration_check is None
+    server._ensure_composition.assert_awaited_with(None)
+
+
 async def test_first_aggregator_result_does_not_delay_preview_or_reuse_dead_pipeline_output(server: WebsocketServer) -> None:
     server._app.realtime_pipeline_manager = SimpleNamespace(
         pipelines={"new": SimpleNamespace(alive=True, config=RealtimePipelineConfig())},
@@ -317,13 +361,28 @@ def retained_pipeline(server):
 
 
 def completed_output(pipeline, number):
-    return Mock(spec=AggregationNodeOutputMessage, pipeline_id="live", camera_group_id="capture",
+    return Mock(spec=AggregationNodeOutputMessage, calibration_check=None, pipeline_id="live", camera_group_id="capture",
                 frame_number=number, pipeline_config=pipeline.config,
                 # Empty tracking content is still a completed observation.
                 camera_node_outputs={"camera": SimpleNamespace(skeleton_observation=SimpleNamespace(stages={}))})
 
 
+async def test_a_result_that_arrives_just_after_its_ready_event_is_returned_by_the_same_wait(server):
+    pipeline = retained_pipeline(server)
+    server._app.camera_group_manager.camera_groups = {"capture": CameraPayload(id="capture", frame_number=100)}
+    pipeline.aggregation_output_subscription.put(completed_output(pipeline, 1))
+    pipeline.result_ready_event.set()
+    await server._await_next_frame()
+
+    output = completed_output(pipeline, 2)
+    pipeline.result_ready_event.set()
+    Timer(0.01, pipeline.aggregation_output_subscription.put, [output]).start()
+    frame = await server._await_next_frame()
+    assert frame is not None and frame.aggregator_output is output
+
+
 async def test_ready_event_before_subscriber_delivery_never_interleaves_preview(server, monkeypatch):
+    monkeypatch.setattr(realtime_pipeline, "RESULT_DELIVERY_S", 0.0)
     clock = [100.0]
     monkeypatch.setattr(websocket_server, "time", SimpleNamespace(perf_counter=lambda: clock[0]))
     pipeline = retained_pipeline(server)

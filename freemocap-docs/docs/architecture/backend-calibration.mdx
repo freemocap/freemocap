@@ -10,6 +10,7 @@ Calibration estimates camera intrinsics (focal length, principal point, lens dis
 ## Realtime vs Posthoc Calibration Flow
 
 - **Posthoc calibration (`CalibrationPipeline` + `posthoc_calibration_task.py`):** `VideoNode`s detect ChArUco corners across recorded calibration videos, validate `CharucoObservation`s, run the Anipose bundle-adjustment solver, align the ground plane, save `{recording_name}_calibration.toml` (and update `last_successful_camera_calibration.toml`), and persist observations JSON and health metrics.
+- **Recording a calibration (`CalibrationRecording` in `app/calibration_recording.py`, `LiveCapture` in `RealtimeAggregatorNode`):** the live pipeline tracks only the board. For every frame `core/tasks/calibration/live_capture/` counts shared views per camera and per camera pair, estimates the cameras, and keeps the detections. `frame.calibration_capture` carries the state to every client. Whatever stops the recording, it is calibrated: the `VideoNode`s hand the kept detections to the solver, detect only the frames live tracking missed, and annotate the videos once the solver is done.
 - **Realtime calibration (`CalibrationStateTracker` in `RealtimeAggregatorNode`):** optimistically loads the latest calibration TOML at startup and polls for file updates roughly once per second (`check_for_update()`). Editing or replacing a calibration file hot-reloads it and resets the live temporal filter and velocity gate without restarting cameras.
 
 ## Anipose Bundle Adjustment (`core/tasks/calibration/anipose_calibration/`)
@@ -31,7 +32,8 @@ FreeMoCap uses an in-repo port of [aniposelib](https://github.com/lambdaloop/ani
 class CalibrationResult(BaseModel):
     cameras: list[CameraModel]          # One per calibrated camera
     board: CharucoBoardDefinition       # Board geometry
-    reprojection_error_px: float        # Aggregate reprojection error (pixels)
+    reprojection_error_px: float        # Median over every corner two or more cameras saw (pixels)
+    camera_reprojection_errors: list[CameraReprojectionError]  # Median and 90th percentile per camera (pixels)
     initial_cost: float
     final_cost: float
     n_iterations: int

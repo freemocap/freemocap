@@ -182,7 +182,7 @@
   "stopping": "Stopping...",
   "starting": "Starting...",
   "stopRecordingButton": "Stop Recording",
-  "startRecordingButton": "Start Recording",
+  "startRecordingButton": "Start Mocap Recording",
   "camerasCount": "Cameras ({{count}})",
   "availableCamerasCount": "Available ({{count}})",
   "server": "Server",
@@ -303,7 +303,7 @@
     },
     "recording": {
       "title": "Record your capture",
-      "text": "When you are ready, click Start Recording. Auto-process is on by default, so FreeMoCap runs motion capture automatically as soon as the recording finishes."
+      "text": "When you are ready, click Start Mocap Recording. Auto-process is on by default, so FreeMoCap runs motion capture automatically as soon as the recording finishes."
     },
     "finish": {
       "title": "You're all set!",

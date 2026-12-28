@@ -2,8 +2,8 @@ import React, {useCallback, useEffect, useState} from "react";
 
 import {useAppDispatch, useAppSelector} from "@/store";
 import {
-    camerasConnectOrUpdate,
     closeCameras,
+    connectCameras,
     detectCameras,
     pauseUnpauseCameras,
 } from "@/store/slices/cameras/cameras-thunks";
@@ -35,7 +35,7 @@ export const CameraHeaderActions: React.FC = () => {
     }, [dispatch, filterVirtualCameras]);
 
     const handleUpdate = useCallback(() => {
-        dispatch(camerasConnectOrUpdate());
+        void dispatch(connectCameras());
     }, [dispatch]);
 
     const handleStop = useCallback(() => {
@@ -78,7 +78,7 @@ export const CameraHeaderActions: React.FC = () => {
                     iconClass={isLoading ? '' : ''}
                     onClick={handleUpdate}
                     textColor="text-black"
-                    className={`secondary connection-idle-outline${isLoading ? ' disabled' : ''}`}
+                    className={`accent${isLoading ? ' disabled' : ''}`}
                     tooltip
                     tooltipText={t('connectCameras')}
                     tooltipPosition="pos-bottom-right"

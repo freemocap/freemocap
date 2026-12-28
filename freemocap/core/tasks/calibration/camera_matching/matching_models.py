@@ -6,6 +6,7 @@ from enum import StrEnum
 import numpy as np
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field
+from tabulate import tabulate
 
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
 
@@ -29,6 +30,12 @@ class CameraMatchingConfig(BaseModel):
     maximum_p90_error: float = Field(default=5.0, gt=0.0)
     maximum_search_nodes: int = Field(default=250_000, ge=1)
     minimum_score_gap: float = Field(default=0.05, gt=0.0, le=1.0)
+
+    def __str__(self) -> str:
+        return tabulate(
+            [(name.replace("_", " "), f"{value:.3f}" if isinstance(value, float) else str(value)) for name, value in self],
+            tablefmt="plain", disable_numparse=True,
+        )
 
 
 class GeometryFitnessStatus(StrEnum):
@@ -78,6 +85,21 @@ class GeometryFitness:
     status: GeometryFitnessStatus
     cameras: tuple[CameraFitness, ...]
     mean_cost: float | None = None
+
+    def __str__(self) -> str:
+        summary = f"Geometry fitness: {self.status}"
+        if self.mean_cost is not None:
+            summary += f", mean cost {self.mean_cost:.3f}"
+        if not self.cameras:
+            return summary
+        table = tabulate(
+            [(camera.camera_id, camera.observed_points, camera.qualifying_frames,
+              camera.valid_fraction, camera.median_error, camera.p90_error) for camera in self.cameras],
+            headers=("Camera", "Observed points", "Qualifying frames", "Valid fraction", "Median error", "p90 error"),
+            tablefmt="simple", floatfmt=".3f",
+            disable_numparse=[0],  # A camera id can read as a number: 3e59.
+        )
+        return f"{summary}\nErrors in pixels at a 1000-pixel image diagonal\n\n{table}"
 
 
 @dataclass(frozen=True, slots=True)

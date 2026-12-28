@@ -12,6 +12,7 @@ naturally when their work is done.
 from freemocap.core.pipeline.posthoc.annotation_input import AnnotationInput
 
 import logging
+import multiprocessing
 from dataclasses import dataclass, field
 from pathlib import Path
 from multiprocessing.sharedctypes import Synchronized
@@ -122,6 +123,7 @@ class PosthocPipeline(PipelineABC):
             pubsub = PubSubTopicManager.create(
                 global_kill_flag=global_kill_flag,
             )
+            aggregation_finished = multiprocessing.Event()
 
             video_nodes: dict[CameraIdString, VideoNode] = {}
             for camera_id, video_helper in video_group.videos.items():
@@ -138,6 +140,7 @@ class PosthocPipeline(PipelineABC):
                     annotation_input=annotation_input,
                     pipeline_id=pipeline_id,
                     pipeline_type=pipeline_type,
+                    aggregation_finished=aggregation_finished,
                 )
 
             aggregation_node = PosthocAggregationNode.create(
@@ -149,6 +152,7 @@ class PosthocPipeline(PipelineABC):
                 worker_registry=worker_registry,
                 ipc=ipc,
                 pubsub=pubsub,
+                aggregation_finished=aggregation_finished,
             )
 
         finally:
@@ -167,7 +171,7 @@ class PosthocPipeline(PipelineABC):
 
 
     def start(self) -> None:
-        """Start all video nodes then the aggregation node."""
+        """Start the aggregation node, which takes longest to load, then all video nodes."""
         if self.started:
             raise RuntimeError(f"PosthocPipeline {self.id} already started")
         self.started = True
@@ -177,12 +181,9 @@ class PosthocPipeline(PipelineABC):
             f"with {len(self.video_nodes)} video node(s)"
         )
 
-        nodes = list(self.video_nodes.values())
-        for i, node in enumerate(nodes):
-            node.start()
-
-
         self.aggregation_node.start()
+        for node in self.video_nodes.values():
+            node.start()
         logger.info(f"PosthocPipeline [{self.id}] — all workers started")
 
     def shutdown(self) -> None:

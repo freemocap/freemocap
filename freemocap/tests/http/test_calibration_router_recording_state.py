@@ -1,101 +1,67 @@
-from unittest.mock import patch, MagicMock, AsyncMock
+"""The two routes that start and stop a calibration recording."""
+
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
+
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from skellycam.core.recorders.videos.recording_info import RecordingInfo
 
 from freemocap.api.http.calibration.calibration_router import calibration_router
-from freemocap.pubsub.pubsub_topics import (
-    CalibrationRecordingStateMessage,
-    CalibrationRecordingStateTopic,
-)
+from freemocap.app.calibration_recording import StoppedCalibrationRecording
+
+CONFIG = {
+    "boardMode": "explicit", "alignmentMethod": "charuco",
+    "charucoBoard": {"squares_x": 7, "squares_y": 5, "square_length_mm": 54},
+}
 
 
 @pytest.fixture
-def mock_app():
-    """Mock FreemocapApplication with a realtime pipeline that has pubsub."""
-    app = MagicMock()
-    app.start_recording_all = AsyncMock()
-    app.stop_recording_all = AsyncMock(return_value=RecordingInfo(
-        recording_directory="/tmp/test",
-        recording_name="test_recording",
-    ))
-    app.create_posthoc_calibration_pipeline = AsyncMock(return_value=MagicMock(id="pipe_123"))
-
-    # Mock realtime pipeline manager with one alive pipeline
-    mock_pipeline = MagicMock()
-    mock_pipeline.alive = True
-    mock_pipeline.pubsub = MagicMock()
-    mock_pipeline.pubsub.publish = MagicMock()
-
-    app.realtime_pipeline_manager = MagicMock()
-    app.realtime_pipeline_manager.pipelines = {"pipe_1": mock_pipeline}
-
-    return app
+def recording() -> Mock:
+    return Mock(start=AsyncMock(), stop=AsyncMock())
 
 
 @pytest.fixture
-def client(mock_app):
-    from fastapi import FastAPI
-    test_app = FastAPI()
-    test_app.include_router(calibration_router)
-
-    with patch(
-        "freemocap.api.http.calibration.calibration_router.get_freemocap_app",
-        return_value=mock_app,
-    ):
-        with patch(
-            "freemocap.api.http.calibration.calibration_router._reject_if_recording_directory_not_empty",
-            return_value=None,
-        ):
-            yield TestClient(test_app)
+def client(recording: Mock) -> TestClient:
+    app = FastAPI()
+    app.include_router(calibration_router)
+    with patch("freemocap.api.http.calibration.calibration_router.get_freemocap_app",
+               return_value=SimpleNamespace(calibration_recording=recording)):
+        yield TestClient(app)
 
 
-class TestCalibrationRecordingStatePublishing:
-    def test_start_publishes_recording_state(self, client, mock_app):
-        """POST /calibration/recording/start publishes is_active=True."""
-        response = client.post("/calibration/recording/start", json={
-            "calibrationTaskConfig": {
-                "charucoBoard": {
-                    "squares_x": 7,
-                    "squares_y": 5,
-                    "square_length_mm": 54,
-                    "marker_length_ratio": 0.8,
-                    "aruco_dictionary_enum": 10,  # cv2.aruco.DICT_4X4_250
-                }
-            },
-            "calibrationRecordingDirectory": "/tmp/test",
-        })
-        assert response.status_code == 200
+def test_start_passes_the_folder_and_the_settings_on(client: TestClient, recording: Mock, tmp_path: Path) -> None:
+    response = client.post("/calibration/recording/start", json={
+        "calibrationTaskConfig": CONFIG, "calibrationRecordingDirectory": str(tmp_path / "new")})
+    assert response.status_code == 200, response.text
+    started = recording.start.await_args.kwargs
+    assert started["recording_info"].recording_name == "new"
+    assert started["config"].charuco_board.squares_x == 7 and started["config"].use_groundplane
 
-        # Verify publish was called on each alive pipeline
-        for pipeline in mock_app.realtime_pipeline_manager.pipelines.values():
-            pipeline.pubsub.publish.assert_called()
-            call_args = pipeline.pubsub.publish.call_args
-            # topic_type should be CalibrationRecordingStateTopic
-            assert call_args[0][0] is CalibrationRecordingStateTopic
-            # message should be CalibrationRecordingStateMessage(is_active=True)
-            assert isinstance(call_args[0][1], CalibrationRecordingStateMessage)
-            assert call_args[0][1].is_active is True
 
-    def test_stop_publishes_recording_state(self, client, mock_app):
-        """POST /calibration/recording/stop publishes is_active=False."""
-        response = client.post("/calibration/recording/stop", json={
-            "calibrationTaskConfig": {
-                "charucoBoard": {
-                    "squares_x": 7,
-                    "squares_y": 5,
-                    "square_length_mm": 54,
-                    "marker_length_ratio": 0.8,
-                    "aruco_dictionary_enum": 10,  # cv2.aruco.DICT_4X4_250
-                }
-            },
-        })
-        assert response.status_code == 200
+def test_start_refuses_a_folder_that_already_has_videos(client: TestClient, recording: Mock, tmp_path: Path) -> None:
+    videos = tmp_path / "old" / "synchronized_videos"
+    videos.mkdir(parents=True)
+    (videos / "camera.mp4").touch()
+    response = client.post("/calibration/recording/start", json={
+        "calibrationTaskConfig": CONFIG, "calibrationRecordingDirectory": str(tmp_path / "old")})
+    assert response.status_code == 409
+    recording.start.assert_not_awaited()
 
-        # Verify publish was called on each alive pipeline
-        for pipeline in mock_app.realtime_pipeline_manager.pipelines.values():
-            pipeline.pubsub.publish.assert_called()
-            call_args = pipeline.pubsub.publish.call_args
-            assert call_args[0][0] is CalibrationRecordingStateTopic
-            assert isinstance(call_args[0][1], CalibrationRecordingStateMessage)
-            assert call_args[0][1].is_active is False
+
+def test_stop_answers_with_the_recording_and_its_job(client: TestClient, recording: Mock, tmp_path: Path) -> None:
+    info = RecordingInfo(recording_directory=str(tmp_path), recording_name="new")
+    recording.stop.return_value = StoppedCalibrationRecording(recording_info=info, job_id="job")
+    response = client.post("/calibration/recording/stop", json={"calibrationTaskConfig": CONFIG})
+    assert response.status_code == 200, response.text
+    assert response.json()["task_id"] == "job"
+    assert Path(response.json()["recording_path"]) == (tmp_path / "new").resolve()
+    assert recording.stop.await_args.kwargs["config"].charuco_board.square_length_mm == 54
+
+
+def test_stop_without_a_recording_answers_without_a_job(client: TestClient, recording: Mock) -> None:
+    recording.stop.return_value = None
+    response = client.post("/calibration/recording/stop", json={"calibrationTaskConfig": CONFIG})
+    assert response.status_code == 200 and response.json()["task_id"] is None

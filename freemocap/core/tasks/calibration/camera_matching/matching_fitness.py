@@ -2,7 +2,6 @@
 
 import itertools
 
-import cv2
 import numpy as np
 from numpy.typing import NDArray
 
@@ -16,19 +15,17 @@ from freemocap.core.tasks.triangulation.helpers.triangulation_config import Tria
 from freemocap.core.tasks.triangulation.triangulator import Triangulator
 
 
-def _conditioned_points(request: GeometryFitnessRequest) -> NDArray[np.bool_]:
-    rays = np.full((*request.pixels.shape[:-1], 3), np.nan, dtype=np.float64)
+def _world_rays(request: GeometryFitnessRequest) -> NDArray[np.float64]:
+    """(cameras, frames, points, 3) unit rays; NaN without a detection, and past the reach of the lens."""
+    rays = np.empty((*request.pixels.shape[:-1], 3), dtype=np.float64)
     for index, camera in enumerate(request.cameras):
-        present = np.isfinite(request.pixels[index]).all(axis=-1)
-        if not present.any():
-            continue
-        normalized = cv2.undistortPoints(
-            request.pixels[index][present].reshape(-1, 1, 2),
-            camera.intrinsics.to_camera_matrix(), camera.intrinsics.to_dist_coeffs(),
-        ).reshape(-1, 2)
-        camera_rays = np.column_stack((normalized, np.ones(len(normalized))))
-        world_rays = camera_rays @ camera.extrinsics.rotation_matrix
-        rays[index][present] = world_rays / np.linalg.norm(world_rays, axis=-1, keepdims=True)
+        directions = camera.intrinsics.directions(request.pixels[index].reshape(-1, 2))
+        world_rays = np.column_stack((directions, np.ones(len(directions)))) @ camera.extrinsics.rotation_matrix
+        rays[index] = (world_rays / np.linalg.norm(world_rays, axis=-1, keepdims=True)).reshape(rays[index].shape)
+    return rays
+
+
+def _conditioned_points(request: GeometryFitnessRequest, rays: NDArray[np.float64]) -> NDArray[np.bool_]:
     conditioned = np.zeros(request.pixels.shape[1:3], dtype=np.bool_)
     minimum_sine = np.sin(np.deg2rad(request.config.minimum_ray_angle_degrees))
     for left, right in itertools.combinations(range(len(request.cameras)), 2):
@@ -44,7 +41,8 @@ def evaluate_geometry_fitness(*, request: GeometryFitnessRequest) -> GeometryFit
     counts against valid_fraction; absent input does not. The caller owns sampling,
     instance association, detector validity and the policy for continuing processing.
     """
-    present = np.isfinite(request.pixels).all(axis=-1)
+    rays = _world_rays(request)
+    present = np.isfinite(rays).all(axis=-1)
     shared = present.sum(axis=0) >= 2
     eligible = present & shared[None, ...]
     qualifying_frames = (eligible.sum(axis=-1) >= request.config.minimum_points_per_frame).sum(axis=-1)
@@ -52,7 +50,7 @@ def evaluate_geometry_fitness(*, request: GeometryFitnessRequest) -> GeometryFit
         return GeometryFitness(status=GeometryFitnessStatus.INSUFFICIENT, cameras=())
 
     pixels = request.pixels.copy()
-    pixels[:, ~_conditioned_points(request)] = np.nan
+    pixels[:, ~_conditioned_points(request, rays)] = np.nan
     triangulator = Triangulator(cameras=list(request.cameras))
     # Homogeneous points at infinity are invalid evidence, not finite reconstructions.
     with np.errstate(divide="ignore", invalid="ignore"):

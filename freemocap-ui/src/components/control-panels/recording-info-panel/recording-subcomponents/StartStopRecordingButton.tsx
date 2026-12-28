@@ -7,6 +7,8 @@ interface StartStopButtonProps {
     isPending: boolean;
     countdown: number | null;
     recordingStartTime: number | null;
+    /** The cameras are connected and calibrated. */
+    isNextStep?: boolean;
     onClick: () => void;
 }
 
@@ -22,7 +24,7 @@ const formatDuration = (seconds: number): string => {
 };
 
 export const StartStopRecordingButton: React.FC<StartStopButtonProps> = ({
-    isRecording, isPending, countdown, recordingStartTime, onClick,
+    isRecording, isPending, countdown, recordingStartTime, isNextStep = false, onClick,
 }) => {
     const [recordingDuration, setRecordingDuration] = useState<number>(0);
     const {t} = useTranslation();
@@ -42,41 +44,16 @@ export const StartStopRecordingButton: React.FC<StartStopButtonProps> = ({
     // (app_state.recording_in_progress) and only decides whether a click sends start
     // or stop; `isPending` only drives the in-flight label. The button always sends —
     // the server reconciles the request and reports back.
-    const buttonEl = (
-        <button
-            data-onboarding="recording:start-recording"
-            className={clsx(
-                "text-nowrap flex flex-row flex-1 gap-1 br-1 button sm min-w-fit-content flex-inline text-left items-center full-width justify-center",
-                isRecording ? "record-button-active" : isPending ? "record-button-pending" : "record-button-idle",
-            )}
-            onClick={onClick}
-        >
-            {countdown !== null && countdown > 0 ? (
-                <div className="flex items-center gap-1">
-                    <span className="icon loader-icon icon-size-20" />
-                    <p className="text bg text-white">{t('startingIn', {countdown})}</p>
-                </div>
-            ) : isPending ? (
-                <div className="flex items-center gap-1">
-                    <span className="icon loader-icon icon-size-20" />
-                    <p className="text bg text-white">{isRecording ? t('stopping') : t('starting')}</p>
-                </div>
-            ) : isRecording ? (
-                <div className="flex flex-row items-center gap-1">
-                    <div className="flex items-center gap-1">
-                        <span className="icon stop-icon icon-size-20" />
-                        <p className="text bg text-white">{t('stopRecordingButton')}</p>
-                    </div>
-                    <p className="record-button-duration text bg text-white items-center">{formatDuration(recordingDuration)}</p>
-                </div>
-            ) : (
-                <div className="flex items-center gap-1">
-                    <span className="icon record-icon icon-size-20" />
-                    <p className="text bg text-white">{t('startRecordingButton')}</p>
-                </div>
-            )}
-        </button>
-    );
-
-    return buttonEl;
+    const label = countdown !== null && countdown > 0 ? t('startingIn', {countdown})
+        : isPending ? t(isRecording ? 'stopping' : 'starting') : t(isRecording ? 'stopRecordingButton' : 'startRecordingButton');
+    return <button
+        type="button"
+        data-onboarding="recording:start-recording"
+        className={clsx('record-button', isRecording && 'is-recording', isNextStep && 'is-next',
+            (isPending || Boolean(countdown)) && 'is-pending')}
+        onClick={onClick}
+    >
+        {label}
+        {isRecording && !isPending && <time>{formatDuration(recordingDuration)}</time>}
+    </button>;
 };

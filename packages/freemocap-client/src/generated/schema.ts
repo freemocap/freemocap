@@ -875,6 +875,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/freemocap/calibration/ground-plane": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Ground Plane
+         * @description The board lies on the ground where the cameras see it now. The calibration in use stands on it from here on, and so
+         *     does the next one, unless the cameras are moved or live tracking of the board ends before that.
+         */
+        post: operations["set_ground_plane_freemocap_calibration_ground_plane_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/freemocap/calibration/files": {
         parameters: {
             query?: never;
@@ -2712,6 +2733,14 @@ export interface components {
             ];
             method: components["schemas"]["CalibrationAlignmentMethod"];
         };
+        /** GroundPlaneSet */
+        GroundPlaneSet: {
+            /** Camera Ids */
+            camera_ids: string[];
+            calibration: components["schemas"]["LoadedCalibration"] | null;
+            /** Kept Calibration */
+            kept_calibration: string | null;
+        };
         /** GroupStages */
         GroupStages: {
             /** Sensor Group */
@@ -3724,6 +3753,12 @@ export interface components {
              * @description Subset of camera IDs to attach to pipeline nodes. If None, all cameras in the group are used.
              */
             realtimeCameraIds?: string[] | null;
+            /**
+             * Boardonly
+             * @description Track only the calibration board. realtimeConfig stays what GET /config reports and what runs again after.
+             * @default false
+             */
+            boardOnly?: boolean;
             /**
              * @description Configuration for the realtime processing pipeline
              * @example {
@@ -6673,6 +6708,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_ground_plane_freemocap_calibration_ground_plane_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroundPlaneSet"];
                 };
             };
         };

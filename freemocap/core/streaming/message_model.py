@@ -16,6 +16,7 @@ cbor2 import. Only encode_message touches cbor2.
 from __future__ import annotations
 
 import struct
+import time
 from dataclasses import dataclass, field, fields, is_dataclass
 from enum import Enum, StrEnum
 from typing import Any, ClassVar, Protocol, runtime_checkable
@@ -41,6 +42,8 @@ from freemocap.core.streaming.rest_geometry import (
     ModelAttachedLines,
     ModelPresentation,
 )
+from freemocap.core.tasks.calibration.live_capture.capture_status import CalibrationCaptureStatus  # noqa: TC001 - evaluated by beartype
+from freemocap.core.tasks.calibration.live_check.check_status import CalibrationCheck  # noqa: TC001 - evaluated by beartype
 from freemocap.core.tasks.calibration.shared.camera_extrinsics import CameraExtrinsics  # noqa: TC001 - evaluated by beartype
 from freemocap.core.tasks.calibration.shared.camera_intrinsics import CameraIntrinsics  # noqa: TC001 - evaluated by beartype
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel  # noqa: TC001 - evaluated by beartype
@@ -111,6 +114,7 @@ class CameraCalibrationMatch(StrEnum):
     EXACT = "exact"
     GEOMETRY = "geometry"
     INDEX = "index"
+    ESTIMATED = "estimated"
     UNMATCHED = "unmatched"
 
 
@@ -561,6 +565,9 @@ class FrameMessage:
     trackers: tuple[TrackerObservation, ...] = ()
     image: bytes | bytearray | memoryview | None = None
     diagnostics: PipelineDiagnostics | None = None
+    calibration_capture: CalibrationCaptureStatus | None = None
+    calibration_check: CalibrationCheck | None = None
+    """How well the calibration behind `cameras` fits. None until enough was seen of it."""
 
 
 # - Append / telemetry kinds -
@@ -672,12 +679,28 @@ class RealtimePipelineSnapshot:
     camera_group_id: CameraGroupIdString = ""
     camera_ids: tuple[CameraIdString, ...] = ()
     alive: bool = False
+    board_only: bool = False
+    """Only the calibration board is tracked, whatever the settings say: a calibration view is open somewhere."""
+    ground_plane_set: bool = False
+    """The user has set the ground plane for the next calibration."""
+
+
+@dataclass(frozen=True, slots=True)
+class CaptureSnapshot:
+    """A recording that ends in more than a set of videos: whoever stops it has to stop it as what it is."""
+
+    kind: str
+    recording_name: str
+    recording_path: str
+    started_at: float
+    """Seconds since 1970, by the server's clock."""
 
 
 @dataclass(frozen=True, slots=True)
 class AppStateSnapshot:
     camera_groups: dict[CameraGroupIdString, CameraGroupSnapshot] = field(default_factory=dict)
     realtime_pipelines: tuple[RealtimePipelineSnapshot, ...] = ()
+    capture: CaptureSnapshot | None = None
 
     @classmethod
     def from_state_dict(cls, state: dict[str, Any]) -> "AppStateSnapshot":
@@ -699,10 +722,14 @@ class AppStateSnapshot:
                 camera_group_id=CameraGroupIdString(pipeline.get("camera_group_id", "")),
                 camera_ids=tuple(CameraIdString(c) for c in pipeline.get("camera_ids", ())),
                 alive=bool(pipeline.get("alive", False)),
+                board_only=bool(pipeline.get("board_only", False)),
+                ground_plane_set=bool(pipeline.get("ground_plane_set", False)),
             )
             for pipeline in state.get("realtime_pipelines", [])
         )
-        return cls(camera_groups=camera_groups, realtime_pipelines=realtime_pipelines)
+        capture = state.get("capture")
+        return cls(camera_groups=camera_groups, realtime_pipelines=realtime_pipelines,
+                   capture=CaptureSnapshot(**capture) if capture is not None else None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -716,7 +743,9 @@ class AppStateMessage:
     @classmethod
     def from_state_dict(cls, *, server_pid: int, state: dict[str, Any]) -> "AppStateMessage":
         from freemocap.system.tracker_capabilities import mediapipe_unavailable_reason
-        return cls(server_pid=server_pid, state=AppStateSnapshot.from_state_dict(state),
+        # Clients count the time of a capture from its `started_at`, for which they need this clock.
+        return cls(envelope=MessageEnvelope(timestamp=time.time()),
+                   server_pid=server_pid, state=AppStateSnapshot.from_state_dict(state),
                    mediapipe_unavailable_reason=mediapipe_unavailable_reason())
 
 

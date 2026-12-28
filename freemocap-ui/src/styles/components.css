@@ -26,54 +26,6 @@
 }
 
 
-/* video tiles */
-.video-tile {
-  /* flex: 1 0 25%; */
-  height: auto;
-  aspect-ratio: 1 / 1;
-
-}
-
-.video-tile.size-2 {
-  flex: 1 0 calc(50% - 8px);
-  max-width: calc(50% - 8px);
-}
-
-.video-tile.size-3 {
-  flex: 1 0 calc(33.33% - 8px);
-  max-width: calc(33.33% - 8px);
-}
-
-.video-tile.size-4 {
-  flex: 1 0 calc(25% - 8px);
-  max-width: calc(25% - 8px);
-}
-
-
-.video-tile.camera-source.empty:before,
-.video-tile.video-source.empty:before {
-  max-width: 20px;
-  margin: 4px;
-  display: inline-block;
-  opacity: 0.5;
-}
-
-.video-tile.camera-source.empty:before {
-  content: var(--camera-icon);
-
-}
-
-.video-tile.video-source.empty:before {
-  content: var(--video-icon);
-
-}
-
-.video-tile.empty {
-  border: 1.5px dashed var(--color-border-primary);
-
-  background: transparent;
-}
-
 /* segmented-control design */
 .segmented-control-container {
   max-width: max-content;
@@ -111,18 +63,13 @@
   padding: 0;
 }
 
-.RTP-settings-flyout,
-.calibration-settings-flyout {
+.RTP-settings-flyout {
   width: 280px;
-
 }
 
 .calibration-settings-flyout {
   box-sizing: border-box;
   width: 320px;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
   z-index: 1200;
   max-width: calc(100vw - 24px);
   max-height: calc(100dvh - 24px);
@@ -202,8 +149,9 @@
     height 0.15s ease;
 }
 
+/* In the row of the tabs. It belongs to the panel and not to the page below, which moves down when there is a message. */
 .streaming-bar-setting-action-bar {
-  margin-top: -39px;
+  margin-top: 6px;
   margin-right: 9px;
 }
 
@@ -402,7 +350,7 @@
 /* ---- Toast Notification ---- */
 .operation-error-banner {
   position: relative;
-  z-index: 200;
+  z-index: 1;
   min-width: 0;
 }
 
@@ -789,15 +737,6 @@
 .vanished {
   opacity: 0;
   pointer-events: none;
-
-}
-
-@media screen and (min-width: 1920px) {
-
-  ds\:video-tile.size-25 {
-    flex: 1 0 calc(25%);
-    max-width: calc(37%);
-  }
 
 }
 

@@ -610,6 +610,19 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/freemocap/calibration/ground-plane",
+      "operation_id": "set_ground_plane_freemocap_calibration_ground_plane_post",
+      "handler": "set_ground_plane",
+      "source": "freemocap/api/http/calibration/calibration_router.py",
+      "owner": "Core integration",
+      "validation": [
+        "request path/query/body serialization matches declared aliases and optionality",
+        "response and error bodies retain contract distinctions",
+        "network failure and request abort surfaced without blind mutation retry"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/freemocap/calibration/files",
       "operation_id": "calibration_file_options_freemocap_calibration_files_get",

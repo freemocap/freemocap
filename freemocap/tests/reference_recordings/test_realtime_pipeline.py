@@ -215,6 +215,11 @@ def test_realtime_replay_preserves_frames_and_reconstructs(replay_reference, hum
         assert all(output.pipeline_id == pipeline.id for output in driven.outputs)
         assert all(set(output.camera_node_outputs) == set(group.camera_ids) for output in driven.outputs)
         assert all(output.calibration_applicable for output in driven.outputs)
+        # The cameras stood where this calibration has them.
+        checks = [output.calibration_check for output in driven.outputs if output.calibration_check is not None]
+        assert not any(check.is_high for check in checks), max(check.reprojection_error_px for check in checks)
+        # Hands alone are not measured, and a board only while it is held still.
+        assert checks or not human_enabled or preset == "mediapipe_hands"
         assert all(camera.frame_number == output.frame_number for output in driven.outputs
                    for camera in output.camera_node_outputs.values())
         expected_models = [CHARUCO_BOARD_MODEL_ID]

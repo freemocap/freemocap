@@ -10,6 +10,8 @@ from freemocap.core.tasks.calibration.camera_matching.matching_models import (
     CameraMatchingRequest,
     CameraMatchingStatus,
 )
+from freemocap.core.tasks.calibration.shared.camera_intrinsics import CameraIntrinsics
+from freemocap.core.tasks.triangulation.triangulator import Triangulator
 from freemocap.tests.calibration.test_matching_fitness import camera_rig, observations
 
 
@@ -34,6 +36,21 @@ def test_renamed_permuted_sources_recover_fixed_geometry() -> None:
     assert result.status is CameraMatchingStatus.MATCHED
     assert result.assignment == (2, 0, 1)
     assert result.search is not None and result.search.complete
+
+
+def test_a_camera_whose_lens_cannot_make_the_pixels_is_only_a_bad_match() -> None:
+    cameras = [camera.model_copy(deep=True) for camera in camera_rig()]
+    for camera, position_mm in zip(cameras, (0.0, 400.0, 1700.0)):
+        camera.extrinsics = camera.extrinsics.model_copy(update={"translation": np.array([-position_mm, 0.0, 0.0])})
+    # The person stands in front of the last camera and near the image edge of the others, 380 to 615 px from the centre.
+    # The last lens ends 346 px out, so nothing the other cameras recorded can be tried on it.
+    cameras[2].intrinsics = CameraIntrinsics(fx=900.0, fy=920.0, cx=640.0, cy=360.0, k1=-1.0)
+    points = np.random.default_rng(5).uniform([1700.0, -300.0, 2700.0], [1900.0, 300.0, 3100.0], (12, 10, 3))
+    pixels = Triangulator(cameras=cameras).project(points.reshape(-1, 3)).reshape(3, 12, 10, 2)
+    request = replace(matching_request(), cameras=tuple(cameras), pixels=pixels[[2, 0, 1]])
+    result = match_camera_geometry(request=request)
+    assert result.status is CameraMatchingStatus.MATCHED
+    assert result.assignment == (2, 0, 1)
 
 
 def test_missing_tracks_preserve_initial_attempt_without_search() -> None:

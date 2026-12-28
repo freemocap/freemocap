@@ -19,11 +19,13 @@ import React, {
     useEffect,
     useMemo,
     useState,
+    useSyncExternalStore,
 } from "react";
 import type {
     CalibrationConfig,
     SceneCalibration,
 } from "@/store/slices/calibration/calibration-types";
+import type { CalibrationView } from "./helpers/calibration-view";
 import { workerDataStore } from "./WorkerDataStore";
 import { useViewportState } from "./scene/ViewportStateContext";
 
@@ -69,6 +71,11 @@ export function useWorkerData(): WorkerDataContextValue {
     const ctx = useContext(WorkerDataContext);
     if (!ctx) throw new Error("useWorkerData must be used within WorkerDataProvider");
     return ctx;
+}
+
+/** Set while the calibration view is open. */
+export function useCalibrationView(): CalibrationView | null {
+    return useSyncExternalStore(workerDataStore.subscribeToCalibrationView, workerDataStore.getCalibrationView);
 }
 
 // WorkerVisibilitySync — bridge store visibility into ViewportStateContext

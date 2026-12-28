@@ -13,7 +13,12 @@ from skellycam.core.recorders.videos.recording_info import RecordingInfo
 from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
 
 from freemocap.core.tasks.calibration.calibration_task_config import CalibrationSolverMethod
-from freemocap.core.tasks.calibration.shared.calibration_metadata import CalibrationMetadata
+from freemocap.core.tasks.calibration.shared.calibration_metadata import (
+    CalibrationMetadata,
+    CameraPairSharedViews,
+    CameraReprojectionError,
+    CameraSharedViews,
+)
 from freemocap.core.tasks.calibration.shared.calibration_toml import (
     CalibrationToml,
 )
@@ -543,6 +548,11 @@ class CalibrationMetadataTests(TestCase):
                 marker_length_ratio=0.65,
             ),
             reprojection_error_px=0.4,
+            camera_reprojection_errors=[
+                CameraReprojectionError(camera_id="camera", corners=1200, median_px=0.4, p90_px=1.1),
+            ],
+            camera_shared_views=[CameraSharedViews(camera_id="camera", frames=210)],
+            camera_pair_shared_views=[CameraPairSharedViews(camera_ids=("camera", "other"), frames=205)],
             initial_cost=12.0, final_cost=3.0, n_iterations=7,
             time_seconds=2.5, n_observations_used=100,
             n_observations_rejected=4,
@@ -584,6 +594,8 @@ class CalibrationMetadataTests(TestCase):
             document = tomllib.loads(path.read_text(encoding="utf-8"))
             document["metadata"]["groundplane_applied"] = document["metadata"].pop("aligned")
             document["metadata"].pop("transformation_history")
+            for later in ("camera_reprojection_errors", "camera_shared_views", "camera_pair_shared_views"):
+                document["metadata"].pop(later)
             board = document["metadata"]["board"]
             board["marker_length_mm"] = board.pop("marker_length_ratio") * board["square_length_mm"]
             path.write_text(tomli_w.dumps(document), encoding="utf-8")
@@ -592,6 +604,9 @@ class CalibrationMetadataTests(TestCase):
         self.assertTrue(loaded.aligned)
         self.assertIsNone(loaded.alignment_method)
         self.assertEqual(loaded.transformation_history, [])
+        self.assertEqual(loaded.camera_reprojection_errors, [])
+        self.assertEqual(loaded.camera_shared_views, [])
+        self.assertEqual(loaded.camera_pair_shared_views, [])
         self.assertIsNone(loaded.solver_method)
         self.assertIsNone(loaded.recording_info)
 

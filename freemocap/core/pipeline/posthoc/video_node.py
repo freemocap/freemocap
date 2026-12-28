@@ -21,13 +21,17 @@ import os
 import threading
 import time
 import json
+from collections.abc import Iterator
 from freemocap.utilities.numerical_statistics import DISTRIBUTION_COLUMNS, distribution_row
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from multiprocessing.sharedctypes import Synchronized
+from multiprocessing.synchronize import Event
 from pathlib import Path
 
 import cv2
+import numpy as np
+from numpy.typing import NDArray
 from tqdm import tqdm
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellytracker.core import TrackerConfig
@@ -37,9 +41,9 @@ from skellytracker.core.detectors.keypoint_detectors.charuco import (
     CharucoBoardDefinition,
 )
 from skellytracker.core.sessions.execution_provider_name import ExecutionProviderName
-from skellytracker.core.tracker.tracker import Tracker
 from skellytracker.core.tracker.tracker_state import TrackerState
 
+from freemocap.core.tasks.calibration.live_capture.detection_log import CACHE_FILENAME, OUTPUT_DATA_FOLDER
 from freemocap.core.tracking.tracker_factory import build_configured_tracker
 from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC
 from freemocap.core.pipeline.abcs.source_node_abc import SourceNode
@@ -85,6 +89,7 @@ class VideoNode(SourceNode):
         pubsub: PubSubTopicManager,
         recording_path: Path,
         pipeline_type: PosthocPipelineType,
+        aggregation_finished: Event,
         save_annotated_video: bool = True,
         annotation_input: AnnotationInput = AnnotationInput.RAW,
         pipeline_id: PipelineIdString | None = None,
@@ -113,6 +118,7 @@ class VideoNode(SourceNode):
                 annotation_input=annotation_input,
                 pipeline_id=pipeline_id,
                 pipeline_type=pipeline_type,
+                aggregation_finished=aggregation_finished,
             ),
         )
         return cls(
@@ -138,6 +144,7 @@ class VideoNode(SourceNode):
         annotation_input: AnnotationInput,
         pipeline_id: PipelineIdString,
         pipeline_type: PosthocPipelineType,
+        aggregation_finished: Event,
         execution_provider: ExecutionProviderName | None = None,
     ) -> None:
         node_pipeline_id = f"{pipeline_id}:{camera_id}"
@@ -165,6 +172,29 @@ class VideoNode(SourceNode):
         published_frames = 0
         processing_started = time.perf_counter()
         _error_occurred = False
+        # Set once every observation is out and only the annotated video is left to write.
+        observed: dict[int, Observation] | None = None
+        annotation_error = ""
+
+        def should_continue() -> bool:
+            return not shutdown_self_flag.value and ipc.should_continue
+
+        def detect(number: int, image: NDArray[np.uint8]) -> Observation:
+            nonlocal tracker_state, tracker_seconds, detected_frames
+            started = time.perf_counter()
+            observation, tracker_state = tracker.process_image(image, number, tracker_state)
+            elapsed = time.perf_counter() - started
+            tracker_seconds += elapsed
+            tracker_times_ms.append(elapsed * 1000)
+            detected_frames += 1
+            return observation
+
+        def publish(number: int, observation: Observation) -> None:
+            nonlocal published_frames
+            video_output_pub.put(VideoNodeOutputMessage(
+                camera_id=camera_id, frame_number=number, observation=observation))
+            published_frames += 1
+
         try:
             tracker = build_configured_tracker(config=detector_config, batch_size=1, execution_provider=execution_provider)
             tracker_state = TrackerState()
@@ -206,6 +236,35 @@ class VideoNode(SourceNode):
                 f"observation cache entries={len(cache) if cache is not None else 0}; "
                 f"tracker={type(tracker).__module__}.{type(tracker).__name__}"
             )
+            if cache is not None:
+                known = {number: observation for number, observation in cache.items() if number < frame_count}
+                reused_frames = len(known)
+                for number, observation in known.items():
+                    publish(number, observation)
+                missed = [number for number in range(frame_count) if number not in known]
+                for number, image in _images_of(video_reader, frame_numbers=missed):
+                    if not should_continue():
+                        break
+                    known[number] = detect(number, image)
+                    publish(number, known[number])
+                else:
+                    observed = known
+                video_reader.set(cv2.CAP_PROP_POS_FRAMES, 0)
+
+                # The user waits for the calibration, and drawing beside the solver makes it three times as slow.
+                video_progress_pub.put(VideoNodeProgressMessage(
+                    camera_id=camera_id,
+                    pipeline_id=node_pipeline_id,
+                    pipeline_type=str(pipeline_type),
+                    phase=VideoNodePhase.SETTING_UP,
+                    progress_fraction=0.0,
+                    detail="Annotating the video after the calibration",
+                    recording_name=recording_path.name,
+                    recording_path=str(recording_path),
+                ))
+                while should_continue() and not aggregation_finished.wait(timeout=0.1):
+                    pass
+
             if save_annotated_video:
                 annotator = build_observation_annotator(detector_config)
                 fps = video_reader.get(cv2.CAP_PROP_FPS)
@@ -230,30 +289,12 @@ class VideoNode(SourceNode):
                 mininterval=0.25,
             ) as pbar:
                 success, image = video_reader.read()
-                while success and not shutdown_self_flag.value and ipc.should_continue:
-                    observation_started = time.perf_counter()
-                    observation, tracker_state = _get_observation(
-                        frame_number=frame_number,
-                        image=image,
-                        tracker=tracker,
-                        state=tracker_state,
-                        cache=cache,
-                    )
-                    if cache is not None and frame_number in cache:
-                        reused_frames += 1
+                while success and should_continue():
+                    if observed is not None:
+                        observation = observed[frame_number]
                     else:
-                        detected_frames += 1
-                        tracker_elapsed = time.perf_counter() - observation_started
-                        tracker_seconds += tracker_elapsed
-                        tracker_times_ms.append(tracker_elapsed * 1000)
-                    video_output_pub.put(
-                        VideoNodeOutputMessage(
-                            camera_id=camera_id,
-                            frame_number=frame_number,
-                            observation=observation,
-                        ),
-                    )
-                    published_frames += 1
+                        observation = detect(frame_number, image)
+                        publish(frame_number, observation)
 
                     if annotator is not None and annotation_output is not None:
                         annotation_output.write_frame(image=image, observation=observation, annotator=annotator)
@@ -266,13 +307,13 @@ class VideoNode(SourceNode):
                         pipeline_type=str(pipeline_type),
                         phase=VideoNodePhase.PROCESSING_IMAGES,
                         progress_fraction=frame_number / frame_count if frame_count > 0 else 0.0,
-                        detail=f"Camera {camera_id}: {frame_number}/{frame_count} frames",
+                        detail=f"{'Annotated video' if observed is not None else f'Camera {camera_id}'}: {frame_number}/{frame_count} frames",
                         recording_name=recording_path.name,
                         recording_path=str(recording_path),
                     ))
                     pbar.update(1)
 
-            if shutdown_self_flag.value or not ipc.should_continue:
+            if not should_continue():
                 _error_occurred = True
             elif frame_number == 0:
                 raise RuntimeError(
@@ -315,6 +356,9 @@ class VideoNode(SourceNode):
             logger.exception(
                 f"Exception in VideoNode for {video_path.stem}: {e}"
             )
+            if observed is not None:
+                annotation_error = f"No annotated video. {type(e).__name__}: {e}"
+                return
             _error_occurred = True
             video_progress_pub.put(VideoNodeProgressMessage(
                 camera_id=camera_id,
@@ -337,7 +381,7 @@ class VideoNode(SourceNode):
                     if tracker is not None:
                         cleanup.callback(tracker.close)
             except Exception:
-                if not _error_occurred:
+                if not (_error_occurred or annotation_error):
                     raise
                 logger.exception("Additional error releasing video resources for %s", video_path)
             if not _error_occurred:
@@ -347,6 +391,7 @@ class VideoNode(SourceNode):
                     pipeline_type=str(pipeline_type),
                     phase=VideoNodePhase.COMPLETE,
                     progress_fraction=1.0,
+                    detail=annotation_error,
                     recording_name=recording_path.name,
                     recording_path=str(recording_path),
                 ))
@@ -363,7 +408,17 @@ class VideoNode(SourceNode):
         return messages
 
 
-CACHE_FILENAME = "charuco_observations_realtime.pkl"
+def _images_of(video_reader: cv2.VideoCapture, *, frame_numbers: list[int]) -> Iterator[tuple[int, NDArray[np.uint8]]]:
+    """Read only as far as the last of these ascending frames, converting no other frame to an image."""
+    position = 0
+    for number in frame_numbers:
+        while position < number and video_reader.grab():
+            position += 1
+        success, image = video_reader.read()
+        if position != number or not success:
+            raise RuntimeError(f"Could not read frame {number}; the video ended after {position} frames")
+        position += 1
+        yield number, image
 
 
 def _build_recording_frame_cache(
@@ -425,7 +480,7 @@ def _load_cache_by_connection_frame(
     if board_detector is None:
         return None
 
-    cache_path = recording_path / "output_data" / CACHE_FILENAME
+    cache_path = recording_path / OUTPUT_DATA_FOLDER / CACHE_FILENAME
     if not cache_path.exists():
         logger.debug(f"No Charuco observation cache at {cache_path}")
         return None
@@ -523,21 +578,3 @@ def _load_recording_to_connection_frame_map(
                 raise ValueError(f"Invalid recording/connection frame association in {csv_path}")
             recording_to_connection[frame] = connection_frame
     return recording_to_connection
-
-
-def _get_observation(
-    *,
-    frame_number: int,
-    image,
-    tracker: Tracker,
-    state: TrackerState,
-    cache: dict[int, Observation] | None,
-) -> tuple[Observation, TrackerState]:
-    """Get observation for a frame (from cache if available, else detect)."""
-    if cache is not None and frame_number in cache:
-        observation = cache[frame_number]
-        return observation, state
-
-
-    observation, state = tracker.process_image(image, frame_number, state)
-    return observation, state

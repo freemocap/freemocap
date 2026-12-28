@@ -1,4 +1,5 @@
 """Requested provider propagation, observed providers and failure ownership."""
+from threading import RLock
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -88,6 +89,7 @@ def test_live_changes_rebuild_only_affected_inference(change):
     pipeline.config = live.RealtimePipelineConfig()
     pipeline.config.camera_node_config.skeleton_tracking_enabled = True
     pipeline._calibration_update_pending = False
+    pipeline._config_lock = RLock()
     pipeline.skeleton_inference_node = Mock(is_alive=True)
     original = pipeline.skeleton_inference_node
     pipeline.camera_group = Mock()
@@ -192,7 +194,8 @@ def test_per_camera_startup_failure_closes_initialized_resources():
                 camera_shm_dto=Mock(spec=camera.SharedMemoryRingBufferDTO),
                 shutdown_self_flag=multiprocessing.Value('b', False),
                 process_frame_number_sub=Mock(spec=Queue), pipeline_config_sub=Mock(spec=Queue),
-                camera_output_pub=Mock(spec=Queue), timing_pub=Mock(spec=Queue), execution_provider='cuda')
+                camera_output_pub=Mock(spec=Queue), timing_pub=Mock(spec=Queue), board_recognized_pub=Mock(spec=Queue),
+                execution_provider='cuda')
     board.close.assert_called_once()
     memory.close.assert_called_once()
     ipc.shutdown_pipeline.assert_called_once()

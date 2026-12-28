@@ -49,6 +49,9 @@ class CalibrationMatchKind(str, Enum):
     structured index. Tolerable only because it is total and injective — the physical
     camera behind an index can still have changed, so callers say so out loud."""
 
+    ESTIMATED = "estimated"
+    """Placed from the calibration that is being recorded. Cameras without a place yet are not bound."""
+
     UNMATCHED = "unmatched"
     """The calibration does not describe this camera set. Not an error."""
 

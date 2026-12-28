@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {CameraView} from './CameraView';
+import {cameraColor} from './camera-colors';
 
 interface ResizableCameraViewProps {
     cameraIndex: number;
@@ -152,7 +153,7 @@ export const ResizableCameraView: React.FC<ResizableCameraViewProps> = ({
                     cursor: dragMode === 'move' ? 'grabbing' : 'grab',
                 }}
             >
-                <CameraView cameraIndex={cameraIndex} cameraId={cameraId} />
+                <CameraView cameraIndex={cameraIndex} cameraId={cameraId} color={cameraColor(cameraIndex)} />
             </div>
 
             <div

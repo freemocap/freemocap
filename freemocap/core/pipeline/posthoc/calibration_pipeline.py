@@ -10,6 +10,7 @@ from skellycam.core.recorders.videos.recording_info import RecordingInfo
 from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardSelector, CharucoBoardSelectionError
 
 from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC
+from freemocap.core.pipeline.posthoc.calibration_progress import CalibrationProgress
 from freemocap.core.pipeline.posthoc.pipeline_phases import AggregatorPhase, PosthocPipelineType
 from freemocap.core.pipeline.posthoc.posthoc_pipeline import PosthocPipeline
 from freemocap.core.pipeline.posthoc.progress_messages import PipelineProgressMessage
@@ -50,6 +51,7 @@ class CalibrationPipeline:
             phase=phase, detail=detail,
             recording_name=self.recording_info.recording_name,
             recording_path=str(self.recording_info.full_recording_path),
+            operations=CalibrationProgress().operations(phase),
         )
 
     @property

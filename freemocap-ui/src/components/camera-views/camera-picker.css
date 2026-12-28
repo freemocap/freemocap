@@ -1,0 +1,111 @@
+/* The camera view until there are images: the cameras to choose from and the button that connects them. */
+
+.camera-picker {
+  container-type: size;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+}
+
+.camera-picker > div {
+  --gap: 8px;
+  --connect-height: clamp(64px, 14cqh, 140px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 4px;
+}
+
+.camera-picker-tiles {
+  /* Three in a row, as high as they are wide, or lower so that the button stays in view. */
+  --width: calc((100cqw - 8px - 2 * var(--gap)) / 3);
+  display: grid;
+  grid-template-columns: repeat(var(--columns), var(--width));
+  grid-auto-rows: min(var(--width), max(84px, (100cqh - var(--connect-height) - 80px) / var(--rows) - var(--gap)));
+  gap: var(--gap);
+}
+
+.camera-picker-tile.checkbox {
+  gap: 10px;
+  width: auto;
+  min-width: 0;
+  padding: 8px;
+  border: 2px dashed var(--color-border-primary);
+  border-radius: 8px;
+  color: var(--color-text-muted);
+  font: 500 13px/20px var(--font-sans);
+}
+
+.camera-picker-tile.checkbox:has(:checked) {
+  border: 2px solid var(--camera-color);
+}
+
+.camera-picker-tile.checkbox > input[type="checkbox"] {
+  --box-size: 20px;
+  --check-size: 10px;
+  width: 28px;
+  height: 28px;
+}
+
+.camera-picker-tile > span {
+  display: grid;
+  min-width: 0;
+}
+
+.camera-picker-tile > span > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.camera-picker-tile strong {
+  color: var(--color-text-primary);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.camera-picker-none {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 160px;
+  margin: 0;
+  border: 2px dashed var(--color-border-primary);
+  border-radius: 8px;
+  color: var(--color-text-muted);
+  font: 500 14px/20px var(--font-sans);
+}
+
+.camera-picker-connect {
+  width: 100%;
+  height: var(--connect-height);
+  border: 0;
+  border-radius: 8px;
+  background: var(--color-primary-fill);
+  color: var(--color-on-primary);
+  font: 600 32px/1 var(--font-sans);
+  cursor: pointer;
+}
+
+.camera-picker-connect:hover {
+  background: var(--color-primary-fill-hover);
+}
+
+.camera-picker-connect[aria-busy="true"] {
+  background: var(--color-surface-control);
+  color: var(--color-text-primary);
+  cursor: default;
+}
+
+.camera-picker-realtime.checkbox > p {
+  color: var(--color-text-primary);
+  font: 500 14px/20px var(--font-sans);
+}
+
+.camera-picker-connect:focus-visible,
+.camera-picker-tile:has(:focus-visible) {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 2px;
+}

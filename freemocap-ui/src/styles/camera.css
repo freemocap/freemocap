@@ -38,6 +38,52 @@
   isolation: isolate;
 }
 
+/* One camera's video. Its frame hugs the image: `--image-aspect` and `has-image` come from the images themselves,
+   see CanvasManager. */
+.camera-view {
+  --frame-width: 2px;
+  --frame-color: var(--camera-color);
+  container-type: size;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: black;
+}
+
+.camera-view-stage {
+  display: grid;
+  place-items: center;
+}
+
+.camera-view-stage.is-over {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.camera-view-image {
+  width: 100%;
+  height: 100%;
+}
+
+.camera-view.has-image .camera-view-image {
+  width: min(100cqw - 2 * var(--frame-width), (100cqh - 2 * var(--frame-width)) * var(--image-aspect));
+  height: auto;
+  aspect-ratio: var(--image-aspect);
+}
+
+.camera-view.has-image .camera-view-image.is-framed {
+  box-shadow: 0 0 0 calc(var(--frame-width) / var(--zoom, 1)) var(--frame-color);
+}
+
+.camera-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 .camera-grid-empty {
   height: 100%;
   width: 100%;
@@ -155,32 +201,6 @@
 
 .resizable-move-area.dragging {
   cursor: grabbing;
-}
-
-.resize-handle {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  width: 16px;
-  height: 16px;
-  cursor: nwse-resize;
-  z-index: 2;
-}
-
-.resize-handle::after {
-  content: "";
-  position: absolute;
-  bottom: 2px;
-  right: 2px;
-  width: 8px;
-  height: 8px;
-  border-right: 2px solid var(--color-white-alpha-45);
-  border-bottom: 2px solid var(--color-white-alpha-45);
-}
-
-.resize-handle:hover::after,
-.resize-handle.active::after {
-  border-color: var(--color-info-muted);
 }
 
 /* ============================================================
@@ -357,67 +377,85 @@
 }
 
 /* ============================================================
-   Start/Stop Recording Button
+   Record buttons, of a motion capture and of a calibration
    ============================================================ */
 
+/* A red dot on a plain button waits. Only what records is red all over, with a square that stops it. */
 .record-button {
-  padding: 6px 8px;
-  min-height: 36px;
-  cursor: pointer;
-  border-radius: 4px;
+  flex: 1;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  transition: background-color var(--speed-1) ease-in-out;
-}
-
-.record-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.record-button-duration {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--color-text-primary);
-  letter-spacing: 0.5px;
-}
-
-/* Idle: a secondary button whose record dot carries the colour */
-.record-button-idle {
-  background-color: var(--color-surface-control);
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 12px;
   border: 1px solid var(--color-border-control);
+  border-radius: 6px;
+  background: var(--color-surface-control);
+  color: var(--color-text-primary);
+  font: 600 14px/20px var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.record-button-idle:not(:disabled):hover {
-  background-color: var(--color-surface-hover);
+.record-button::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-record-dot);
 }
 
-.record-button-idle .record-icon {
-  background-color: var(--color-record-dot);
+.record-button:hover {
+  background: var(--color-surface-hover);
 }
 
-/* Recording: the only state with a red fill */
-.record-button-active {
-  background-color: var(--color-record-fill);
-  animation: recording-button-pulse 2s infinite ease-in-out;
+.record-button.is-next:not(.is-recording) {
+  border-color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-text-primary) 16%, var(--color-surface-control));
 }
 
-.record-button-pending {
-  background-color: var(--color-border-secondary);
+.record-button.is-next:not(.is-recording):hover {
+  background: color-mix(in srgb, var(--color-text-primary) 24%, var(--color-surface-control));
 }
 
-@keyframes recording-button-pulse {
-  0%,
-  100% {
-    background-color: var(--color-record-fill);
-  }
+.record-button.is-recording {
+  border-color: transparent;
+  background: var(--color-record-fill);
+}
 
-  50% {
-    background-color: var(--color-record-fill-dim);
-  }
+.record-button.is-recording:hover {
+  background: var(--color-record-fill-dim);
+}
+
+.record-button.is-recording::before {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.record-button.is-pending::before {
+  border: 2px solid var(--color-white-alpha-22);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  background: none;
+  animation: spin-ramp 3.6s linear infinite;
+}
+
+.record-button[aria-busy="true"] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.record-button:focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 2px;
+}
+
+.record-button time {
+  font: 500 13px/20px var(--font-mono);
 }
 
 /* ============================================================

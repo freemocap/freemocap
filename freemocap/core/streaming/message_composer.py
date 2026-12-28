@@ -160,6 +160,8 @@ class MessageComposition:
             trackers=tuple(trackers),
             image=frame_ctx.image_payload,
             diagnostics=diagnostics,
+            calibration_capture=aggregation.calibration_capture if aggregation is not None else None,
+            calibration_check=frame_ctx.calibration_check,
         )
 
 

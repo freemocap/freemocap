@@ -30,7 +30,8 @@ Before modifying UI actions, errors, startup, reconnects, or transport/visualiza
 
 Keep action labels stable ("Real-time processing" stays "Real-time processing" through failure/reconnect; never turn errors into "Retry" labels, disabled controls, or gates). Server restart must recover through fresh observations without a page refresh. Test failure → normal click with current settings, server restart, reconnect, and late responses against the actual control path.
 
-## Citations and benchmarks
+## Test data, citations and benchmarks
 
+- **Test on the reference recordings first**, not on live cameras or other recordings: `freemocap_test_data` (222 frames) and `freemocap_sample_data` (1,108 frames at 30 fps) in `~/freemocap_data/recordings/`. `freemocap.tools.datasets.catalog.acquire_recording` finds or downloads them; [REAL_DATA.md](freemocap/tests/REAL_DATA.md) describes them and their tests.
 - External research or source-backed claims follow [CITATIONS.md](CITATIONS.md) and root `references.bib`; run the bibliography validator when citations change.
 - For human-requested tests or benchmarks, follow [benchmarks/README.md](benchmarks/README.md#human-facing-run-report): report measured results directly in chat in processing order, pair ms/frame with FPS, separate startup from per-frame costs, and persist JSON + readable report.

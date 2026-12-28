@@ -58,6 +58,10 @@ test('list view settings use settings styling and board dialog escapes the scrol
     await expect(board).toBeVisible();
     expect(await board.evaluate(el=>el.parentElement===document.body)).toBe(true);
     expect(await board.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;})).toBe(true);
+    // The first time an explanation opens with it by itself, beside it.
+    const explanation=await page.locator('.prompt-tooltip-container',{hasText:'Understand board settings'}).boundingBox();
+    const settings=await board.boundingBox();
+    expect(explanation!.x+explanation!.width<=settings!.x||settings!.x+settings!.width<=explanation!.x).toBe(true);
     await page.getByRole('button',{name:'Close board settings',exact:true}).click();
     await expect(board).toHaveCount(0);
 });

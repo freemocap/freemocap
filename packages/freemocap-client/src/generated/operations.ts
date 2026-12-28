@@ -250,6 +250,11 @@ export const operationDefinitions = {
     "path": "/freemocap/calibration/transform",
     "asset": false
   },
+  "set_ground_plane_freemocap_calibration_ground_plane_post": {
+    "method": "POST",
+    "path": "/freemocap/calibration/ground-plane",
+    "asset": false
+  },
   "calibration_file_options_freemocap_calibration_files_get": {
     "method": "GET",
     "path": "/freemocap/calibration/files",

@@ -50,6 +50,8 @@ class PosthocPipelineManager(PipelineManagerABC):
     registry: TaskRegistry = field(default_factory=TaskRegistry)
     access: RecordingAccess = field(default_factory=RecordingAccess)
     pending_starts: set[str] = field(default_factory=set)
+    # What their workers still say on the way out is not progress, and no failure either.
+    stopping: set[str] = field(default_factory=set)
 
     def _register(self, *, pipeline: MocapPipeline | CalibrationPipeline) -> None:
         recording = RecordingStructure.from_recording_info(recording=pipeline.recording_info)
@@ -92,7 +94,7 @@ class PosthocPipelineManager(PipelineManagerABC):
         """
         dead_ids: list[PipelineIdString] = [
             pid for pid, pipeline in self.pipelines.items()
-            if pipeline.started and not pipeline.alive
+            if pipeline.started and not pipeline.alive and pid not in self.stopping
         ]
         final_messages: list[PipelineProgressMessage] = []
         for pid in dead_ids:
@@ -144,6 +146,21 @@ class PosthocPipelineManager(PipelineManagerABC):
             self._start_ready(pipeline=pipeline)
         return pipeline
 
+    def report_failed_calibration(self, *, recording_info: RecordingInfo, error: Exception) -> None:
+        """A recording that could not even become a job, told like any calibration that failed."""
+        task_id = str(uuid.uuid4())
+        with self.lock:
+            self.registry.register(task_id=task_id, task_type="calibration",
+                                   recording=RecordingStructure.from_recording_info(recording=recording_info))
+            self.registry.update(task_id=task_id, messages=[AggregatorNodeProgressMessage(
+                pipeline_id=task_id, phase="failed", detail=f"{type(error).__name__}: {error}")])
+
+    def only_annotates_videos(self, *, task_id: str) -> bool:
+        """A calibration that is complete keeps its recording until the videos are annotated, but not for its own file."""
+        with self.lock:
+            task = self.registry.tasks.get(task_id)
+        return task is not None and task.task_type == "calibration" and task.status == "complete"
+
     def create_mocap_pipeline(
         self,
         *,
@@ -186,25 +203,29 @@ class PosthocPipelineManager(PipelineManagerABC):
                 return True
             if pipeline.pipeline_type != pipeline_type:
                 return False
+            if pipeline_id in self.stopping:
+                return True
+            self.stopping.add(pipeline_id)
+        try:
+            # Workers that are still loading take seconds to end, and the live view waits for the lock.
             pipeline.shutdown()
-            self.pipelines.pop(pipeline_id)
-            self.pending_starts.discard(pipeline_id)
-            self.access.release(task_id=pipeline_id)
-            self.registry.cancel(task_id=pipeline_id)
+            with self.lock:
+                self.pipelines.pop(pipeline_id)
+                self.pending_starts.discard(pipeline_id)
+                self.access.release(task_id=pipeline_id)
+                self.registry.cancel(task_id=pipeline_id)
+        finally:
+            self.stopping.discard(pipeline_id)
         logger.info(f"Stopped posthoc pipeline [{pipeline_id}]")
         return True
 
     def stop_all_pipelines(self, *, pipeline_type: PosthocPipelineType) -> None:
         """Shutdown all active posthoc pipelines."""
         with self.lock:
-            pipelines = [pipeline for pipeline in self.pipelines.values() if pipeline.pipeline_type == pipeline_type]
-            for pipeline in pipelines:
-                pipeline.shutdown()
-                self.pipelines.pop(pipeline.id)
-                self.pending_starts.discard(pipeline.id)
-                self.access.release(task_id=pipeline.id)
-                self.registry.cancel(task_id=pipeline.id)
-        logger.info(f"Stopped {len(pipelines)} posthoc pipeline(s)")
+            pipeline_ids = [pipeline.id for pipeline in self.pipelines.values() if pipeline.pipeline_type == pipeline_type]
+        for pipeline_id in pipeline_ids:
+            self.stop_pipeline(pipeline_id=pipeline_id, pipeline_type=pipeline_type)
+        logger.info(f"Stopped {len(pipeline_ids)} posthoc pipeline(s)")
 
     def shutdown(self) -> None:
         """Force-shutdown all posthoc pipelines (running or completed).
@@ -224,13 +245,13 @@ class PosthocPipelineManager(PipelineManagerABC):
     def refresh_progress(self) -> None:
         """Application-owned collection and cleanup, independent of connected viewers."""
         with self.lock:
-            for task_id in tuple(self.pending_starts):
+            for task_id in tuple(self.pending_starts - self.stopping):
                 try:
                     self._start_ready(pipeline=self.pipelines[task_id])
                 except TaskStartError:
                     logger.exception("Deferred task startup failed; failure retained in task snapshot")
             for task_id, pipeline in self.pipelines.items():
-                if task_id in self.pending_starts:
+                if task_id in self.pending_starts or task_id in self.stopping:
                     continue
                 self.registry.update(task_id=task_id, messages=pipeline.get_progress_messages())
             self._evict_dead()

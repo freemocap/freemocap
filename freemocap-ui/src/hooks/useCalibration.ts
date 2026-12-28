@@ -14,8 +14,6 @@ import {
     selectCalibrationDirectoryInfo,
     selectCalibrationRecordingPath,
     selectIsUsingManualCalibrationPath,
-    startCalibrationRecording,
-    stopCalibrationRecording,
 } from "@/store/slices/calibration";
 
 function calibrationDirectoryInfoEqual(a: CalibrationDirectoryInfo | null, b: CalibrationDirectoryInfo): boolean {
@@ -94,14 +92,6 @@ export function useCalibration() {
         dispatch(pathRecomputed());
     }, [dispatch]);
 
-    const dispatchStartCalibrationRecording = useCallback(() => {
-        dispatch(startCalibrationRecording());
-    }, [dispatch]);
-
-    const dispatchStopCalibrationRecording = useCallback(() => {
-        dispatch(stopCalibrationRecording());
-    }, [dispatch]);
-
     const calibrate = useCallback(() => {
         if (!calibrationRecordingPath) throw new Error("Select a recording to calibrate");
         dispatch(calibrateRecording({recordingPath: calibrationRecordingPath}));
@@ -117,7 +107,6 @@ export function useCalibration() {
         error: calibrationState.error,
         isLoading: calibrationState.isLoading,
         isRecording: calibrationState.isRecording,
-        recordingProgress: calibrationState.recordingProgress,
         calibrationRecordingPath,
         directoryInfo,
         isUsingManualPath,
@@ -126,8 +115,6 @@ export function useCalibration() {
         setManualRecordingPath,
         clearManualRecordingPath,
         validateDirectory,
-        dispatchStartCalibrationRecording,
-        dispatchStopCalibrationRecording,
         calibrateSelectedRecording: calibrate,
         clearError,
     };

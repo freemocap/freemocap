@@ -1,0 +1,259 @@
+/* The calibration as it shows from the outside: the capture volume section of the sidebar and the notice over the 3D view. */
+
+.capture-volume {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px 6px;
+  color: var(--color-text-primary);
+  font: 500 12px/18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.capture-volume header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+}
+
+.capture-volume h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.capture-volume-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+}
+
+button.capture-volume-status {
+  margin-right: -6px;
+  padding: 0 6px;
+  cursor: pointer;
+}
+
+button.capture-volume-status:hover {
+  background: var(--color-surface-hover);
+}
+
+button.capture-volume-status::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: -4px 1px 0 2px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+button.capture-volume-status[aria-expanded="true"]::after {
+  margin-top: 4px;
+  transform: rotate(-135deg);
+}
+
+.capture-volume-status::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.capture-volume .is-good {
+  color: var(--color-success);
+}
+
+.capture-volume .is-none {
+  color: var(--color-text-help);
+}
+
+.capture-volume .is-none::before {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.capture-volume-status.is-poor,
+.capture-volume-row.is-poor > :last-child {
+  color: var(--color-warning-text);
+}
+
+.capture-volume-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.capture-volume-row > :first-child {
+  color: var(--color-text-muted);
+}
+
+.capture-volume-row > :last-child {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 10px;
+  font-weight: 600;
+}
+
+.capture-volume-camera {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.capture-volume-camera i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+/* ---------- notice over the 3D view ---------- */
+
+.capture-volume-notice {
+  position: absolute;
+  z-index: 110;
+  top: var(--vp-gap);
+  left: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--vp-gap));
+  padding: 8px 42px 8px 14px;
+  border: 1px solid var(--color-border-muted);
+  border-radius: 8px;
+  background: var(--vp-panel-bg);
+  color: var(--color-text-primary);
+  font: 600 13px/18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
+}
+
+.capture-volume-notice > div {
+  display: grid;
+  gap: 2px;
+}
+
+.capture-volume-notice > div > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+
+.capture-volume-notice > div > :first-child {
+  color: var(--color-warning-text);
+}
+
+.capture-volume-notice > .icon-button {
+  position: absolute;
+  top: 11px;
+  right: 9px;
+}
+
+/* The Viewport button stands in the same line. */
+@container viewport (max-width: 760px) {
+  .capture-volume-notice {
+    top: 60px;
+    left: var(--vp-gap);
+    transform: none;
+  }
+}
+
+/* ---------- the recording a calibration was made from ---------- */
+
+.calibration-source {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 25px;
+  margin-right: -5px;
+}
+
+.calibration-source > :first-child {
+  margin-right: 10px;
+  color: var(--color-text-muted);
+}
+
+.calibration-source > :nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  margin-right: 4px;
+  overflow: hidden;
+  font-weight: 600;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- actions ---------- */
+
+.capture-volume-enter {
+  min-height: 28px;
+  padding: 4px 12px;
+  border: 1px solid var(--color-border-control);
+  border-radius: 4px;
+  background: none;
+  color: var(--color-text-primary);
+  font: 600 12px/18px var(--font-sans);
+  cursor: pointer;
+}
+
+.capture-volume-enter:hover {
+  background: var(--color-surface-hover);
+}
+
+.capture-volume-enter.is-next {
+  border-color: transparent;
+  background: var(--color-primary-fill);
+  color: var(--color-on-primary);
+}
+
+.capture-volume-enter.is-next:hover {
+  background: var(--color-primary-fill-hover);
+}
+
+.capture-volume-suspect {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.capture-volume-nudge {
+  width: 260px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-control);
+  border-radius: 6px;
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font: 500 12px/18px var(--font-sans);
+  text-align: left;
+}
+
+.capture-volume :is(.capture-volume-status, .capture-volume-enter, .capture-volume-suspect):focus-visible,
+.capture-volume-notice button:focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 2px;
+}

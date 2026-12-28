@@ -7,7 +7,7 @@ import { Tip } from '@freemocap/skellydocs';
 
 # Pub/Sub System
 
-The `freemocap/pubsub/` package provides a per-pipeline, process-safe topic bus that connects `multiprocessing` worker nodes (`CameraNode`, `RealtimeSkeletonInferenceNode`, `CharucoRecorderNode`, `RealtimeAggregatorNode`, and posthoc `VideoNode`s).
+The `freemocap/pubsub/` package provides a per-pipeline, process-safe topic bus that connects `multiprocessing` worker nodes (`CameraNode`, `RealtimeSkeletonInferenceNode`, `RealtimeAggregatorNode`, and posthoc `VideoNode`s).
 
 ## Architecture
 
@@ -56,7 +56,9 @@ Each pipeline creates its own `PubSubTopicManager` and `PubSubRelay` background 
 | `VideoNodeOutputTopic` | `camera_id`, `frame_number`, `observation` | Unbounded (`0`) | Posthoc per-video frame observations |
 | `AggregationNodeOutputTopic` | `frame_number`, `keypoints_arrays`, `reconstructions`, `calibration_bindings`, `calibration_applicable`, `reprojection_diagnostics`, `hand_observations` | 100 | Aggregated live frame output to main process / WebSocket relay |
 | `PipelineTimingTopic` | `node_kind`, `node_label`, `camera_id`, `samples` | 100 | Batched per-stage timing samples for `PipelineTimingReporter` |
-| `CalibrationRecordingStateTopic` | `recording_info`, `is_active` | 100 | Signals `CharucoRecorderNode` to start or stop buffering ChArUco frames |
+| `CalibrationRecordingStateTopic` | `recording_info`, `is_active`, `keep_detections`, `align_to_ground_plane`, `image_sizes` | 100 | Tells the aggregator that a calibration recording starts or ends |
+| `CalibrationDetectionsSavedTopic` | `recording_uuid`, `board` | 100 | Aggregator has written the live board detections beside the videos, and which board it was |
+| `BoardRecognizedTopic` | `board` | 100 | A camera recognized the board that Auto was looking for |
 | `SkeletonFitterResetTopic` | (signal) | 100 | Signals aggregator to clear rolling scale windows and temporal filter state |
 
 <Tip shortInfo="VideoNodeOutputTopic uses an unbounded queue (maxsize=0) because posthoc VideoNodes can finish emitting all frames before the aggregation step finishes consuming them; dropping frames in offline processing would corrupt the recording." />

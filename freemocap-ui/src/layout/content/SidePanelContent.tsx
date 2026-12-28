@@ -15,12 +15,14 @@ import {RecordingInfoPanel as ProcessMocapPanel} from "@/components/control-pane
 import {ServerConnectionStatus} from "@/components/control-panels/server-connection";
 import {RecordingBrowserSection} from "@/components/playback/RecordingBrowserSection";
 import CalibrationModule from "@/components/pipeline-progress/calibration-progress/calibration-module";
+import {CaptureVolumePanel} from "@/components/capture-volume/CaptureVolumePanel";
 
 function CalibrationPanel(): React.ReactElement {
     const location = useLocation();
     const recordingPath = useAppSelector(selectActiveRecordingFullPath);
+    if (location.pathname !== '/playback') return <CaptureVolumePanel/>;
     return <>
-        {location.pathname === '/playback' && <CalibrateRecordingButton recordingPath={recordingPath}/>}
+        <CalibrateRecordingButton recordingPath={recordingPath}/>
         <CalibrationModule/>
     </>;
 }

@@ -5,7 +5,7 @@ Single source of triangulation in the codebase. One class, one public method
 and dispatches to either simple DLT or the subset-ensemble outlier-rejection
 algorithm based on the supplied `TriangulationConfig`.
 
-Pure numpy + cv2 (for undistortion). No aniposelib coupling.
+Pure numpy + cv2 (for projection). No aniposelib coupling.
 """
 import itertools
 import logging
@@ -32,19 +32,6 @@ logger = logging.getLogger(__name__)
 PointsByCamera = dict[str, NDArray[np.float64]]
 PointsArray = NDArray[np.float64]
 TriangulateInput = PointsByCamera | PointsArray
-
-
-def _undistort_points_for_camera(
-        *,
-        points_2d: NDArray[np.float64],
-        camera: CameraModel,
-) -> NDArray[np.float64]:
-    """Undistort 2D pixel points using camera intrinsics. Returns normalized coords."""
-    pts = points_2d.reshape(-1, 1, 2).astype(np.float64)
-    K = camera.intrinsics.to_camera_matrix()
-    dist = camera.intrinsics.to_dist_coeffs()
-    undistorted = cv2.undistortPoints(pts, K, dist)
-    return undistorted.reshape(-1, 2)
 
 
 class Triangulator(BaseModel):
@@ -200,12 +187,12 @@ class Triangulator(BaseModel):
         if assume_undistorted_normalized:
             undistorted = stacked
         else:
-            undistorted = np.empty_like(stacked)
-            for cam_idx in range(self.n_cameras):
-                pts = stacked[cam_idx].reshape(-1, 2).astype(np.float64)
-                pts_cv = pts.reshape(-1, 1, 2)
-                und = cv2.undistortPoints(pts_cv, self._Ks[cam_idx], self._dists[cam_idx])
-                undistorted[cam_idx] = und.reshape(n_frames, n_points, 2)
+            undistorted = np.stack([
+                camera.intrinsics.directions(pixels.reshape(-1, 2).astype(np.float64)).reshape(n_frames, n_points, 2)
+                for camera, pixels in zip(self.cameras, stacked)
+            ])
+            # A pixel past the reach of its lens says nothing about the point, so neither may its error.
+            stacked = np.where(np.isnan(undistorted), np.nan, stacked)
 
         # Flatten frames * points -> (n_cameras, n_flat, 2)
         n_flat = n_frames * n_points

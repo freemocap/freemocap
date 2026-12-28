@@ -1,9 +1,12 @@
 import type { SkeletonObservation } from "@/services/server/server-helpers/image-overlay/skeleton-types";
+import type { CornerTrace } from "@/services/server/transport/message-contract";
 
 export interface CanvasWorker {
     worker: Worker;
     canvas: HTMLCanvasElement;
     initialized: boolean;
+    /** Width by height of the images it draws, null before the first one. */
+    imageAspect: number | null;
 }
 
 export class CanvasManager {
@@ -15,6 +18,8 @@ export class CanvasManager {
     // Overlay visibility applies to ALL camera workers. Stored so a worker
     // created mid-stream (camera added) gets current state right after init.
     private visibility: { charuco: boolean; skeleton: boolean } = { charuco: true, skeleton: true };
+    private boardView = false;
+    private readonly traces = new Map<string, CornerTrace>();
 
     /**
      * Set or update the canvas for a camera.
@@ -48,11 +53,14 @@ export class CanvasManager {
             // Give the freshly-created worker the current overlay state so a camera
             // added mid-stream composites correctly without waiting for the next toggle.
             worker.postMessage({ type: 'visibility', charuco: this.visibility.charuco, skeleton: this.visibility.skeleton });
+            worker.postMessage(this.boardViewMessage());
+            worker.postMessage({ type: 'trace', trace: this.traces.get(cameraId) ?? null });
 
             this.workers.set(cameraId, {
                 worker,
                 canvas,
-                initialized: true
+                initialized: true,
+                imageAspect: null,
             });
 
             // Reset error count on successful creation
@@ -100,6 +108,7 @@ export class CanvasManager {
             return false;
         }
 
+        this.fitViewToImage(workerInfo, width / height);
         try {
             workerInfo.worker.postMessage(
                 { type: 'frame', pixelBuffer, width, height, skeleton },
@@ -111,6 +120,18 @@ export class CanvasManager {
             this.recordWorkerError(cameraId);
             return false;
         }
+    }
+
+    /** Give the camera's view the shape of the images that arrive, which the settings can only ask for. */
+    private fitViewToImage(workerInfo: CanvasWorker, aspect: number): void {
+        const {canvas, imageAspect} = workerInfo;
+        // The server scales to whole pixels, which moves the ratio by less than this.
+        if (imageAspect !== null && Math.abs(aspect / imageAspect - 1) < 0.01) return;
+        const view = canvas.closest<HTMLElement>('.camera-view');
+        if (!view) return;
+        workerInfo.imageAspect = aspect;
+        view.style.setProperty('--image-aspect', String(aspect));
+        view.classList.add('has-image');
     }
 
     /**
@@ -204,6 +225,31 @@ export class CanvasManager {
         for (const { worker, initialized } of this.workers.values()) {
             if (initialized) worker.postMessage({ type: "visibility", charuco, skeleton });
         }
+    }
+
+    /** Show only the image, the board corners and where they have been, for calibrating. */
+    public setBoardView(enabled: boolean): void {
+        this.boardView = enabled;
+        for (const { worker, initialized } of this.workers.values()) {
+            if (initialized) worker.postMessage(this.boardViewMessage());
+        }
+    }
+
+    /** Null clears it. The decoder hands out the same bytes for as long as they do not change. */
+    public setTrace(cameraId: string, trace: CornerTrace | null): void {
+        if (this.traces.get(cameraId)?.bits === trace?.bits) return;
+        if (trace) this.traces.set(cameraId, trace);
+        else this.traces.delete(cameraId);
+        const workerInfo = this.workers.get(cameraId);
+        if (workerInfo?.initialized) workerInfo.worker.postMessage({ type: "trace", trace });
+    }
+
+    public clearTraces(): void {
+        for (const cameraId of [...this.traces.keys()]) this.setTrace(cameraId, null);
+    }
+
+    private boardViewMessage() {
+        return { type: "boardView", enabled: this.boardView, pixelRatio: window.devicePixelRatio || 1 };
     }
 
     private recordWorkerError(cameraId: string): void {

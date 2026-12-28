@@ -8,11 +8,13 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 
+from freemocap.app.calibration_recording import CalibrationRecording
 from freemocap.app.freemocap_application import (
     FreemocapApplication, RealtimeStartupStopped,
 )
 from freemocap.core.pipeline.inference_service import InferenceService
 from freemocap.core.pipeline.realtime.capture_group import CaptureGroup
+from freemocap.core.pipeline.realtime.live_tracking import LiveTracking
 from freemocap.core.pipeline.realtime.realtime_pipeline import RealtimePipeline
 from freemocap.core.pipeline.realtime.realtime_pipeline_config import RealtimePipelineConfig
 from freemocap.core.pipeline.realtime.realtime_pipeline_manager import RealtimePipelineManager
@@ -32,6 +34,7 @@ def application():
     app.camera_group_manager = SimpleNamespace(
         backend="python", create_or_update_camera_group=AsyncMock(return_value=object()),
     )
+    app.calibration_recording = CalibrationRecording(app)
     return app
 
 
@@ -59,8 +62,53 @@ async def test_saved_legacy_tensorrt_settings_reach_safe_provider_factory():
     app.camera_group_manager.create_or_update_camera_group.assert_not_awaited()
     app.realtime_pipeline_manager.create_pipeline.assert_not_called()
     app.realtime_pipeline_manager.update_pipeline_config.assert_called_once_with(
-        pipeline_id=existing.id, new_config=config,
+        pipeline_id=existing.id, new_config=config, board_only=False,
     )
+
+
+@pytest.mark.parametrize("calibrating", [True, False])
+@pytest.mark.parametrize("same_cameras", [True, False])
+async def test_calibrating_tracks_every_camera_and_afterwards_only_the_chosen_ones_again(calibrating, same_cameras):
+    app, existing, created = application(), pipeline(), pipeline()
+    existing.tracking = LiveTracking(settings=RealtimePipelineConfig(), board_only=not calibrating)
+    existing.covers.return_value = same_cameras
+    app.realtime_pipeline_manager.pipelines = {existing.id: existing}
+    app.realtime_pipeline_manager.create_pipeline.return_value = created
+    wanted = None if calibrating else ["camera"]
+    with patch("freemocap.app.freemocap_application.CaptureGroup"):
+        result = await app.create_or_update_realtime_pipeline(
+            camera_configs={}, pipeline_config=RealtimePipelineConfig(), realtime_camera_ids=wanted, board_only=calibrating)
+    existing.covers.assert_called_once_with(wanted)
+    assert result is (existing if same_cameras else created)
+    assert app.realtime_pipeline_manager.stop_pipeline.called is not same_cameras
+
+
+async def test_stopping_live_processing_also_stops_a_start_that_waits_for_its_cameras():
+    app, connected = application(), asyncio.Event()
+
+    async def connect(**_):
+        await connected.wait()
+        return object()
+
+    app.camera_group_manager.create_or_update_camera_group = connect
+    starting = asyncio.create_task(apply(app))
+    await asyncio.sleep(0.01)
+    stopping = asyncio.create_task(app.stop_realtime_pipelines())
+    await asyncio.sleep(0.01)
+    connected.set()
+    with pytest.raises(RealtimeStartupStopped):
+        await starting
+    await stopping
+    app.realtime_pipeline_manager.create_pipeline.assert_not_called()
+    app.realtime_pipeline_manager.shutdown.assert_called_once_with()
+
+
+async def test_settings_never_replace_a_pipeline_that_tracks_the_same_things():
+    app, existing = application(), pipeline()
+    existing.tracking = LiveTracking(settings=RealtimePipelineConfig())
+    existing.covers.return_value = False
+    app.realtime_pipeline_manager.pipelines = {existing.id: existing}
+    assert await apply(app) is existing
 
 
 async def test_new_pipeline_start_is_off_loop_and_waits_for_frames():

@@ -31,6 +31,7 @@ from multiprocessing.sharedctypes import Synchronized
 from pathlib import Path
 
 import numpy as np
+from filelock import Timeout
 from skellyforge.core.data_tensors.channel_values import ChannelValues, SPATIAL_COMPONENTS
 from skellyforge.core.biomechanics.ground_reference import (
     GRAVITY_ACCELERATION,
@@ -84,7 +85,11 @@ from freemocap.core.tasks.calibration.shared.calibration_state import (
     CalibrationStateTracker,
 )
 from freemocap.core.tasks.calibration.camera_matching.live_matching import LiveGeometryMatcher
+from freemocap.core.tasks.calibration.live_capture.board_now import BoardNow
+from freemocap.core.tasks.calibration.live_capture.live_capture import LiveCapture
+from freemocap.core.tasks.calibration.live_check.live_check import LiveCalibrationCheck
 from skellytracker.core.data_primitives.observation import Observation
+from skellytracker.core.detectors.keypoint_detectors.charuco import CharucoBoardDefinition
 from freemocap.core.tasks.triangulation.helpers.angulation_result import (
     AngulationResult,
 )
@@ -95,10 +100,16 @@ from freemocap.core.types.type_overloads import (
 )
 from freemocap.pubsub.pubsub_manager import PubSubTopicManager
 from freemocap.pubsub.pubsub_topics import (
+    CalibrationDetectionsSavedMessage,
+    CalibrationDetectionsSavedTopic,
+    CalibrationRecordingStateMessage,
+    CalibrationRecordingStateTopic,
     CalibrationUpdateResultMessage,
     CalibrationUpdateResultTopic,
     CameraNodeOutputMessage,
     CameraNodeOutputTopic,
+    GroundPlaneSetMessage,
+    GroundPlaneSetTopic,
     PipelineConfigUpdateTopic,
     ProcessFrameNumberTopic,
     ProcessFrameNumberMessage,
@@ -106,6 +117,8 @@ from freemocap.pubsub.pubsub_topics import (
     LiveCameraCalibrationBinding,
     AggregationNodeOutputTopic,
     PipelineConfigUpdateMessage,
+    SetGroundPlaneMessage,
+    SetGroundPlaneTopic,
     SkeletonInferenceResultMessage,
     SkeletonInferenceResultTopic,
     PipelineTimingTopic,
@@ -286,6 +299,42 @@ def _merge_angulation(*, angulation: AngulationResult | None, into_points: list[
         into_diagnostics.append(angulation.diagnostics)
 
 
+def _save_detections(*, live_capture: LiveCapture, publication: TopicPublicationQueue) -> None:
+    """Write what the live view found, and say so: the finished calibration waits for this before it starts."""
+    try:
+        live_capture.save_detections()
+    except Exception:
+        # The finished calibration detects every frame that is not in the file, so without one it only takes longer.
+        logger.exception("Could not save the live board detections")
+    publication.put(CalibrationDetectionsSavedMessage(
+        recording_uuid=live_capture.recording_info.recording_uuid, board=live_capture.recognized_board,
+    ))
+
+
+def _set_ground_plane(
+    *, request_id: str, board_now: BoardNow, board: CharucoBoardDefinition, live_capture: LiveCapture | None,
+    calibration: CalibrationStateTracker, live_camera_indices: dict[CameraIdString, int],
+) -> GroundPlaneSetMessage:
+    """The board lies on the ground now: put the cameras on it that are being recorded, or else those of the calibration in use."""
+    try:
+        board_on_ground = board_now.on_ground(board=board)
+    except ValueError as error:
+        return GroundPlaneSetMessage(request_id=request_id, error=str(error))
+    answer = GroundPlaneSetMessage(request_id=request_id, board_on_ground=board_on_ground)
+    if live_capture is not None:
+        live_capture.set_ground_plane(board_on_ground)
+        return answer
+    if calibration.check_for_update():
+        calibration.bind_live_cameras(live_camera_indices=live_camera_indices)
+    if calibration.is_applicable():
+        try:
+            answer.calibration = calibration.stand_on(board_on_ground=board_on_ground, board=board)
+        except (ValueError, OSError, Timeout) as error:
+            logger.warning(f"The calibration in use keeps its ground plane: {error}")
+            answer.kept_calibration = str(error)
+    return answer
+
+
 @dataclass
 class RealtimeAggregatorNode(AggregatorNode):
     @classmethod
@@ -345,6 +394,14 @@ class RealtimeAggregatorNode(AggregatorNode):
                 result_ready_event=result_ready_event,
                 result_consumed_event=result_consumed_event,
                 skeleton_fitter_reset_sub=skeleton_fitter_reset_sub,
+                calibration_recording_sub=pubsub.get_subscription(
+                    CalibrationRecordingStateTopic,
+                ),
+                detections_saved_pub=pubsub.get_publication_queue(
+                    CalibrationDetectionsSavedTopic,
+                ),
+                set_ground_plane_sub=pubsub.get_subscription(SetGroundPlaneTopic),
+                ground_plane_set_pub=pubsub.get_publication_queue(GroundPlaneSetTopic),
             ),
         )
         return cls(
@@ -372,6 +429,10 @@ class RealtimeAggregatorNode(AggregatorNode):
         result_ready_event: multiprocessing.synchronize.Event,
         result_consumed_event: multiprocessing.synchronize.Event,
         skeleton_fitter_reset_sub: TopicSubscriptionQueue,
+        calibration_recording_sub: TopicSubscriptionQueue,
+        detections_saved_pub: TopicPublicationQueue,
+        set_ground_plane_sub: TopicSubscriptionQueue,
+        ground_plane_set_pub: TopicPublicationQueue,
     ) -> None:
         logger.debug(f"RealtimeAggregationNode [{camera_group_id}] initializing")
         aggregator_config = pipeline_config.aggregator_config
@@ -384,6 +445,7 @@ class RealtimeAggregatorNode(AggregatorNode):
             calibration_toml_path=Path(_configured_calib_path)
             if _configured_calib_path
             else None,
+            is_required=aggregator_config.calibration_required,
         )
         calibration.set_reference_transform(reference_transform=aggregator_config.reference_transform)
         # The live camera set this pipeline owns, with the structured index each
@@ -407,6 +469,9 @@ class RealtimeAggregatorNode(AggregatorNode):
 
         filter_config = aggregator_config.realtime_filter_config
         geometry_matcher = LiveGeometryMatcher(calibration=calibration, camera_indices=live_camera_indices)
+        calibration_check = LiveCalibrationCheck(calibration=calibration)
+        live_capture: LiveCapture | None = None
+        board_now = BoardNow()
 
         hand_association = HandAssociation()
         hand_states = {}
@@ -532,6 +597,7 @@ class RealtimeAggregatorNode(AggregatorNode):
                         f"RealtimeAggregationNode [{camera_group_id}] received config update"
                     )
                     # Honor a live change to the calibration source path.
+                    calibration.is_required = aggregator_config.calibration_required
                     _updated_calib_path = aggregator_config.calibration_toml_path
                     if calibration.set_source_path(
                         Path(_updated_calib_path) if _updated_calib_path else None
@@ -554,6 +620,9 @@ class RealtimeAggregatorNode(AggregatorNode):
                     new_detector_type = pipeline_config.camera_node_config.detector_type
                     detector_type_changed = new_detector_type != detector_type
                     detector_type = new_detector_type
+                    board_changed = new_camera.charuco_board != old_camera.charuco_board
+                    if live_capture is not None:
+                        live_capture.use_board(new_camera.charuco_board)
 
                     scale_mode_changed = (
                         aggregator_config.segment_scale_mode != current_scale_mode
@@ -563,6 +632,7 @@ class RealtimeAggregatorNode(AggregatorNode):
                     current_anisotropic_scaling = aggregator_config.anisotropic_segment_scaling
                     if (
                         detector_type_changed
+                        or board_changed
                         or scale_mode_changed
                         or previous_filter_config.segment_scale_window_frames != filter_config.segment_scale_window_frames
                     ):
@@ -602,6 +672,55 @@ class RealtimeAggregatorNode(AggregatorNode):
                     skeleton_fitting_enabled = (
                         aggregator_config.skeleton_fitting_enabled
                     )
+
+                # ---- A calibration recording starts or ends ----
+                while True:
+                    try:
+                        recording_state: CalibrationRecordingStateMessage = calibration_recording_sub.get_nowait()
+                    except queue.Empty:
+                        break
+                    if live_capture is not None:
+                        if recording_state.keep_detections:
+                            _save_detections(live_capture=live_capture, publication=detections_saved_pub)
+                        live_capture.close()
+                        live_capture = None
+                        calibration.end_estimate()
+                        calibration.bind_live_cameras(live_camera_indices=live_camera_indices)
+                    if recording_state.is_active:
+                        live_capture = LiveCapture(
+                            recording_info=recording_state.recording_info,
+                            board=pipeline_config.camera_node_config.charuco_board,
+                            camera_indices=live_camera_indices, image_sizes=recording_state.image_sizes,
+                            align_to_ground_plane=recording_state.align_to_ground_plane,
+                            board_on_ground=recording_state.board_on_ground,
+                        )
+                        calibration.begin_estimate()
+                    temporal_pipeline.reset()
+                    adaptive_reproj_gate.reset()
+                    skeleton_set.reset()
+                    hand_states.clear()
+
+                # ---- The user says that the board lies on the ground ----
+                while True:
+                    try:
+                        request: SetGroundPlaneMessage = set_ground_plane_sub.get_nowait()
+                    except queue.Empty:
+                        break
+                    answer = _set_ground_plane(
+                        request_id=request.request_id, board_now=board_now,
+                        board=pipeline_config.camera_node_config.charuco_board, live_capture=live_capture,
+                        calibration=calibration, live_camera_indices=live_camera_indices)
+                    if answer.calibration is not None:
+                        pipeline_config = pipeline_config.model_copy(deep=True)
+                        pipeline_config.aggregator_config.reference_transform = None
+                        aggregator_config = pipeline_config.aggregator_config
+                        calibration.bind_live_cameras(live_camera_indices=live_camera_indices)
+                        temporal_pipeline.reset()
+                        adaptive_reproj_gate.reset()
+                        skeleton_set.reset()
+                        hand_states.clear()
+                        skeleton_observability_logged.clear()
+                    ground_plane_set_pub.put(answer)
 
                 # ---- Handle skeleton fitter reset signals ----
                 # Drain unconditionally so the queue can't grow while skeleton
@@ -874,7 +993,18 @@ class RealtimeAggregatorNode(AggregatorNode):
                             if set(matching_observations[source].stages).intersection(observation.stages):
                                 raise ValueError("Duplicate detector stages in matching observations")
                             matching_observations[source].stages.update(observation.stages)
-                if aggregator_config.triangulation_enabled and geometry_matcher.update(
+                board_observations = {source: output.charuco_observation for source, output in frame_n_outputs.items()
+                                      if isinstance(output, CameraNodeOutputMessage)}
+                board_now.add_frame(frame_number=last_received_frame, observations=board_observations)
+                if live_capture is not None:
+                    estimate = live_capture.update(frame_number=last_received_frame, observations=board_observations)
+                    if estimate is not None:
+                        calibration.install_estimate(
+                            cameras=estimate.cameras, live_camera_ids=tuple(live_camera_indices))
+                        if estimate.moved_far:
+                            temporal_pipeline.reset()
+                            skeleton_set.reset()
+                elif aggregator_config.triangulation_enabled and geometry_matcher.update(
                     observations=matching_observations, config=aggregator_config.camera_matching,
                     elapsed_seconds=time.perf_counter(),
                 ):
@@ -882,6 +1012,20 @@ class RealtimeAggregatorNode(AggregatorNode):
                     skeleton_set.reset()
                     hand_states.clear()
                     skeleton_observability_logged.clear()
+                checks_calibration = live_capture is None and aggregator_config.triangulation_enabled
+                if checks_calibration:
+                    # Hands alone are not measured: which one is which is not certain from one camera to the next.
+                    person_is_measured = detector_type != "mediapipe_hands"
+                    calibration_check.update(
+                        observations={
+                            source: tuple(seen for seen in (
+                                output.raw_skeleton_observation if person_is_measured else None, output.charuco_observation,
+                            ) if seen is not None)
+                            for source, output in frame_n_outputs.items() if isinstance(output, CameraNodeOutputMessage)
+                        },
+                        minimum_visibility=aggregator_config.camera_matching.minimum_point_visibility,
+                        capture_time_s=frame_time,
+                    )
                 point_channels: list[ChannelValues] = []
                 raw_keypoints = ChannelValues.empty(component_names=SPATIAL_COMPONENTS)
                 reprojection_diagnostics: list[NamedReprojectionDiagnostics] = []
@@ -1101,6 +1245,8 @@ class RealtimeAggregatorNode(AggregatorNode):
                             live_camera_indices=live_camera_indices,
                         ),
                         calibration_applicable=calibration.is_applicable(),
+                        calibration_capture=live_capture.status() if live_capture is not None else None,
+                        calibration_check=calibration_check.latest if checks_calibration else None,
                     ),
                 )
                 # Mark the slot as full and not-yet-consumed; the consumer
@@ -1122,4 +1268,9 @@ class RealtimeAggregatorNode(AggregatorNode):
             if timing_reporter is not None:
                 timing_reporter.join(timeout=2.0)
             geometry_matcher.close()
+            calibration_check.close()
+            if live_capture is not None:
+                # The live view was stopped in the middle of the recording, which itself goes on.
+                _save_detections(live_capture=live_capture, publication=detections_saved_pub)
+                live_capture.close()
             logger.debug(f"RealtimeAggregationNode [{camera_group_id}] exiting")

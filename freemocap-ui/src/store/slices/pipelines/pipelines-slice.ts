@@ -97,6 +97,7 @@ export interface PipelineProgress {
     timing?: TaskRegistrySnapshot['tasks'][number]['timing'];
     taskStatus?: TaskRegistrySnapshot['tasks'][number]['status'];
     calibrationStage?: PipelinePhase;
+    startedAtMs?: number;
     completedAt?: number; // timestamp when completed/failed
 }
 
@@ -172,6 +173,7 @@ export const pipelinesSlice = createSlice({
                 const terminal = !['queued', 'running'].includes(task.status);
                 state.activePipelines[task.task_id] = {...common, pipelineId: task.task_id, cameraId: null,
                     operations: task.operations, plan: task.plan ?? null, taskStatus: task.status, timing: task.timing,
+                    startedAtMs: Date.parse(task.created_at),
                     phase, progress: task.progress.progress_fraction === null ? null : Math.round(task.progress.progress_fraction * 100),
                     detail: task.progress.detail, completedAt: terminal ? Date.parse(task.updated_at) : undefined,
                     calibrationStage: CALIBRATION_STAGES.includes(phase) ? phase : undefined};

@@ -21,6 +21,10 @@ class RealtimeAggregatorNodeConfig(BaseModel):
         default=None,
         description="Path to calibration TOML. If None, the most-recent successful calibration is used (and hot-reloaded).",
     )
+    calibration_required: bool = Field(
+        default=True,
+        description="Stop when the calibration cannot be read, instead of going on without it.",
+    )
     triangulation_enabled: bool = True
     center_of_mass_enabled: bool = True
     skeleton_fitting_enabled: bool = False

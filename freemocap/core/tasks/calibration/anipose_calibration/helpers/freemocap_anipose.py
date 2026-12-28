@@ -83,10 +83,10 @@ def resample_points(
         board_observations: BoardObservations,
         num_samples: int = 25,
 ) -> tuple[np.ndarray, BoardObservations]:
-    """Subsample 2-D image points for bundle adjustment, prioritizing multi-camera coverage.
+    """Draw up to ``num_samples`` of the points each camera pair shares, every point equally likely.
 
-    For each pair of cameras that share observations, picks up to ``num_samples``
-    points weighted toward those seen by more cameras.
+    aniposelib takes the points that most cameras saw first. A board held still in view of every
+    camera then fills every pair's quota, and the views only some cameras share never reach the solver.
 
     Args:
         image_points: (num_cameras, N, 2) array; NaN where a camera has no observation.
@@ -98,26 +98,15 @@ def resample_points(
     """
     num_cameras = image_points.shape[0]
     good = ~np.isnan(image_points[:, :, 0])
-    ixs = np.arange(image_points.shape[1])
-    num_cams_per_point = np.sum(~np.isnan(image_points[:, :, 0]), axis=0)
-
-    include: set[int] = set()
+    include = np.zeros(image_points.shape[1], dtype=bool)
 
     for i in range(num_cameras):
         for j in range(i + 1, num_cameras):
-            subset = good[i] & good[j]
-            n_good = np.sum(subset)
-            if n_good > 0:
-                arr = np.copy(num_cams_per_point[subset]).astype("float64")
-                arr += np.random.random(size=arr.shape)
-                picked_ix = np.argsort(-arr)[:num_samples]
-                picked = ixs[subset][picked_ix]
-                include.update(picked)
+            shared = np.flatnonzero(good[i] & good[j])
+            include[np.random.permutation(shared)[:num_samples]] = True
 
-    final_ixs = sorted(include)
-    newp = image_points[:, final_ixs]
-    board_observations = subset_extra(board_observations, np.asarray(final_ixs))
-    return newp, board_observations
+    picked = np.flatnonzero(include)
+    return image_points[:, picked], subset_extra(board_observations, picked)
 
 
 def transform_points(

@@ -17,6 +17,8 @@ import { MicrophoneSelector } from "@/components/control-panels/recording-info-p
 import { StartStopRecordingButton } from "./recording-subcomponents/StartStopRecordingButton";
 import ToggleComponent from "@/components/ui-components/ToggleComponent";
 import MocapSetupModal from "@/components/mocap-setup/mocap-setup-modal";
+import { NextStep } from "@/components/capture-volume/calibration-health";
+import { useCaptureVolume } from "@/components/capture-volume/useCalibrationHealth";
 import "@/components/common/settings-layout/settings-layout.css";
 
 export const RecordingControlPanel: React.FC = () => {
@@ -30,6 +32,7 @@ export const RecordingControlPanel: React.FC = () => {
     autoProcess,
   } = config;
 
+  const { step } = useCaptureVolume();
   const [mocapSetupModalOpen, setMocapSetupModalOpen] = useState(false);
 
   useEffect(() => {
@@ -134,6 +137,7 @@ export const RecordingControlPanel: React.FC = () => {
             isPending={pendingOperation !== null}
             countdown={countdown}
             recordingStartTime={recordingStartTime}
+            isNextStep={step === NextStep.Record}
             onClick={handleRecordButtonClick}
           />
         </div>

@@ -52,6 +52,7 @@ errors, aborts, cancellation and asset ownership; compatibility records list act
 | GET | `/freemocap/calibration/most-recent` | `most_recent_calibration_freemocap_calibration_most_recent_get` | Core integration |
 | GET | `/freemocap/calibration/content` | `calibration_content_freemocap_calibration_content_get` | Core integration |
 | POST | `/freemocap/calibration/transform` | `transform_calibration_freemocap_calibration_transform_post` | Core integration |
+| POST | `/freemocap/calibration/ground-plane` | `set_ground_plane_freemocap_calibration_ground_plane_post` | Core integration |
 | GET | `/freemocap/calibration/files` | `calibration_file_options_freemocap_calibration_files_get` | Core integration |
 | GET | `/freemocap/blender/detect` | `detect_blender_freemocap_blender_detect_get` | Core integration |
 | POST | `/freemocap/blender/inspect` | `inspect_blender_endpoint_freemocap_blender_inspect_post` | Core integration |

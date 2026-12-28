@@ -53,6 +53,7 @@ class RealtimePipelineManager(PipelineManagerABC):
         camera_group: CaptureGroup,
         pipeline_config: RealtimePipelineConfig,
         realtime_camera_ids: list[CameraIdString] | None = None,
+        board_only: bool = False,
     ) -> RealtimePipeline:
         # The camera IDs this pipeline will actually drive: the explicit realtime
         # subset if provided, otherwise every camera in the group. Mirrors the
@@ -69,7 +70,7 @@ class RealtimePipelineManager(PipelineManagerABC):
                 existing = next((pipeline for pipeline in self.pipelines.values()
                                  if set(pipeline.camera_ids) == target_camera_ids), None)
             if existing is not None:
-                existing.update_config(new_config=pipeline_config)
+                existing.update_config(new_config=pipeline_config, board_only=board_only)
                 if camera_group is not existing.camera_group:
                     camera_group.close_transport()
                 return existing
@@ -80,6 +81,7 @@ class RealtimePipelineManager(PipelineManagerABC):
                 camera_group=camera_group,
                 worker_registry=self.worker_registry,
                 realtime_camera_ids=realtime_camera_ids,
+                board_only=board_only,
             )
             pipeline.start()
             with self.lock:
@@ -95,13 +97,14 @@ class RealtimePipelineManager(PipelineManagerABC):
         *,
         pipeline_id: PipelineIdString,
         new_config: RealtimePipelineConfig,
+        board_only: bool = False,
     ) -> RealtimePipeline:
         with self._lifecycle_lock:
             with self.lock:
                 pipeline = self.pipelines.get(pipeline_id)
             if pipeline is None:
                 raise KeyError(f"No realtime pipeline with ID '{pipeline_id}'")
-            pipeline.update_config(new_config=new_config)
+            pipeline.update_config(new_config=new_config, board_only=board_only)
             return pipeline
 
     def get_pipeline_by_camera_ids(

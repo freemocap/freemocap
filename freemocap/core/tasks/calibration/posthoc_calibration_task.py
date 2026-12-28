@@ -12,6 +12,7 @@ Pre-bind task_config via functools.partial when creating the pipeline.
 import logging
 import json
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +27,7 @@ from freemocap.core.pipeline.posthoc.video_group_helper import VideoMetadata
 from freemocap.core.tasks.calibration.anipose_calibration.run_anipose_calibration import run_anipose_calibration
 from freemocap.core.tasks.calibration.calibration_task_config import PosthocCalibrationPipelineConfig, \
     CalibrationSolverMethod
+from freemocap.core.tasks.calibration.shared.board_on_ground import BoardOnGround
 from freemocap.core.tasks.calibration.shared.calibration_result import CalibrationResult
 from freemocap.core.tasks.calibration.charuco_board.charuco_corners import CornerObservation, CharucoCornersObservation
 from freemocap.core.tasks.calibration.shared.calibration_save import save_calibration_copies
@@ -140,6 +142,7 @@ def _run_anipose_path(
         task_config: PosthocCalibrationPipelineConfig,
         recording_info: RecordingInfo,
         video_metadata: dict[CameraIdString, VideoMetadata],
+        on_error_px: Callable[[float], None],
 ) -> tuple[CalibrationResult, GroundPlaneResult | None]:
     """Run calibration using the Anipose solver."""
     logger.info("Starting anipose calibration...")
@@ -151,11 +154,13 @@ def _run_anipose_path(
         recording_info=recording_info,
         video_metadata=video_metadata,
         use_charuco_as_groundplane=task_config.use_groundplane,
+        board_on_ground=BoardOnGround.load(recording_info=recording_info),
+        on_error_px=on_error_px,
     )
 
     logger.info(
-        f"Anipose calibration complete — "
-        f"reprojection error: {result.reprojection_error_px:.4f}px"
+        f"Anipose calibration complete — reprojection error over every corner: {result.reprojection_error_px:.2f} px; "
+        + ", ".join(f"{e.camera_id} {e.median_px:.2f} (90%: {e.p90_px:.2f})" for e in result.camera_reprojection_errors)
     )
     logger.info('Processing statistics: %s', json.dumps(dict(stage='Calibration solver', values={
         'Elapsed wall time (s)': round(time.perf_counter() - solver_started, 3),
@@ -217,6 +222,7 @@ def run_posthoc_calibration_task(
                 task_config=task_config,
                 recording_info=recording_info,
                 video_metadata=video_metadata,
+                on_error_px=lambda error: _reporter.report(stage=CalibrationStage.RUNNING_SOLVER, reprojection_error_px=error),
             )
         case _:
             raise ValueError(f"Unknown solver method: {task_config.solver_method}")

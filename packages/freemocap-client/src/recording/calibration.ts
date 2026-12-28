@@ -40,6 +40,19 @@ export const CalibrationMetadataSchema = z.object({
         aruco_marker_length_mm: z.number(),
     }),
     reprojection_error_px: z.number(),
+    /** Per camera, over every corner of the recording. Empty in files from before this was measured. */
+    camera_reprojection_errors: z.array(z.object({
+        camera_id: z.string(),
+        corners: z.number().int(),
+        median_px: z.number(),
+        p90_px: z.number(),
+    })).default([]),
+    /** Frames in which another camera saw the board too, and frames per camera pair. Empty in older files. */
+    camera_shared_views: z.array(z.object({camera_id: z.string(), frames: z.number().int()})).default([]),
+    camera_pair_shared_views: z.array(z.object({
+        camera_ids: z.tuple([z.string(), z.string()]),
+        frames: z.number().int(),
+    })).default([]),
     initial_cost: z.number(),
     final_cost: z.number(),
     n_iterations: z.number().int(),

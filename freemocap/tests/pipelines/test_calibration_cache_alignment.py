@@ -19,7 +19,6 @@ import json
 import logging
 import pickle
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
 from skellycam.core.recorders.videos.recording_info import RecordingInfo
@@ -32,13 +31,10 @@ from skellytracker.core.detectors.keypoint_detectors.charuco import (
 from skellytracker.core.detectors.keypoint_detectors.mediapipe.body.mediapipe_pose_detector import (
     MediapipePoseDetectorConfig,
 )
-from skellytracker.core.tracker.tracker import Tracker
-from skellytracker.core.tracker.tracker_state import TrackerState
 
 from freemocap.core.pipeline.posthoc.video_node import (
     CACHE_FILENAME,
     _build_recording_frame_cache,
-    _get_observation,
     _load_cache_by_connection_frame,
     _load_recording_to_connection_frame_map,
 )
@@ -112,23 +108,16 @@ class TestPosthocCacheAlignment:
         # recorded frames 1, 3, 4 are misses (→ the node will detect them).
         assert set(cache.keys()) == {0, 2, 5}
 
-    def test_get_observation_restamps_cached_obs_to_recording_frame(self, rec_path):
+    def test_cached_observations_carry_the_recording_frame_number(self, rec_path):
         _write_cache(rec_path, {"cam0": {100: _obs(100), 102: _obs(102)}})
         _write_camera_csv(rec_path, "cam0", {i: 100 + i for i in range(4)})
         cache = _build_recording_frame_cache(
             recording_path=rec_path, camera_id="cam0", detector_config=_charuco_config(),
         )
-        # The cached obs carried its CONNECTION number (102). After lookup at
-        # recorded frame 2 it must carry the RECORDING number so anipose rows align
-        # with detected frames and across cameras.
-        out, _ = _get_observation(
-            frame_number=2,
-            image=None,
-            tracker=MagicMock(spec=Tracker),
-            state=MagicMock(spec=TrackerState),
-            cache=cache,
-        )
-        assert out.frame_number == 2
+        # The cached obs carried its CONNECTION number (102). At recorded frame 2 it
+        # must carry the RECORDING number so anipose rows align with detected frames
+        # and across cameras.
+        assert cache[2].frame_number == 2
 
     def test_per_camera_drop_patterns_do_not_cross_contaminate(self, rec_path):
         # The cameras dropped DIFFERENT frames. Positional keying (the old bug) would

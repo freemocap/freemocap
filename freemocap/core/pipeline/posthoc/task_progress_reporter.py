@@ -17,12 +17,12 @@ class TaskProgressReporter:
     Wraps the underlying progress callback with a named, keyword-only interface.
 
     Args:
-        callback: receives (stage: str, detail: str, fraction: float).
+        callback: receives (stage: str, detail: str, fraction: float, reprojection_error_px: float | None).
                   Pass a pipeline_phases enum value for stage; its string
                   representation is forwarded to the callback automatically.
     """
 
-    def __init__(self, callback: Callable[[str, str, float], None]) -> None:
+    def __init__(self, callback: Callable[[str, str, float, float | None], None]) -> None:
         self._callback = callback
 
     def report(
@@ -31,6 +31,7 @@ class TaskProgressReporter:
         stage: str,
         detail: str = "",
         fraction: float = 0.0,
+        reprojection_error_px: float | None = None,
     ) -> None:
         """Emit a progress update.
 
@@ -41,8 +42,9 @@ class TaskProgressReporter:
             fraction: Completion fraction in [0.0, 1.0].  Most named stages
                       leave this at 0.0 (indeterminate bar); use it only when
                       you have a genuine measured fraction.
+            reprojection_error_px: What the solver has it down to.
         """
-        self._callback(str(stage), detail, fraction)
+        self._callback(str(stage), detail, fraction, reprojection_error_px)
 
     @classmethod
     def noop(cls) -> TaskProgressReporter:

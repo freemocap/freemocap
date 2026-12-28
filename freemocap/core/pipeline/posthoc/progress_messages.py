@@ -26,6 +26,15 @@ class ItemProgressSnapshot(BaseModel):
     unit: str = Field(min_length=1)
 
 
+class MeasureSnapshot(BaseModel):
+    """A number that shows how well an operation is getting on, from its start until now."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+    label: str = Field(min_length=1)
+    unit: str
+    values: tuple[float, ...] = Field(min_length=1)
+
+
 class OperationProgressSnapshot(BaseModel):
     """One independently executing operation, described by its producer."""
 
@@ -45,6 +54,7 @@ class OperationProgressSnapshot(BaseModel):
     total: int | None = Field(default=None, ge=0)
     unit: str | None = None
     items: tuple[ItemProgressSnapshot, ...] = ()
+    measure: MeasureSnapshot | None = None
     elapsed_seconds: float | None = Field(default=None, ge=0)
     seconds_per_motion_frame: float | None = Field(default=None, ge=0)
 

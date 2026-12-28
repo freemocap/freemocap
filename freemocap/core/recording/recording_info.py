@@ -1,9 +1,26 @@
 """Compact human-readable companion; measurements and full definitions stay in Parquet."""
 import json
 import hashlib
+import logging
 import os
 from pathlib import Path
 import tempfile
+
+from skellycam.core.timestamps.full_timestamp import FullTimestamp
+
+logger = logging.getLogger(__name__)
+
+
+def saved_recording_start(recording_folder: Path) -> FullTimestamp | None:
+    """When a recording was made. None if it does not say, such as an import of videos from elsewhere."""
+    for path in sorted(recording_folder.glob('*_info.json')):
+        try:
+            info = json.loads(path.read_text(encoding='utf-8'))
+            if isinstance(info, dict) and info.get('recording_start_timestamp') is not None:
+                return FullTimestamp.model_validate(info['recording_start_timestamp'])
+        except ValueError:
+            logger.warning(f'Could not read when a recording was made from {path}', exc_info=True)
+    return None
 
 
 def write_recording_info(structure, metadata):

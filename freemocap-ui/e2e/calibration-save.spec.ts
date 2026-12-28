@@ -50,7 +50,8 @@ for (const success of [true, false]) {
                 import {calibrationLoadedFromBundle} from './src/store/slices/calibration';
                 import {pipelineConfigUpdated} from './src/store/slices/realtime/realtime-slice';
                 import {applyRealtimePipeline} from './src/store/slices/realtime/realtime-thunks';
-                import Controls from './src/components/pipeline-progress/calibration-progress/calibration-reference-frame';
+                import {OperationErrorBanner} from './src/components/common/OperationErrorBanner';
+                import {GroundPlaneOffset} from './src/components/calibration-mode/GroundPlane';
                 import {useReferenceFrameForwarder} from './src/components/viewport3d/hooks/useReferenceFrameForwarder';
                 import type {CalibrationScene} from './src/store/slices/calibration/calibration-types';
                 store.dispatch(calibrationLoadedFromBundle(calibrationFixture('C:/calibration.toml')));
@@ -75,7 +76,8 @@ for (const success of [true, false]) {
                     const offset = useAppSelector(state => state.realtime.pipelineConfig.aggregator_config.reference_transform);
                     useReferenceFrameForwarder(target, true, calibration);
                     return <>
-                        <Controls calibrationPath={calibration?.path ?? null}/>
+                        <OperationErrorBanner/>
+                        <GroundPlaneOffset/>
                         <output aria-label="Saved revision">{calibration?.mtimeMs}</output>
                         <output aria-label="Runtime offset">{offset ? 'active' : 'none'}</output>
                         <output aria-label="History entries">{calibration?.metadata.transformation_history.length}</output>
@@ -98,16 +100,18 @@ for (const success of [true, false]) {
             if (file.path.endsWith('.css')) await page.addStyleTag({content: file.text});
             else await page.addScriptTag({content: file.text, type: 'module'});
         }
-        await page.getByRole('button', {name: 'Apply to calibration file', exact: true}).click();
+        const save = page.getByRole('button', {name: 'Save to Calibration', exact: true});
+        await save.click();
         await expect(page.getByLabel('Saved revision')).toHaveText(success ? '2' : '1');
         await expect(page.getByLabel('Runtime offset')).toHaveText(success ? 'none' : 'active');
         await expect(page.getByLabel('History entries')).toHaveText(success ? '1' : '0');
         if (success) {
-            await expect(page.getByLabel('Runtime transformation')).toHaveCount(0);
-            await expect(page.getByRole('button', {name: 'Apply to calibration file', exact: true})).toBeDisabled();
+            await expect(page.locator('.calibration-offset')).toContainText('None');
+            await expect(save).toHaveCount(0);
         } else {
-            await expect(page.getByLabel('Runtime transformation')).toContainText('[10, 20, 30]');
+            await expect(page.locator('.calibration-offset')).toContainText('10, 20, 30 mm');
             await expect(page.getByRole('alert')).toContainText('File busy');
+            await expect(save).toBeEnabled();
         }
         expect(saves).toBe(1);
         expect(applies).toBe(0);

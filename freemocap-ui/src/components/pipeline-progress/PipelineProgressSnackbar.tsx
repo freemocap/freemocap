@@ -10,15 +10,13 @@ import {
     selectSnackbarVisible,
 } from '@/store/slices/pipelines';
 import {stopAllPipelines} from '@/store/slices/pipelines/pipelines-thunks';
-import PipelineGroupCard from './PipelineGroupCard';
+import {selectCalibrationModeOpen} from '@/store/slices/calibration-mode';
+import PipelineGroupCard, {groupStatus} from './PipelineGroupCard';
+import {MIN_HEIGHT, resized, type PanelBox, type ResizeHandle} from './panel-resize';
 import IconButton from '@/components/ui-components/IconButton';
 
 const DEFAULT_WIDTH = 360;
 const DEFAULT_HEIGHT = 420;
-const MIN_WIDTH = 240;
-const MIN_HEIGHT = 100;
-
-type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
 const HANDLE_CLASS: Record<ResizeHandle, string> = {
     n:  'resize-handle resize-handle-n',
@@ -40,7 +38,10 @@ export default function PipelineProgressSnackbar() {
     const open = useAppSelector(selectSnackbarVisible);
     const cancellationError = useAppSelector(state => state.pipelines.cancellationError);
     const dismissedIds = useAppSelector(selectDismissedBasePipelineIds);
-    const [collapsed, setCollapsed] = React.useState(false);
+    // The calibration view shows the details of its job itself, so there the panel starts collapsed.
+    const isCalibrating = useAppSelector(selectCalibrationModeOpen);
+    const [chosen, setChosen] = React.useState<boolean | null>(null);
+    const collapsed = chosen ?? isCalibrating;
 
     const [dragPos, setDragPos] = React.useState<{left: number; bottom: number} | null>(null);
     const [size, setSize] = React.useState({width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT});
@@ -51,12 +52,7 @@ export default function PipelineProgressSnackbar() {
     const dragRef = React.useRef<{
         startMx: number; startMy: number; startLeft: number; startBottom: number;
     } | null>(null);
-    const resizeRef = React.useRef<{
-        handle: ResizeHandle;
-        startMx: number; startMy: number;
-        startW: number; startH: number;
-        startLeft: number; startBottom: number;
-    } | null>(null);
+    const resizeRef = React.useRef<{handle: ResizeHandle; startMx: number; startMy: number; start: PanelBox} | null>(null);
 
     const handleHeaderMouseDown = React.useCallback((e: React.MouseEvent) => {
         if (e.button !== 0) return;
@@ -79,9 +75,7 @@ export default function PipelineProgressSnackbar() {
         resizeRef.current = {
             handle,
             startMx: e.clientX, startMy: e.clientY,
-            startW: rect.width, startH: rect.height,
-            startLeft: rect.left,
-            startBottom: window.innerHeight - rect.top - rect.height,
+            start: {left: rect.left, bottom: window.innerHeight - rect.bottom, width: rect.width, height: rect.height},
         };
     }, []);
 
@@ -96,29 +90,11 @@ export default function PipelineProgressSnackbar() {
                 });
             }
             if (resizeRef.current) {
-                const {handle, startMx, startMy, startW, startH, startLeft, startBottom} = resizeRef.current;
-                const dx = e.clientX - startMx;
-                const dy = e.clientY - startMy;
-
-                let newW = startW, newH = startH;
-                let newLeft = startLeft, newBottom = startBottom;
-                let posChanged = false;
-
-                if (handle.includes('e')) newW = Math.max(MIN_WIDTH, startW + dx);
-                if (handle.includes('s')) newH = Math.max(MIN_HEIGHT, startH + dy);
-                if (handle.includes('w')) {
-                    newW = Math.max(MIN_WIDTH, startW - dx);
-                    newLeft = startLeft + startW - newW;
-                    posChanged = true;
-                }
-                if (handle.includes('n')) {
-                    newH = Math.max(MIN_HEIGHT, startH - dy);
-                    newBottom = startBottom + startH - newH;
-                    posChanged = true;
-                }
-
-                setSize({width: newW, height: newH});
-                if (posChanged) setDragPos({left: newLeft, bottom: newBottom});
+                const {handle, startMx, startMy, start} = resizeRef.current;
+                const {left, bottom, width, height} = resized(handle, start, e.clientX - startMx, e.clientY - startMy);
+                // Collapsed it is as high as its one line, which is not the height to open it with again.
+                setSize(size => ({width, height: handle === 'e' || handle === 'w' ? size.height : height}));
+                setDragPos({left, bottom});
             }
         };
         const onUp = () => { dragRef.current = null; resizeRef.current = null; };
@@ -131,7 +107,7 @@ export default function PipelineProgressSnackbar() {
     }, []);
 
     const visibleGroups = groups.filter(g => !dismissedIds.includes(g.basePipelineId));
-    const hasRunningVisible = visibleGroups.some(g => !g.isComplete && !g.isFailed);
+    const hasRunningVisible = visibleGroups.some(g => g.isActive);
 
     const activeGroupKey = visibleGroups
         .filter(g => g.isActive)
@@ -184,6 +160,9 @@ export default function PipelineProgressSnackbar() {
         ? `${summaryGroup.recordingName || summaryGroup.basePipelineId}${visibleGroups.length > 1 ? ` +${visibleGroups.length - 1}` : ''}`
         : 'No active pipelines';
 
+    const summaryStatus = !summaryGroup ? '' : !summaryGroup.isActive ? groupStatus(summaryGroup)
+        : summaryProgress === null ? 'In progress' : `${summaryProgress}%`;
+
     if (!open) return null;
 
     const containerStyle: React.CSSProperties = dragPos
@@ -223,7 +202,7 @@ export default function PipelineProgressSnackbar() {
                                     {summaryLabel}
                                 </p>
                                 <p className="text  text-gray flex-shrink-0 m-0">
-                                    {summaryProgress === null ? "In progress" : `${summaryProgress ?? 0}%`}
+                                    {summaryStatus}
                                 </p>
                             </div>
                             {summaryGroup?.isActive && (
@@ -267,7 +246,7 @@ export default function PipelineProgressSnackbar() {
                         icon={collapsed ? 'arrowup-icon' : 'arrowdown-icon'}
                         className="icon-size-25 p-01"
                         onMouseDown={e => e.stopPropagation()}
-                        onClick={() => setCollapsed(c => !c)}
+                        onClick={() => setChosen(!collapsed)}
                         tooltip={true}
                         tooltipText={collapsed ? "Expand" : "Collapse"}
                         tooltipPosition="pos-bottom"

@@ -1,7 +1,5 @@
-import { useNavigate } from "react-router-dom";
+import { useRecording } from "@/components/capture-volume/useRecording";
 import { useAppDispatch } from "@/store/hooks";
-import { activeRecordingSet, splitParentAndName } from "@/store/slices/active-recording/active-recording-slice";
-import { useElectronIPC } from "@/services";
 import {
   CALIBRATION_STAGES,
   PipelineType,
@@ -92,6 +90,9 @@ function SubProgressBar({
   );
 }
 
+export const groupStatus = ({ isFailed, isComplete, isActive }: PipelineGroup): string =>
+  isFailed ? "Failed" : isComplete ? "Complete 100%" : isActive ? "Running" : "Stopped";
+
 export default function PipelineGroupCard({
   group,
   onDismiss,
@@ -100,8 +101,6 @@ export default function PipelineGroupCard({
   onDismiss?: () => void;
 }) {
   const dispatch = useAppDispatch();
-  const navigate = useNavigate();
-  const { api } = useElectronIPC();
 
 
   const borderColor = group.isFailed
@@ -115,30 +114,11 @@ export default function PipelineGroupCard({
   const fullPath = group.recordingPath || undefined;
   const recordingName = group.recordingName;
   const pipelineId = group.basePipelineId;
+  // With the steps of the job listed, a camera that only waits for its turn says nothing.
+  const videoNodes = group.aggregator?.operations?.length
+    ? group.videoNodes.filter(({ phase }) => phase !== PipelinePhase.SETTING_UP) : group.videoNodes;
 
-  const handleOpenFolder = async () => {
-    if (!fullPath) return;
-    try {
-      await api?.fileSystem.openFolder.mutate({ path: fullPath });
-    } catch (err) {
-      console.error("Failed to open recording folder:", err);
-    }
-  };
-
-  const handleLoadPlayback = () => {
-    if (!group.recordingName) return;
-    if (!fullPath) throw new Error('Completed pipeline has no recording directory');
-    const location = splitParentAndName(fullPath);
-    if (!location) throw new Error('Completed pipeline has no recording directory');
-    dispatch(
-      activeRecordingSet({
-        recordingName: location.recordingName,
-        baseDirectory: location.baseDirectory,
-        origin: "browsed",
-      }),
-    );
-    navigate("/playback");
-  };
+  const { openFolder, loadInPlayback } = useRecording(fullPath ?? null);
 
   const borderClass = group.isFailed
     ? "pipeline-group-card__border-failed"
@@ -169,20 +149,19 @@ export default function PipelineGroupCard({
             </p>
           </div>
         )}
-        <p className="text md flex-1 flex items-center gap-1 min-w-0 m-0">
-          <span className="flex-shrink-0">Pipeline: </span>
-          <span className="pipeline-group-card__bold truncate">{pipelineId}</span>
+        <p className="text md flex-1 min-w-0 m-0 truncate" title={pipelineId}>
+          Pipeline: <span className="pipeline-group-card__bold">{pipelineId}</span>
         </p>
 
         <div className="flex flex-row gap-2 items-center flex-shrink-0">
             <p className="text bg text-white flex-shrink-0 m-0 mr-2">
-          {group.isFailed ? "Failed" : group.isComplete ? "Complete 100%" : group.isActive ? "Running" : "Stopped"}
+          {groupStatus(group)}
                 </p>
             <IconButton
               title="Open folder"
               icon="subfolder-icon"
               className="icon-size-25 p-01"
-              onClick={handleOpenFolder}
+              onClick={openFolder}
               disabled={!fullPath}
               tooltip={true}
               tooltipText="Open folder"
@@ -191,7 +170,7 @@ export default function PipelineGroupCard({
               title="Load in playback"
               icon="play-icon"
               className="icon-size-25 p-01"
-              onClick={handleLoadPlayback}
+              onClick={loadInPlayback}
               tooltip={true}
               tooltipText="Load in playback"
             />
@@ -225,11 +204,11 @@ export default function PipelineGroupCard({
         </p>
       </div>
       <ProcessingTiming timing={group.aggregator?.timing ?? null} running={group.isActive}/>
-      {group.videoNodes.length > 0 && (
+      {videoNodes.length > 0 && (
         <div
           className={`flex flex-col gap-2 pl-2 pipeline-group-card__border-left ${group.aggregator ? "pipeline-group-card__border-left-aggregator" : "pipeline-group-card__border-left-no-aggregator"}`}
         >
-          {group.videoNodes.map((node) => {
+          {videoNodes.map((node) => {
             const cameraId = node.cameraId;
             return (
               <SubProgressBar

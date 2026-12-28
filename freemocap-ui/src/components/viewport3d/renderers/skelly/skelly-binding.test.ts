@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {Vector3} from 'three';
 import asset from './skelly.json';
-import {createSkellyMesh, disposeSkellyMesh, prepareSkellyRows, skellyCompatible, updateSkellyPose} from './skelly-binding';
+import {applySkellyHandColors, createSkellyMesh, disposeSkellyMesh, prepareSkellyRows, skellyCompatible, updateSkellyPose} from './skelly-binding';
 import type {ResolvedModelFrame} from '@/services/server/transport/frame-types';
 import type {ModelDefinition} from '@/services/server/transport/message-contract';
 import {prepareModels, preparedModelsMatch} from '../prepared-models';
@@ -37,8 +37,8 @@ test('artwork compatibility checks geometry, hierarchy and rest rotations, not n
 
 test('rigid GPU binding preserves material triangles and maps vertices through saved world pose', () => {
     const mesh = createSkellyMesh(asset), current = frame(), rows = prepareSkellyRows(asset, current);
-    assert.equal(mesh.skeleton.bones.length, 55);
-    assert.equal(mesh.geometry.groups.length, 3);
+    assert.equal(mesh.skeleton.bones.length, 59);
+    assert.equal(mesh.geometry.groups.length, 5);
     assert.equal(mesh.geometry.index!.count, asset.parts.reduce((sum, p) => sum + p.indices.length, 0));
     current.segmentOrigins!.data.set([17, 23, 41]);
     const half = Math.sqrt(0.5);
@@ -67,7 +67,7 @@ test('row permutations and absent rotations never attach to the wrong segment', 
     current.segmentOrigins!.data.set([100, 200, 300]);
     const rows = prepareSkellyRows(asset, current);
     updateSkellyPose(mesh, asset, rows, current);
-    assert.deepEqual(mesh.skeleton.bones.at(-1)!.position.toArray(), [100, 200, 300]);
+    assert.deepEqual(mesh.skeleton.bones[asset.parts.length - 1]!.position.toArray(), [100, 200, 300]);
     current.rotations = null;
     updateSkellyPose(mesh, asset, prepareSkellyRows(asset, current), current);
     assert.ok(mesh.skeleton.bones.every(b => b.scale.x === 0));
@@ -87,7 +87,7 @@ test('model replacements rebuild bindings and disposal releases geometry, materi
     mesh.skeleton.computeBoneTexture();
     mesh.skeleton.boneTexture!.addEventListener('dispose', () => textures++);
     disposeSkellyMesh(mesh);
-    assert.deepEqual([geometries, materials, textures], [1, 3, 1]);
+    assert.deepEqual([geometries, materials, textures], [1, 5, 1]);
 });
 
 test('CPU pose update cost and asset topology remain bounded without rebuilding geometry', () => {
@@ -101,6 +101,79 @@ test('CPU pose update cost and asset topology remain bounded without rebuilding 
     assert.equal(mesh.geometry.attributes.position.array, geometry);
     // The source's 20,011 polygons include 406 quads and three eight-sided faces.
     assert.equal(mesh.geometry.index!.count / 3, 20432);
-    assert.equal(mesh.geometry.groups.length, 3);
+    assert.equal(mesh.geometry.groups.length, 5);
+    disposeSkellyMesh(mesh);
+});
+
+test('handColors tints right-hand bones red and left-hand bones blue with slight emission, and restores cleanly when off', () => {
+    const mesh = createSkellyMesh(asset, {handColors: true});
+    const materials = mesh.material as import('three').MeshStandardMaterial[];
+    const left = materials.find(m => m.name === '__skelly_left_hand__')!;
+    const right = materials.find(m => m.name === '__skelly_right_hand__')!;
+    assert.ok(left && right);
+    assert.ok(left.color.b > left.color.r && right.color.r > right.color.b);
+    assert.ok(left.emissiveIntensity > 0 && right.emissiveIntensity > 0);
+    const tintedLeftHex = left.color.getHexString();
+    const tintedRightHex = right.color.getHexString();
+    applySkellyHandColors(mesh, asset, false);
+    assert.equal(left.emissive.getHexString(), '000000');
+    assert.equal(right.emissive.getHexString(), '000000');
+    assert.notEqual(left.color.getHexString(), tintedLeftHex);
+    assert.notEqual(right.color.getHexString(), tintedRightHex);
+    disposeSkellyMesh(mesh);
+});
+
+test('carpal pebbles split from lower_arm onto left_carpals/right_carpals and follow palm orientation', () => {
+    const mesh = createSkellyMesh(asset);
+    const leftCarpalsIdx = mesh.skeleton.bones.findIndex(b => b.name === 'left_carpals');
+    const rightCarpalsIdx = mesh.skeleton.bones.findIndex(b => b.name === 'right_carpals');
+    assert.ok(leftCarpalsIdx >= 0 && rightCarpalsIdx >= 0);
+    const skinIndices = mesh.geometry.attributes.skinIndex;
+    let leftCarpalVerts = 0, rightCarpalVerts = 0;
+    for (let i = 0; i < skinIndices.count; i++) {
+        const j = skinIndices.getX(i);
+        if (j === leftCarpalsIdx) leftCarpalVerts++;
+        else if (j === rightCarpalsIdx) rightCarpalVerts++;
+    }
+    assert.ok(leftCarpalVerts > 50 && rightCarpalVerts > 50, `expected carpal verts, got L=${leftCarpalVerts} R=${rightCarpalVerts}`);
+    const names = [...asset.parts.map(p => p.name), 'left_carpals', 'right_carpals'];
+    const current = {
+        modelId: 'fixture', instanceId: 0, fittedScaleMm: 1000,
+        segmentOrigins: {names, data: new Float32Array(names.length * 3), stride: 3},
+        rotations: {boneNames: names, worldQuaternions: Float32Array.from(names.flatMap(() => [1, 0, 0, 0]))},
+        segmentLengths: {names, data: Float32Array.from([...asset.parts.map(p => p.authoredLength * 1000), 15.185, 15.185]), fittedScaleMm: 1000},
+    } as unknown as ResolvedModelFrame;
+    const half = Math.sqrt(0.5);
+    current.segmentOrigins!.data.set([10, 20, 30], (names.length - 2) * 3);
+    current.rotations!.worldQuaternions!.set([half, 0, 0, half], (names.length - 2) * 4);
+    const rows = prepareSkellyRows(asset, current);
+    updateSkellyPose(mesh, asset, rows, current);
+    assert.deepEqual(mesh.skeleton.bones[leftCarpalsIdx].position.toArray(), [10, 20, 30]);
+    assert.ok(Math.abs(mesh.skeleton.bones[leftCarpalsIdx].quaternion.z - half) < 1e-6);
+    disposeSkellyMesh(mesh);
+});
+
+test('ulna stays hinge-locked to humerus while radius crosses over during pronation', () => {
+    const mesh = createSkellyMesh(asset);
+    const leftLowerIdx = mesh.skeleton.bones.findIndex(b => b.name === 'left_lower_arm');
+    const leftRadiusIdx = mesh.skeleton.bones.findIndex(b => b.name === 'left_radius');
+    assert.ok(leftLowerIdx >= 0 && leftRadiusIdx >= 0);
+    const names = [...asset.parts.map(p => p.name), 'left_carpals', 'right_carpals'];
+    const current = {
+        modelId: 'fixture', instanceId: 0, fittedScaleMm: 1000,
+        segmentOrigins: {names, data: new Float32Array(names.length * 3), stride: 3},
+        rotations: {boneNames: names, worldQuaternions: Float32Array.from(names.flatMap(() => [1, 0, 0, 0]))},
+        segmentLengths: {names, data: Float32Array.from([...asset.parts.map(p => p.authoredLength * 1000), 15.185, 15.185]), fittedScaleMm: 1000},
+    } as unknown as ResolvedModelFrame;
+    const rows = prepareSkellyRows(asset, current);
+    // Pronate left_lower_arm by 120° around its Z axis while left_upper_arm stays at identity.
+    const angle = (120 * Math.PI) / 180;
+    current.rotations!.worldQuaternions!.set([Math.cos(angle / 2), 0, 0, Math.sin(angle / 2)], leftLowerIdx * 4);
+    updateSkellyPose(mesh, asset, rows, current);
+    // Ulna (left_lower_arm bone) stays at identity (hinge-locked to humerus, zero pronation roll).
+    assert.ok(Math.abs(mesh.skeleton.bones[leftLowerIdx].quaternion.z) < 1e-6);
+    // Radius rolls with pronation and tilts across the forearm rather than staying parallel.
+    const radiusQ = mesh.skeleton.bones[leftRadiusIdx].quaternion;
+    assert.ok(Math.abs(radiusQ.z) > 0.5, `expected radius to pronate, got q.z=${radiusQ.z}`);
     disposeSkellyMesh(mesh);
 });

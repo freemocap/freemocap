@@ -69,7 +69,11 @@ export const LAYER_GROUPS: readonly LayerGroup[] = [
                 { shape: "bar", colors: SIDE_HEX }),
             layer("skellyMesh", "Skelly mesh",
                 "Authored Skelly artwork fitted to the compatible standard-human model. Other models use the generic Bones layer.",
-                { shape: "bar", colors: ["#c9bca6"] }),
+                { shape: "bar", colors: ["#c9bca6"] }, null, [
+                    layer("handColors", "Hand colors",
+                        "Tint Skelly's right-hand bones red and left-hand bones blue so hands stand out in front of the ribs.",
+                        { shape: "bar", colors: [BONE_SIDE_HEX.left, BONE_SIDE_HEX.right] }),
+                ]),
             layer("boneLines", "Bone lines",
                 "Thin lines from each segment's origin to its children's origins.",
                 { shape: "line", colors: SIDE_HEX }, "boneLines"),

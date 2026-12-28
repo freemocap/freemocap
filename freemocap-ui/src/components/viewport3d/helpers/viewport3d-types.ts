@@ -18,6 +18,8 @@ export interface ViewportVisibility {
     bones: boolean;
     /** Authored Skelly artwork for the compatible standard-human model. */
     skellyMesh: boolean;
+    /** Tint Skelly's right-hand bones red and left-hand bones blue so hands stand out against the ribs. */
+    handColors: boolean;
     /** Thin lines joining parent → child segment origins. */
     boneLines: boolean;
     /** Anatomical points on the tracked model. */
@@ -50,6 +52,7 @@ export type LayerKey = keyof ViewportVisibility;
 export const DEFAULT_VISIBILITY: ViewportVisibility = {
     bones: true,
     skellyMesh: true,
+    handColors: true,
     boneLines: true,
     landmarks: false,
     segmentAxes: true,

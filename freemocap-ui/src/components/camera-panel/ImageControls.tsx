@@ -2,7 +2,7 @@ import clsx from 'clsx';
 import {useAppDispatch} from '@/store/hooks';
 import {commonValue, editCameras, rotateCameras} from '@/store/slices/cameras/camera-edits';
 import {type Camera, ROTATION_DEGREE_LABELS, ROTATION_OPTIONS, type RotationValue} from '@/store/slices/cameras/cameras-types';
-import {commonFramerates, framerateOptionsFor, hasMode, isSameFramerate, resolutionEdit} from '@/store/slices/cameras/capture-modes';
+import {commonFramerates, framerateOptionsFor, hasMode, isListedAs, resolutionEdit} from '@/store/slices/cameras/capture-modes';
 import {framerateLabel, resolutionChoices, resolutionLabel} from './capture-mode-labels';
 import {useLockReason} from './useLockReason';
 
@@ -68,14 +68,13 @@ export function FramerateSelect({cameras}: {cameras: Camera[]}) {
     // Cameras report 30 fps as 30.00003.
     const running = commonValue(cameras, ({desiredConfig}) => Math.round(desiredConfig.framerate * 100) / 100);
     const offered = commonFramerates(cameras);
-    const now = running === undefined ? undefined : offered.find(rate => isSameFramerate(rate, running)) ?? running;
-    const rates = now === undefined || offered.includes(now) ? offered : [...offered, now];
+    const rates = running === undefined ? offered : [...offered.filter(rate => !isListedAs(rate, running)), running].sort((a, b) => a - b);
     return <span className={clsx('camera-pill is-control', lock !== undefined && 'is-locked')}
         title={lock ?? 'Frame rate of the group. All its cameras run at the same one'}>
-        {now === undefined ? 'mixed fps' : framerateLabel(now)}<Caret/>
-        <select aria-label="Frame rate of the group" disabled={lock !== undefined} value={now ?? ''}
+        {running === undefined ? 'mixed fps' : framerateLabel(running)}<Caret/>
+        <select aria-label="Frame rate of the group" disabled={lock !== undefined} value={running ?? ''}
             onChange={event => dispatch(editCameras(cameras, {framerate: Number(event.target.value)}))}>
-            {now === undefined && <option value="" hidden/>}
+            {running === undefined && <option value="" hidden/>}
             {rates.map(rate => <option key={rate} value={rate}>{framerateLabel(rate)}</option>)}
         </select>
     </span>;

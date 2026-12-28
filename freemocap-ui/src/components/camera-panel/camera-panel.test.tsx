@@ -102,6 +102,15 @@ test('a resolution without the frame rate of the group cannot be picked, and say
     assert.match(list, /<option value="1280×720" selected="">1280×720<\/option><option value="1920×1080" disabled="">1920×1080 {2}\(only 15 fps\)<\/option><option value="640×480">640×480<\/option>/);
 });
 
+test('a capture card is listed with 29 fps and runs at 29.97, which is one rate and not two', () => {
+    store.dispatch(detectCameras.fulfilled([], 'none', undefined));
+    store.dispatch(detectCameras.fulfilled([{...capture, desiredConfig: {...capture.desiredConfig, framerate: 29.97003}}], 'found', undefined));
+    connect();
+    assert.match(text(part('Camera group')), /^Camera group ff06fc 29\.97 fps /);
+    assert.match(html(), /<option value="29\.97" selected="">29\.97 fps<\/option><\/select>/);
+    assert.doesNotMatch(html(), />29 fps<|\(only/);
+});
+
 test('while the cameras restart they stay in sight, and there is nothing to click twice', () => {
     connect();
     store.dispatch(cameraSettingsSent({edits: {}, restarting: ['usb0', 'usb1'], recommending: []}));

@@ -3,6 +3,9 @@ import {Camera, CameraConfig, CaptureMode} from './cameras-types';
 /** Cameras report 30 fps as 30.00003. The server tells rates apart by the same margin. */
 export const isSameFramerate = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-4 * Math.max(Math.abs(a), Math.abs(b));
 
+/** Detection rounds down: a capture card that is listed with 29 fps runs at 29.97. */
+export const isListedAs = (listed: number, framerate: number): boolean => listed === Math.floor(framerate) || isSameFramerate(listed, framerate);
+
 /** Frame rates the camera reports at `resolution`; empty when it does not report that resolution. */
 export function framerateOptionsFor(modes: CaptureMode[], resolution: CameraConfig['resolution']): number[] {
     return modes.find(mode => mode.width === resolution.width && mode.height === resolution.height)?.framerates ?? [];
@@ -34,7 +37,7 @@ export function withResolution(
 /** Whether the camera has this frame rate at this resolution. One that reports no modes is taken at its word. */
 export function hasMode({deviceInfo}: Camera, resolution: CameraConfig['resolution'], framerate: number): boolean {
     const modes = deviceInfo.supportedModes ?? [];
-    return modes.length === 0 || framerate <= 0 || framerateOptionsFor(modes, resolution).some(rate => isSameFramerate(rate, framerate));
+    return modes.length === 0 || framerate <= 0 || framerateOptionsFor(modes, resolution).some(rate => isListedAs(rate, framerate));
 }
 
 /** What to change to give a camera this resolution, nothing where it does not have it. In a group it must have it at the frame rate of the group. */

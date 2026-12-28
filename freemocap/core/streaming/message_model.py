@@ -758,19 +758,52 @@ class ProgressMessage:
 
 # - Serialization -
 
+_CBOR_PASSTHROUGH_TYPES = (str, int, float, bool, bytes, bytearray)
+# Deeply immutable static wire types reused across frames; cache their
+# already-converted CBOR dict tree by object identity (holding a strong ref
+# while cached so ids cannot be recycled) without altering the self-describing
+# wire payload.
+_CBOR_STATIC_TYPES = (
+    CoordinateConvention,
+    CalibratedCamera,
+    ModelDefinition,
+    ModelConnectionGroup,
+)
+_CBOR_STATIC_CACHE: dict[int, tuple[Any, Any]] = {}
+_CBOR_STATIC_CACHE_MAX = 64
+
+
+def _cbor_cached_static(value: Any) -> Any:
+    key = id(value)
+    entry = _CBOR_STATIC_CACHE.get(key)
+    if entry is not None and entry[0] is value:
+        return entry[1]
+    encoded = _cbor_value(value.to_cbor_message())
+    if len(_CBOR_STATIC_CACHE) >= _CBOR_STATIC_CACHE_MAX:
+        _CBOR_STATIC_CACHE.clear()
+    _CBOR_STATIC_CACHE[key] = (value, encoded)
+    return encoded
+
+
 def _cbor_value(value: Any) -> Any:
     """Recursively convert a value to its CBOR-encodable form, respecting each
     dataclass's to_cbor_message() method where present."""
     if value is None:
         return None
-    if isinstance(value, BaseModel):
-        return value.model_dump(mode="json")
+    value_type = type(value)
+    if value_type in _CBOR_PASSTHROUGH_TYPES:
+        return value
+    if value_type in _CBOR_STATIC_TYPES:
+        return _cbor_cached_static(value)
+    if value_type is tuple or value_type is list:
+        return [_cbor_value(v) for v in value]
+    if value_type is dict:
+        return {key: _cbor_value(v) for key, v in value.items()}
     if isinstance(value, Enum):
         return value.value
-    if isinstance(value, (str, int, float, bool, bytes)):
-        return value
-    if isinstance(value, bytearray):
-        # Encodes byte-identical to `bytes` — pass through with no copy.
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="json")
+    if isinstance(value, (str, int, float, bool, bytes, bytearray)):
         return value
     if isinstance(value, memoryview):
         # A view over the camera-group's REUSED scratch buffer: it must be
@@ -795,17 +828,91 @@ def _cbor_value(value: Any) -> Any:
     raise TypeError(f"cannot encode {type(value).__name__}")
 
 
+_CBOR_BYTES_CACHE: dict[Any, tuple[Any, bytes]] = {}
+_CBOR_BYTES_CACHE_MAX = 64
+
+
+def _cbor_map_header(length: int) -> bytes:
+    if length < 24:
+        return bytes((0xA0 | length,))
+    if length < 256:
+        return bytes((0xB8, length))
+    if length < 65536:
+        return struct.pack(">BH", 0xB9, length)
+    return struct.pack(">BI", 0xBA, length)
+
+
+def _is_cacheable_static_field(value: Any) -> bool:
+    value_type = type(value)
+    if value_type in _CBOR_STATIC_TYPES:
+        return True
+    if value_type is tuple and value:
+        return all(type(item) in _CBOR_STATIC_TYPES for item in value)
+    return False
+
+
+def _cbor_cached_entry_bytes(key: str, value: Any) -> bytes:
+    if type(value) is tuple:
+        cache_key = (key, tuple(id(item) for item in value))
+        entry = _CBOR_BYTES_CACHE.get(cache_key)
+        if (
+            entry is not None
+            and len(entry[0]) == len(value)
+            and all(a is b for a, b in zip(entry[0], value))
+        ):
+            return entry[1]
+    else:
+        cache_key = (key, id(value))
+        entry = _CBOR_BYTES_CACHE.get(cache_key)
+        if entry is not None and entry[0] is value:
+            return entry[1]
+    encoded = cbor2.dumps(key) + cbor2.dumps(_cbor_value(value))
+    if len(_CBOR_BYTES_CACHE) >= _CBOR_BYTES_CACHE_MAX:
+        _CBOR_BYTES_CACHE.clear()
+    _CBOR_BYTES_CACHE[cache_key] = (value, encoded)
+    return encoded
+
+
 def encode_message(message: Message) -> bytes:
     """Serialize one message to CBOR bytes. Flattens the composed envelope
     (kind + version + timestamp + sequence) before the payload fields."""
     if not isinstance(message, Message):
         raise TypeError(f"{type(message).__name__} is not a Message (missing kind/envelope)")
-    result: dict[str, Any] = {"kind": message.kind.value}
-    result.update(message.envelope.to_cbor_message())
+    entries: list[tuple[str, Any, bool]] = [
+        ("kind", message.kind.value, False),
+        ("version", message.envelope.version, False),
+        ("timestamp", message.envelope.timestamp, False),
+        ("sequence", message.envelope.sequence, False),
+    ]
+    has_static = False
     for f in fields(message):
         if f.name in ("kind", "envelope"):
             continue
         value = getattr(message, f.name)
         if value is not None:
-            result[f.name] = _cbor_value(value)
-    return cbor2.dumps(result)
+            is_static = _is_cacheable_static_field(value)
+            has_static = has_static or is_static
+            entries.append((f.name, value, is_static))
+
+    if not has_static:
+        return cbor2.dumps({key: _cbor_value(value) for key, value, _ in entries})
+
+    parts: list[bytes] = [_cbor_map_header(len(entries))]
+    pending: dict[str, Any] = {}
+
+    def flush_pending() -> None:
+        if not pending:
+            return
+        chunk = cbor2.dumps(pending)
+        hdr_len = len(_cbor_map_header(len(pending)))
+        parts.append(chunk[hdr_len:])
+        pending.clear()
+
+    for key, value, is_static in entries:
+        if is_static:
+            flush_pending()
+            parts.append(_cbor_cached_entry_bytes(key, value))
+        else:
+            pending[key] = _cbor_value(value)
+    flush_pending()
+    return b"".join(parts)

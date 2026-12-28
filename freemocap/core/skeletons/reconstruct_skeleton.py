@@ -36,8 +36,15 @@ def reconstruct_skeleton(*, bundle: TrackedSkeletonBundle, state: SkeletonRecons
         )
     else:
         mapped = state.map_frame(bundle=bundle, points=filtered_keypoints)
-    if not mapped and state.pose_continuity is None:
-        return None
+    if not mapped:
+        if (
+            state.pose_continuity is None
+            or timestamp_s is None
+            or not state.pose_continuity.has_active_retention(
+                timestamp_s=timestamp_s, duration_s=segment_retention_s
+            )
+        ):
+            return None
     poses = state.pose_geometry.recover_tensor(positions=mapped.data_values[None], landmark_present=mapped.entry_present[None])
     evidence_mapping = mapped
     evidence_poses = poses

@@ -11,6 +11,7 @@ from freemocap.core.streaming.outputs.capture_time import camera_capture_timesta
 import logging
 import queue
 import time
+import zlib
 from dataclasses import dataclass
 from multiprocessing.sharedctypes import Synchronized
 
@@ -54,6 +55,8 @@ many frames. One probe per window while the board is absent; a hit resumes
 per-frame detection immediately."""
 _BOARD_RECOGNITION_FRAMES = 6
 """Recognizing which board it is costs more than looking for a known one, so it is not done in every frame."""
+_BOARD_RECOGNITION_IDLE_FRAMES = 18
+"""Calmer recognition cadence outside active calibration capture so normal live tracking avoids frequent multi-dictionary scans."""
 
 
 def _board_was_seen(observation: Observation | None) -> bool:
@@ -189,6 +192,9 @@ class CameraNode(SourceNode):
         # After a miss, skip detection for `_CHARUCO_MISS_SKIP_FRAMES` frames.
         charuco_skip_until_frame_number = -1
         board_selector: CharucoBoardSelector | None = None
+        # Deterministic per-camera offset so synchronized cameras never run the
+        # multi-dictionary board scan on the exact same frame.
+        board_recognition_offset = zlib.crc32(str(camera_id).encode("utf-8"))
 
         try:
             if config.charuco_tracking_enabled and config.charuco_tracker_config is not None:
@@ -310,9 +316,12 @@ class CameraNode(SourceNode):
                     if timer is not None:
                         timer.record("skeleton_detection", (time.perf_counter() - t0) * 1e3)
 
+                board_recognition_interval = (
+                    _BOARD_RECOGNITION_FRAMES if config.charuco_every_frame else _BOARD_RECOGNITION_IDLE_FRAMES
+                )
                 if charuco_tracker is None or config.charuco_board_mode is not CharucoBoardMode.AUTO:
                     board_selector = None
-                elif actual_frame_number % _BOARD_RECOGNITION_FRAMES == 0:
+                elif (actual_frame_number + board_recognition_offset) % board_recognition_interval == 0:
                     board_selector = board_selector or CharucoBoardSelector()
                     if (board := board_selector.observe_image(image=image)) is not None:
                         board_recognized_pub.put(BoardRecognizedMessage(board=board))

@@ -19,10 +19,7 @@ from skellycam.core.types.type_overloads import CameraIdString
 
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
 from freemocap.core.tasks.calibration.shared.calibration_result import CalibrationResult
-from freemocap.core.tasks.triangulation.helpers.outlier_rejection import (
-    triangulate_with_outlier_rejection,
-)
-from freemocap.core.tasks.triangulation.helpers.triangulate_simple import triangulate_simple, triangulate_simple_batch
+from freemocap.core.tasks.triangulation.helpers.triangulate_simple import triangulate_simple_batch
 from freemocap.core.tasks.triangulation.helpers.triangulation_config import TriangulationConfig
 from freemocap.core.tasks.triangulation.helpers.triangulation_result import TriangulationResult
 from freemocap.core.tasks.triangulation.helpers.reprojection_diagnostics import ReprojectionDiagnostics
@@ -251,28 +248,55 @@ class Triangulator(BaseModel):
                 points_3d_flat[batch_idx] = p3d_batch
                 weights_flat[batch_idx, :] = 1.0 / self.n_cameras
 
-        # --- Per-point path: points with partial camera coverage ---
-        for pt_idx in np.where(~all_cams_valid & (n_valid_per_pt >= config.minimum_cameras_for_triangulation))[0]:
-            subp = und_flat[:, pt_idx, :]  # (n_cameras, 2)
-            valid_idx = np.where(valid_all[:, pt_idx])[0]
-            n_valid = len(valid_idx)
-            valid_pts = subp[valid_idx]
-            valid_ext = self._extrinsics_mats[valid_idx]
+        # --- Partial camera coverage: batch by camera-visibility bitmask ---
+        partial_idx = np.where(~all_cams_valid & (n_valid_per_pt >= config.minimum_cameras_for_triangulation))[0]
+        if partial_idx.size > 0:
+            # Group points that share the exact same subset of observing cameras so
+            # every subset runs through the vectorized batch SVD + outlier rejection
+            # path instead of a per-point scalar loop.
+            cam_bits = (np.uint64(1) << np.arange(self.n_cameras, dtype=np.uint64))[:, None]
+            masks = np.sum(valid_all[:, partial_idx] * cam_bits, axis=0)
+            for mask in np.unique(masks):
+                group_global = partial_idx[masks == mask]
+                valid_idx = np.where((mask & (np.uint64(1) << np.arange(self.n_cameras, dtype=np.uint64))) != 0)[0]
+                n_valid = len(valid_idx)
+                valid_ext = self._extrinsics_mats[valid_idx]
+                pts_sub = np.ascontiguousarray(und_flat[valid_idx][:, group_global, :].transpose(1, 0, 2))
+                p3d_sub = triangulate_simple_batch(points_batch=pts_sub, extrinsics_mats=valid_ext)
 
-            if config.use_outlier_rejection:
-                p3d, cam_weights_valid = triangulate_with_outlier_rejection(
-                    points_2d=valid_pts,
-                    extrinsics_mats=valid_ext,
-                    minimum_cameras_for_triangulation=config.minimum_cameras_for_triangulation,
-                    maximum_cameras_to_drop=config.maximum_cameras_to_drop,
-                    target_reprojection_error=config.target_reprojection_error,
-                )
-            else:
-                p3d = triangulate_simple(points=valid_pts, extrinsics_mats=valid_ext)
-                cam_weights_valid = np.full(n_valid, 1.0 / n_valid, dtype=np.float64)
+                if config.use_outlier_rejection and n_valid > config.minimum_cameras_for_triangulation:
+                    n_group = group_global.size
+                    hom = np.concatenate([p3d_sub, np.ones((n_group, 1), dtype=np.float64)], axis=1)
+                    proj = valid_ext @ hom.T
+                    z = proj[:, 2, :]
+                    with np.errstate(invalid="ignore", divide="ignore"):
+                        proj_2d = proj[:, :2, :] / z[:, None, :]
+                    proj_2d_T = proj_2d.transpose(2, 0, 1)
+                    mean_errors = np.linalg.norm(proj_2d_T - pts_sub, axis=2).mean(axis=1)
 
-            points_3d_flat[pt_idx] = p3d
-            weights_flat[pt_idx, valid_idx] = cam_weights_valid
+                    good_mask = mean_errors < config.target_reprojection_error
+                    good_global = group_global[good_mask]
+                    if good_global.size > 0:
+                        points_3d_flat[good_global] = p3d_sub[good_mask]
+                        weights_flat[np.ix_(good_global, valid_idx)] = 1.0
+
+                    bad_local = np.where(~good_mask)[0]
+                    if bad_local.size > 0:
+                        bad_global = group_global[bad_local]
+                        p3d_rej, cam_w_rej = self._batch_outlier_rejection(
+                            pts_batch=pts_sub[bad_local],
+                            p3d_default=p3d_sub[bad_local],
+                            default_mean_errors=mean_errors[bad_local],
+                            config=config,
+                            extrinsics_mats=valid_ext,
+                        )
+                        points_3d_flat[bad_global] = p3d_rej
+                        weights_flat[np.ix_(bad_global, valid_idx)] = cam_w_rej
+                else:
+                    points_3d_flat[group_global] = p3d_sub
+                    weights_flat[np.ix_(group_global, valid_idx)] = (
+                        1.0 if config.use_outlier_rejection else (1.0 / n_valid)
+                    )
 
         if assume_undistorted_normalized:
             reprojection_error_flat = self._compute_reprojection_error_flat_normalized(
@@ -314,6 +338,7 @@ class Triangulator(BaseModel):
             p3d_default: NDArray[np.float64],
             default_mean_errors: NDArray[np.float64],
             config: "TriangulationConfig",
+            extrinsics_mats: NDArray[np.float64] | None = None,
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         """Vectorized subset-ensemble outlier rejection for P points simultaneously.
 
@@ -326,12 +351,15 @@ class Triangulator(BaseModel):
             p3d_default: (P, 3) triangulated from all cameras.
             default_mean_errors: (P,) mean reprojection error for the default result.
             config: triangulation config (target_reprojection_error, max_drop, etc.)
+            extrinsics_mats: optional (k, 3, 4) extrinsics for a camera subset;
+                defaults to all cameras on this Triangulator.
 
         Returns:
-            (points_3d, camera_weights): shapes (P, 3) and (P, n_cameras).
+            (points_3d, camera_weights): shapes (P, 3) and (P, k).
         """
         P = pts_batch.shape[0]
-        n_cam = self.n_cameras
+        ext = self._extrinsics_mats if extrinsics_mats is None else extrinsics_mats
+        n_cam = ext.shape[0]
         target = config.target_reprojection_error
         min_cams = config.minimum_cameras_for_triangulation
         max_drop = config.maximum_cameras_to_drop
@@ -356,7 +384,7 @@ class Triangulator(BaseModel):
             for combo in itertools.combinations(local_indices, selected):
                 combo_arr = np.array(combo, dtype=np.intp)
                 pts_sub = pts_batch[:, combo_arr, :]        # (P, selected, 2)
-                ext_sub = self._extrinsics_mats[combo_arr]  # (selected, 3, 4)
+                ext_sub = ext[combo_arr]                    # (selected, 3, 4)
 
                 # Triangulate all P points for this camera subset in one SVD call
                 p3d_sub = triangulate_simple_batch(

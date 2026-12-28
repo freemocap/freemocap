@@ -7,6 +7,11 @@ class PoseContinuity:
         self.previous_poses = None
         self.observed_times = None
 
+    def has_active_retention(self, *, timestamp_s: float, duration_s: float) -> bool:
+        if self.observed_times is None or duration_s <= 0:
+            return False
+        return bool(np.any(np.isfinite(self.observed_times) & (timestamp_s - self.observed_times <= duration_s + 1e-9)))
+
     def apply(self, *, poses, observed_present: np.ndarray, timestamp_s: float, duration_s: float):
         if self.previous_poses is None or self.previous_poses.segment_names != poses.segment_names:
             self.previous_poses = poses.copy_owned(writable=True)

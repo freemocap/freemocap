@@ -24,7 +24,17 @@ def see_the_same_person(*, cameras: Sequence[CameraModel], pixels: NDArray[np.fl
     # Times this, a step in x/z is a share of the image diagonal.
     scales = [camera.intrinsics.fx / float(np.hypot(*camera.image_size)) for camera in cameras]
     seen_by = list(zip(rays, scales, strict=True))
-    return all(any(_agree(ours, theirs) for theirs in seen_by if theirs is not ours) for ours in seen_by)
+    agreed = [False] * len(seen_by)
+    for i in range(len(seen_by)):
+        for j in range(i + 1, len(seen_by)):
+            if agreed[i] and agreed[j]:
+                continue
+            if _agree(seen_by[i], seen_by[j]):
+                agreed[i] = True
+                agreed[j] = True
+                if all(agreed):
+                    return True
+    return all(agreed)
 
 
 def _agree(ours: tuple[NDArray[np.float64], float], theirs: tuple[NDArray[np.float64], float]) -> bool:

@@ -1,4 +1,4 @@
-"""While live tracking runs: does the loaded calibration still fit what the cameras see, and which camera to nudge if not."""
+"""While live tracking runs: measure live reprojection error against the loaded calibration."""
 
 import logging
 from collections import deque
@@ -10,7 +10,12 @@ from numpy.typing import NDArray
 from skellycam.core.types.type_overloads import CameraIdString  # noqa: TC002 -- beartype resolves it at runtime
 
 from freemocap.core.tasks.calibration.live_check.check_status import CalibrationCheck
-from freemocap.core.tasks.calibration.live_check.measurement import Detections, Measurement, measure
+from freemocap.core.tasks.calibration.live_check.measurement import (
+    DEFAULT_HIGH_ERROR_PX,
+    Detections,
+    Measurement,
+    measure,
+)
 from freemocap.core.tasks.calibration.shared.calibration_state import CalibrationStateTracker
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
 from freemocap.core.tracking.observation_arrays import ambiguous_instances
@@ -40,8 +45,14 @@ def _rig(cameras: Sequence[CameraModel]) -> NDArray[np.float64]:
 class LiveCalibrationCheck:
     """Measures the last seconds once a second in a thread of its own. Its last word stays until there is a newer one."""
 
-    def __init__(self, *, calibration: CalibrationStateTracker) -> None:
+    def __init__(
+        self,
+        *,
+        calibration: CalibrationStateTracker,
+        high_error_px: float = DEFAULT_HIGH_ERROR_PX,
+    ) -> None:
         self._calibration = calibration
+        self._high_error_px = float(high_error_px)
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="CalibrationCheck")
         self._generation = -1
         self._bound: dict[CameraIdString, CameraIdString] = {}
@@ -54,16 +65,23 @@ class LiveCalibrationCheck:
         self._now_s = -np.inf
         self._last_check_s = -np.inf
         self._disagreeing = 0
-        # The alarm lasts until they are seen to fit again.
-        self._suspects: set[CameraIdString] = set()
         self._has_failed = False
         self.latest: CalibrationCheck | None = None
 
-    def update(self, *, observations: Detections, minimum_visibility: float, capture_time_s: float) -> None:
-        """Takes the points as detected: smoothing lets each camera lag by its own amount, which looks like a turned one.
+    def update(
+        self,
+        *,
+        observations: Detections,
+        minimum_visibility: float,
+        capture_time_s: float,
+        high_error_px: float | None = None,
+    ) -> None:
+        """Takes the points as detected: smoothing lets each camera lag by its own amount.
 
         By the time of capture, so that a slow computer does not shorten the movement a measurement is made of.
         """
+        if high_error_px is not None:
+            self._high_error_px = float(high_error_px)
         binding = self._calibration.binding if self._calibration.is_applicable() else None
         cameras = {} if binding is None else {
             camera_id: camera for camera_id, camera in binding.by_live_id.items() if camera is not None
@@ -90,8 +108,13 @@ class LiveCalibrationCheck:
                 and capture_time_s - self._last_check_s >= CHECK_INTERVAL_S):
             self._last_check_s = capture_time_s
             self._future = self._executor.submit(
-                measure, cameras=cameras, frames=[frame for _, frame in self._frames], minimum_visibility=minimum_visibility,
-                was_high=self.latest is not None and self.latest.is_high)
+                measure,
+                cameras=cameras,
+                frames=[frame for _, frame in self._frames],
+                minimum_visibility=minimum_visibility,
+                was_high=self.latest is not None and self.latest.is_high,
+                high_error_px=self._high_error_px,
+            )
 
     def _take_in_measurement(self) -> None:
         if self._future is None or not self._future.done():
@@ -108,17 +131,14 @@ class LiveCalibrationCheck:
             self._disagreeing = 0
             return
         was_high = self.latest is not None and self.latest.is_high
-        if was_high and not found.is_high and not self._suspects <= set(found.camera_ids):
-            return
         self._disagreeing = self._disagreeing + 1 if found.is_high != was_high else 0
         is_high = found.is_high if self._disagreeing >= AGREEING_CHECKS else was_high
         if is_high != was_high:
             self._disagreeing = 0
-        if is_high and found.is_high:
-            self._suspects = {nudge.camera_id for nudge in found.nudges} or set(found.camera_ids)
         self.latest = CalibrationCheck(
-            reprojection_error_px=found.reprojection_error_px, is_high=is_high,
-            nudges=(found.nudges if found.is_high else self.latest.nudges) if is_high else (),
+            reprojection_error_px=found.reprojection_error_px,
+            is_high=is_high,
+            nudges=(),
         )
 
     def close(self) -> None:

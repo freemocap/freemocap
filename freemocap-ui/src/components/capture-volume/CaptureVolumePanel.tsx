@@ -1,8 +1,10 @@
-import {useState, type ReactNode} from 'react';
+import {useEffect, useState, type ReactNode} from 'react';
 import {CalibrationHelp} from '@/components/calibration-mode/CalibrationHelp';
 import {useCalibrationTomlLoader} from '@/components/viewport3d/hooks/useCalibrationTomlLoader';
+import {useAppDispatch} from '@/store/hooks';
+import {reprojectionErrorThresholdChanged} from '@/store/slices/camera-layout';
 import {ageText, calibratedAt, CalibrationHealth, NextStep} from './calibration-health';
-import {BumpedOrMoved, CalibrationSource, CameraMark, EnterCalibrationMode, isPoor} from './capture-volume-parts';
+import {CalibrationSource, CameraMark, EnterCalibrationMode, isPoor} from './capture-volume-parts';
 import {useCaptureVolume} from './useCalibrationHealth';
 
 const STATES: Record<CalibrationHealth, string> = {
@@ -19,9 +21,36 @@ function Row({label, children, title, isPoor: poor = false}: {label: ReactNode; 
     return <div className={`capture-volume-row ${poor ? 'is-poor' : ''}`} title={title}><span>{label}</span><span>{children}</span></div>;
 }
 
+function ReprojectionErrorCutoffInput({threshold}: {threshold: number}) {
+    const dispatch = useAppDispatch();
+    const [draft, setDraft] = useState(String(threshold));
+    useEffect(() => {
+        setDraft(String(threshold));
+    }, [threshold]);
+    return <label className="capture-volume-threshold">
+        <input
+            type="number"
+            aria-label="Reprojection error cutoff (px)"
+            min={1}
+            step={1}
+            value={draft}
+            onChange={event => {
+                const raw = event.target.value;
+                setDraft(raw);
+                const next = Number(raw);
+                if (raw.trim() !== '' && Number.isFinite(next) && next > 0) {
+                    dispatch(reprojectionErrorThresholdChanged(next));
+                }
+            }}
+            onBlur={() => setDraft(String(threshold))}
+        />
+        <span>px</span>
+    </label>;
+}
+
 /** What there is to know about the calibration. While real-time runs, also how well it fits right now. */
 export function CalibrationDetails() {
-    const {health, calibration, ageMs, check, calibratedCameras, uncoveredCameras, suspects} = useCaptureVolume();
+    const {health, calibration, ageMs, check, reprojectionErrorThresholdPx, calibratedCameras, uncoveredCameras} = useCaptureVolume();
     if (!calibration) return null;
     const isHigh = health === CalibrationHealth.HighError;
     return <div>
@@ -36,10 +65,9 @@ export function CalibrationDetails() {
             title="On the person or board being tracked. The points of a person are never as exact as the corners of a board.">
             {check.reprojection_error_px.toFixed(1)} px
         </Row>}
-        {isHigh && suspects.map(suspect => <Row key={suspect.camera_id} label={<CameraMark index={suspect.index} name/>} isPoor>
-            <BumpedOrMoved suspect={suspect} side="right">Bumped or moved?</BumpedOrMoved>
-        </Row>)}
-        {isHigh && suspects.length === 0 && <Row label="Cameras" isPoor>Bumped or moved?</Row>}
+        <Row label="Error cutoff" title="Live reprojection error at or above this cutoff is flagged in the sidebar.">
+            <ReprojectionErrorCutoffInput threshold={reprojectionErrorThresholdPx}/>
+        </Row>
     </div>;
 }
 

@@ -59,6 +59,12 @@ class SharedPoints:
     def error_px(self) -> float:
         return self._median(self._errors)
 
+    def errors_px(self) -> NDArray[np.float64]:
+        """(cameras, frames, points) reprojection error magnitudes, NaN where not shared."""
+        errors_px = np.full((len(self._seen), *self._shared.shape), np.nan)
+        errors_px[:, self._shared] = np.where(self._seen, np.linalg.norm(self._errors, axis=-1), np.nan)
+        return errors_px
+
     def best_turn(self, camera: int, *, start_degrees: NDArray[np.float64] | None = None) -> CameraTurn:
         """Gauss-Newton on the three angles of one camera, its place unchanged, with the points placed anew each time."""
         others = self._normal.sum(axis=0) - self._normal[camera], self._target.sum(axis=0) - self._target[camera]

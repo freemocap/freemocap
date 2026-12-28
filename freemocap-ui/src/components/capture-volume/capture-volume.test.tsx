@@ -9,7 +9,12 @@ import {calibrationLoadedFromBundle} from '@/store/slices/calibration/calibratio
 import {loadMostRecentCalibration} from '@/store/slices/calibration/calibration-thunks';
 import type {LoadedCalibration} from '@/store/slices/calibration/calibration-types';
 import {calibrationModeClosed, calibrationModeOpened} from '@/store/slices/calibration-mode';
-import {calibrationCheckReceived, camerasReceived} from '@/store/slices/camera-layout';
+import {
+    calibrationCheckReceived,
+    camerasReceived,
+    DEFAULT_REPROJECTION_ERROR_THRESHOLD_PX,
+    reprojectionErrorThresholdChanged,
+} from '@/store/slices/camera-layout';
 import {detectCameras} from '@/store/slices/cameras/cameras-thunks';
 import {createDefaultCameraConfig, type Camera} from '@/store/slices/cameras/cameras-types';
 import {serverDisconnected, serverStateReceived, wsConnectionChanged} from '@/store/slices/connection/connection-slice';
@@ -46,6 +51,7 @@ beforeEach(() => {
     store.dispatch(wsConnectionChanged(true));
     store.dispatch(calibrationModeClosed());
     store.dispatch(calibrationCheckReceived(null));
+    store.dispatch(reprojectionErrorThresholdChanged(DEFAULT_REPROJECTION_ERROR_THRESHOLD_PX));
     store.dispatch(camerasReceived([]));
     store.dispatch(loadMostRecentCalibration.fulfilled(null as unknown as LoadedCalibration, 'load', undefined));
     store.dispatch(calibrationLoadedFromBundle(null));
@@ -74,21 +80,21 @@ test('a calibration that fits is one word until it is opened, however old it is'
 test('opened, it tells its age, its cameras and its error, and beside that the error of live tracking', () => {
     load(12.4);
     server('abc');
-    assert.equal(text(details), 'File walk.toml Open folder Age 12 days Cameras 0 1 2 Reprojection error 0.3 px');
+    assert.equal(text(details), 'File walk.toml Open folder Age 12 days Cameras 0 1 2 Reprojection error 0.3 px Error cutoff px');
     assert.match(html(details), /title="[^"]*walk\.toml"/);
+    assert.match(html(details), /aria-label="Reprojection error cutoff \(px\)"[^>]*value="15"/);
     live('abc');
     measured({});
-    assert.equal(text(details), 'File walk.toml Open folder Age 12 days Cameras 0 1 2 Reprojection error 0.3 px Live reprojection error 3.0 px');
+    assert.equal(text(details), 'File walk.toml Open folder Age 12 days Cameras 0 1 2 Reprojection error 0.3 px Live reprojection error 3.0 px Error cutoff px');
     assert.equal(text(notice), '');
     server('abc');
-    assert.equal(text(details), 'File walk.toml Open folder Age 12 days Cameras 0 1 2 Reprojection error 0.3 px', 'nothing is measured once live tracking has stopped');
+    assert.equal(text(details), 'File walk.toml Open folder Age 12 days Cameras 0 1 2 Reprojection error 0.3 px Error cutoff px', 'nothing is measured once live tracking has stopped');
 });
 
-test('the notice comes only while real-time runs and cannot reconstruct', () => {
+test('the notice comes only for missing or unmatched calibrations, never for high reprojection error', () => {
     const problems = {
         'No calibration': () => store.dispatch(calibrationLoadedFromBundle(null)),
         'Not in this calibration: Camera 2': () => load(1, 'ab'),
-        'Reprojection error is high: 7.1 px Cameras bumped or moved?': () => { load(1); measured({is_high: true, reprojection_error_px: 7.1}); },
     };
     for (const [problem, cause] of Object.entries(problems)) {
         server('abc');
@@ -97,30 +103,36 @@ test('the notice comes only while real-time runs and cannot reconstruct', () => 
         live('abc');
         assert.equal(text(notice), `${problem} Enter Calibration Mode`);
     }
-    measured({});
-    assert.equal(text(notice), '');
-});
-
-test('a high error names the camera, and the nudge that brings it back', () => {
     load(1);
     live('abc');
-    measured({is_high: true, reprojection_error_px: 7.12, nudges: [
-        {camera_id: 'b', right_degrees: 1.24, up_degrees: -.6, clockwise_degrees: .05, reprojection_error_px: 2.1}]});
-    const hint = 'Nudge it 1.2° right and 0.6° down, seen from behind the camera. Reprojection error after that: 2.1 px.';
+    measured({is_high: true, reprojection_error_px: 25.4});
+    assert.equal(text(notice), '', 'high reprojection error stays in the sidebar instead of overlaying the 3D view');
+});
+
+test('high reprojection error shows in the sidebar without bumped-camera guesses and respects the cutoff', () => {
+    load(1);
+    live('abc');
+    measured({is_high: true, reprojection_error_px: 18.2});
     assert.match(text(panel), /^Capture volume High reprojection error Enter Calibration Mode$/);
-    assert.equal(text(details), `File walk.toml Open folder Age 1 day Cameras 0 1 2 Reprojection error 0.3 px Live reprojection error 7.1 px Camera 1 Bumped or moved? ${hint}`);
-    assert.equal(text(notice), `Reprojection error is high: 7.1 px Camera 1 bumped or moved? ${hint} Enter Calibration Mode`);
+    assert.equal(text(details), 'File walk.toml Open folder Age 1 day Cameras 0 1 2 Reprojection error 0.3 px Live reprojection error 18.2 px Error cutoff px');
+    assert.doesNotMatch(text(details), /bumped|moved|nudge/i);
+    assert.equal(text(notice), '');
     assert.equal(isFilled(), true);
-    measured({is_high: true, reprojection_error_px: 40});
-    assert.match(text(details), /40\.0 px Cameras Bumped or moved\?$/);
-    assert.equal(text(notice), 'Reprojection error is high: 40.0 px Cameras bumped or moved? Enter Calibration Mode');
+
+    store.dispatch(reprojectionErrorThresholdChanged(25));
+    assert.equal(text(panel), 'Capture volume Calibrated');
+    assert.match(html(details), /aria-label="Reprojection error cutoff \(px\)"[^>]*value="25"/);
+    assert.equal(isFilled(), false);
+
+    store.dispatch(reprojectionErrorThresholdChanged(10));
+    assert.match(text(panel), /^Capture volume High reprojection error Enter Calibration Mode$/);
 });
 
 test('a connected camera that was not calibrated is named', () => {
     load(1, 'ab');
     server('abf');
     assert.match(text(panel), /Cameras don’t match Enter/);
-    assert.equal(text(details), 'File walk.toml Open folder Age 1 day Cameras 0 1 Not calibrated 5 Reprojection error 0.3 px');
+    assert.equal(text(details), 'File walk.toml Open folder Age 1 day Cameras 0 1 Not calibrated 5 Reprojection error 0.3 px Error cutoff px');
     live('abf');
     assert.equal(text(notice), 'Not in this calibration: Camera 5 Enter Calibration Mode');
     live('de');

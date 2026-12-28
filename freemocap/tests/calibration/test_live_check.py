@@ -1,6 +1,5 @@
-"""Whether the loaded calibration still fits what live tracking sees, and which camera to nudge when it does not."""
+"""Whether the loaded calibration still fits what live tracking sees."""
 
-import time
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -65,41 +64,53 @@ def test_a_calibration_that_fits_is_not_called_high() -> None:
     assert found.camera_ids == ("camera 0", "camera 1", "camera 2")
 
 
-def test_the_bumped_camera_is_named_with_the_way_back() -> None:
+def test_a_misaligned_camera_flags_high_error_without_guessing_nudges() -> None:
     cameras = cameras_around(4)
     found = measure(cameras=by_id(cameras), minimum_visibility=0.5,
-                    frames=frames_of(cameras, seen_by(one_turned(cameras, 2, right=-1.5, up=0.8))))
-    assert found.is_high
-    nudge = found.nudges[0]
-    assert nudge.camera_id == "camera 2"
-    assert (nudge.right_degrees, nudge.up_degrees, nudge.clockwise_degrees) == pytest.approx((1.5, -0.8, 0.0), abs=0.3)
-    assert nudge.reprojection_error_px < 0.7 * found.reprojection_error_px
+                    frames=frames_of(cameras, seen_by(one_turned(cameras, 2, right=-3.0, up=1.5))))
+    assert found is not None
+    assert found.is_high and found.nudges == ()
+    assert found.reprojection_error_px >= 15.0
 
 
-def test_two_cameras_show_only_an_error_that_nobody_is_ever_detected_with() -> None:
-    """Some turn lowers the error of two cameras whatever is the matter with it."""
+def test_custom_high_error_cutoff_controls_flag() -> None:
+    cameras = cameras_around(4)
+    frames = frames_of(cameras, seen_by(one_turned(cameras, 2, right=-1.5, up=0.8)))
+    low_cutoff = measure(cameras=by_id(cameras), frames=frames, minimum_visibility=0.5, high_error_px=5.0)
+    high_cutoff = measure(cameras=by_id(cameras), frames=frames, minimum_visibility=0.5, high_error_px=50.0)
+    assert low_cutoff is not None and high_cutoff is not None
+    assert low_cutoff.reprojection_error_px == pytest.approx(high_cutoff.reprojection_error_px)
+    assert low_cutoff.is_high and not high_cutoff.is_high
+    assert low_cutoff.nudges == () and high_cutoff.nudges == ()
+
+
+def test_two_cameras_flag_only_above_the_cutoff() -> None:
     cameras = cameras_around(12)[:2]
-    for degrees, is_high in ((0.0, False), (1.0, False), (4.0, True)):
+    for degrees, is_high in ((0.0, False), (1.0, False), (5.0, True)):
         found = measure(cameras=by_id(cameras), minimum_visibility=0.5,
                         frames=frames_of(cameras, seen_by(one_turned(cameras, 1, up=degrees))))
+        assert found is not None
         assert found.is_high is is_high and found.nudges == ()
 
 
 def test_two_cameras_show_a_smaller_error_on_a_board() -> None:
     cameras = cameras_around(12)[:2]
-    for degrees, is_high in ((0.0, False), (1.0, True)):
-        corners = seen_by(one_turned(cameras, 1, up=degrees), noise_px=0.2)
-        found = measure(cameras=by_id(cameras), minimum_visibility=0.5,
-                        frames=frames_of(cameras, corners, stage="charuco", names=CORNERS))
-        assert found.is_high is is_high and found.nudges == ()
+    fit = measure(cameras=by_id(cameras), minimum_visibility=0.5, high_error_px=3.0,
+                  frames=frames_of(cameras, seen_by(cameras, noise_px=0.2), stage="charuco", names=CORNERS))
+    bumped = measure(cameras=by_id(cameras), minimum_visibility=0.5, high_error_px=3.0,
+                     frames=frames_of(cameras, seen_by(one_turned(cameras, 1, up=1.0), noise_px=0.2),
+                                      stage="charuco", names=CORNERS))
+    assert fit is not None and bumped is not None
+    assert not fit.is_high and bumped.is_high and fit.nudges == () and bumped.nudges == ()
 
 
-def test_a_few_pixels_are_not_called_high_even_if_a_turn_explains_them() -> None:
-    """A board that moves past cameras that are a few milliseconds apart in time looks like a turned camera too."""
+def test_a_few_pixels_are_not_called_high() -> None:
+    """A few pixels of tracking noise stay below the default cutoff."""
     cameras = cameras_around(3)
     found = measure(cameras=by_id(cameras), minimum_visibility=0.5,
                     frames=frames_of(cameras, seen_by(one_turned(cameras, 0, clockwise=3.0), noise_px=0.1)))
-    assert 2.0 < found.reprojection_error_px < 2.9 and not found.is_high
+    assert found is not None
+    assert 2.0 < found.reprojection_error_px < 5.0 and not found.is_high and found.nudges == ()
 
 
 def test_when_no_single_turn_explains_the_error_there_is_no_nudge() -> None:
@@ -156,9 +167,8 @@ def test_legs_a_detector_makes_up_behind_a_desk_do_not_matter() -> None:
 
     found = measure(cameras=by_id(cameras), frames=at_a_desk(cameras), minimum_visibility=0.5)
     assert not found.is_high and found.reprojection_error_px < 2.5
-    found = measure(cameras=by_id(cameras), frames=at_a_desk(one_turned(cameras, 3, right=2.0)), minimum_visibility=0.5)
-    assert found.is_high and found.nudges[0].camera_id == "camera 3"
-    assert found.nudges[0].right_degrees == pytest.approx(-2.0, abs=0.3)
+    found = measure(cameras=by_id(cameras), frames=at_a_desk(one_turned(cameras, 3, right=4.0)), minimum_visibility=0.5)
+    assert found.is_high and found.nudges == ()
 
 
 def test_a_camera_that_saw_only_points_nobody_agrees_with_is_left_out() -> None:
@@ -195,10 +205,14 @@ def test_cameras_that_follow_different_people_are_not_measured(count: int) -> No
 
 def test_an_alarm_ends_only_well_below_what_raises_it() -> None:
     cameras = cameras_around(3)
-    small, none = (frames_of(cameras, seen_by(one_turned(cameras, 1, right=degrees))) for degrees in (0.5, 0.0))
-    assert not measure(cameras=by_id(cameras), frames=small, minimum_visibility=0.5).is_high
-    assert measure(cameras=by_id(cameras), frames=small, minimum_visibility=0.5, was_high=True).is_high
-    assert not measure(cameras=by_id(cameras), frames=none, minimum_visibility=0.5, was_high=True).is_high
+    small_frames = frames_of(cameras, seen_by(one_turned(cameras, 1, right=1.5)))
+    none_frames = frames_of(cameras, seen_by(cameras))
+    baseline = measure(cameras=by_id(cameras), frames=small_frames, minimum_visibility=0.5)
+    assert baseline is not None
+    cutoff = baseline.reprojection_error_px * 1.2
+    assert not measure(cameras=by_id(cameras), frames=small_frames, minimum_visibility=0.5, high_error_px=cutoff).is_high
+    assert measure(cameras=by_id(cameras), frames=small_frames, minimum_visibility=0.5, was_high=True, high_error_px=cutoff).is_high
+    assert not measure(cameras=by_id(cameras), frames=none_frames, minimum_visibility=0.5, was_high=True, high_error_px=cutoff).is_high
 
 
 def test_unsure_points_and_cameras_that_see_too_little_are_left_out() -> None:
@@ -277,17 +291,15 @@ def clock(tracker: CalibrationStateTracker):
     check.close()
 
 
-def test_the_check_follows_a_camera_that_is_bumped_and_nudged_back(clock: Clock) -> None:
+def test_the_check_follows_high_error_and_recovery(clock: Clock) -> None:
     cameras = cameras_around(3)
-    fits, bumped = frames_of(cameras, seen_by(cameras)), frames_of(cameras, seen_by(one_turned(cameras, 1, right=3.0)))
+    fits, bumped = frames_of(cameras, seen_by(cameras)), frames_of(cameras, seen_by(one_turned(cameras, 1, right=4.0)))
     assert clock.check.latest is None
     clock.play(fits, seconds=4)
     assert not clock.check.latest.is_high and clock.check.latest.nudges == ()
 
     clock.play(bumped, seconds=8)
-    assert clock.check.latest.is_high
-    assert clock.check.latest.nudges[0].camera_id == "camera 1"
-    assert clock.check.latest.nudges[0].right_degrees == pytest.approx(-3.0, abs=0.3)
+    assert clock.check.latest.is_high and clock.check.latest.nudges == ()
 
     clock.play(fits, seconds=8)
     assert not clock.check.latest.is_high and clock.check.latest.nudges == ()
@@ -311,26 +323,38 @@ def test_only_two_high_measurements_in_a_row_raise_an_alarm(
     assert not coming and not clock.check.latest.is_high
 
 
-def test_the_alarm_ends_only_when_the_bumped_camera_is_seen_to_fit(tmp_path: Path) -> None:
-    cameras = cameras_around(4)
-    check = LiveCalibrationCheck(calibration=loaded(cameras, tmp_path / "calibration.toml"))
-    clock = Clock(check)
-    clock.play(frames_of(cameras, seen_by(one_turned(cameras, 1, right=3.0))), seconds=8)
-    assert check.latest.is_high
-    without = seen_by(cameras)
-    without[1] = np.nan
-    clock.play(frames_of(cameras, without), seconds=10)
-    assert check.latest.is_high and check.latest.nudges[0].camera_id == "camera 1"
-    clock.play(frames_of(cameras, seen_by(cameras)), seconds=8)
-    check.close()
-    assert not check.latest.is_high
-
-
-def test_a_camera_that_is_nudged_back_only_halfway_keeps_the_alarm(clock: Clock) -> None:
+def test_live_check_respects_configured_high_error_cutoff(tmp_path: Path) -> None:
     cameras = cameras_around(3)
-    for degrees, is_high in ((0.5, False), (2.0, True), (0.5, True), (0.0, False)):
-        clock.play(frames_of(cameras, seen_by(one_turned(cameras, 1, right=degrees))), seconds=8)
-        assert clock.check.latest.is_high is is_high
+    moderate = frames_of(cameras, seen_by(one_turned(cameras, 1, right=1.5)))
+    strict = LiveCalibrationCheck(calibration=loaded(cameras, tmp_path / "strict.toml"), high_error_px=4.0)
+    relaxed = LiveCalibrationCheck(calibration=loaded(cameras, tmp_path / "relaxed.toml"), high_error_px=40.0)
+    try:
+        Clock(strict).play(moderate, seconds=8)
+        Clock(relaxed).play(moderate, seconds=8)
+        assert strict.latest is not None and relaxed.latest is not None
+        assert strict.latest.is_high and not relaxed.latest.is_high
+        assert strict.latest.nudges == () and relaxed.latest.nudges == ()
+    finally:
+        strict.close()
+        relaxed.close()
+
+
+def test_borderline_error_keeps_alarm_via_hysteresis(tmp_path: Path) -> None:
+    cameras = cameras_around(3)
+    moderate = frames_of(cameras, seen_by(one_turned(cameras, 1, right=1.5)))
+    baseline = measure(cameras=by_id(cameras), frames=moderate, minimum_visibility=0.5)
+    assert baseline is not None
+    check = LiveCalibrationCheck(
+        calibration=loaded(cameras, tmp_path / "calibration.toml"),
+        high_error_px=baseline.reprojection_error_px * 1.2,
+    )
+    clock = Clock(check)
+    try:
+        for degrees, is_high in ((1.5, False), (4.0, True), (1.5, True), (0.0, False)):
+            clock.play(frames_of(cameras, seen_by(one_turned(cameras, 1, right=degrees))), seconds=8)
+            assert check.latest is not None and check.latest.is_high is is_high
+    finally:
+        check.close()
 
 
 def test_two_cameras_raise_an_alarm_too_and_end_it(tmp_path: Path) -> None:
@@ -350,7 +374,7 @@ def test_a_capture_clock_that_starts_over_does_not_end_the_check(clock: Clock) -
     clock.now = 5000.0
     clock.play(frames_of(cameras, seen_by(cameras)), seconds=4)
     clock.now = 0.0
-    clock.play(frames_of(cameras, seen_by(one_turned(cameras, 1, up=3.0))), seconds=8)
+    clock.play(frames_of(cameras, seen_by(one_turned(cameras, 1, up=4.0))), seconds=8)
     assert clock.check.latest.is_high
 
 
@@ -371,13 +395,13 @@ def test_another_calibration_starts_the_check_over(clock: Clock, tracker: Calibr
     clock.play([], seconds=0.1)
     assert clock.check.latest is None
     clock.play(frames_of(cameras, seen_by(cameras)), seconds=8)
-    assert clock.check.latest.nudges[0].camera_id == "camera 0"
+    assert clock.check.latest.is_high and clock.check.latest.nudges == ()
 
 
 def test_another_ground_plane_does_not_start_the_check_over(clock: Clock, tracker: CalibrationStateTracker) -> None:
     """The cameras stand to each other as before."""
     cameras = cameras_around(3)
-    clock.play(frames_of(cameras, seen_by(one_turned(cameras, 1, right=3.0))), seconds=8)
+    clock.play(frames_of(cameras, seen_by(one_turned(cameras, 1, right=4.0))), seconds=8)
     known = clock.check.latest
     moved = np.eye(4)
     moved[:3, :3], moved[:3, 3] = cv2.Rodrigues(np.array([0.1, 0.0, 0.3]))[0], (10.0, 250.0, -40.0)

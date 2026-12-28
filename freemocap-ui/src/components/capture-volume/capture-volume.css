@@ -229,30 +229,24 @@ button.capture-volume-status[aria-expanded="true"]::after {
   background: var(--color-primary-fill-hover);
 }
 
-.capture-volume-suspect {
-  position: relative;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
-  cursor: help;
+.capture-volume-threshold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
-.capture-volume-nudge {
-  width: 260px;
-  padding: 10px 12px;
+.capture-volume-threshold input {
+  width: 52px;
+  padding: 1px 4px;
   border: 1px solid var(--color-border-control);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--color-bg-primary);
   color: var(--color-text-primary);
-  font: 500 12px/18px var(--font-sans);
-  text-align: left;
+  font: inherit;
+  text-align: right;
 }
 
-.capture-volume :is(.capture-volume-status, .capture-volume-enter, .capture-volume-suspect):focus-visible,
+.capture-volume :is(.capture-volume-status, .capture-volume-enter, .capture-volume-threshold input):focus-visible,
 .capture-volume-notice button:focus-visible {
   outline: 2px solid var(--color-text-primary);
   outline-offset: 2px;

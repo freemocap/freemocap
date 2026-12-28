@@ -1,4 +1,4 @@
-"""One measurement of how well a calibration fits what the cameras detected, and the camera to nudge if it does not."""
+"""One measurement of how well a calibration fits what the cameras detected."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -8,7 +8,7 @@ from numpy.typing import NDArray
 from skellycam.core.types.type_overloads import CameraIdString
 from skellytracker.core.data_primitives.observation import Observation
 
-from freemocap.core.tasks.calibration.live_check.camera_turns import CameraTurn, SharedPoints
+from freemocap.core.tasks.calibration.live_check.camera_turns import SharedPoints
 from freemocap.core.tasks.calibration.live_check.check_status import CameraNudge
 from freemocap.core.tasks.calibration.live_check.same_person import see_the_same_person
 from freemocap.core.tasks.calibration.shared.camera_model import CameraModel
@@ -23,17 +23,9 @@ MIN_DISTANCE = 0.02
 # Share of the image diagonal from one sample to the next.
 MAX_BOARD_STEP = 0.02
 
-# Errors as a share of the image diagonal: at 1280 x 720 that is 3, 15 and 4 px. All set on recordings of real cameras:
-# a calibration that fits never gets there, and with one of three cameras turned by 1 degree it always does.
-HIGH_TURN_DEGREES = 0.6
-HIGH_IMPROVEMENT = 0.2
-HIGH_ERROR = 0.002
-# Several cameras at once: no single turn helps, but no person is ever detected this badly, and no board.
-HOPELESS_ERROR = 0.01
-HOPELESS_BOARD_ERROR = 0.003
-# An alarm ends at two thirds of all these, or a small bump would switch it on and off.
+DEFAULT_HIGH_ERROR_PX = 15.0
+# Hysteresis factor when clearing a high-error state so borderline readings do not flicker.
 ENDS_AT = 2 / 3
-MAX_NUDGE_DEGREES = 10.0
 
 Detections = Mapping[CameraIdString, Sequence[Observation]]
 """What each camera detected in one frame, a person and a board apart."""
@@ -44,16 +36,20 @@ class Measurement:
     reprojection_error_px: float
     is_high: bool
     camera_ids: tuple[CameraIdString, ...]
-    nudges: tuple[CameraNudge, ...]
+    nudges: tuple[CameraNudge, ...] = ()
 
 
 def measure(
-    *, cameras: Mapping[CameraIdString, CameraModel], frames: Sequence[Detections], minimum_visibility: float,
+    *,
+    cameras: Mapping[CameraIdString, CameraModel],
+    frames: Sequence[Detections],
+    minimum_visibility: float,
     was_high: bool = False,
+    high_error_px: float = DEFAULT_HIGH_ERROR_PX,
 ) -> Measurement | None:
-    """None without enough points that three cameras saw at once, or both if there are only two, or of different people.
+    """Measure median reprojection error on shared points without speculating about bumped cameras.
 
-    A camera turned towards or away from the only other one that sees a point does not raise its error at all.
+    Returns None without enough points seen together across cameras.
     """
     views = max(2, min(3, len(cameras)))
     models = list(cameras.values())
@@ -66,69 +62,55 @@ def measure(
     seeing, together = _seen_together(board if is_board else rest, views=views)
     kept, pixels = _seen_together(together[:, :, _points_apart(together, diagonals[seeing])], views=views)
     seeing = seeing[kept]
-    fit = _best_turns(cameras=[models[index] for index in seeing], pixels=pixels, views=views)
-    if fit is None:
-        return None
-    error_px, fitted, turns = fit
-    camera_ids = tuple(tuple(cameras)[index] for index in seeing[fitted])
-    diagonal, best = float(diagonals[seeing[fitted]].mean()), turns[0]
-    ease = ENDS_AT if was_high else 1.0
-    hopeless_px = (HOPELESS_BOARD_ERROR if is_board else HOPELESS_ERROR) * diagonal
-    explained = (
-        # Some turn lowers the error of two cameras whatever is the matter with it.
-        len(camera_ids) > 2 and error_px >= ease * HIGH_ERROR * diagonal
-        and best.error_px <= min((1 - ease * HIGH_IMPROVEMENT) * error_px, hopeless_px)
-        and np.linalg.norm(best.degrees) >= ease * HIGH_TURN_DEGREES
+    fitted_result = _measure_shared_error(
+        cameras=[models[index] for index in seeing],
+        pixels=pixels,
+        views=views,
     )
-    is_high = bool(explained or error_px > ease * hopeless_px)
+    if fitted_result is None:
+        return None
+    error_px, fitted = fitted_result
+    camera_ids = tuple(tuple(cameras)[index] for index in seeing[fitted])
+    ease = ENDS_AT if was_high else 1.0
+    is_high = bool(error_px >= ease * high_error_px)
     if is_high and not is_board and not see_the_same_person(cameras=[models[index] for index in seeing], pixels=pixels):
         return None
     return Measurement(
-        reprojection_error_px=error_px, is_high=is_high, camera_ids=camera_ids,
-        nudges=tuple(
-            _nudge(turn, camera_ids[turn.camera]) for turn in turns
-            if turn.error_px <= min(1.15 * best.error_px + 0.05, hopeless_px)
-            and np.linalg.norm(turn.degrees) <= MAX_NUDGE_DEGREES
-        ) if explained else (),
+        reprojection_error_px=error_px,
+        is_high=is_high,
+        camera_ids=camera_ids,
+        nudges=(),
     )
 
 
-def _best_turns(
-    *, cameras: Sequence[CameraModel], pixels: NDArray[np.float64], views: int,
-) -> tuple[float, NDArray[np.int64], list[CameraTurn]] | None:
-    """The error as it is, the cameras that share enough points, and the best turn of each, the best camera first.
-
-    Without the points nobody really saw. A pose detector is just as sure of legs behind a desk, but puts them somewhere
-    else in every image. No turn makes such points agree, while it does for all the others at once.
-    """
+def _measure_shared_error(
+    *,
+    cameras: Sequence[CameraModel],
+    pixels: NDArray[np.float64],
+    views: int,
+) -> tuple[float, NDArray[np.int64]] | None:
+    """Median reprojection error over agreeing points, excluding clearly hallucinated/occluded joints."""
     fitted = np.arange(len(cameras))
     if len(fitted) < views:
         return None
     points = SharedPoints(cameras=cameras, pixels=pixels)
-    turns = [points.best_turn(camera) for camera in range(len(cameras))]
-    best = min((turn.errors_px for turn in turns), key=_agreed_error)
+    errors_px = points.errors_px()
     per_point = np.array([
-        np.median(seen[np.isfinite(seen)]) if np.isfinite(seen).any() else np.inf for seen in best.reshape(-1, best.shape[-1]).T
+        np.median(seen[np.isfinite(seen)]) if np.isfinite(seen).any() else np.inf
+        for seen in errors_px.reshape(-1, errors_px.shape[-1]).T
     ])
-    agreeing = per_point <= 3 * _agreed_error(best) + 1
+    agreeing = per_point <= 3 * _agreed_error(errors_px) + 1
     if not agreeing.all():
         fitted, pixels = _seen_together(pixels[:, :, agreeing], views=views)
         if len(fitted) < views:
             return None
         points = SharedPoints(cameras=[cameras[index] for index in fitted], pixels=pixels)
-        turns = [points.best_turn(camera, start_degrees=turns[index].degrees) for camera, index in enumerate(fitted)]
-    return points.error_px(), fitted, sorted(turns, key=lambda turn: turn.error_px)
+    return points.error_px(), fitted
 
 
 def _agreed_error(errors_px: NDArray[np.float64]) -> float:
     """The median of the better half or so: what stays when the other points are made up."""
     return float(np.quantile(errors_px[np.isfinite(errors_px)], 0.3))
-
-
-def _nudge(turn: CameraTurn, camera_id: CameraIdString) -> CameraNudge:
-    up, right, clockwise = map(float, turn.degrees)
-    return CameraNudge(camera_id=camera_id, right_degrees=right, up_degrees=up, clockwise_degrees=clockwise,
-                       reprojection_error_px=turn.error_px)
 
 
 def _detected_pixels(

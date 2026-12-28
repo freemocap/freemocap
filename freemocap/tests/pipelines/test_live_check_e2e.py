@@ -1,4 +1,4 @@
-"""The live pipeline on the reference recording says whether its calibration still fits, and which camera to nudge."""
+"""The live pipeline on the reference recording reports live reprojection error against the calibration."""
 
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -60,15 +60,12 @@ def test_the_live_view_says_whether_the_calibration_fits(
         outputs = drive_realtime_lockstep(
             pipeline=pipeline, mock_group=group, num_frames=FRAMES, per_frame_timeout=60.0, startup_timeout=600.0).outputs
         assert pipeline.failure is None
-        camera_ids = tuple(group.camera_ids)
     checks = [output.calibration_check for output in outputs]
     assert checks[0] is None
-    assert any(check.is_high for check in checks if check is not None) == checks[-1].is_high == (bump > 0)
+    observed = [check for check in checks if check is not None]
+    assert observed and all(check.nudges == () for check in observed)
+    assert any(check.is_high for check in observed) == checks[-1].is_high == (bump > 0)
     if bump:
-        nudge = checks[-1].nudges[0]
-        assert nudge.camera_id == camera_ids[1]
-        # The calibration has the camera looking higher than it does, so it has to be turned up.
-        assert nudge.up_degrees == pytest.approx(bump, abs=0.7)
-        assert nudge.reprojection_error_px < 0.6 * checks[-1].reprojection_error_px
+        assert checks[-1].reprojection_error_px >= 15.0
     else:
         assert checks[-1].reprojection_error_px < 8

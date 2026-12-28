@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import type {CalibratedCamera, CalibrationCheck, CameraNudge} from '@/services/server/transport/message-contract';
+import type {CalibratedCamera, CalibrationCheck} from '@/services/server/transport/message-contract';
 import type {LoadedCalibration} from '@/store/slices/calibration/calibration-types';
-import {ageText, calibratedAt, calibrationHealth, CalibrationHealth, nextStep, NextStep, nudgeText, uncoveredCameras} from './calibration-health';
+import {ageText, calibratedAt, calibrationHealth, CalibrationHealth, nextStep, NextStep, uncoveredCameras} from './calibration-health';
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR, NOW = Date.UTC(2026, 11, 26, 18);
 const camera = (id: string, index: number) => ({id, index}) as LoadedCalibration['cameras'][number];
@@ -74,11 +74,8 @@ test('an age reads like people say it', () => {
         ['Less than a minute', 'Less than a minute', '1 minute', '1 hour', '23 hours', '1 day', '4 days', '13 days', '2 weeks', '2 months', '2 years']);
 });
 
-test('a nudge names what is worth turning, the larger turn first', () => {
-    const nudge = (right: number, up: number, clockwise = 0): CameraNudge =>
-        ({camera_id: 'a', right_degrees: right, up_degrees: up, clockwise_degrees: clockwise, reprojection_error_px: 2});
-    assert.equal(nudgeText(nudge(1.23, .1)), '1.2° right');
-    assert.equal(nudgeText(nudge(-.42, 1.5)), '1.5° up and 0.4° left');
-    assert.equal(nudgeText(nudge(.3, -.9, 2)), '2.0° clockwise, 0.9° down and 0.3° right');
-    assert.equal(nudgeText(nudge(0, 0, -1)), '1.0° counterclockwise');
+test('a user-configured cutoff overrides the server high-error flag', () => {
+    assert.equal(health({check: check({reprojection_error_px: 12, is_high: true}), reprojectionErrorThresholdPx: 15}), CalibrationHealth.Good);
+    assert.equal(health({check: check({reprojection_error_px: 15, is_high: false}), reprojectionErrorThresholdPx: 15}), CalibrationHealth.HighError);
+    assert.equal(health({check: check({reprojection_error_px: 8, is_high: false}), reprojectionErrorThresholdPx: 6}), CalibrationHealth.HighError);
 });

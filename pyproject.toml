@@ -65,8 +65,8 @@ skellypings = { path = "../utils/skellypings", editable = true }
 # Clone/switch metadata for the workspace tools; UV installs the paths above.
 [tool.freemocap.workspace.sources]
 skellycam = { git = "https://github.com/freemocap/skellycam", branch = "jon/fixes" }
-skellytracker = { git = "https://github.com/freemocap/skellytracker", branch = "development" }
-skellyforge = { git = "https://github.com/freemocap/skellyforge", branch = "development" }
+skellytracker = { git = "https://github.com/freemocap/skellytracker", branch = "jon/fixes" }
+skellyforge = { git = "https://github.com/freemocap/skellyforge", branch = "jon/fixes" }
 freemocap_blender_addon = { git = "https://github.com/freemocap/freemocap_blender_addon", branch = "development" }
 skellylogs = { git = "https://github.com/freemocap/skellylogs" }
 skellypings = { git = "https://github.com/freemocap/skellypings" }

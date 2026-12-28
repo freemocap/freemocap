@@ -83,6 +83,14 @@ class FrameRelay:
             encoding_seconds=encoded - composed,
             send_seconds=sent - encoded,
             payload_bytes=len(payload),
+            is_live=frame_ctx.aggregator_output is not None,
+            camera_count=len(message.cameras),
+            instance_count=len(message.instances),
+            reprojection_error_px=(
+                frame_ctx.calibration_check.reprojection_error_px
+                if frame_ctx.calibration_check is not None
+                else None
+            ),
         ))
         self._source_seconds = 0.0
         self._last_sent_frame_number = frame_ctx.frame_number

@@ -57,7 +57,7 @@ def test_report_distinguishes_counts_and_amortized_batch_cost():
     }, layout=SECTION_LAYOUTS["skeleton_inference"])
     assert "Unit" in table
     assert "count" in table
-    assert "amortized" in table
+    assert "predict_per_camera" in table
     assert "%" not in table
     drop_row = next(line for line in table.splitlines() if line.startswith("dropped_frames"))
     assert drop_row.split()[:5] == ["dropped_frames", "2", "count", "2.50", "2.50"]
@@ -86,3 +86,32 @@ def test_parallel_camera_samples_are_pooled_not_added(publication_queue, caplog)
         reporter._print_report()
     row = next(line for line in caplog.messages[-1].splitlines() if line.startswith("charuco_detection"))
     assert row.split()[:9] == ["charuco_detection", "2", "ms", "15.00", "15.00", "5.00", "12.50", "17.50", "10.00"]
+
+
+def test_live_frame_delivery_emits_dense_30s_summary(caplog):
+    from freemocap.api.websocket.frame_delivery_timing import (
+        FrameDeliverySample,
+        FrameDeliveryTiming,
+        REPORT_INTERVAL_SECONDS,
+    )
+
+    assert REPORT_INTERVAL_SECONDS == 30.0
+    timing = FrameDeliveryTiming(connection_id="0b2f05ad-e548-4def-8b27-438a24458343")
+    timing.started_at -= 30.0
+    with caplog.at_level(logging.INFO):
+        timing.record(FrameDeliverySample(
+            source_seconds=0.025,
+            composition_seconds=0.0002,
+            encoding_seconds=0.0007,
+            send_seconds=0.0002,
+            payload_bytes=160_000,
+            is_live=True,
+            camera_count=4,
+            instance_count=1,
+            reprojection_error_px=3.8,
+        ))
+    msg = caplog.messages[-1]
+    assert "Live [0b2f05ad]:" in msg
+    assert "(live, 4 cams, 1 inst)" in msg
+    assert "reproj=3.8px" in msg
+    assert "rss=" in msg

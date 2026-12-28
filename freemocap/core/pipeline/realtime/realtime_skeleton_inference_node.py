@@ -27,7 +27,6 @@ from skellycam.core.types.type_overloads import (
     CameraIdString,
     TopicSubscriptionQueue,
 )
-from skellycam.utilities.wait_functions import wait_1ms
 from skellytracker.core.data_primitives.observation import Observation  # noqa: TC002
 
 from freemocap.core.pipeline.abcs.pipeline_ipc import PipelineIPC
@@ -170,12 +169,25 @@ class RealtimeSkeletonInferenceNode(SourceNode):
                     f"RealtimeSkeletonInferenceNode [{camera_group_id}] entering main loop"
                 )
                 while ipc.should_continue and not shutdown_self_flag.value:
-                    wait_1ms()
+                    # ---- Block briefly for the next frame, then drain config updates and stale frames ----
+                    try:
+                        latest_frame_msg: ProcessFrameNumberMessage = process_frame_number_sub.get(timeout=0.005)
+                    except (Empty, InterruptedError):
+                        while True:
+                            try:
+                                msg: PipelineConfigUpdateMessage = pipeline_config_sub.get_nowait()
+                            except Empty:
+                                break
+                            pipeline_config = msg.pipeline_config
+                            logger.debug(
+                                f"RealtimeSkeletonInferenceNode [{camera_group_id}] "
+                                f"received config update (session changes require pipeline restart)"
+                            )
+                        continue
 
-                    # ---- Handle config updates ----
                     while True:
                         try:
-                            msg: PipelineConfigUpdateMessage = pipeline_config_sub.get_nowait()
+                            msg = pipeline_config_sub.get_nowait()
                         except Empty:
                             break
                         pipeline_config = msg.pipeline_config
@@ -184,19 +196,14 @@ class RealtimeSkeletonInferenceNode(SourceNode):
                             f"received config update (session changes require pipeline restart)"
                         )
 
-                    # ---- Drain to latest frame number (drop stale) ----
-                    latest_frame_msg: ProcessFrameNumberMessage | None = None
                     dropped_count = 0
                     while True:
                         try:
                             candidate = process_frame_number_sub.get_nowait()
                         except Empty:
                             break
-                        if latest_frame_msg is not None:
-                            dropped_count += 1
+                        dropped_count += 1
                         latest_frame_msg = candidate
-                    if latest_frame_msg is None:
-                        continue
                     if dropped_count and timer is not None:
                         timer.record("dropped_frames", float(dropped_count))
 

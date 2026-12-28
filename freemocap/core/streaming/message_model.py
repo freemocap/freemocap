@@ -825,6 +825,9 @@ def _cbor_value(value: Any) -> Any:
             if v is not None:
                 result[f.name] = _cbor_value(v)
         return result
+    serializer = getattr(value, "to_cbor_message", None)
+    if callable(serializer):
+        return serializer()
     raise TypeError(f"cannot encode {type(value).__name__}")
 
 

@@ -8,6 +8,7 @@ from freemocap.core.skeletons.reconstruction_state import SkeletonReconstruction
 from freemocap.core.skeletons.segment_reliability import (
     DEFAULT_REPROJECTION_SCALE_PX,
     keypoint_quality_from_diagnostics,
+    keypoint_quality_from_stats,
 )
 from freemocap.core.skeletons.skeleton_reconstruction import SkeletonReconstruction, ResidualValues, JointValues
 from freemocap.core.skeletons.tracked_skeleton_bundle import TrackedSkeletonBundle
@@ -20,12 +21,22 @@ def reconstruct_skeleton(*, bundle: TrackedSkeletonBundle, state: SkeletonRecons
                          observed_keypoints: ChannelValues | None = None, timestamp_s: float | None = None,
                          segment_retention_s: float = 0.0,
                          reprojection_diagnostics: Sequence[NamedReprojectionDiagnostics] = (),
+                         reprojection_stats: tuple[np.ndarray, np.ndarray] | None = None,
                          reprojection_noise_scale_px: float = DEFAULT_REPROJECTION_SCALE_PX,
                          enable_length_gate: bool = True,
                          enable_torso_fallback: bool = True,
                          enable_orientation_smoothing: bool = True) -> SkeletonReconstruction | None:
     landmark_quality = None
-    if reprojection_diagnostics:
+    if reprojection_stats is not None:
+        kp_quality = keypoint_quality_from_stats(
+            rms_errors=reprojection_stats[0],
+            view_counts=reprojection_stats[1],
+            error_scale_px=reprojection_noise_scale_px,
+        )
+        mapped, landmark_quality = state.map_frame_with_quality(
+            bundle=bundle, points=filtered_keypoints, keypoint_quality=kp_quality
+        )
+    elif reprojection_diagnostics:
         kp_quality = keypoint_quality_from_diagnostics(
             point_names=bundle.tracker_keypoint_names,
             diagnostics=reprojection_diagnostics,

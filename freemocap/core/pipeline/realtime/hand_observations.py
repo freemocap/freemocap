@@ -56,8 +56,15 @@ class HandAssociation:
             valid &= depth > 0
         usable = valid.sum(axis=1) > valid.shape[1] // 2
         scores = np.full(len(valid), np.inf)
-        errors = np.where(valid[None, usable, :], result.reprojection_error[:, usable, :], np.nan)
-        scores[usable] = np.nanmedian(errors, axis=(0, 2))
+        if np.any(usable):
+            errors = np.where(valid[None, usable, :], result.reprojection_error[:, usable, :], np.nan)
+            flat = np.swapaxes(errors, 0, 1).reshape(errors.shape[1], -1)
+            counts = 2 * valid[usable].sum(axis=1)
+            sorted_flat = np.sort(flat, axis=1)
+            rows = np.arange(errors.shape[1], dtype=np.intp)
+            scores[usable] = 0.5 * (
+                sorted_flat[rows, (counts - 1) // 2] + sorted_flat[rows, counts // 2]
+            )
         return scores.reshape(len(left), len(right))
 
     def update(self, observations, calibration, config, max_error_px, triangulate, *, single_camera=False):

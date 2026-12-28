@@ -6,7 +6,7 @@ import time
 from unittest.mock import AsyncMock, Mock, patch
 from concurrent.futures import Future
 from inspect import unwrap
-from queue import Queue
+from queue import Empty, Queue
 from types import SimpleNamespace
 
 import numpy as np
@@ -223,19 +223,23 @@ def test_inference_loop_skips_paused_frames_and_resumes_without_reregistering() 
         update={'skeleton_tracking_enabled': False},
     )})
     updates: Queue[PipelineConfigUpdateMessage] = Queue()
-    frames: Queue[ProcessFrameNumberMessage] = Queue()
     outputs: Queue[SkeletonInferenceResultMessage] = Queue()
     shutdown = SimpleNamespace(value=False)
     frame_number = 0
 
-    def tick() -> None:
-        nonlocal frame_number
-        frame_number += 1
-        if frame_number > 3:
-            shutdown.value = True
-            return
-        updates.put(PipelineConfigUpdateMessage(pipeline_config=paused if frame_number == 2 else config))
-        frames.put(ProcessFrameNumberMessage(frame_number=frame_number))
+    class SteppingFrameQueue(Queue):
+        def get(self, block: bool = True, timeout: float | None = None):
+            if not block:
+                raise Empty
+            nonlocal frame_number
+            frame_number += 1
+            if frame_number > 3:
+                shutdown.value = True
+                raise Empty
+            updates.put(PipelineConfigUpdateMessage(pipeline_config=paused if frame_number == 2 else config))
+            return ProcessFrameNumberMessage(frame_number=frame_number)
+
+    frames: Queue[ProcessFrameNumberMessage] = SteppingFrameQueue()
 
     future: Future[dict[str, Observation]] = Future()
     future.set_result({})
@@ -252,7 +256,6 @@ def test_inference_loop_skips_paused_frames_and_resumes_without_reregistering() 
         return [np.zeros((2, 2, 3), dtype=np.uint8)], ['selected']
 
     with (
-        patch.object(inference_module, 'wait_1ms', side_effect=tick),
         patch.object(inference_module.CameraGroupSharedMemory, 'recreate', return_value=Mock(valid=True)),
         patch.object(inference_module.CameraSharedMemoryRingBuffer, 'recreate', return_value=Mock(spec=inference_module.CameraSharedMemoryRingBuffer)),
         patch.object(inference_module, 'InferenceRegistration'),

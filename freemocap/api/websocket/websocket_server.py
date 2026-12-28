@@ -326,12 +326,15 @@ class WebsocketServer:
         # This server DESCRIBES skeletons on the wire; it never reconstructs one, so it
         # needs bundles only. The scale window belongs to a reconstruction state, which is
         # the aggregator's business.
-        cache_key = camera_node_config.model_dump_json() + str(anchor_segment_name)
         cached = self._tracked_skeletons_cache
-        if cached is not None and cached[0] == cache_key:
-            return cached[1]
+        if cached is not None:
+            cached_cfg, cached_anchor, cached_skeletons = cached
+            if cached_anchor == anchor_segment_name and (
+                cached_cfg is camera_node_config or cached_cfg == camera_node_config
+            ):
+                return cached_skeletons
         skeletons = build_tracked_skeletons(camera_node_config=camera_node_config, anchor_segment_name=anchor_segment_name)
-        self._tracked_skeletons_cache = (cache_key, skeletons)
+        self._tracked_skeletons_cache = (camera_node_config, anchor_segment_name, skeletons)
         return skeletons
 
     def _current_detector_type(self) -> str:

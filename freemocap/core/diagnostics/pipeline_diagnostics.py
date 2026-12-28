@@ -1,5 +1,6 @@
 """Self-describing diagnostic payloads shared by live delivery and recorded reports."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -24,7 +25,7 @@ class ReprojectionFrame:
 class PipelineDiagnostics:
     length_units: Literal['millimeters', 'pixels']
     reprojection: tuple[ReprojectionFrame, ...]
-    rigid_body: dict[str, dict[str, RigidBodyResidual]]
+    rigid_body: dict[str, Mapping[str, RigidBodyResidual]]
 
 
 def frame_diagnostics(
@@ -43,5 +44,5 @@ def frame_diagnostics(
         ))
     return PipelineDiagnostics(
         length_units=length_units, reprojection=tuple(blocks),
-        rigid_body={model_id: dict(frame.rigid_body_residuals) for model_id, frame in reconstructions.items()},
+        rigid_body={model_id: frame.rigid_body_residuals for model_id, frame in reconstructions.items()},
     )

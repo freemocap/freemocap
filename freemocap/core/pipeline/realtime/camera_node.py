@@ -8,13 +8,16 @@ Runs indefinitely until shutdown. Responds to pipeline config updates
 from skellytracker.core.sessions.execution_provider_name import ExecutionProviderName
 from freemocap.core.tracking.capture_timing import tracker_capture_timestamp_ms
 from freemocap.core.streaming.outputs.capture_time import camera_capture_timestamp_ns
+from concurrent.futures import Future, ThreadPoolExecutor
 import logging
+import os
 import queue
 import time
 import zlib
 from dataclasses import dataclass
 from multiprocessing.sharedctypes import Synchronized
 
+from skellycam.core.ipc.process_management.managed_worker import WorkerMode
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellycam.core.ipc.shared_memory.camera_shared_memory_ring_buffer import CameraSharedMemoryRingBuffer
 from skellycam.core.ipc.shared_memory.ring_buffer_shared_memory import SharedMemoryRingBufferDTO
@@ -176,6 +179,11 @@ class CameraNode(SourceNode):
         import cv2
         from skellytracker.core.tracker.tracker_state import TrackerState
 
+        if config.worker_mode is WorkerMode.PROCESS:
+            # Cap OpenCV's per-process thread pool so N camera worker processes
+            # do not each spawn cpu_count() threads and thrash the scheduler.
+            cv2.setNumThreads(max(1, min(4, (os.cpu_count() or 4) // 4)))
+
         logger.debug(f"RealtimeCameraNode [{camera_id}] initializing")
         camera_shm = CameraSharedMemoryRingBuffer.recreate(
             dto=camera_shm_dto,
@@ -192,6 +200,8 @@ class CameraNode(SourceNode):
         # After a miss, skip detection for `_CHARUCO_MISS_SKIP_FRAMES` frames.
         charuco_skip_until_frame_number = -1
         board_selector: CharucoBoardSelector | None = None
+        board_scan_executor: ThreadPoolExecutor | None = None
+        board_scan_future: Future | None = None
         # Deterministic per-camera offset so synchronized cameras never run the
         # multi-dictionary board scan on the exact same frame.
         board_recognition_offset = zlib.crc32(str(camera_id).encode("utf-8"))
@@ -316,15 +326,35 @@ class CameraNode(SourceNode):
                     if timer is not None:
                         timer.record("skeleton_detection", (time.perf_counter() - t0) * 1e3)
 
+                if board_scan_future is not None and board_scan_future.done():
+                    completed_scan = board_scan_future
+                    board_scan_future = None
+                    if (board := completed_scan.result()) is not None:
+                        board_recognized_pub.put(BoardRecognizedMessage(board=board))
+
                 board_recognition_interval = (
                     _BOARD_RECOGNITION_FRAMES if config.charuco_every_frame else _BOARD_RECOGNITION_IDLE_FRAMES
                 )
                 if charuco_tracker is None or config.charuco_board_mode is not CharucoBoardMode.AUTO:
                     board_selector = None
-                elif (actual_frame_number + board_recognition_offset) % board_recognition_interval == 0:
+                    board_scan_future = None
+                elif (
+                    board_scan_future is None
+                    and (actual_frame_number + board_recognition_offset) % board_recognition_interval == 0
+                ):
                     board_selector = board_selector or CharucoBoardSelector()
-                    if (board := board_selector.observe_image(image=image)) is not None:
-                        board_recognized_pub.put(BoardRecognizedMessage(board=board))
+                    if board_scan_executor is None:
+                        board_scan_executor = ThreadPoolExecutor(
+                            max_workers=1,
+                            thread_name_prefix=f"board-select-{camera_id}",
+                        )
+                    # Copy to single-channel grayscale so the background probe never
+                    # aliases the ring buffer or stalls the synchronized frame path.
+                    gray_copy = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image.copy()
+                    board_scan_future = board_scan_executor.submit(
+                        board_selector.observe_image,
+                        image=gray_copy,
+                    )
 
                 if charuco_tracker is not None:
                     if config.charuco_every_frame or actual_frame_number > charuco_skip_until_frame_number:
@@ -369,12 +399,16 @@ class CameraNode(SourceNode):
             raise
         finally:
             try:
-                if charuco_tracker is not None:
-                    charuco_tracker.close()
+                if board_scan_executor is not None:
+                    board_scan_executor.shutdown(wait=False, cancel_futures=True)
             finally:
                 try:
-                    if skeleton_tracker is not None:
-                        skeleton_tracker.close()
+                    if charuco_tracker is not None:
+                        charuco_tracker.close()
                 finally:
-                    camera_shm.close()
+                    try:
+                        if skeleton_tracker is not None:
+                            skeleton_tracker.close()
+                    finally:
+                        camera_shm.close()
             logger.debug(f"RealtimeCameraNode [{camera_id}] exiting")

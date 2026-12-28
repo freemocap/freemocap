@@ -34,6 +34,35 @@ def resolve_anchor_segment_name(anchor_segment_name: str | None) -> str | None:
     return anchor_segment_name
 
 
+_REPROJECTION_ALIGNMENT_CACHE: dict[
+    tuple[tuple[str, ...], tuple[str, ...]], tuple[np.ndarray, np.ndarray]
+] = {}
+_REPROJECTION_ALIGNMENT_CACHE_MAX = 32
+
+
+def _reprojection_alignment(
+    point_names: tuple[str, ...],
+    diag_point_names: tuple[str, ...],
+) -> tuple[np.ndarray, np.ndarray]:
+    key = (point_names, diag_point_names)
+    cached = _REPROJECTION_ALIGNMENT_CACHE.get(key)
+    if cached is not None:
+        return cached
+    lookup = {name: idx for idx, name in enumerate(point_names)}
+    src: list[int] = []
+    dst: list[int] = []
+    for src_idx, name in enumerate(diag_point_names):
+        dst_idx = lookup.get(name)
+        if dst_idx is not None:
+            src.append(src_idx)
+            dst.append(dst_idx)
+    pair = (np.asarray(src, dtype=np.intp), np.asarray(dst, dtype=np.intp))
+    if len(_REPROJECTION_ALIGNMENT_CACHE) >= _REPROJECTION_ALIGNMENT_CACHE_MAX:
+        _REPROJECTION_ALIGNMENT_CACHE.clear()
+    _REPROJECTION_ALIGNMENT_CACHE[key] = pair
+    return pair
+
+
 def keypoint_reprojection_stats(
     *,
     point_names: tuple[str, ...],
@@ -45,8 +74,10 @@ def keypoint_reprojection_stats(
     view_counts = np.zeros(count, dtype=np.int32)
     if not diagnostics or not count:
         return rms_errors, view_counts
-    lookup = {name: idx for idx, name in enumerate(point_names)}
     for diag in diagnostics:
+        src_idx, dst_idx = _reprojection_alignment(point_names, diag.point_names)
+        if src_idx.size == 0:
+            continue
         errors = diag.values.errors
         if errors.ndim == 3:
             errors = errors[:, -1, :]
@@ -57,18 +88,36 @@ def keypoint_reprojection_stats(
             observed = diag.values.observed
             reconstructed = diag.values.reconstructed
             weights = diag.values.weights
-        valid = observed & reconstructed & (weights > 0.0) & np.isfinite(errors)
-        sq = np.where(valid, errors * errors, 0.0)
+        valid = observed[:, src_idx] & reconstructed[:, src_idx] & (weights[:, src_idx] > 0.0) & np.isfinite(errors[:, src_idx])
         views = valid.sum(axis=0)
         has_views = views > 0
-        rms = np.full(len(diag.point_names), np.nan, dtype=np.float64)
-        rms[has_views] = np.sqrt(sq[:, has_views].sum(axis=0) / views[has_views])
-        for src_idx, name in enumerate(diag.point_names):
-            dst_idx = lookup.get(name)
-            if dst_idx is not None and has_views[src_idx]:
-                rms_errors[dst_idx] = rms[src_idx]
-                view_counts[dst_idx] = int(views[src_idx])
+        if np.any(has_views):
+            matched_err = errors[:, src_idx][:, has_views]
+            matched_valid = valid[:, has_views]
+            sq = np.where(matched_valid, matched_err * matched_err, 0.0)
+            matched_views = views[has_views]
+            matched_dst = dst_idx[has_views]
+            rms_errors[matched_dst] = np.sqrt(sq.sum(axis=0) / matched_views)
+            view_counts[matched_dst] = matched_views
     return rms_errors, view_counts
+
+
+def keypoint_quality_from_stats(
+    *,
+    rms_errors: np.ndarray,
+    view_counts: np.ndarray,
+    error_scale_px: float = DEFAULT_REPROJECTION_SCALE_PX,
+) -> np.ndarray:
+    """Convert aligned `(rms_errors, view_counts)` into `[0, 1]` quality scores."""
+    scale = max(float(error_scale_px), 1.0)
+    quality = np.ones(len(rms_errors), dtype=np.float64)
+    has_diag = np.isfinite(rms_errors) & (view_counts > 0)
+    if np.any(has_diag):
+        reproj_q = 1.0 / (1.0 + (rms_errors[has_diag] / scale) ** 2)
+        views = view_counts[has_diag]
+        view_q = np.where(views >= 3, 1.0, np.where(views == 2, 0.65, 0.2))
+        quality[has_diag] = np.clip(reproj_q * view_q, 0.0, 1.0)
+    return quality
 
 
 def keypoint_quality_from_diagnostics(
@@ -82,15 +131,11 @@ def keypoint_quality_from_diagnostics(
         point_names=point_names,
         diagnostics=diagnostics,
     )
-    scale = max(float(error_scale_px), 1.0)
-    quality = np.ones(len(point_names), dtype=np.float64)
-    has_diag = np.isfinite(rms_errors) & (view_counts > 0)
-    if np.any(has_diag):
-        reproj_q = 1.0 / (1.0 + (rms_errors[has_diag] / scale) ** 2)
-        views = view_counts[has_diag]
-        view_q = np.where(views >= 3, 1.0, np.where(views == 2, 0.65, 0.2))
-        quality[has_diag] = np.clip(reproj_q * view_q, 0.0, 1.0)
-    return quality
+    return keypoint_quality_from_stats(
+        rms_errors=rms_errors,
+        view_counts=view_counts,
+        error_scale_px=error_scale_px,
+    )
 
 
 @dataclass
@@ -107,10 +152,20 @@ class SegmentReliabilityTracker:
     max_length_ratio: float = DEFAULT_MAX_LENGTH_RATIO
     _smoothed_weights: np.ndarray = field(init=False, repr=False)
     _initialized: np.ndarray = field(init=False, repr=False)
+    _lm_idx_matrix: np.ndarray = field(init=False, repr=False)
+    _lm_valid_mask: np.ndarray = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
-        self._smoothed_weights = np.ones(len(self.segment_names), dtype=np.float64)
-        self._initialized = np.zeros(len(self.segment_names), dtype=bool)
+        count = len(self.segment_names)
+        self._smoothed_weights = np.ones(count, dtype=np.float64)
+        self._initialized = np.zeros(count, dtype=bool)
+        max_width = max((idx.size for idx in self.segment_landmark_indices), default=0)
+        self._lm_idx_matrix = np.zeros((count, max_width), dtype=np.intp)
+        self._lm_valid_mask = np.zeros((count, max_width), dtype=bool)
+        for seg_idx, lm_idx in enumerate(self.segment_landmark_indices):
+            if lm_idx.size:
+                self._lm_idx_matrix[seg_idx, : lm_idx.size] = lm_idx
+                self._lm_valid_mask[seg_idx, : lm_idx.size] = True
 
     @classmethod
     def from_skeleton(
@@ -219,14 +274,13 @@ class SegmentReliabilityTracker:
         """Compute smoothed per-segment observation weights of shape `(1, S)`."""
         count = len(self.segment_names)
         upstream_q = np.ones(count, dtype=np.float64)
-        if landmark_quality is not None:
-            for seg_idx, lm_idx in enumerate(self.segment_landmark_indices):
-                if not present[seg_idx] or lm_idx.size == 0:
-                    continue
-                vals = landmark_quality[lm_idx]
-                finite = vals[np.isfinite(vals)]
-                if finite.size:
-                    upstream_q[seg_idx] = float(finite.min())
+        if landmark_quality is not None and self._lm_idx_matrix.shape[1] > 0:
+            vals = landmark_quality[self._lm_idx_matrix]
+            valid = self._lm_valid_mask & np.isfinite(vals)
+            has_any = present.astype(bool) & valid.any(axis=1)
+            if np.any(has_any):
+                filled = np.where(valid[has_any], vals[has_any], np.inf)
+                upstream_q[has_any] = filled.min(axis=1)
 
         anatomical_q = np.ones(count, dtype=np.float64)
         has_err = np.isfinite(relative_length_errors)
@@ -267,9 +321,13 @@ class AdaptiveReprojectionGate:
     def __init__(self, *, window_samples: int = ADAPTIVE_WINDOW_SAMPLES) -> None:
         self._window_samples = int(window_samples)
         self._samples = np.empty(0, dtype=np.float64)
+        self._cached_median: float | None = None
+        self._cached_mad: float | None = None
 
     def reset(self) -> None:
         self._samples = np.empty(0, dtype=np.float64)
+        self._cached_median = None
+        self._cached_mad = None
 
     def observe(
         self,
@@ -283,6 +341,16 @@ class AdaptiveReprojectionGate:
         if combined.size > self._window_samples:
             combined = combined[-self._window_samples :]
         self._samples = combined
+        self._cached_median = None
+        self._cached_mad = None
+
+    def _stats(self) -> tuple[float, float]:
+        if self._cached_median is None or self._cached_mad is None:
+            median = float(np.median(self._samples))
+            mad = float(np.median(np.abs(self._samples - median)))
+            self._cached_median = median
+            self._cached_mad = mad
+        return self._cached_median, self._cached_mad
 
     @property
     def sample_count(self) -> int:
@@ -292,15 +360,14 @@ class AdaptiveReprojectionGate:
     def noise_scale_px(self) -> float:
         if self._samples.size < ADAPTIVE_MIN_SAMPLES:
             return DEFAULT_REPROJECTION_SCALE_PX
-        median = float(np.median(self._samples))
+        median, _ = self._stats()
         return max(3.0, 2.0 * median)
 
     def effective_cutoff_px(self, *, ceiling_px: float) -> float:
         ceiling = float(ceiling_px)
         if self._samples.size < ADAPTIVE_MIN_SAMPLES:
             return ceiling
-        median = float(np.median(self._samples))
-        mad = float(np.median(np.abs(self._samples - median)))
+        median, mad = self._stats()
         sigma = max(1.4826 * mad, ADAPTIVE_SIGMA_FLOOR_PX)
         floor = min(ADAPTIVE_MIN_CUTOFF_PX, ceiling)
         return float(np.clip(median + ADAPTIVE_SIGMA_MULTIPLIER * sigma, floor, ceiling))
@@ -313,6 +380,7 @@ def observe_healthy_frame_errors(
     reference: np.ndarray,
     point_names: tuple[str, ...],
     diagnostics: Sequence[NamedReprojectionDiagnostics],
+    precomputed_stats: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> None:
     """Update the adaptive reprojection gate when at least two segments are anatomically healthy."""
     valid = np.isfinite(residual) & np.isfinite(reference) & (reference > 0.0)
@@ -321,8 +389,11 @@ def observe_healthy_frame_errors(
     healthy_count = int(np.sum(np.abs(residual[valid]) / reference[valid] <= HEALTHY_RELATIVE_LENGTH_ERROR))
     if healthy_count < 2:
         return
-    rms_errors, view_counts = keypoint_reprojection_stats(
-        point_names=point_names,
-        diagnostics=diagnostics,
-    )
+    if precomputed_stats is not None:
+        rms_errors, view_counts = precomputed_stats
+    else:
+        rms_errors, view_counts = keypoint_reprojection_stats(
+            point_names=point_names,
+            diagnostics=diagnostics,
+        )
     gate.observe(healthy_keypoint_errors_px=rms_errors[view_counts >= 2])

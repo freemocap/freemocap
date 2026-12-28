@@ -95,6 +95,27 @@ class ResidualValues(Mapping):
         values = self.channel_values[name]
         return RigidBodyResidual(*(float(value) if np.isfinite(value) else None for value in values), self.reference_kind)
 
+    def to_cbor_message(self) -> dict[str, dict[str, float | str]]:
+        """Serialize directly from dense arrays without instantiating per-segment dataclasses."""
+        vals = self.channel_values.data_values
+        present = self.channel_values.entry_present
+        finite = np.isfinite(vals)
+        ref_kind = self.reference_kind
+        out: dict[str, dict[str, float | str]] = {}
+        for idx, name in enumerate(self.channel_values.names):
+            if not present[idx]:
+                continue
+            entry: dict[str, float | str] = {}
+            if finite[idx, 0]:
+                entry["measured_length"] = float(vals[idx, 0])
+            if finite[idx, 1]:
+                entry["reference_length"] = float(vals[idx, 1])
+            if finite[idx, 2]:
+                entry["residual"] = float(vals[idx, 2])
+            entry["reference_kind"] = ref_kind
+            out[name] = entry
+        return out
+
 
 class JointValues(Mapping):
     """Declared joint slices over a single flat angle channel, without padded widths."""

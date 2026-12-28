@@ -52,6 +52,7 @@ from freemocap.core.pipeline.realtime.hand_observations import HandAssociation
 from freemocap.core.skeletons.reconstruct_skeleton import reconstruct_skeleton
 from freemocap.core.skeletons.segment_reliability import (
     AdaptiveReprojectionGate,
+    keypoint_reprojection_stats,
     observe_healthy_frame_errors,
     resolve_anchor_segment_name,
 )
@@ -435,6 +436,11 @@ class RealtimeAggregatorNode(AggregatorNode):
         ground_plane_set_pub: TopicPublicationQueue,
     ) -> None:
         logger.debug(f"RealtimeAggregationNode [{camera_group_id}] initializing")
+        if multiprocessing.current_process().name != "MainProcess":
+            # Aggregator only runs tiny OpenCV calls (projectPoints / Rodrigues /
+            # findEssentialMat on <=200 points); cap its pool to 1 thread so it
+            # never contends with CameraNodes or ONNX workers.
+            cv2.setNumThreads(1)
         aggregator_config = pipeline_config.aggregator_config
         camera_group_shm = CameraGroupSharedMemory.recreate(
             shm_dto=camera_group_shm_dto,
@@ -864,8 +870,7 @@ class RealtimeAggregatorNode(AggregatorNode):
                         now = time.perf_counter()
                         if skeleton_wait_started_at is None:
                             skeleton_wait_started_at = now
-                            continue
-                        elif (
+                        if (
                             now - skeleton_wait_started_at
                             > _SKELETON_RESULT_WAIT_TIMEOUT_SECONDS
                         ):
@@ -1146,6 +1151,15 @@ class RealtimeAggregatorNode(AggregatorNode):
                                     metric_space=calibration.is_applicable() and len(camera_ids) > 1)
                                 inputs.append((bundle, state, result, hand))
                         for bundle, state, result, hand in inputs:
+                            reproj_diags = reprojection_diagnostics if hand is None else ()
+                            reproj_stats = (
+                                keypoint_reprojection_stats(
+                                    point_names=bundle.tracker_keypoint_names,
+                                    diagnostics=reproj_diags,
+                                )
+                                if reproj_diags
+                                else None
+                            )
                             reconstruction = reconstruct_skeleton(
                                 bundle=bundle,
                                 state=state,
@@ -1154,7 +1168,8 @@ class RealtimeAggregatorNode(AggregatorNode):
                                 observed_keypoints=result.observed_positions,
                                 timestamp_s=frame_time,
                                 segment_retention_s=filter_config.segment_retention_s,
-                                reprojection_diagnostics=reprojection_diagnostics if hand is None else (),
+                                reprojection_diagnostics=reproj_diags,
+                                reprojection_stats=reproj_stats,
                                 reprojection_noise_scale_px=adaptive_reproj_gate.noise_scale_px,
                                 enable_length_gate=filter_config.anatomical_length_gate_enabled,
                                 enable_torso_fallback=filter_config.torso_fallback_enabled,
@@ -1168,7 +1183,7 @@ class RealtimeAggregatorNode(AggregatorNode):
                             if (
                                 bundle.model_id == "standard_human"
                                 and hand is None
-                                and reprojection_diagnostics
+                                and reproj_diags
                                 and hasattr(reconstruction.rigid_body_residuals, "channel_values")
                             ):
                                 res_data = reconstruction.rigid_body_residuals.channel_values.data_values
@@ -1177,7 +1192,8 @@ class RealtimeAggregatorNode(AggregatorNode):
                                     residual=res_data[:, 2],
                                     reference=res_data[:, 1],
                                     point_names=bundle.tracker_keypoint_names,
-                                    diagnostics=reprojection_diagnostics,
+                                    diagnostics=reproj_diags,
+                                    precomputed_stats=reproj_stats,
                                 )
                             _fill_extrapolated_center_of_mass(
                                 reconstruction=reconstruction,

@@ -84,20 +84,23 @@ class RuntimeOutputSource:
                 source_ns = whole_ns if remainder == 0 else whole_ns + remainder / len(camera_times)
                 config = output.pipeline_config
                 cameras = describe_cameras(output.calibration_bindings, pipeline.camera_configs)
-                signature = (config.camera_node_config.model_dump_json(),
-                             config.aggregator_config.anchor_segment_name, cameras)
+                anchor_name = config.aggregator_config.anchor_segment_name
                 cached = self.compositions.get(key)
-                if cached is None or cached[0] != signature:
+                if cached is None or not (
+                    cached[1] == anchor_name
+                    and cached[2] == cameras
+                    and (cached[0] is config.camera_node_config or cached[0] == config.camera_node_config)
+                ):
                     context = StreamContext(
                         skeletons=build_tracked_skeletons(camera_node_config=config.camera_node_config,
-                            anchor_segment_name=config.aggregator_config.anchor_segment_name),
+                            anchor_segment_name=anchor_name),
                         camera_ids=tuple(pipeline.camera_ids), calibrated_cameras=cameras,
                         detector_type=config.camera_node_config.detector_type, pipeline_live=True,
                         live_image_sizes={name: (cfg.width, cfg.height)
                                           for name, cfg in pipeline.camera_configs.items()})
-                    cached = (signature, compose_messages(context))
+                    cached = (config.camera_node_config, anchor_name, cameras, compose_messages(context))
                     self.compositions[key] = cached
-                frame = cached[1].compose_frame_message(FrameContext(frame_number=output.frame_number,
+                frame = cached[3].compose_frame_message(FrameContext(frame_number=output.frame_number,
                     timestamp=float(source_ns), aggregator_output=output))
                 samples.append(OutputSample(frame, key, source_ns, camera_times))
                 self.cursors[key] = output.frame_number

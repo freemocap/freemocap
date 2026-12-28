@@ -111,6 +111,15 @@ test('a capture card is listed with 29 fps and runs at 29.97, which is one rate 
     assert.doesNotMatch(html(), />29 fps<|\(only/);
 });
 
+test('the lightning bolt says that it counts from the next start', () => {
+    connect();
+    store.dispatch(cameraRealtimeToggled('usb1'));
+    const hints = [...html().matchAll(/aria-label="Real-time processing of camera (\d)" title="([^"]*)"/g)].map(([, index, title]) => [index, title]);
+    assert.deepEqual(hints.slice(0, 2), [['0', 'Used when real-time processing starts. Click to leave it out'], ['1', 'Left out when real-time processing starts. Click to use it']]);
+    store.dispatch(cameraPanelToggled('groupOpen'));
+    assert.match(html(), /title="1 of 2 chosen for real-time processing"/);
+});
+
 test('while the cameras restart they stay in sight, and there is nothing to click twice', () => {
     connect();
     store.dispatch(cameraSettingsSent({edits: {}, restarting: ['usb0', 'usb1'], recommending: []}));

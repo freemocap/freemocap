@@ -67,20 +67,29 @@ const bundle = build({
         import React from 'react';
         import {createRoot} from 'react-dom/client';
         import {Provider} from 'react-redux';
+        import {MemoryRouter} from 'react-router-dom';
         import './src/index.css';
         import {store} from './src/store';
         import {ServerContext} from './src/services/server/server-context';
         import {measureLight} from './src/services/server/server-helpers/image-light';
         import {ImageLightStore} from './src/services/server/server-helpers/image-light-store';
         import {CameraPanel} from './src/components/camera-panel/CameraPanel';
+        import {RecordingCompleteDialog} from './src/components/control-panels/recording-info-panel/RecordingCompleteDialog';
         import {serverStateReceived, wsConnectionChanged} from './src/store/slices/connection/connection-slice';
+        import {stopRecording} from './src/store/slices/recording/recording-thunks';
         const imageLight = new ImageLightStore();
         const server = {isConnected: true, imageLight, setLightMeasured: enabled => { window.isLightMeasured = enabled; if (!enabled) imageLight.clear(); }};
         window.reportState = state => store.dispatch(serverStateReceived({server_pid: 1, state}));
+        window.finishRecording = () => {
+            const stats = {median: 1, mean: 1, std: 0, min: 1, max: 1};
+            store.dispatch(stopRecording.fulfilled({recording_name: 'trial-1', recording_path: '/recordings/trial-1', number_of_cameras: 2, number_of_frames: 60, total_duration_sec: 2,
+                mean_framerate: 30, mean_inter_camera_sync_ms: 1, framerate_stats: stats, frame_duration_stats: stats, inter_camera_grab_range_ms_stats: stats}, 'stop', undefined));
+        };
         window.shine = (cameraId, brightness) => imageLight.receive(cameraId, measureLight(new Uint8Array(64 * 48 * 4).fill(brightness), 64, 48));
         store.dispatch(wsConnectionChanged(true));
         createRoot(document.getElementById('root')).render(<Provider store={store}><ServerContext.Provider value={server}>
             <input aria-label="Name of the recording"/><div id="side" style={{width: 460}}><CameraPanel/></div>
+            <MemoryRouter><RecordingCompleteDialog/></MemoryRouter>
         </ServerContext.Provider></Provider>);
     `},
     bundle: true, write: false, outdir: 'camera-panel-test', format: 'esm', jsx: 'automatic', alias: {'@': path.resolve('src')},
@@ -90,6 +99,7 @@ const bundle = build({
 let server: StandInServer;
 const button = (page: Page, name: string) => page.getByRole('button', {name, exact: true});
 const exposures = (page: Page) => page.locator('.camera-group .camera-row .exposure-value').evaluateAll(all => all.map(value => value.firstChild!.textContent));
+const rotations = (page: Page) => page.locator('.camera-group .camera-rotation-value').evaluateAll(all => all.map(value => value.firstChild!.textContent));
 const connect = async (page: Page) => {
     await page.getByRole('checkbox', {name: 'Use camera 2'}).click();
     await button(page, 'Connect 2 cameras').click();
@@ -185,13 +195,65 @@ test('keys that belong to something else change no camera', async ({page}) => {
     await page.keyboard.type('trial-1 am');
     await page.getByLabel('Name of the recording').blur();
     await page.keyboard.press('Control+-');
-    await page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<div role="dialog" aria-modal="true">A dialog</div>'); });
+    for (const dialog of ['role="dialog" aria-modal="true"', 'class="pos-fixed inset-0 bg-surface-overlay"']) {
+        await page.evaluate(dialog => document.body.insertAdjacentHTML('beforeend', `<div id="dialog" ${dialog}>A dialog</div>`), dialog);
+        await page.keyboard.press('-');
+        expect(await exposures(page), dialog).toEqual(before);
+        await page.evaluate(() => document.getElementById('dialog')!.remove());
+    }
+    await page.evaluate(() => (window as any).finishRecording());
+    await expect(page.getByText('Recording Complete!')).toBeVisible();
     await page.keyboard.press('-');
-    expect(await exposures(page)).toEqual(before);
+    expect(await exposures(page), 'Recording Complete!').toEqual(before);
     await expect(page.locator('.camera-row.is-picked')).toHaveCount(0);
-    await page.evaluate(() => document.querySelector('[role=dialog]')!.remove());
+    await button(page, 'Close').first().click();
     await page.keyboard.press('-');
     await expect.poll(() => exposures(page)).not.toEqual(before);
+});
+
+test('a list that has the focus shows it', async ({page}) => {
+    await connect(page);
+    await page.keyboard.press('Tab');
+    for (const name of ['Frame rate of the group', 'Set exposure, camera 0', 'Resolution of camera 0', 'Set rotation, camera 0']) {
+        await page.getByLabel(name, {exact: true}).focus();
+        expect(await page.getByLabel(name, {exact: true}).evaluate(list => getComputedStyle(list.parentElement!).outlineStyle), name).toBe('solid');
+    }
+});
+
+test('the keys are for the cameras also when a list of the panel was used last', async ({page}) => {
+    await connect(page);
+    await page.getByLabel('Set rotation, camera 0', {exact: true}).focus();
+    // 180° begins with the number of a camera, and 90° with one that no camera has.
+    const before = await rotations(page);
+    for (const key of ['9', '1', '-']) await page.keyboard.press(key);
+    await expect.poll(() => exposures(page)).toEqual(['−7', '−8']);
+    expect(await rotations(page)).toEqual(before);
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => rotations(page)).not.toEqual(before);
+});
+
+test('on Auto, a click anywhere on the other half goes back to Manual', async ({page}) => {
+    await connect(page);
+    const exposure = page.getByRole('group', {name: 'Exposure of camera 0'});
+    for (const name of ['Darker', 'Brighter']) {
+        await exposure.getByRole('button', {name: 'Auto'}).click();
+        await expect(exposure).toHaveClass(/is-auto/);
+        await exposure.getByRole('button', {name}).click({force: true});
+        await expect(exposure, name).toHaveClass(/is-manual/);
+    }
+    expect(await exposures(page)).toEqual(['−7', '−7']);
+});
+
+test('the pause button stays where it was clicked, however narrow the side panel is', async ({page}) => {
+    await connect(page);
+    for (let width = 180; width <= 460; width += 9) {
+        await page.evaluate(width => { document.getElementById('side')!.style.width = `${width}px`; }, width);
+        await server.report();
+        const running = await button(page, 'Pause streaming').boundingBox();
+        await server.report({paused: true});
+        await expect(page.getByText('Paused', {exact: true})).toBeVisible();
+        expect(await button(page, 'Resume streaming').boundingBox(), `at ${width} px`).toEqual(running);
+    }
 });
 
 test('while recording, the keys that change the images do nothing, and the one for real-time processing works', async ({page}) => {
@@ -245,12 +307,13 @@ test('everything fits into the side panel, and the rows stay where they are when
     const before = await heights();
     for (const name of ['Histogram', 'Details']) await page.getByRole('switch', {name}).click();
     expect(await heights()).toEqual(before);
-    for (let width = 345; width <= 645; width += 50) {
+    // In a window of 800 px, the smallest there is, the panel gets 182 px.
+    for (let width = 180; width <= 645; width += 15) {
         const outside = await page.evaluate(async width => {
             document.getElementById('side')!.style.width = `${width}px`;
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-            const right = document.querySelector('.camera-panel')!.getBoundingClientRect().right;
-            return [...document.querySelectorAll('.camera-panel *')].filter(item => item.getBoundingClientRect().right > right).map(item => item.className);
+            const {left, right} = document.querySelector('.camera-panel')!.getBoundingClientRect();
+            return [...document.querySelectorAll('.camera-panel *')].filter(item => item.getBoundingClientRect().right > right || item.getBoundingClientRect().left < left).map(item => item.className);
         }, width);
         expect(outside, `at ${width} px`).toEqual([]);
     }

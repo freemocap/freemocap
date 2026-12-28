@@ -5,7 +5,10 @@ import type {CameraGroup} from '@/store/slices/cameras/camera-group';
 import {recommendExposure} from '@/store/slices/cameras/cameras-thunks';
 import {camerasPicked} from '@/store/slices/camera-panel';
 
-const TYPING = 'input:not([type="checkbox"]), textarea, select, [contenteditable="true"], [role="dialog"]';
+/** The lists of the panel leave the keys to the cameras, because a list that was used keeps the focus. */
+const TYPING = 'input:not([type="checkbox"]), textarea, select:not(.camera-panel select), [contenteditable="true"], [role="dialog"]';
+/** Not every dialog of the app says that it is one. */
+const DIALOG = '[aria-modal="true"], .splash-overlay, .bg-surface-overlay';
 
 /** The same number again picks none. With Shift a number adds a camera or takes it away. */
 export function pickedAfter(pickedIds: string[], id: string, isAdding: boolean): string[] {
@@ -33,7 +36,7 @@ export function useCameraKeys({members, isLocked}: CameraGroup, panel: RefObject
         };
         const press = (event: KeyboardEvent) => {
             const isElsewhere = event.target instanceof Element && event.target.closest(TYPING) !== null
-                || document.querySelector('[aria-modal="true"]') !== null || panel.current?.offsetParent === null;
+                || document.querySelector(DIALOG) !== null || panel.current?.offsetParent === null;
             if (members.length === 0 || event.ctrlKey || event.metaKey || event.altKey || isElsewhere) return;
             // With Shift, a number key gives another character on most keyboards.
             const digit = /^Digit(\d)$/.exec(event.code)?.[1] ?? /^\d$/.exec(event.key)?.[0];
@@ -43,7 +46,8 @@ export function useCameraKeys({members, isLocked}: CameraGroup, panel: RefObject
             else if (camera) dispatch(camerasPicked(pickedAfter(picked.map(({id}) => id), camera.id, event.shiftKey)));
             // Like the bolts, this one also works while nothing can be set.
             else if (action && (!isLocked || key === 'l')) action(event.shiftKey);
-            else return;
+            // In a list, 9 would pick 90° when there is no camera 9.
+            else if (digit === undefined) return;
             if (event.key !== 'Escape') event.preventDefault();
         };
         window.addEventListener('keydown', press);

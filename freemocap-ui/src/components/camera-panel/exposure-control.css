@@ -98,6 +98,12 @@
   cursor: pointer;
 }
 
+.exposure-value:has(> select:focus-visible) {
+  border-radius: 3px;
+  outline: 2px solid var(--color-info);
+  outline-offset: 1px;
+}
+
 .exposure-value option {
   background: var(--color-bg-secondary);
   color: var(--color-text-primary);
@@ -112,6 +118,11 @@
 .is-auto > .exposure-manual {
   opacity: 0.75;
   cursor: pointer;
+}
+
+/* They do nothing on Auto, so a click on them is one on this half. */
+.is-auto .exposure-step {
+  pointer-events: none;
 }
 
 .is-trying .exposure-value {

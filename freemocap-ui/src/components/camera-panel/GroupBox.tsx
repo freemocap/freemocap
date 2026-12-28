@@ -18,7 +18,7 @@ function Summary({members}: {members: CameraGroup['members']}) {
     const inRealtime = members.filter(({realtimeEnabled}) => realtimeEnabled).length;
     return <span className="camera-group-summary">
         <Fact text={count(members.length, 'camera')} hint="Cameras in the group"/>
-        <Fact icon={inRealtime > 0 ? 'live-active-icon' : 'live-icon'} text={String(inRealtime)} hint={`${inRealtime} of ${members.length} used in real-time processing`}/>
+        <Fact icon={inRealtime > 0 ? 'live-active-icon' : 'live-icon'} text={String(inRealtime)} hint={`${inRealtime} of ${members.length} chosen for real-time processing`}/>
         <Fact text={resolutions.length === 1 ? resolutions[0] : `${resolutions.length} resolutions`} hint={`Resolution: ${resolutions.join(', ')}`}/>
     </span>;
 }

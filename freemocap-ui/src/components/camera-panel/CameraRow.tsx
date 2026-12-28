@@ -24,7 +24,7 @@ export function CameraRow({camera, group, isMember}: {camera: Camera; group: Cam
             <Checkbox label="" checked={selected} inputClassName={isMember ? 'streaming' : ''} ariaLabel={`Use ${who}`} disabled={isRecording}
                 onChange={() => dispatch(cameraSelectionToggled(id))}/>
             {selected ? <button type="button" className="camera-realtime" aria-pressed={realtimeEnabled} aria-label={`Real-time processing of ${who}`}
-                title={realtimeEnabled ? 'Used in real-time processing. Click to leave it out' : 'Left out of real-time processing. Click to use it'}
+                title={realtimeEnabled ? 'Used when real-time processing starts. Click to leave it out' : 'Left out when real-time processing starts. Click to use it'}
                 onClick={() => dispatch(cameraRealtimeToggled(id))}><i className={`icon ${realtimeEnabled ? 'live-active-icon' : 'live-icon'}`}/></button> : <span/>}
             <CameraTag index={index}/>
             <span className="camera-name" title={name}>{name}</span>

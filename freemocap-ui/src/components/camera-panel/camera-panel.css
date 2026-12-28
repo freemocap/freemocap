@@ -474,6 +474,12 @@
   opacity: 0;
 }
 
+/* So what it lies on shows that it has the focus. */
+:is(.camera-pill, .camera-rotation-value):has(> select:focus-visible) {
+  outline: 2px solid var(--color-info);
+  outline-offset: 1px;
+}
+
 .camera-caret {
   flex: none;
   margin-left: 4px;
@@ -582,6 +588,10 @@
 @container (max-width: 412px) {
   .camera-group > header { padding: 6px 5px; }
   .camera-group-line { gap: 4px; }
+  /* "Paused" stands in place of the ID, so that the buttons beside it stay where they are. */
+  .camera-group-id,
+  .camera-group-paused { min-width: 44px; }
+  .camera-group-id:has(+ .camera-group-paused) { display: none; }
   .camera-available > header { padding-left: 6px; }
   .camera-row { padding: 3px 4px 7px; }
   .camera-row-line { grid-template-columns: 20px 18px 18px minmax(0, var(--name-width)) minmax(max-content, 1fr) auto auto; gap: 3px; }
@@ -601,6 +611,19 @@
 /* A window of 1280 px: no room for the title of this line, and its two controls say what they are for. */
 @container (max-width: 290px) {
   .camera-group-line.is-for-all .camera-name { display: none; }
+}
+
+/* A window of 1100 px and less: one more line for each camera, so that everything stays within reach. */
+@container (max-width: 240px) {
+  .camera-panel-title,
+  .camera-available > header,
+  .camera-group-line.is-for-all,
+  .camera-everything label { flex-wrap: wrap; height: auto; }
+  .camera-group-line.is-for-all { padding-left: 0; }
+  .camera-view-switch { gap: 4px; padding: 0 2px; }
+  .camera-row-line { grid-template-columns: 20px 18px 18px minmax(0, 1fr) auto auto; }
+  .camera-row-line > .exposure-control { grid-column: 2 / -1; justify-self: start; }
+  .camera-row-image { padding-left: 23px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -4,7 +4,7 @@ import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 import {CameraViewWithOverlay} from "./CameraViewWithOverlay";
 import {useAppSelector} from "@/store/hooks";
-import {selectAutoApply, selectCameras, selectIsLoading} from "@/store/slices/cameras/cameras-selectors";
+import {selectAutoApply, selectCameras} from "@/store/slices/cameras/cameras-selectors";
 import {imageAspect} from "@/store/slices/cameras/cameras-types";
 import {selectIsAnyRecording} from "@/store/slices/recording/recording-slice";
 import {useGridLayout} from "@/hooks/useGridLayout";
@@ -28,7 +28,6 @@ export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns,
     useEffect(() => setBoardView({enabled: isCalibrating, traces: isCalibrating && showsTraces}),
         [setBoardView, isCalibrating, showsTraces]);
     const isRecording = useAppSelector(selectIsAnyRecording);
-    const isLoading = useAppSelector(selectIsLoading);
     const isAutoApply = useAppSelector(selectAutoApply);
     const cameras = useAppSelector(selectCameras);
 
@@ -102,7 +101,7 @@ export const CameraViewsGrid: React.FC<CameraViewsGridProps> = ({ manualColumns,
                                 ...(isRecording && !isCalibrating ? {animation: 'recordingBorderPulse 3s infinite ease-in-out'} : {}),
                             }}
                         >
-                            <CameraViewWithOverlay cameraIndex={cam?.index ?? -1} cameraId={cameraId} isLoading={isLoading} isAutoApply={isAutoApply}
+                            <CameraViewWithOverlay cameraIndex={cam?.index ?? -1} cameraId={cameraId} isAutoApply={isAutoApply}
                                 imageOnly={isCalibrating} color={colored[position].color}>
                                 {isCalibrating && <CalibrationTile camera={colored[position]} />}
                             </CameraViewWithOverlay>

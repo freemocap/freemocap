@@ -3,7 +3,8 @@ import {useEffect} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
 import {useAppDispatch, useAppSelector} from '@/store';
-import {camerasConnectOrUpdate, closeCameras, detectCameras, pauseUnpauseCameras} from '@/store/slices/cameras';
+import {closeCameras, detectCameras, pauseUnpauseCameras} from '@/store/slices/cameras';
+import {updateCameraGroup} from '@/store/slices/realtime';
 import {stopRecording} from '@/store/slices/recording';
 import {selectVideoLoadFolder} from '@/store/slices/videos';
 import {activeRecordingCleared, activeRecordingSet} from '@/store/slices/active-recording';
@@ -136,7 +137,7 @@ export function useMenuActions({ onToggleSidebar }: UseMenuActionsParams): void 
                     dispatch(detectCameras());
                     break;
                 case 'connect-cameras':
-                    dispatch(camerasConnectOrUpdate());
+                    dispatch(updateCameraGroup());
                     break;
                 case 'close-cameras':
                     dispatch(closeCameras());

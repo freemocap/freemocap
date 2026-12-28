@@ -2,6 +2,7 @@ import type {DiagnosticsFrame, DiagnosticsCallback} from './transport/TransportS
 import { createContext, useContext } from 'react';
 import type { CalibrationCaptureStore } from './server-helpers/calibration-capture-store';
 import type { FramerateStore } from './server-helpers/framerate-store';
+import type { ImageLightStore } from './server-helpers/image-light-store';
 import type { LiveBoardCheck } from './server-helpers/live-board-check';
 import type { LogStore } from './server-helpers/log-store';
 import type { KeypointsCallback, KeypointsFrame, ModelFramesCallback, ModelsCallback } from '@/components/viewport3d/KeypointsSourceContext';
@@ -30,6 +31,9 @@ export interface ServerContextValue {
     calibrationCapture: CalibrationCaptureStore;
     boardCheck: LiveBoardCheck;
     setBoardView: (view: {enabled: boolean; traces: boolean}) => void;
+    /** How bright the images are. Measured only while this is switched on. */
+    imageLight: ImageLightStore;
+    setLightMeasured: (enabled: boolean) => void;
     /** The static model definitions, emitted only when the model set changes. */
     subscribeToModels: (cb: ModelsCallback) => () => void;
     getModels: () => ModelDefinition[] | null;

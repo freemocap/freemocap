@@ -1,15 +1,15 @@
 /**
  * Height policy for the left sidebar's vertically resizable sections.
  *
- * Growable sections (the camera list while streaming, the recording browser in
+ * Growable sections (the camera panel while streaming, the recording browser in
  * playback) are the sidebar's primary content: they keep a guaranteed floor and absorb
- * all spare height. Every other section prefers its natural content height, but only
+ * all spare height. Collapsed cameras need less than the floor and leave the rest to the
+ * others. Every other section prefers its natural content height, but only
  * within the budget left after that floor. When content does not fit, the tallest
  * sections are trimmed first and scroll internally; they never push the cameras away.
  */
 
-/** Growable floor: the camera header rows (backend, count and connect actions) plus two
- *  52 px camera rows, with room for the header to wrap in a narrow sidebar. */
+/** Growable floor: the title of the camera panel, the two header lines of the group and two cameras. */
 export const GROWABLE_MIN_PX = 220;
 /** On a very short sidebar the growable floor takes at most this share of the height. */
 export const GROWABLE_MAX_FLOOR_SHARE = 0.75;
@@ -19,7 +19,7 @@ export const SECTION_MIN_PX = 48;
 export interface SectionPlanInput {
     sections: readonly string[];
     growable: ReadonlySet<string>;
-    /** Natural content height (px) of each non-growable section; absent until measured. */
+    /** Natural content height (px) of each section; absent until measured, and for one that fills whatever it gets. */
     contentPx: Readonly<Partial<Record<string, number>>>;
     /** Height shared by the section panels (px), excluding dividers; 0 when unknown. */
     availablePx: number;
@@ -76,10 +76,10 @@ export function planSidebarSections({sections, growable, contentPx, availablePx}
 
     const preferredPx = fixedIds.map(id => Math.max(0, contentPx[id] ?? SECTION_MIN_PX));
     const floorPx = preferredPx.map(height => Math.min(height, SECTION_MIN_PX));
-    const growableFloorPx = growableCount === 0
-        ? 0
-        : Math.min(GROWABLE_MIN_PX, availablePx * GROWABLE_MAX_FLOOR_SHARE / growableCount);
-    const fixedPx = fitWithinBudget(preferredPx, floorPx, availablePx - growableFloorPx * growableCount);
+    const growableFloorPx = (id: string) =>
+        Math.min(GROWABLE_MIN_PX, contentPx[id] ?? GROWABLE_MIN_PX, availablePx * GROWABLE_MAX_FLOOR_SHARE / growableCount);
+    const growableFloorsPx = total(sections.filter(id => growable.has(id)).map(growableFloorPx));
+    const fixedPx = fitWithinBudget(preferredPx, floorPx, availablePx - growableFloorsPx);
 
     // Spare height goes to the growable sections, or to the last section if there are none.
     const sparePx = availablePx - total(fixedPx);
@@ -93,7 +93,7 @@ export function planSidebarSections({sections, growable, contentPx, availablePx}
         const fixedIndex = fixedIds.indexOf(id);
         if (fixedIndex === -1) {
             sizes.push(growablePct);
-            minSizes.push(Math.min(toPct(growableFloorPx), growablePct));
+            minSizes.push(Math.min(toPct(growableFloorPx(id)), growablePct));
         } else {
             sizes.push(fixedPct[fixedIndex]);
             minSizes.push(Math.min(toPct(floorPx[fixedIndex]), fixedPct[fixedIndex]));

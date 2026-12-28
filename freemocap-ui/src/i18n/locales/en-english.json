@@ -320,7 +320,7 @@
     "cameraDeep": {
       "settings": {
         "title": "Camera panel details",
-        "text": "Camera backend: Switch between Python / OpenCV and Rust / OpenPNP while cameras are disconnected.\nCapture group checkbox: Selects which cameras stream and save video when you record.\nReal-time toggle: Selects whether a camera feeds live 3D tracking (independent of recording).\nCamera settings: Click a camera row to change resolution, manual exposure, and rotation."
+        "text": "Camera backend: Switch between Python / OpenCV and Rust / OpenPNP while cameras are disconnected.\nCheckbox: Puts a camera in the camera group. The cameras of the group stream, and save video when you record.\nLightning bolt: Selects whether a camera feeds live 3D tracking (independent of recording).\nExposure: Auto or Manual, for one camera or for all of them at the top of the group. Recommend tries the exposures and keeps the best one.\nUpdate group: Adds and removes cameras and changes resolutions. The cameras restart for it.\nHistogram and Details: Show how bright each image is, and everything that is rarely needed."
       }
     },
     "controls": {

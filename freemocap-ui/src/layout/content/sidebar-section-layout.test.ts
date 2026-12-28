@@ -49,6 +49,16 @@ test('expanded sections can never take the camera floor', () => {
     }
 });
 
+test('collapsed cameras leave what they do not need to the other sections', () => {
+    const availablePx = 500;
+    const contentPx = {calibration: 300, recording_path: 76, recording_control: 95};
+    const plan = (cameras: number) => planSidebarSections({sections: STREAMING, growable: GROWABLE, availablePx, contentPx: {cameras, ...contentPx}});
+    assertValid(plan(154));
+    assert.ok(Math.abs(px(plan(154), 0, availablePx) - 154) < 1e-6);
+    assert.ok(Math.abs(px(plan(154), 1, availablePx) - (500 - 154 - 76 - 95)) < 1e-6, 'the calibration gets it');
+    assert.ok(Math.abs(px(plan(437), 0, availablePx) - GROWABLE_MIN_PX) < 1e-6, 'open again, they have their floor back');
+});
+
 test('the tallest section is trimmed first and scrolls; small sections keep their content', () => {
     const availablePx = 630;
     const plan = planSidebarSections({sections: STREAMING, growable: GROWABLE, availablePx,

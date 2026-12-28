@@ -5,6 +5,7 @@ import {RenderCommand, RenderEvent, type ScheduledRenderMessage} from './render-
 
 import { OverlayManager } from "@/services/server/server-helpers/image-overlay/overlay-renderer-factory";
 import { BoardOverlayRenderer } from "@/services/server/server-helpers/image-overlay/board-overlay-renderer";
+import { LightMeter } from "@/services/server/server-helpers/image-light";
 import type { SkeletonObservation } from "@/services/server/server-helpers/image-overlay/skeleton-types";
 import type { CornerTrace } from "@/services/server/transport/message-contract";
 
@@ -23,6 +24,7 @@ let skeletonEnabled = true;
 // Set while the calibration view shows only the board.
 let boardOverlay: BoardOverlayRenderer | null = null;
 let trace: CornerTrace | null = null;
+const lightMeter = new LightMeter();
 
 interface InitMessage { type: "init"; canvas: OffscreenCanvas; }
 interface FrameMessage {
@@ -35,7 +37,8 @@ interface FrameMessage {
 interface VisibilityMessage { type: "visibility"; charuco: boolean; skeleton: boolean; }
 interface BoardViewMessage { type: "boardView"; enabled: boolean; pixelRatio: number; }
 interface TraceMessage { type: "trace"; trace: CornerTrace | null; }
-type InboundMessage = InitMessage | FrameMessage | VisibilityMessage | BoardViewMessage | TraceMessage | ScheduledRenderMessage;
+interface MeasureLightMessage { type: "measureLight"; enabled: boolean; }
+type InboundMessage = InitMessage | FrameMessage | VisibilityMessage | BoardViewMessage | TraceMessage | MeasureLightMessage | ScheduledRenderMessage;
 const preparedImages = new Map<number, ImageBitmap>();
 
 self.addEventListener("message", (event: MessageEvent) => {
@@ -79,6 +82,9 @@ self.addEventListener("message", (event: MessageEvent) => {
             trace = msg.trace;
             boardOverlay?.setTrace(trace);
             break;
+        case "measureLight":
+            lightMeter.isOn = msg.enabled;
+            break;
     }
 });
 
@@ -95,6 +101,9 @@ function handleFrame(
     // A self-contained raw frame has no observations. Never carry detections
     // from a previous processed image into this image.
     const skeletonObs = skeletonEnabled ? skeleton : null;
+
+    const light = lightMeter.measure(pixelBuffer, width, height);
+    if (light) workerScope.postMessage({ type: "light", light }, [light.bins.buffer]);
 
     // Create ImageBitmap from raw pixels — this is the GPU upload step,
     // happening independently in each per-camera worker instead of batched

@@ -58,7 +58,7 @@ The sidebar top bar holds the Home button (reopens `WelcomeModal`), `ServerConne
 | Section ID | Component | Visible On | Behavior |
 | --- | --- | --- | --- |
 | `recordings` | `RecordingBrowserSection` | Playback, Active Recording | Growable (keeps guaranteed floor, scrolls internally) |
-| `cameras` | `CameraConfigTreeView` | Streaming | Growable (keeps guaranteed floor, scrolls internally) |
+| `cameras` | `CameraPanel` | Streaming | Growable (keeps guaranteed floor, or its content height when that is less); scrolls when shorter than content |
 | `calibration` | `CalibrationPanel` (`CalibrationModule` + playback calibrate button) | All routes | Sized to content; scrolls when shorter than content |
 | `recording_path` | `RecordingPathPanel` | Streaming | Sized to content |
 | `recording_control` | `RecordingControlPanel` | Streaming | Sized to content |
@@ -68,7 +68,7 @@ The sidebar top bar holds the Home button (reopens `WelcomeModal`), `ServerConne
 
 ## High-Frequency Data Path
 
-- **Camera feeds:** `CameraViewsGrid` renders `<canvas>` tiles via `CanvasManager` and `FrameProcessor` (`frame-decode.worker.ts`, `offscreen-renderer.worker.ts`), not `<video>` elements.
+- **Camera feeds:** `CameraViewsGrid` renders `<canvas>` tiles via `CanvasManager` and `FrameProcessor` (`frame-decode.worker.ts`, `offscreen-renderer.worker.ts`), not `<video>` elements. While the camera panel shows histograms, the same camera workers measure four images a second for them (`image-light.ts`).
 - **3D viewport (`ThreeJsCanvas`):** subscribes to `ServerContextProvider` (`modelFrames`, `keypoints`, `diagnostics`) and transfers numerical buffers via `viewport-frame-transfer.ts` with explicit buffer return. Picking meshes register and unregister synchronously in `useLayoutEffect` so unmount never leaks detached scene meshes.
 - **Live playback (`PlaybackPage`):** fetches recording manifests, bundles, Parquet data, and video streams over HTTP (no playback WebSocket).
 
@@ -82,6 +82,7 @@ src/
 ├── layout/            BasePanelLayout.tsx, SidePanelContent.tsx, BaseContentRouter.tsx, BottomPanelContent.tsx
 ├── pages/             StreamingViewPage.tsx, PlaybackPage.tsx, ActiveRecordingPage.tsx
 ├── components/
+│   ├── camera-panel/       CameraPanel: the camera group, the available cameras and the settings of each
 │   ├── camera-views/       CameraViewsGrid and tile overlays
 │   ├── control-panels/     Sidebar panels (camera-config, recording-info, server-connection, calibration-actions, mocap)
 │   ├── framerate-viewer/   D3 framerate charts
@@ -96,7 +97,7 @@ src/
 │   ├── server/             ServerContextProvider, transport/ (re-exporting @freemocap/client), task-progress, sdk
 │   ├── recording/          Playback and posthoc processing helpers
 │   └── electron-ipc/       tRPC proxy over Electron IPC
-├── store/             Redux store (18 slices, 3 listener middlewares, localStorage persistence)
+├── store/             Redux store (20 slices, 3 listener middlewares, localStorage persistence)
 ├── styles/            Global CSS tokens and utility classes (App.css master import)
 ├── hooks/             Shared React hooks (AutoUpdateContext, FloatingOnboarding, useMenuActions, etc.)
 ├── i18n/              i18next setup and locale JSON files

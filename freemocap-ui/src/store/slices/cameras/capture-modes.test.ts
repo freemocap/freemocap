@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {CameraConfig, CaptureMode, createDefaultCameraConfig} from './cameras-types';
-import {framerateOptionsFor, withResolution} from './capture-modes';
+import {Camera, CameraConfig, CaptureMode, createDefaultCameraConfig} from './cameras-types';
+import {framerateOptionsFor, hasMode, withResolution} from './capture-modes';
 
 // MJPEG modes reported by the attached ELP AR0234 global-shutter cameras.
 const RATES = [10, 15, 20, 25, 30, 50, 60, 90, 100, 120];
@@ -35,6 +35,13 @@ test('changing resolution keeps a frame rate the new resolution offers', () => {
 test('changing resolution replaces an unavailable frame rate with the closest offered one', () => {
     assert.deepEqual(withResolution(config(1280, 720, 200), ELP_MODES, 1920, 1200),
         {resolution: {width: 1920, height: 1200}, framerate: 120});
+});
+
+test('a rate that detection rounded down stands for the one that the camera runs at', () => {
+    const size = {width: 3840, height: 2160};
+    const lists = (framerate: number) => ({deviceInfo: {supportedModes: [{...size, framerates: [framerate]}]}}) as Camera;
+    assert.deepEqual([[29, 29.97], [59, 59.94], [29, 29], [30, 30.00003], [29, 30], [30, 29.97], [59, 60]].map(([listed, runs]) => hasMode(lists(listed), size, runs)),
+        [true, true, true, true, false, false, false]);
 });
 
 test('a frame rate midway between two offered rates becomes the lower one', () => {

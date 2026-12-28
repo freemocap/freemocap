@@ -3,15 +3,15 @@ import IconButton from "@/components/ui-components/IconButton";
 import ToggleComponent from "@/components/ui-components/ToggleComponent";
 import { Row } from "@/components/ui-components/Row";
 import SegmentedControl from "@/components/ui-components/SegmentedControl";
-import ValueSelector from "@/components/ui-components/ValueSelector";
-import NameDropdownSelector from "@/components/ui-components/NameDropdownSelector";
+import { ExposureControl, RecommendButton } from "@/components/camera-panel/ExposureControl";
+import { useLockReason } from "@/components/camera-panel/useLockReason";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { selectCameraById } from "@/store/slices/cameras/cameras-selectors";
 import {
   cameraDesiredConfigUpdated,
   autoApplyToggled,
 } from "@/store/slices/cameras/cameras-slice";
-import { camerasConnectOrUpdate } from "@/store/slices/cameras/cameras-thunks";
+import { applyCameraSettings } from "@/store/slices/cameras/cameras-thunks";
 import {
   ROTATION_DEGREE_LABELS,
   ROTATION_OPTIONS,
@@ -19,13 +19,9 @@ import {
 } from "@/store/slices/cameras/cameras-types";
 import { CameraView } from "./CameraView";
 
-const EXPOSURE_MIN = -13;
-const EXPOSURE_MAX = -5;
-
 interface CameraViewWithOverlayProps {
   cameraIndex: number;
   cameraId: string;
-  isLoading: boolean;
   isAutoApply: boolean;
   /** Leave out the frame rates and the camera settings. */
   imageOnly?: boolean;
@@ -36,7 +32,6 @@ interface CameraViewWithOverlayProps {
 export const CameraViewWithOverlay: React.FC<CameraViewWithOverlayProps> = ({
   cameraIndex,
   cameraId,
-  isLoading,
   isAutoApply,
   imageOnly = false,
   color,
@@ -48,6 +43,7 @@ export const CameraViewWithOverlay: React.FC<CameraViewWithOverlayProps> = ({
   const overlayRef = useRef<HTMLDivElement>(null);
   const camera = useAppSelector((state) => selectCameraById(state, cameraId));
   const desiredConfig = camera?.desiredConfig;
+  const lock = useLockReason();
 
   useEffect(() => {
     if (!showSettings) return;
@@ -66,38 +62,11 @@ export const CameraViewWithOverlay: React.FC<CameraViewWithOverlayProps> = ({
   }, [showSettings]);
 
   const rotation = (desiredConfig?.rotation as RotationValue) ?? -1;
-  const exposure = desiredConfig?.exposure ?? -7;
-  const exposureMode = desiredConfig?.exposure_mode ?? "MANUAL";
-
-  const EXPOSURE_MODE_LABELS = { AUTO: "Auto", MANUAL: "Custom" };
-  const EXPOSURE_MODE_OPTIONS = Object.values(EXPOSURE_MODE_LABELS);
-
-  const handleExposureModeChange = (label: string) => {
-    const modeMap: Record<string, "AUTO" | "MANUAL"> = {
-      Auto: "AUTO",
-      Custom: "MANUAL",
-    };
-    dispatch(
-      cameraDesiredConfigUpdated({
-        cameraId,
-        config: { exposure_mode: modeMap[label] ?? "MANUAL" },
-      }),
-    );
-  };
-
-  const handleExposureValueChange = (value: number) => {
-    dispatch(
-      cameraDesiredConfigUpdated({
-        cameraId,
-        config: { exposure: value, exposure_mode: "MANUAL" },
-      }),
-    );
-  };
 
   const handleApply = async () => {
     setIsApplying(true);
     try {
-      await dispatch(camerasConnectOrUpdate()).unwrap();
+      await dispatch(applyCameraSettings()).unwrap();
     } catch {
       // error stored in redux state
     } finally {
@@ -123,7 +92,7 @@ export const CameraViewWithOverlay: React.FC<CameraViewWithOverlayProps> = ({
 
         {showSettings && (
           <div className="camera-settings-container contextual camera-overylay-settings pos-abs top-30 right-6 flex flex-col z-10 br-2 border-1 border-black elevated-sharp bg-dark p-1 gap-1">
-            <div className="w-full flex flex-col right-0 p-2 gap-1 bg-middark br-1 z-1">
+            <fieldset disabled={lock !== undefined} title={lock} className="camera-settings-fields w-full flex flex-col right-0 p-2 gap-1 bg-middark br-1 z-1">
               {/* Header */}
               <div className="subaction-header-container justify-content-space-between gap-1 br-1 flex items-center h-25 p-1">
                 <p className="text-nowrap text-left bg-md text-darkgray">
@@ -148,42 +117,19 @@ export const CameraViewWithOverlay: React.FC<CameraViewWithOverlayProps> = ({
                     );
                   }}
                   size="sm"
-                  className="segmented-control-sm bg-darkgray"
+                  className={`segmented-control-sm bg-darkgray${lock !== undefined ? " disabled" : ""}`}
                 />
               </Row>
 
 
-              {/* Exposure mode dropdown */}
-              <div className="flex p-1 flex-row gap-1 items-center justify-content-space-between">
-                <span className="text-sm">Exposure Mode</span>
-                <NameDropdownSelector
-                  key={exposureMode}
-                  options={EXPOSURE_MODE_OPTIONS}
-                  initialValue={EXPOSURE_MODE_LABELS[exposureMode as "AUTO" | "MANUAL"]}
-                  onChange={handleExposureModeChange}
-                />
-              </div>
-
-              {/* Exposure value — only when manual */}
-              {exposureMode === "MANUAL" && (
-                <div className="manual-exposure-group flex flex-row gap-1  p-1 justify-content-space-between">
-                  <div className="flex flex-row items-center gap-1">
-                    <span className="icon subcat-icon icon-size-20" />
-                    <p className="text bg">Exposure</p>
-                  </div>
-
-                  <ValueSelector
-                    value={exposure}
-                    min={EXPOSURE_MIN}
-                    max={EXPOSURE_MAX}
-                    step={1}
-                    onChange={handleExposureValueChange}
-                    disabled={isLoading}
-                  />
+              {camera && (
+                <div className="camera-settings-exposure">
+                  <Row label="Exposure">
+                    <ExposureControl cameras={[camera]} who={`camera ${camera.index}`} hasWord />
+                  </Row>
+                  <RecommendButton cameras={[camera]} who={`camera ${camera.index}`} hasWord />
                 </div>
               )}
-
-          
 
               {/* Footer */}
               <div className="flex flex-col gap-1">
@@ -191,10 +137,11 @@ export const CameraViewWithOverlay: React.FC<CameraViewWithOverlayProps> = ({
                   text="Auto-apply"
                   
                   isToggled={isAutoApply}
+                  disabled={lock !== undefined}
                   onToggle={() => dispatch(autoApplyToggled())}
                 />
                 <button
-                  className={`button sm br-1 secondary flex-1${isAutoApply ? " disabled" : ""}`}
+                  className={`button sm br-1 secondary flex-1${isAutoApply || lock !== undefined ? " disabled" : ""}`}
 
                   onClick={handleApply}
                   disabled={isApplying || isAutoApply}
@@ -208,7 +155,7 @@ export const CameraViewWithOverlay: React.FC<CameraViewWithOverlayProps> = ({
                   </p>
                 </button>
               </div>
-            </div>
+            </fieldset>
           </div>
         )}
       </div>}

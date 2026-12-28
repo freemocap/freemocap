@@ -17,7 +17,7 @@ Application state is split across three layers:
 
 ## Redux Store (`src/store/store.ts`)
 
-`store.ts` registers **18 active slice reducers** (plus an unregistered `theme` slice on disk) and **3 custom listener middlewares**:
+`store.ts` registers **20 active slice reducers** (plus an unregistered `theme` slice on disk) and **3 custom listener middlewares**:
 
 ```typescript
 export const store = configureStore({
@@ -33,6 +33,7 @@ export const store = configureStore({
         realtime: realtimeSlice.reducer,
         connection: connectionSlice.reducer,
         calibration: calibrationSlice.reducer,
+        calibrationMode: calibrationModeSlice.reducer,
         mocap: mocapSlice.reducer,
         locale: localeSlice.reducer,
         pipelines: pipelinesSlice.reducer,
@@ -44,6 +45,7 @@ export const store = configureStore({
         model: modelSlice.reducer,
         convention: conventionSlice.reducer,
         cameraLayout: cameraLayoutSlice.reducer,
+        cameraPanel: cameraPanelSlice.reducer,
         processingStages: processingStagesSlice.reducer,
     },
 });
@@ -56,7 +58,7 @@ Use the typed hooks `useAppDispatch` and `useAppSelector` from `src/store/hooks.
 | Slice | Owns |
 | --- | --- |
 | `connection` | Authoritative WebSocket state (`isConnected`, `serverPid`, `streamError`, `mediapipeUnavailableReason`, `cameraGroups`, `realtimePipelines`). `serverStateReceived` and `serverDisconnected` reconcile server-derived state across slices. |
-| `cameras` | Detected cameras (`actualConfig`, `desiredConfig`, connection status, selection, `realtimeEnabled`, config mismatch), camera backend choice (`Python / OpenCV` vs `Rust / OpenPNP`), `filterVirtualCameras`, pause/loading state. |
+| `cameras` | Detected cameras (`actualConfig`, `desiredConfig`, connection status, selection, `realtimeEnabled`, config mismatch), camera backend choice (`Python / OpenCV` vs `Rust / OpenPNP`), `filterVirtualCameras`, pause/loading state, `groupId`, and the settings that are not sent yet (`unsentEdits`) or on their way (`sentEdits`). `selectCameraGroup` (`camera-group.ts`) says who is in the camera group, what waits for **Update group**, and whether settings are locked. |
 | `recording` | Capture lifecycle (`isRecording`, countdown, `pendingOperation`, completion data), recording directory, naming convention, auto-increment (`computeRecordingPath`), delay, microphone, auto-process toggle. |
 | `realtime` | Realtime pipeline config (camera node, aggregator, detector/filter/reconstruction settings), active `pipelineId` / `cameraGroupId`, connection and startup status. |
 | `calibration` | ChArUco board config, calibration recording progress, `loadedCalibration`, file picker options, custom transform state. Resets `isRecording` / `isLoading` / `recordingProgress` on `serverDisconnected`. |
@@ -69,6 +71,7 @@ Use the typed hooks `useAppDispatch` and `useAppSelector` from `src/store/hooks.
 | `model` | Active `ModelDefinition[]` received from CBOR frames (`modelsReceived`). |
 | `convention` | Active `CoordinateConvention` received from CBOR frames (`conventionReceived`). |
 | `cameraLayout` | Calibrated camera poses (`CalibratedCamera[]`) for 3D frustum rendering (`camerasReceived`). |
+| `cameraPanel` | What the camera panel shows (`view`: `groupOpen`, `availableOpen`, `histograms`, `details`), and the cameras picked with a number key (`pickedIds`). |
 | `blender` | Detected/configured Blender executable path, post-processing export toggle, auto-open toggle, and export status. |
 | `ffmpeg` | FFmpeg / FFprobe detection state (`found`, `ffmpegPath`, `ffprobePath`) for browser video transcoding and import tools. |
 | `locale` | Active i18next locale code and translation indicator state. |
@@ -78,7 +81,7 @@ Use the typed hooks `useAppDispatch` and `useAppSelector` from `src/store/hooks.
 
 ## Listener Middlewares
 
-1. **`cameraConfigListenerMiddleware` (`src/store/camera-config-listener.ts`, 350ms debounce):** watches `desiredConfig` changes and dispatches camera group updates when `autoApply` is enabled.
+1. **`cameraConfigListenerMiddleware` (`src/store/camera-config-listener.ts`, 350ms debounce):** when `autoApply` is enabled, sends the running cameras the changed settings that they take over without a restart (`LIVE_SETTINGS`: frame rate, rotation, exposure). A new resolution and other checked cameras wait for **Update group**. Requests go one after the other; `serverDisconnected` and closing the cameras abandon them.
 2. **`calibrationSelectionListenerMiddleware` (`src/store/calibration-selection-listener.ts`):** resets default calibration selection when `activeRecording` changes, and propagates manual `loadedCalibration` changes to an active realtime pipeline (`applyRealtimePipeline`).
 3. **`persistenceListenerMiddleware` (`src/store/persistence-listener.ts`, 300ms debounce):** writes selected state to `localStorage` under the `freemocap:` prefix:
    - `pipelines.dismissals`
@@ -87,6 +90,7 @@ Use the typed hooks `useAppDispatch` and `useAppSelector` from `src/store/hooks.
    - `calibration.config`
    - `mocap.config` (only when `exportSettingsError` is absent)
    - `cameras.filterVirtualCameras`
+   - `cameraPanel.view`
    - `blender.settings`
 
 ## Slice Layout Convention

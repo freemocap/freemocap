@@ -1,12 +1,16 @@
 import type {CalibratedCamera} from '@/services/server/transport/message-contract';
 
 const COLORS = ['var(--camera-1)', 'var(--camera-2)', 'var(--camera-3)', 'var(--camera-4)', 'var(--camera-5)', 'var(--camera-6)', 'var(--camera-7)'];
+/** For text on them: white or dark, whichever is easier to read there. */
+const INKS = ['var(--camera-1-ink)', 'var(--camera-2-ink)', 'var(--camera-3-ink)', 'var(--camera-4-ink)', 'var(--camera-5-ink)', 'var(--camera-6-ink)', 'var(--camera-7-ink)'];
 
 /** The color of a camera around its image, in 3D and in lists, as a color from color.css. It goes by the camera's index,
  *  so it stays when other cameras come and go. From the eighth on they start over; the number still tells them apart. */
 export function cameraColor(index: number | null): string {
     return index === null ? 'var(--color-text-help)' : COLORS[index % COLORS.length];
 }
+
+export const cameraInk = (index: number): string => INKS[index % INKS.length];
 
 interface IdentifiedCamera {
     id: string;

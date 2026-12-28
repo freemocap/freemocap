@@ -4,11 +4,12 @@ import {selectActiveRecordingFullPath} from '@/store/slices/active-recording/act
 import React, {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useLocation} from 'react-router-dom';
 import {useTranslation} from 'react-i18next';
+import clsx from 'clsx';
 import {ImperativePanelGroupHandle, Panel, PanelGroup, PanelResizeHandle} from 'react-resizable-panels';
 import IconButton from '@/components/ui-components/IconButton';
 import {planSidebarSections} from '@/layout/content/sidebar-section-layout';
 
-import {CameraConfigTreeView} from '@/components/control-panels/camera-config-panel/camera-config-tree-view/CameraConfigTreeView';
+import {CameraPanel} from '@/components/camera-panel/CameraPanel';
 import {RecordingPathPanel} from "@/components/control-panels/recording-info-panel/RecordingPathPanel";
 import {RecordingControlPanel} from "@/components/control-panels/recording-info-panel/RecordingControlPanel";
 import {RecordingInfoPanel as ProcessMocapPanel} from "@/components/control-panels/recording-info-panel/ProcessMocapPanel";
@@ -43,7 +44,7 @@ const STREAMING_ONLY_SECTIONS = new Set<SectionId>(['cameras', 'recording_path',
 const PLAYBACK_ONLY_SECTIONS = new Set<SectionId>(['recordings', 'process_mocap']);
 
 const SECTION_COMPONENTS: Record<SectionId, React.FC> = {
-    cameras: CameraConfigTreeView,
+    cameras: CameraPanel,
     calibration: CalibrationPanel,
     process_mocap: ProcessMocapPanel,
     recording_path: RecordingPathPanel,
@@ -55,6 +56,8 @@ const SECTION_COMPONENTS: Record<SectionId, React.FC> = {
 // open-ended). They keep a guaranteed floor and absorb all spare height; every
 // other section prefers its measured content height (see sidebar-section-layout.ts).
 const GROWABLE_SECTIONS = new Set<SectionId>(['cameras', 'recordings']);
+// This one fills the height it gets. The others are as high as their content, which is measured.
+const FILLING_SECTION: SectionId = 'recordings';
 
 // react-resizable-panels clips panels so content can never resize them. The other
 // sections opt back into visible overflow so their dropdowns can escape the section
@@ -69,7 +72,7 @@ type HeightById = Partial<Record<SectionId, number>>;
 interface SectionMeasurements {
     /** Height shared by the section panels (px), excluding dividers; 0 until measured. */
     availablePx: number;
-    /** Natural in-flow content height of each non-growable section (px). */
+    /** Natural in-flow content height of each section that does not fill its panel (px). */
     contentPx: HeightById;
 }
 
@@ -77,10 +80,9 @@ const sameHeights = (a: HeightById, b: HeightById, ids: readonly SectionId[]) =>
     ids.every(id => Math.abs((a[id] ?? -1) - (b[id] ?? -1)) < 0.5);
 
 /**
- * Measures the height the section panels share and each non-growable section's
- * natural content height (`offsetHeight`, so open absolutely positioned dropdowns do
- * not count). Also reports which sections must scroll because their panel is shorter
- * than their content.
+ * Measures the height the section panels share and each section's natural content
+ * height (`offsetHeight`, so open absolutely positioned dropdowns do not count). Also
+ * reports which sections must scroll because their panel is shorter than their content.
  */
 function useSectionMeasurements(sections: readonly SectionId[]) {
     const groupElRef = useRef<HTMLDivElement | null>(null);
@@ -312,14 +314,14 @@ export const SidePanelContent = ({ isCollapsed = false, onToggleCollapse, onOpen
                                         minSize={plan.minSizes[index]}
                                         style={growable ? undefined : NON_GROWABLE_PANEL_STYLE}
                                     >
-                                        {growable ? (
+                                        {id === FILLING_SECTION ? (
                                             <div className="h-full min-h-0 flex flex-col overflow-hidden">
                                                 <Component />
                                             </div>
                                         ) : (
                                             <div
                                                 ref={register('box', id)}
-                                                className="mocap-inner-section h-full min-h-0 bg-middark br-2"
+                                                className={clsx('mocap-inner-section h-full min-h-0 br-2', (!growable || overflowing.has(id)) && 'bg-middark')}
                                                 style={overflowing.has(id) ? SCROLLING_SECTION_STYLE : undefined}
                                             >
                                                 <div ref={register('content', id)} className="flex flex-col ">

@@ -298,3 +298,97 @@ def test_combined_tracker_realtime_replay(replay_reference, centralized, monkeyp
 def test_hands_only_realtime_reconstruction(replay_reference, centralized, monkeypatch):
     test_realtime_replay_preserves_frames_and_reconstructs(
         replay_reference, True, False, centralized, monkeypatch, preset="mediapipe_hands")
+
+
+@pytest.mark.e2e
+@pytest.mark.slow
+def test_realtime_replay_with_process_workers():
+    """Exercise production WorkerMode.PROCESS spawned CameraNode and AggregatorNode workers."""
+    structure = reference_structure(TEST_DATA)
+    calibration = find_recording_calibration(recording_folder=structure.full_path)
+    assert calibration is not None
+    config = RealtimePipelineConfig(
+        camera_node_config=CameraNodeConfig(
+            detector_type="rtmpose",
+            worker_mode=WorkerMode.PROCESS,
+            charuco_board=CharucoBoardDefinition.create_test_data_7x5(),
+            charuco_tracking_enabled=True,
+            skeleton_tracking_enabled=True,
+        ),
+        aggregator_config=RealtimeAggregatorNodeConfig(
+            calibration_toml_path=str(calibration),
+            triangulation_enabled=True,
+            skeleton_fitting_enabled=True,
+            center_of_mass_enabled=True,
+            realtime_filter_config=RealtimeFilterConfig(),
+        ),
+        use_centralized_inference=True,
+        log_pipeline_times=False,
+    )
+    flag = multiprocessing.Value("b", False)
+    registry = WorkerRegistry(global_kill_flag=flag, worker_mode=WorkerMode.PROCESS)
+    service = InferenceService(worker_registry=registry)
+    manager = RealtimePipelineManager(worker_registry=registry, inference_service=service)
+    group = None
+    capture = None
+    names = []
+    try:
+        registry.start_heartbeat()
+        group = MockCameraGroup.create(
+            synchronized_videos_dir=synchronized_video_directory(structure.full_path),
+            global_kill_flag=flag,
+        )
+        names = shared_memory_names(group)
+        frame_count = group.frame_count
+        service.start()
+        capture = CaptureGroup(group, flag)
+        pipeline = manager.create_pipeline(camera_group=capture, pipeline_config=config)
+        driven = drive_realtime_lockstep(
+            pipeline=pipeline,
+            mock_group=group,
+            num_frames=frame_count,
+            per_frame_timeout=120.0,
+            startup_timeout=600.0,
+        )
+        assert driven.frames_written == driven.frames_processed == frame_count
+        assert pipeline.failure is None
+        for model_id in (CHARUCO_BOARD_MODEL_ID, STANDARD_HUMAN_MODEL_ID):
+            reconstructed = [
+                output.reconstructions[model_id]
+                for output in driven.outputs
+                if model_id in output.reconstructions
+            ]
+            assert reconstructed, f"No reconstruction for {model_id} under WorkerMode.PROCESS"
+            assert any(
+                np.isfinite(point).all()
+                for item in reconstructed
+                for point in item.landmarks.values()
+            ), model_id
+            assert any(
+                item.fitted_scale_mm is not None
+                and np.isfinite(item.fitted_scale_mm)
+                and item.fitted_scale_mm > 0
+                for item in reconstructed
+            ), model_id
+    finally:
+        try:
+            manager.shutdown()
+        finally:
+            try:
+                service.close()
+            finally:
+                try:
+                    registry.shutdown_all()
+                finally:
+                    if capture is not None:
+                        capture.close_transport()
+                    if group is not None:
+                        group.close()
+        assert not registry.alive_workers, "Process workers survived shutdown"
+        for name in names:
+            try:
+                leaked = shared_memory.SharedMemory(name=name)
+            except FileNotFoundError:
+                continue
+            leaked.close()
+            pytest.fail(f"Shared memory survived process-worker shutdown: {name}")

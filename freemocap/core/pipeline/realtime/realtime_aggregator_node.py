@@ -440,6 +440,7 @@ class RealtimeAggregatorNode(AggregatorNode):
             # Aggregator only runs tiny OpenCV calls (projectPoints / Rodrigues /
             # findEssentialMat on <=200 points); cap its pool to 1 thread so it
             # never contends with CameraNodes or ONNX workers.
+            import cv2
             cv2.setNumThreads(1)
         aggregator_config = pipeline_config.aggregator_config
         camera_group_shm = CameraGroupSharedMemory.recreate(

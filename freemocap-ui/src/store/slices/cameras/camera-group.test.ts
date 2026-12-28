@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import {beforeEach, test} from 'node:test';
 import {store} from '@/store';
+import {startCalibrationRecording, stopCalibrationRecording} from '@/store/slices/calibration/calibration-thunks';
 import {serverDisconnected, serverStateReceived, wsConnectionChanged} from '@/store/slices/connection/connection-slice';
-import {applyRealtimePipeline, connectCamerasForRealtime, updateCameraGroup} from '@/store/slices/realtime';
+import {applyRealtimePipeline, closePipeline, connectCamerasForRealtime, updateCameraGroup} from '@/store/slices/realtime';
 import {defaultRealtimePipelineConfig} from '@/store/slices/realtime/realtime-types';
+import {pendingOperationSet, startRecording, stopRecording} from '@/store/slices/recording';
 import {selectCameraGroup} from './camera-group';
-import {autoApplyToggled, cameraDesiredConfigUpdated, cameraSelectionToggled, configCopiedToAll, savedSettingsCleared} from './cameras-slice';
+import {autoApplyToggled, cameraDesiredConfigUpdated, cameraRealtimeToggled, cameraSelectionToggled, configCopiedToAll, savedSettingsCleared} from './cameras-slice';
 import {applyCameraSettings, camerasConnectOrUpdate, closeCameras, detectCameras, recommendExposure} from './cameras-thunks';
 import {type Camera, type CameraConfig, type CaptureMode, createDefaultCameraConfig} from './cameras-types';
 import {commonFramerates} from './capture-modes';
 
-Object.assign(globalThis, {localStorage: {getItem: () => null, setItem: () => undefined, removeItem: () => undefined}});
+const stored = new Map<string, string>();
+Object.assign(globalThis, {localStorage: {getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value), removeItem: (key: string) => void stored.delete(key)}});
 
 const sizes = (framerates: number[], ...all: [number, number][]): CaptureMode[] => all.map(([width, height]) => ({width, height, framerates}));
 const WEBCAM = sizes([15, 30], [1920, 1080], [1280, 720], [640, 480]);
@@ -24,9 +27,9 @@ const camera = (id: string, index: number): Camera => {
 };
 
 /** A server that does what SkellyCam does with a group, and answers at once or when a function in `answers` is called. */
-let running: Record<string, CameraConfig> | null, sent: {path: string; body: any}[], answers: (() => void)[], waits: boolean, reportsAtOnce: boolean, refusal: string | null, isProcessing: boolean, groups: number, closings: number, closingTakesMs: number;
+let running: Record<string, CameraConfig> | null, sent: {path: string; body: any}[], answers: (() => void)[], waits: boolean, reportsAtOnce: boolean, refusal: string | null, isProcessing: boolean, isRecording: boolean, groups: number, closings: number, closingTakesMs: number, startingTakesMs: number;
 const report = () => store.dispatch(serverStateReceived({server_pid: 1, state: {
-    camera_groups: running ? {['group' + groups]: {id: 'group' + groups, backend: 'python', configs: running, cameras: {}, alive: true, recording_in_progress: false, paused: false}} : {},
+    camera_groups: running ? {['group' + groups]: {id: 'group' + groups, backend: 'python', configs: running, cameras: {}, alive: true, recording_in_progress: isRecording, paused: false}} : {},
     realtime_pipelines: isProcessing ? [{id: 'live', camera_group_id: 'group' + groups, camera_ids: Object.keys(running ?? {}), alive: true}] : [],
 }}));
 const sizeOf = ({resolution}: CameraConfig) => `${resolution.width}x${resolution.height}`;
@@ -35,10 +38,12 @@ globalThis.fetch = async (input, init) => {
     const path = new URL(String(input)).pathname, body = init?.body ? JSON.parse(String(init.body)) : null;
     sent.push({path, body});
     if (path.endsWith('/realtime/apply')) {
+        await new Promise(resolve => setTimeout(resolve, startingTakesMs));
         isProcessing = true; report();
         return new Response(JSON.stringify({pipeline_id: 'live', camera_group_id: 'group' + groups, resolved_config: body.realtimeConfig}));
     }
-    if (path.endsWith('/close/all')) { await new Promise(resolve => setTimeout(resolve, closingTakesMs)); running = null; closings++; report(); return new Response('true'); }
+    if (path.endsWith('/close/all')) { await new Promise(resolve => closingTakesMs < Infinity && setTimeout(resolve, closingTakesMs)); running = null; closings++; report(); return new Response('true'); }
+    if (path.includes('/record/')) { isRecording = path.endsWith('/start'); report(); return new Response('[]'); }
     if (!path.endsWith('/group/apply')) return new Response('null');
     if (refusal) return new Response(JSON.stringify({detail: refusal}), {status: 422});
     const configs = body.camera_configs as Record<string, CameraConfig>;
@@ -51,6 +56,10 @@ globalThis.fetch = async (input, init) => {
     return new Response(JSON.stringify({group_id: 'group' + groups, camera_configs: answer}));
 };
 const applies = () => sent.filter(({path}) => path.endsWith('/group/apply')).map(({body}) => body.camera_configs as Record<string, CameraConfig>);
+/** What the server was asked to do, in this order. */
+const asked = () => sent.map(({path}) => path.split('/').slice(-2).join('/')).filter(path => /apply$|start$/.test(path));
+const startRealtime = () => store.dispatch(applyRealtimePipeline(defaultRealtimePipelineConfig));
+const record = () => store.dispatch(startRecording({recordingName: 'trial-1', recordingDirectory: '/recordings/trial-1'}));
 const group = () => selectCameraGroup(store.getState());
 const desired = (id: string) => store.getState().cameras.cameras.find(item => item.id === id)!.desiredConfig;
 const edit = (id: string, config: Partial<CameraConfig>) => store.dispatch(cameraDesiredConfigUpdated({cameraId: id, config}));
@@ -60,7 +69,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 450));
 const soon = () => new Promise(resolve => setTimeout(resolve, 20));
 
 beforeEach(async () => {
-    running = null; sent = []; answers = []; waits = false; reportsAtOnce = true; refusal = null; isProcessing = false; groups = 0; closings = 0; closingTakesMs = 0;
+    running = null; sent = []; answers = []; waits = false; reportsAtOnce = true; refusal = null; isProcessing = false; isRecording = false; groups = 0; closings = 0; closingTakesMs = 0; startingTakesMs = 0;
     store.dispatch(serverDisconnected()); store.dispatch(wsConnectionChanged(true));
     if (!store.getState().cameras.autoApply) store.dispatch(autoApplyToggled());
     store.dispatch(detectCameras.fulfilled([], 'none', undefined));
@@ -173,15 +182,77 @@ test('a refused update of the group goes on waiting', async () => {
 
 test('real-time processing comes back after a restart, and only then', async () => {
     await store.dispatch(updateCameraGroup());
-    const asked = () => sent.map(({path}) => path).filter(path => path.endsWith('/apply')).map(path => path.split('/').at(-2));
-    assert.deepEqual(asked(), ['group'], 'it did not run');
-    await store.dispatch(applyRealtimePipeline(defaultRealtimePipelineConfig)); sent = [];
+    assert.deepEqual(asked(), ['group/apply'], 'it did not run');
+    await startRealtime(); sent = [];
     await store.dispatch(updateCameraGroup());
-    assert.deepEqual(asked(), ['group'], 'nothing restarted');
+    assert.deepEqual(asked(), ['group/apply'], 'nothing restarted');
     store.dispatch(cameraSelectionToggled('d')); sent = [];
     await store.dispatch(updateCameraGroup());
-    assert.deepEqual(asked(), ['group', 'realtime']);
+    assert.deepEqual(asked(), ['group/apply', 'realtime/apply']);
     assert.deepEqual(sent.at(-1)!.body.realtimeCameraIds.sort(), ['a', 'b', 'd']);
+});
+
+test('real-time processing that is still starting comes back after a restart too', async () => {
+    startingTakesMs = 60;
+    const start = startRealtime(); await soon();
+    store.dispatch(cameraSelectionToggled('d'));
+    await store.dispatch(updateCameraGroup()); await start;
+    assert.deepEqual(asked(), ['realtime/apply', 'group/apply', 'realtime/apply']);
+});
+
+test('real-time processing waits for what the cameras are doing, or the server would set them back to the middle of it', async () => {
+    waits = true;
+    const recommending = store.dispatch(recommendExposure(['a', 'b'])); await soon();
+    const start = startRealtime(); await soon();
+    assert.deepEqual([asked(), store.getState().realtime.applyPending], [['group/apply'], true]);
+    answers[0](); await recommending; await start;
+    assert.deepEqual([asked(), store.getState().realtime.isConnected], [['group/apply', 'realtime/apply'], true]);
+});
+
+test('a start that still waits is given up when it is switched off, or the cameras are closed', async () => {
+    waits = true;
+    for (const end of [closePipeline, closeCameras]) {
+        void store.dispatch(recommendExposure(['a'])); await soon();
+        const start = startRealtime(); await soon();
+        const ending = store.dispatch(end()); answers.at(-1)!(); await ending; await start; await soon();
+        const {applyPending, isConnected, error} = store.getState().realtime;
+        assert.deepEqual([asked().includes('realtime/apply'), applyPending, isConnected, error], [false, false, false, null], end.typePrefix);
+    }
+});
+
+test('with no camera chosen for it, real-time processing says so and does not take all of them', async () => {
+    store.dispatch(cameraRealtimeToggled('a')); store.dispatch(cameraRealtimeToggled('b'));
+    await startRealtime();
+    assert.deepEqual([asked(), store.getState().realtime.error], [[], 'No camera is chosen for it. Click the lightning bolt of at least one.']);
+    store.dispatch(cameraRealtimeToggled('b'));
+    await startRealtime();
+    assert.deepEqual(sent.at(-1)!.body.realtimeCameraIds, ['b']);
+});
+
+test('a turn right before a recording is in the images before it starts, and not in the middle of it', async () => {
+    edit('a', {rotation: 0});
+    await record(); await settle();
+    assert.deepEqual([asked(), applies()[0]?.a.rotation], [['group/apply', 'record/start'], 0]);
+});
+
+test('from the click on Start until the recording ends nothing can be set, and nothing is sent, whoever asks', async () => {
+    store.dispatch(pendingOperationSet({type: 'start', timestamp: 0}));
+    assert.deepEqual([group().isLocked, group().isRecording], [true, true]);
+    store.dispatch(autoApplyToggled()); edit('a', {rotation: 0});
+    await record();
+    store.dispatch(autoApplyToggled()); await settle();
+    await store.dispatch(updateCameraGroup());
+    assert.deepEqual([asked(), store.getState().cameras.error], [['record/start'], 'Stop the recording first']);
+    await store.dispatch(stopRecording()); await settle();
+    assert.equal(running!.a.rotation, 0, 'what waited goes out afterwards');
+});
+
+test('what was changed during a calibration recording goes out when it ends too', async () => {
+    store.dispatch(startCalibrationRecording.fulfilled({success: true}, 'start', undefined));
+    edit('a', {rotation: 0}); await settle();
+    assert.deepEqual([group().isLocked, applies().length], [true, 0]);
+    store.dispatch(stopCalibrationRecording.fulfilled({success: true}, 'stop', undefined)); await settle();
+    assert.equal(running!.a.rotation, 0);
 });
 
 test('real-time processing takes the group as it runs', async () => {
@@ -236,9 +307,22 @@ test('reset leaves the group together and sets each camera to what it has', asyn
     assert.deepEqual([running!.a.exposure, ids(group().members), ids(group().added)], [-7, 'ab', '']);
 });
 
+test('reset is remembered, and so is which cameras are checked', () => {
+    store.dispatch(cameraSelectionToggled('b')); edit('a', {exposure: -9});
+    store.dispatch(savedSettingsCleared());
+    const {a, b} = JSON.parse([...stored.values()].find(value => value.includes('"desiredConfig"')) ?? '{}');
+    assert.deepEqual([a?.desiredConfig.exposure, a?.selected, b?.selected], [-7, true, false]);
+});
+
 test('a checked camera without the frame rate of the group is named, before the server loses the group over it', () => {
     store.dispatch(cameraSelectionToggled('c'));
     assert.deepEqual([ids(group().added), ids(group().misfits)], ['c', 'c']);
+});
+
+test('nor does the menu send an update that would lose the group', async () => {
+    store.dispatch(cameraSelectionToggled('c'));
+    await store.dispatch(updateCameraGroup());
+    assert.deepEqual([asked(), store.getState().cameras.error], [[], 'Camera 2 does not have the frame rate of the group at its resolution.']);
 });
 
 test('only frame rates that every camera of the group has are offered, now and at a resolution that waits', () => {
@@ -278,6 +362,14 @@ test('closing waits for nothing, and no late answer brings the group back', asyn
     assert.equal(group().isLocked, true);
     await closing; answers[0](); await soon();
     assert.deepEqual([ids(group().members), store.getState().cameras.groupId, group().isLocked, store.getState().cameras.error], ['', null, false, null]);
+});
+
+test('once the group is gone nothing is locked, also when the server never answers the request that closed it', () => {
+    closingTakesMs = Infinity;
+    void store.dispatch(closeCameras());
+    assert.equal(group().isLocked, true);
+    running = null; report();
+    assert.equal(group().isLocked, false);
 });
 
 test('a change right before closing does not open the cameras again', async () => {

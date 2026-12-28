@@ -14,6 +14,10 @@ export const selectUnsentLiveEdits = createSelector(
         .filter(([, edits]) => Object.keys(edits).length > 0)),
 );
 
+/** Changes that go out by themselves, and have not yet. */
+export const hasChangesToSend = (state: RootState): boolean =>
+    state.cameras.autoApply && Object.keys(selectUnsentLiveEdits(state)).length > 0;
+
 export interface CameraGroup {
     members: Camera[];
     rest: Camera[];
@@ -43,7 +47,8 @@ export const selectCameraGroup = createSelector([
     // Real-time processing opens the cameras by itself.
     (state: RootState) => state.cameras.isConnecting || (state.realtime.applyPending && selectConnectedCameras(state).length === 0),
     (state: RootState) => state.cameras.isClosing,
-    (state: RootState) => selectIsAnyRecording(state),
+    // From the click on Start, or a setting could still reach the cameras in the middle of the recording.
+    (state: RootState) => selectIsAnyRecording(state) || state.recording.pendingOperation?.type === 'start',
     (state: RootState) => !state.cameras.autoApply && Object.keys(selectUnsentLiveEdits(state)).length > 0,
 ], (cameras, connected, restarting, recommending, isConnecting, isClosing, isRecording, isUnsent): CameraGroup => {
     const sorted = [...cameras].sort((a, b) => a.index - b.index);

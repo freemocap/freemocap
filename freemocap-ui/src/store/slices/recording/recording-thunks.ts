@@ -4,6 +4,8 @@ import {z} from 'zod';
 import {RootState} from '@/store/root-state-types';
 import {serverUrls} from "@/services";
 import {RecordingCompletionData, StopRecordingResponseSchema} from './recording-types';
+import {hasChangesToSend} from '../cameras/camera-group';
+import {applyCameraSettings} from '../cameras/cameras-thunks';
 
 const RecordStartRequestSchema = z.object({
     recording_name: z.string(),
@@ -23,8 +25,9 @@ export const startRecording = createAsyncThunk<
     { state: RootState }
 >(
     'recording/start',
-    async ({ recordingName, recordingDirectory, micDeviceIndex = -1 }, { getState }) => {
-        const state = getState();
+    async ({ recordingName, recordingDirectory, micDeviceIndex = -1 }, { getState, dispatch }) => {
+        // A quarter turn that reaches the cameras while they record ends the recording.
+        if (hasChangesToSend(getState())) await dispatch(applyCameraSettings());
 
         const payload = RecordStartRequestSchema.parse({
             recording_name: recordingName,

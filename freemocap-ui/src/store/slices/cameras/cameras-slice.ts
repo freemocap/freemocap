@@ -145,6 +145,7 @@ export const cameraSlice = createSlice({
             if (commonFramerates(members).includes(DEFAULT_CAMERA_FRAMERATE)) {
                 for (const camera of members) editDesiredConfig(state, camera, {framerate: DEFAULT_CAMERA_FRAMERATE});
             }
+            persistAllCameraSettings(state);
         },
 
 
@@ -212,6 +213,7 @@ export const cameraSlice = createSlice({
                 const groups = Object.values(action.payload.state.camera_groups);
                 const running = groups.find(({alive}) => alive);
                 if (running || state.restarting.length === 0) state.groupId = running?.id ?? null;
+                if (!running) state.isClosing = false;
                 const connectedIds = new Set<string>();
                 let anyPaused = false;
                 for (const group of groups) {

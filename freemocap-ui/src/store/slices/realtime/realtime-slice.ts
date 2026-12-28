@@ -113,7 +113,7 @@ export const realtimeSlice = createSlice({
                 state.applyRequestId = null;
                 state.applyPending = false;
                 state.isLoading = false;
-                state.error = isStartupStopped(action.error) ? null : action.error.message || 'Failed to apply pipeline';
+                state.error = isStartupStopped(action.error) || action.meta.aborted ? null : action.error.message || 'Failed to apply pipeline';
             })
 
             // ========== Close Pipeline (DELETE /realtime/all/close) ==========

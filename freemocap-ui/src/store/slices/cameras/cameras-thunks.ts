@@ -15,6 +15,7 @@ import {
     DetectCamerasResponse,
 } from './cameras-types';
 import {selectConnectedCameras, selectSelectedCameraConfigs} from './cameras-selectors';
+import {selectIsAnyRecording} from '../recording/recording-slice';
 import {
     loadPersistedCameraSettings,
     PersistedCameraSettingsMap,
@@ -137,6 +138,9 @@ export function abandonCameraRequests(): void {
     lastRequest = Promise.resolve();
 }
 
+/** For a request that builds on what the cameras run. Fails when they are closed or the server is gone meanwhile. */
+export const cameraRequestsAnswered = (): Promise<void> => inTurn(async () => undefined);
+
 async function sendCameraConfigs(request: CamerasConnectOrUpdateRequest, timeoutMs: number, abandoned: AbortSignal): Promise<ConnectCamerasResponse> {
     const late = new AbortController();
     const timeout = setTimeout(() => late.abort(new Error(`The server did not answer within ${timeoutMs / 1000} s`)), timeoutMs);
@@ -172,7 +176,10 @@ export const camerasConnectOrUpdate = createAsyncThunk<
             throw new Error('No cameras selected for connection');
         }
 
-        const {members, added, needsRestart} = selectCameraGroup(state);
+        const {members, added, misfits, needsRestart, isRecording} = selectCameraGroup(state);
+        if (isRecording) throw new Error('Stop the recording first');
+        // The server closes the group that runs before it finds out.
+        if (misfits.length > 0) throw new Error(misfits.map(({index}) => `Camera ${index} does not have the frame rate of the group at its resolution.`).join(' '));
         for (const {id} of added) cameraConfigs[id] = {...cameraConfigs[id], framerate: members[0].desiredConfig.framerate};
         dispatch(cameraSettingsSent({
             edits: Object.fromEntries(Object.keys(cameraConfigs).map(id => [id, state.cameras.unsentEdits[id] ?? {}])),
@@ -186,8 +193,8 @@ export const camerasConnectOrUpdate = createAsyncThunk<
 /** Sends the running cameras their changed settings. Which cameras run, and at which resolution, stays as it is. */
 async function sendLiveSettings(state: RootState, dispatch: Dispatch, recommending: string[], signal: AbortSignal): Promise<ConnectCamerasResponse | null> {
     const running = selectConnectedCameras(state), edits = selectUnsentLiveEdits(state);
-    // For cameras that are closed by the time it arrives, the server would open a new group.
-    if (state.cameras.isClosing || running.length === 0 || Object.keys(edits).length + recommending.length === 0) return null;
+    // For cameras that are closed by the time it arrives, the server would open a new group. A turn ends a recording.
+    if (state.cameras.isClosing || selectIsAnyRecording(state) || running.length === 0 || Object.keys(edits).length + recommending.length === 0) return null;
     dispatch(cameraSettingsSent({edits, restarting: [], recommending}));
     return sendCameraConfigs({
         backend: state.cameras.backend,

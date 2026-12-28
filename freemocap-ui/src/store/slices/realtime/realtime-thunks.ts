@@ -2,7 +2,7 @@ import {serverClient} from '@/services/server/sdk';
 import {createAsyncThunk} from "@reduxjs/toolkit";
 import {TemporalConfig} from '@/types/temporal-config';
 import {requestTemporalSettings} from '@/services/server/temporal-settings';
-import {type AppThunk, connectCameras, RootState, selectConnectedCameras, selectRealtimeEnabledCameraConfigs, selectSelectedCameraConfigs} from "@/store";
+import {type AppThunk, cameraRequestsAnswered, connectCameras, RootState, selectConnectedCameras, selectSelectedCameraConfigs, selectSelectedCameras} from "@/store";
 import {selectCameraGroup} from '@/store/slices/cameras/camera-group';
 import {serverUrls} from "@/services";
 import type {CameraNodeConfig, PipelineApplyResponse, RealtimePipelineConfig} from "@/store/slices/realtime/realtime-types";
@@ -41,6 +41,7 @@ export const applyRealtimePipeline = createAsyncThunk<
 >(
     'realtime/apply',
     async (realtimeConfig, {getState, dispatch}) => {
+        const {applyRequestId} = getState().realtime;
         const boardOnly = getState().calibrationMode.open;
         const isDlc = !boardOnly && realtimeConfig.camera_node_config.detector_type === 'dlc';
         // A new calibration does not depend on the one before, which may be the very reason to make it.
@@ -55,17 +56,23 @@ export const applyRealtimePipeline = createAsyncThunk<
                 throw new Error(selection.payload ?? selection.error.message ?? 'Could not load the most recent calibration.');
             }
         }
+        // The server takes the settings of the running cameras when this arrives, and applies them after the camera
+        // request before it. In the middle of Recommend that is an exposure it only tried.
+        await cameraRequestsAnswered();
+        if (getState().realtime.applyRequestId !== applyRequestId) throw new Error('Real-time processing was changed again meanwhile.');
         // `null` attaches the pipeline to the group that runs. It stays as it is: what was checked or chosen since
         // it started waits for "Update group". Without a group the server opens the checked cameras along with the
         // pipeline. With none checked it is `null` too: `{}` and `[]` would trip its "no valid camera configs" guard.
         const running = selectConnectedCameras(getState());
         const selectedCameraConfigs = selectSelectedCameraConfigs(getState());
         const cameraConfigs = running.length === 0 && Object.keys(selectedCameraConfigs).length > 0 ? selectedCameraConfigs : null;
-        const realtimeEnabledIds = running.length > 0
-            ? running.filter(({realtimeEnabled}) => realtimeEnabled).map(({id}) => id)
-            : Object.keys(selectRealtimeEnabledCameraConfigs(getState()));
+        const cameras = running.length > 0 ? running : selectSelectedCameras(getState());
+        const chosenIds = cameras.filter(({realtimeEnabled}) => realtimeEnabled).map(({id}) => id);
+        if (!boardOnly && chosenIds.length === 0 && cameras.some(({selected}) => selected)) {
+            throw new Error('No camera is chosen for it. Click the lightning bolt of at least one.');
+        }
         // Whatever is chosen for live tracking, a calibration is of every camera.
-        const realtimeCameraIds = !boardOnly && realtimeEnabledIds.length > 0 ? realtimeEnabledIds : null;
+        const realtimeCameraIds = !boardOnly && chosenIds.length > 0 ? chosenIds : null;
         if (needsCalibration && getState().calibration.loadRequestId) throw new Error('Wait for the selected calibration to finish loading.');
         const calibrationTomlPath = selectLoadedCalibration(getState())?.path ?? null;
 
@@ -104,7 +111,8 @@ export const connectCamerasForRealtime = (): AppThunk<Promise<void>> => async (d
 
 /** Applies what waits for the cameras to restart. Real-time processing ends with the old group, so it is started again on the new one. */
 export const updateCameraGroup = (): AppThunk<Promise<void>> => async (dispatch, getState) => {
-    const wasProcessing = getState().realtime.isConnected && selectCameraGroup(getState()).needsRestart;
+    const {isConnected, applyPending} = getState().realtime;
+    const wasProcessing = (isConnected || applyPending) && selectCameraGroup(getState()).needsRestart;
     if (await dispatch(connectCameras()) && wasProcessing) await dispatch(applyRealtimePipeline(getState().realtime.pipelineConfig));
 };
 

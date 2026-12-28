@@ -108,7 +108,9 @@ def test_match_is_logged_as_a_readable_block(session: LiveSession, caplog: pytes
         session.wait_for_match()
     (message,) = _logged(caplog, "Camera matching result")
     assert "renamed 9.mp4 -> camera 2, other.mov -> camera 0, camera 12.avi -> camera 1" in message
-    assert re.search(r"^maximum median error +2\.000$", message, flags=re.MULTILINE)
+    assert "Search: best cost" in message and "runner-up" in message
+    assert "Valid (>=80%)" in message and "Median (<=10.0)" in message and "p90 (<=25.0)" in message
+    assert "px)" in message and "ok" in message
     assert not re.search(r"\.\d{4}", message)
     assert max(map(len, message.splitlines())) <= 120
 

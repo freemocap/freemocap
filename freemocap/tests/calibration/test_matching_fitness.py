@@ -8,11 +8,16 @@ from numpy.typing import NDArray
 
 from freemocap.core.tasks.calibration.camera_matching.matching_fitness import evaluate_geometry_fitness
 from freemocap.core.tasks.calibration.camera_matching.matching_models import (
+    AssignmentSearchResult,
     CameraFitness,
     CameraMatchingConfig,
+    CameraMatchingResult,
+    CameraMatchingStatus,
     GeometryFitness,
     GeometryFitnessRequest,
     GeometryFitnessStatus,
+    ScoredAssignment,
+    format_matching_result,
 )
 from freemocap.core.tasks.calibration.shared.camera_extrinsics import CameraExtrinsics
 from freemocap.core.tasks.calibration.shared.camera_intrinsics import CameraIntrinsics
@@ -122,9 +127,65 @@ def test_fitness_without_enough_evidence_prints_its_status() -> None:
     assert "insufficient" in text and "None" not in text
 
 
+def test_human_pose_scale_noise_passes_default_assignment_gates() -> None:
+    cameras = camera_rig()
+    rng = np.random.default_rng(42)
+    # ~5 px std noise on 1280x720 (~3.4 normalized px) matches typical RTMPose human-keypoint error.
+    pixels = observations(cameras) + rng.normal(0.0, 5.0, size=(len(cameras), 12, 10, 2))
+    result = evaluate_geometry_fitness(request=GeometryFitnessRequest(
+        cameras=cameras, pixels=pixels, config=CameraMatchingConfig(),
+    ))
+    assert result.status is GeometryFitnessStatus.ACCEPTABLE
+
+
 def test_thresholds_print_one_per_line_with_three_decimals() -> None:
     lines = [line.rsplit(maxsplit=1) for line in str(CameraMatchingConfig()).splitlines()]
     assert len(lines) == len(CameraMatchingConfig.model_fields)
-    assert ["maximum median error", "2.000"] in lines
+    assert ["minimum valid fraction", "0.800"] in lines
+    assert ["maximum median error", "10.000"] in lines
+    assert ["maximum p90 error", "25.000"] in lines
     assert ["minimum frames", "6"] in lines
     assert ["failure policy", "continue"] in lines
+
+
+def test_formatted_poor_result_names_failed_cameras_gates_and_raw_pixels() -> None:
+    cameras = camera_rig()
+    cameras = tuple(
+        camera.model_copy(update={"id": camera_id})
+        for camera, camera_id in zip(cameras, ("8752", "3e59", "2ddf"), strict=True)
+    )
+    config = CameraMatchingConfig()
+    fitness = GeometryFitness(
+        status=GeometryFitnessStatus.POOR,
+        mean_cost=0.412,
+        cameras=(
+            CameraFitness("8752", observed_points=756, qualifying_frames=12, valid_fraction=1.0,
+                          median_error=1.333, p90_error=6.248),
+            CameraFitness("3e59", observed_points=624, qualifying_frames=12, valid_fraction=0.75,
+                          median_error=14.2, p90_error=31.0),
+            CameraFitness("2ddf", observed_points=761, qualifying_frames=12, valid_fraction=1.0,
+                          median_error=3.497, p90_error=float("inf")),
+        ),
+    )
+    result = CameraMatchingResult(
+        status=CameraMatchingStatus.POOR,
+        assignment=(0, 1, 2),
+        fitness=fitness,
+        search=AssignmentSearchResult(
+            best=ScoredAssignment(camera_indices=(0, 1, 2), mean_cost=0.412),
+            runner_up=ScoredAssignment(camera_indices=(1, 0, 2), mean_cost=0.980),
+            complete=True,
+            expanded_nodes=14,
+        ),
+    )
+    text = format_matching_result(
+        result=result, source_ids=("8752", "3e59", "2ddf"), cameras=cameras, config=config,
+    )
+    assert "2/3 cameras failed gates: 3e59, 2ddf" in text
+    assert "best cost 0.412 vs runner-up 0.980 (gap 0.568, min 0.050; 14 nodes)" in text
+    assert "3e59" in text and "FAIL: valid, median, p90" in text
+    assert "FAIL: p90" in text
+    assert "1.33 (2.0 px)" in text
+    assert "Median (<=10.0)" in text and "p90 (<=25.0)" in text and "Valid (>=80%)" in text
+    assert not re.search(r"\.\d{4}", text)
+    assert max(map(len, text.splitlines())) <= 120

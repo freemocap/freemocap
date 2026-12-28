@@ -8,7 +8,13 @@ from skellytracker.core.data_primitives.observation import Observation
 
 from freemocap.core.tasks.calibration.camera_matching.matching_evaluation import match_camera_geometry
 from freemocap.core.tasks.calibration.camera_matching.matching_lifecycle import MatchingAttempt, MatchingLifecycle, MatchingLifecycleState
-from freemocap.core.tasks.calibration.camera_matching.matching_models import CameraMatchingConfig, CameraMatchingRequest, CameraMatchingResult, CameraMatchingStatus
+from freemocap.core.tasks.calibration.camera_matching.matching_models import (
+    CameraMatchingConfig,
+    CameraMatchingRequest,
+    CameraMatchingResult,
+    CameraMatchingStatus,
+    format_matching_result,
+)
 from freemocap.core.tasks.calibration.camera_matching.observation_sampling import MatchingSampleLayout, MatchingSampleWindow, select_matching_point_names
 from freemocap.core.tasks.calibration.shared.calibration_state import CalibrationStateTracker
 
@@ -76,6 +82,7 @@ class LiveGeometryMatcher:
         if len(cameras) < len(self._camera_indices):
             result = CameraMatchingResult(status=CameraMatchingStatus.POOR, assignment=None, fitness=None, search=None)
             self._lifecycle.finish(attempt=self._lifecycle.begin(), result=result)
+            self._log(result=result, config=config)
             matching_changed = self._calibration.apply_matching(
                 source_ids=tuple(self._camera_indices), result=result, failure_policy=config.failure_policy)
             return changed or matching_changed
@@ -88,7 +95,13 @@ class LiveGeometryMatcher:
         )
         self._attempt = self._lifecycle.begin()
         if self._logged_status is None:
-            logger.info("Camera matching sample: sources=%s cameras=%s initial_assignment=%s point_count=%s frames=%s", tuple(self._camera_indices), tuple(camera.id for camera in cameras), initial, len(self._window.layout.point_names), pixels.shape[1])
+            initial_pairs = "none" if initial is None else ", ".join(
+                f"{source} -> {cameras[index].id}"
+                for source, index in zip(self._camera_indices, initial, strict=True))
+            logger.info(
+                "Camera matching sample: %s frames, %s points | initial: %s",
+                pixels.shape[1], len(self._window.layout.point_names), initial_pairs,
+            )
         self._future = self._executor.submit(match_camera_geometry, request=request)
         self._window.clear()
         return changed
@@ -98,12 +111,13 @@ class LiveGeometryMatcher:
         if result.status is self._logged_status:
             return
         self._logged_status = result.status
-        cameras = self._calibration.calibration.cameras
-        pairs = "none" if result.assignment is None else ", ".join(
-            f"{source} -> {cameras[index].id}" for source, index in zip(self._camera_indices, result.assignment, strict=True))
-        fitness = "" if result.fitness is None else f"\n{result.fitness}\n"
-        logger.info(f"Camera matching result: {result.status}\nLive camera -> calibration camera: {pairs}\n"
-                    f"{fitness}\nThresholds\n{config}\n")
+        message = format_matching_result(
+            result=result,
+            source_ids=tuple(self._camera_indices),
+            cameras=tuple(self._calibration.calibration.cameras),
+            config=config,
+        )
+        logger.info("%s\n", message)
 
     def close(self) -> None:
         self._executor.shutdown(wait=True, cancel_futures=True)

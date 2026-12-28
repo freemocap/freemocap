@@ -79,12 +79,7 @@ def evaluate_geometry_fitness(*, request: GeometryFitnessRequest) -> GeometryFit
             median_error=float(np.quantile(selected, 0.5, method="higher")),
             p90_error=float(np.quantile(selected, 0.9, method="higher")),
         ))
-    acceptable = all(
-        item.valid_fraction >= request.config.minimum_valid_fraction
-        and item.median_error <= request.config.maximum_median_error
-        and item.p90_error <= request.config.maximum_p90_error
-        for item in diagnostics
-    )
+    acceptable = all(not item.failed_gates(config=request.config) for item in diagnostics)
     point_costs = np.minimum(
         squared_errors[:, :] / np.maximum(eligible.sum(axis=0), 1) / request.config.maximum_p90_error ** 2,
         1.0,

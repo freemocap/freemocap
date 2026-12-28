@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 class LiveGeometryMatcher:
-    """One thread per aggregator; exceptions propagate through future.result()."""
+    """Matches the cameras once per calibration, in a thread of its own; exceptions propagate through future.result()."""
 
     def __init__(self, *, calibration: CalibrationStateTracker, camera_indices: Mapping[str, int]) -> None:
         self._calibration = calibration
@@ -26,6 +26,7 @@ class LiveGeometryMatcher:
         self._window: MatchingSampleWindow | None = None
         self._future: Future[CameraMatchingResult] | None = None
         self._attempt: MatchingAttempt | None = None
+        self._logged_status: CameraMatchingStatus | None = None
         self._key: tuple[int, CameraMatchingConfig] | None = None
 
     def update(self, *, observations: dict[str, Observation], config: CameraMatchingConfig, elapsed_seconds: float) -> bool:
@@ -34,6 +35,7 @@ class LiveGeometryMatcher:
         if key != self._key:
             self._lifecycle.reset()
             self._window = None
+            self._logged_status = None
             self._key = key
             changed = self._calibration.reset_matching(camera_indices=self._camera_indices)
         if self._future is not None and self._future.done():
@@ -41,14 +43,14 @@ class LiveGeometryMatcher:
             if self._attempt is None:
                 raise ValueError("Matching worker completed without an owned attempt")
             if self._lifecycle.finish(attempt=self._attempt, result=result):
-                logger.info("Camera matching result: status=%s assignment=%s fitness=%s thresholds=%s", result.status, result.assignment, result.fitness, config.model_dump())
+                self._log(result=result, config=config)
                 matching_changed = self._calibration.apply_matching(
                     source_ids=tuple(self._camera_indices), result=result, failure_policy=config.failure_policy)
                 changed = changed or matching_changed
             self._future = None
             self._attempt = None
         if (not config.automatically_match or self._calibration.calibration is None
-                or self._lifecycle.state is MatchingLifecycleState.SUSPENDED
+                or self._lifecycle.state in (MatchingLifecycleState.DONE, MatchingLifecycleState.SUSPENDED)
                 or set(observations) != set(self._camera_indices) or len(observations) < 2):
             return changed
         if any(len(stage.bounding_boxes) > 1 for observation in observations.values() for stage in observation.stages.values()):
@@ -85,10 +87,23 @@ class LiveGeometryMatcher:
             cameras=cameras, pixels=pixels, initial_assignment=initial, config=config,
         )
         self._attempt = self._lifecycle.begin()
-        logger.info("Camera matching sample: sources=%s cameras=%s initial_assignment=%s point_count=%s frames=%s", tuple(self._camera_indices), tuple(camera.id for camera in cameras), initial, len(self._window.layout.point_names), pixels.shape[1])
+        if self._logged_status is None:
+            logger.info("Camera matching sample: sources=%s cameras=%s initial_assignment=%s point_count=%s frames=%s", tuple(self._camera_indices), tuple(camera.id for camera in cameras), initial, len(self._window.layout.point_names), pixels.shape[1])
         self._future = self._executor.submit(match_camera_geometry, request=request)
         self._window.clear()
         return changed
+
+    def _log(self, *, result: CameraMatchingResult, config: CameraMatchingConfig) -> None:
+        # Too little evidence is tried again every few seconds, and only worth saying once.
+        if result.status is self._logged_status:
+            return
+        self._logged_status = result.status
+        cameras = self._calibration.calibration.cameras
+        pairs = "none" if result.assignment is None else ", ".join(
+            f"{source} -> {cameras[index].id}" for source, index in zip(self._camera_indices, result.assignment, strict=True))
+        fitness = "" if result.fitness is None else f"\n{result.fitness}\n"
+        logger.info(f"Camera matching result: {result.status}\nLive camera -> calibration camera: {pairs}\n"
+                    f"{fitness}\nThresholds\n{config}\n")
 
     def close(self) -> None:
         self._executor.shutdown(wait=True, cancel_futures=True)

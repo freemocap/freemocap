@@ -9,7 +9,7 @@ from freemocap.core.tasks.calibration.camera_matching.matching_models import Cam
 class MatchingLifecycleState(StrEnum):
     COLLECTING = "collecting"
     RUNNING = "running"
-    MONITORING = "monitoring"
+    DONE = "done"
     SUSPENDED = "suspended"
 
 
@@ -20,7 +20,7 @@ class MatchingAttempt:
 
 
 class MatchingLifecycle:
-    """An unsuccessful search suspends retries; absent evidence does not.
+    """The first search that has enough evidence is the last, whether it succeeds or not.
 
     The owning pipeline calls reset when calibration/source geometry changes or the
     user requests a retry. Background workers return their attempt with their result.
@@ -35,7 +35,7 @@ class MatchingLifecycle:
         self._active: MatchingAttempt | None = None
 
     def begin(self) -> MatchingAttempt:
-        if self.state in (MatchingLifecycleState.RUNNING, MatchingLifecycleState.SUSPENDED):
+        if self.state is not MatchingLifecycleState.COLLECTING:
             raise ValueError(f"Cannot begin matching while {self.state}")
         self._sequence += 1
         self._active = MatchingAttempt(generation=self._generation, sequence=self._sequence)
@@ -53,7 +53,7 @@ class MatchingLifecycle:
         else:
             self.result = result
             if result.status in (CameraMatchingStatus.INITIAL_ACCEPTED, CameraMatchingStatus.MATCHED, CameraMatchingStatus.DISABLED):
-                self.state = MatchingLifecycleState.MONITORING
+                self.state = MatchingLifecycleState.DONE
             else:
                 self.state = MatchingLifecycleState.SUSPENDED
         return True

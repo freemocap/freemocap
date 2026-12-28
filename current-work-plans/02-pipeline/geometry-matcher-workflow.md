@@ -135,7 +135,7 @@ When triangulation is enabled, the aggregator calls the live matcher. The matche
 - Automatic matching is enabled and a calibration is loaded.
 - Observations cover the configured source set, with at least two sources.
 - No top-level stage reports more than one bounding box.
-- The matching lifecycle is not suspended.
+- The matching lifecycle is not done or suspended.
 
 The sample window:
 
@@ -151,6 +151,8 @@ Once the window is full, its numeric snapshot is submitted to a single backgroun
 The window is cleared after submission. Observations can continue filling it while the request runs. A second request is not submitted while one is outstanding.
 
 Completed requests carry attempt and generation identifiers. Results from an earlier generation are not applied. Worker exceptions propagate when the future is read.
+
+Each result is logged as one block with its assignment, fitness, and thresholds. Repeated `insufficient` results are logged only the first time.
 
 ### Applying the result
 
@@ -172,7 +174,7 @@ If the calibration contains fewer cameras than the live source set, the live mat
 | Initialization or reset | Collecting |
 | Submit evaluation | Running |
 | Insufficient result | Collecting |
-| Accepted result | Monitoring; further evaluations can run |
+| Accepted result | Done; cameras are matched once, and not evaluated again until a reset |
 | Poor, ambiguous, or search-limit result | Suspended |
 | Calibration generation or matching configuration changes | Reset lifecycle, sample window, and initial binding |
 

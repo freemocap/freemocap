@@ -3,8 +3,30 @@
 here=$(cd "$(dirname "$0")" && pwd)
 server=http://127.0.0.1:53117
 
+# When launched from a Linux file manager without a terminal, open a dedicated terminal window.
+if [ -z "$FREEMOCAP_IN_TERMINAL" ] && [ ! -t 0 ] && [ ! -t 1 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+    export FREEMOCAP_IN_TERMINAL=1
+    if command -v x-terminal-emulator >/dev/null 2>&1; then
+        exec x-terminal-emulator -e sh "$here/run_freemocap.sh"
+    elif command -v gnome-terminal >/dev/null 2>&1; then
+        exec gnome-terminal -- sh "$here/run_freemocap.sh"
+    elif command -v konsole >/dev/null 2>&1; then
+        exec konsole -e sh "$here/run_freemocap.sh"
+    elif command -v xfce4-terminal >/dev/null 2>&1; then
+        exec xfce4-terminal -x sh "$here/run_freemocap.sh"
+    elif command -v kitty >/dev/null 2>&1; then
+        exec kitty sh "$here/run_freemocap.sh"
+    elif command -v alacritty >/dev/null 2>&1; then
+        exec alacritty -e sh "$here/run_freemocap.sh"
+    elif command -v wezterm >/dev/null 2>&1; then
+        exec wezterm start -- sh "$here/run_freemocap.sh"
+    elif command -v xterm >/dev/null 2>&1; then
+        exec xterm -e sh "$here/run_freemocap.sh"
+    fi
+fi
+
 # After a click on a file, the PATH may lack what only the user's own shell adds to it, such as nvm.
-if [ -z "$FREEMOCAP_OWN_SHELL" ] && ! { command -v uv && command -v npm; } >/dev/null; then
+if [ -z "$FREEMOCAP_OWN_SHELL" ] && ! { command -v uv && command -v npm; } >/dev/null 2>&1; then
     export FREEMOCAP_OWN_SHELL=yes
     exec "${SHELL:-/bin/sh}" -lic 'sh "$0"' "$here/run_freemocap.sh"
 fi
@@ -14,7 +36,7 @@ finish() {
     trap - EXIT
     if [ -n "$pid" ]; then
         curl --silent --output /dev/null --max-time 30 --request POST "$server/shutdown" || kill "$pid" 2>/dev/null
-        wait "$pid"
+        wait "$pid" 2>/dev/null
     fi
     if [ "$status" -ne 0 ] && [ -t 0 ]; then
         printf 'Press Enter to close. '
@@ -26,7 +48,7 @@ pid=
 trap finish EXIT
 trap 'exit 0' HUP INT TERM
 
-if pgrep -f '/freemocap-ui/node_modules/electron/' >/dev/null; then
+if pgrep -f '/freemocap-ui/node_modules/electron/' >/dev/null 2>&1; then
     echo 'FreeMoCap is already open. Close it first.'
     exit 1
 fi
@@ -44,7 +66,7 @@ if [ ! -e "$installed" ] || [ package-lock.json -nt "$installed" ]; then
     touch "$installed"
 fi
 # The UI asks for the microphones only once, when it opens.
-until curl --silent --output /dev/null "$server/health"; do
+until curl --fail --silent --output /dev/null "$server/health"; do
     kill -0 "$pid" 2>/dev/null || exit 1
     sleep 1
 done

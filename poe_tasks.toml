@@ -41,6 +41,8 @@ env = { PYTHONUTF8 = "1" }
 
 [tool.poe.tasks]
 
+run = { cmd = "python -B -m freemocap.tools.launch", help = "Launch FreeMoCap server and UI in a dedicated terminal" }
+run-freemocap = { ref = "run", help = "Launch FreeMoCap server and UI in a dedicated terminal" }
 dev-backend = { cmd = "python -B -m freemocap --reload", help = "Restart the development backend after Python edits (interrupts active jobs)" }
 
 # Reference recordings: these execute processing and save results on local disk.

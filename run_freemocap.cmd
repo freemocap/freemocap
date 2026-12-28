@@ -7,10 +7,16 @@ powershell -NoProfile -Command "exit @(Get-Process electron -ErrorAction Silentl
 if errorlevel 1 (
     echo FreeMoCap is already open. Close it first.
     pause
-    exit /b
+    exit /b 1
 )
-start "" wt -w new --title FreeMoCap --suppressApplicationTitle -d . cmd /c "%~f0" server ; split-pane -H -s 0.3 --title FreeMoCap --suppressApplicationTitle -d . cmd /c "%~f0" window
-exit /b
+where wt >nul 2>nul
+if errorlevel 1 (
+    start "FreeMoCap Server" /d "%~dp0." cmd /c "%~f0" server
+    start "FreeMoCap UI" /d "%~dp0." cmd /c "%~f0" window
+) else (
+    start "" wt -w new --title FreeMoCap --suppressApplicationTitle -d . cmd /c "%~f0" server ; split-pane -H -s 0.3 --title FreeMoCap --suppressApplicationTitle -d . cmd /c "%~f0" window
+)
+exit /b 0
 
 :server
 rem A worktree has no Python environment of its own and uses that of the main checkout.
@@ -22,11 +28,23 @@ if %errorlevel%==-1 exit /b 0
 exit /b
 
 :window
-cd freemocap-ui
+cd /d "%~dp0freemocap-ui"
 powershell -NoProfile -Command "if ((Get-Item package-lock.json).LastWriteTime -gt (Get-Item node_modules\.package-lock.json -ErrorAction SilentlyContinue).LastWriteTime) { exit 1 }"
-if errorlevel 1 call npm install
+if errorlevel 1 (
+    call npm install
+    if errorlevel 1 (
+        echo npm install failed.
+        pause
+        exit /b 1
+    )
+)
 rem The UI asks for the microphones only once, when it opens.
-curl --silent --output nul --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:53117/health
+curl.exe --fail --silent --output nul --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:53117/health
+if errorlevel 1 (
+    echo FreeMoCap server did not respond on http://127.0.0.1:53117/health.
+    pause
+    exit /b 1
+)
 call npm run dev
 set "result=%errorlevel%"
 rem On Windows the server sometimes hangs while it stops, waiting for a connection that is gone. It gets 30 seconds.

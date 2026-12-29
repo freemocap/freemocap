@@ -13,6 +13,10 @@ def add_middleware(app: FastAPI) -> None:
 
     @app.middleware("http")
     async def log_requests(request: Request, call_next) -> Response:
+        # Streamable HTTP MCP supports SSE streams, inspects logs, and serves /mcp/ui; skip body buffering/log recursion.
+        if request.url.path == "/mcp" or request.url.path.startswith("/mcp/"):
+            return await call_next(request)
+
         start_time = time.perf_counter()
 
         # The realtime route logs its detector and cameras; its body can contain hundreds of keypoint names.

@@ -9,5 +9,5 @@ def cors(app: FastAPI) -> None:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["Content-Range", "Accept-Ranges", "ETag"],
+        expose_headers=["Content-Range", "Accept-Ranges", "ETag", "Mcp-Session-Id"],
     )

@@ -18,11 +18,13 @@ import skellycam
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import RedirectResponse
+from freemocap_mcp import create_mcp_asgi_app, mount_mcp_routes
 from skellycam.core.ipc.process_management.worker_registry import WorkerRegistry
 from skellycam.core.camera_group.camera_group_manager import close_camera_groups
 from starlette.responses import FileResponse
 
 import freemocap
+from freemocap.api.mcp import CoreMCPRuntimeProvider
 from freemocap.api.middleware.add_middleware import add_middleware
 from freemocap.api.middleware.cors import cors
 from freemocap.api.routers import SKELLYCAM_ROUTERS, FREEMOCAP_ROUTERS, APP_ROUTERS
@@ -374,11 +376,18 @@ async def app_lifespan(
 
         logger.success(
             f"FreeMoCap API {freemocap.__version__} started successfully 💀✨\n"
-            f"Swagger API docs: {app_url}/docs"
+            f"Swagger API docs: {app_url}/docs\n"
+            f"MCP endpoint: {app_url}/mcp\n"
+            f"MCP UI: {app_url}/mcp/ui"
         )
         collector = asyncio.create_task(collect_task_progress(app), name="PosthocProgressCollector")
+        mcp_handle = getattr(app.state, "mcp_handle", None)
         try:
-            yield
+            if mcp_handle is not None:
+                async with mcp_handle.lifespan():
+                    yield
+            else:
+                yield
         finally:
             collector.cancel()
             with suppress(asyncio.CancelledError):
@@ -420,6 +429,10 @@ def create_fastapi_app(
     app.state.fatal_error = None
     app.state.worker_registry = worker_registry
     app.state.port = port
+    app.state.mcp_handle = create_mcp_asgi_app(
+        CoreMCPRuntimeProvider(app),
+        streamable_http_path="/mcp",
+    )
     create_freemocap_app(fastapi_app=app)
     cors(app)
     _register_routes(app)
@@ -459,6 +472,11 @@ def _register_routes(app: FastAPI) -> None:
     for router in SKELLYCAM_ROUTERS:
         app.include_router(router, prefix=f"/{skellycam.__package_name__}")
         logger.api(f"Registered SkellyCam router: /{skellycam.__package_name__}{router.prefix}")
+
+    mcp_handle = getattr(app.state, "mcp_handle", None)
+    if mcp_handle is not None:
+        mount_mcp_routes(app, mcp_handle, path="/mcp")
+        logger.api("Registered MCP endpoint: /mcp")
 
 
 def _customize_openapi(app: FastAPI) -> None:

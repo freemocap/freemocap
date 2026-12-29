@@ -109,6 +109,17 @@ persistenceListenerMiddleware.startListening({
     },
 });
 
+// ─── recentRecordings ─────────────────────────────────────────────────────────
+persistenceListenerMiddleware.startListening({
+    predicate: (_, curr, prev) =>
+        (curr as RootState).recordingStatus.recent !== (prev as RootState).recordingStatus.recent,
+    effect: async (_, api) => {
+        api.cancelActiveListeners();
+        await api.delay(DEBOUNCE_MS);
+        saveToStorage('recentRecordings', (api.getState() as RootState).recordingStatus.recent);
+    },
+});
+
 // ─── blender.settings ─────────────────────────────────────────────────────────
 persistenceListenerMiddleware.startListening({
     predicate: (_, curr, prev) => {

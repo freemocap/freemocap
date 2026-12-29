@@ -24,6 +24,7 @@ export type MenuAction =
     | 'toggle-fullscreen'
     | 'toggle-locale'
     | 'check-for-updates'
+    | 'show-splash'
     | 'start-tutorial'
     | `change-locale:${string}`;
 
@@ -42,6 +43,7 @@ export interface MenuLabels {
     menuLoadTestData: string;
     menuClearActiveRecording: string;
     menuHelp: string;
+    menuSplashScreen: string;
     menuTakeTour: string;
     menuDetectCameras: string;
     menuConnectCameras: string;
@@ -55,6 +57,7 @@ export interface MenuLabels {
     menuCloseAll: string;
     menuDocumentation: string;
     menuGitHubRepository: string;
+    menuReleases: string;
     menuReportIssue: string;
     menuAbout: string;
     menuCheckForUpdates: string;
@@ -62,6 +65,7 @@ export interface MenuLabels {
     menuShowPipelineProgress: string;
     // Keys reused from the existing i18n
     home: string;
+    roadmap: string;
     cameras: string;
     settings: string;
     startRecording: string;
@@ -79,6 +83,7 @@ const DEFAULT_LABELS: MenuLabels = {
     menuLoadTestData: 'Load Test Data',
     menuClearActiveRecording: 'Clear Active Recording',
     menuHelp: 'Help',
+    menuSplashScreen: 'Splash Screen',
     menuTakeTour: 'Take the Tour',
     menuDetectCameras: 'Detect Cameras',
     menuConnectCameras: 'Connect Cameras',
@@ -92,12 +97,14 @@ const DEFAULT_LABELS: MenuLabels = {
     menuCloseAll: 'Close All',
     menuDocumentation: 'Documentation',
     menuGitHubRepository: 'GitHub Repository',
+    menuReleases: 'Releases',
     menuReportIssue: 'Report an Issue…',
     menuAbout: 'About FreeMoCap',
     menuCheckForUpdates: 'Check for Updates…',
     menuPlayback: 'Playback',
     menuShowPipelineProgress: 'Show Pipeline Progress',
     home: 'Home',
+    roadmap: 'Roadmap',
     cameras: 'Cameras',
     settings: 'Settings',
     startRecording: 'Start Recording',
@@ -284,6 +291,10 @@ function buildHelpMenu(t: MenuLabels): MenuItemConstructorOptions {
         label: t.menuHelp,
         submenu: [
             {
+                label: t.menuSplashScreen,
+                click: () => sendMenuAction('show-splash'),
+            },
+            {
                 label: t.menuTakeTour,
                 click: () => sendMenuAction('start-tutorial'),
             },
@@ -296,9 +307,21 @@ function buildHelpMenu(t: MenuLabels): MenuItemConstructorOptions {
                 },
             },
             {
+                label: t.roadmap,
+                click: () => {
+                    shell.openExternal('https://docs.freemocap.org/freemocap/roadmap');
+                },
+            },
+            {
                 label: t.menuGitHubRepository,
                 click: () => {
                     shell.openExternal('https://github.com/freemocap/freemocap');
+                },
+            },
+            {
+                label: t.menuReleases,
+                click: () => {
+                    shell.openExternal('https://github.com/freemocap/freemocap/releases');
                 },
             },
             {

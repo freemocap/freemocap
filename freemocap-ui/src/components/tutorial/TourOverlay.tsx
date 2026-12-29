@@ -5,11 +5,8 @@ import ButtonCard from '@/components/ui-components/ButtonCard';
 import IconButton from '@/components/ui-components/IconButton';
 import {useTutorial} from './TutorialContext';
 
-// Centered modal for 'branch' and 'info' steps. Reuses the .splash-overlay
-// backdrop for visual consistency with WelcomeModal, but uses its own compact
-// modal box (the .splash-modal box is fixed to the two-column welcome layout).
-// A single choice renders as one primary button (intro/finish); 2+ choices render
-// as ButtonCards, matching the welcome screen's direction picker.
+// Centered modal for 'branch' and 'info' steps. A single choice renders as one
+// primary button (intro/finish); 2+ choices render as ButtonCards.
 export const TourOverlay: React.FC = () => {
     const {t} = useTranslation();
     const {currentStep, choose, skip} = useTutorial();

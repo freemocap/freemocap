@@ -138,12 +138,10 @@ over the 3D view tells why Real-time processing cannot reconstruct, and comes on
   what the server will do (`matchesByIndex`): go by the IDs or, if it does not know all of them, by the indices.
 - Hovering "Bumped or moved?" gives the nudge: "1.2° right and 0.6° down, seen from behind the camera", and the error
   after it. A click keeps it open, and it follows the camera about once a second.
-- Until there are images, the camera view shows every camera that was found, in the place and the color its image will have,
-  to check on or off, and a large **Connect** below (`camera-views/CameraPicker.tsx`). It is the same choice as in the camera
-  list. **Start Real-time processing** is checked at first and starts it as soon as the cameras are connected. The
-  calibration view has the picker without that box, since it tracks the board anyway.
-- What comes next stands out: Connect Cameras and Enter Calibration Mode are filled then, Start Mocap Recording gets lighter.
-  None is ever blocked. A single camera needs no calibration, so nothing asks for one.
+- Until there are images, the camera view shows every camera that was found, to check on or off, and the button that connects
+  them: [splash screen and camera view](splash-and-camera-view.md).
+- What comes next stands out: the button in the camera view that connects and Enter Calibration Mode are filled then, Start
+  Mocap Recording gets lighter. None is ever blocked. A single camera needs no calibration, so nothing asks for one.
 
 ### The live check
 

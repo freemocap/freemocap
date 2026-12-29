@@ -104,13 +104,17 @@ export const applyRealtimePipeline = createAsyncThunk<
     }
 );
 
-/** Connect the chosen cameras and start real-time processing on them. */
-export const connectCamerasForRealtime = (): AppThunk<Promise<void>> => async (dispatch, getState) => {
-    if (await dispatch(connectCameras())) await dispatch(applyRealtimePipeline(getState().realtime.pipelineConfig));
+/** What every button that connects does: open the checked cameras and, if that is chosen, start real-time processing on
+ *  them. The calibration view starts tracking the board by itself. */
+export const connectChosenCameras = (): AppThunk<Promise<void>> => async (dispatch, getState) => {
+    if (!await dispatch(connectCameras())) return;
+    const {calibrationMode, realtime} = getState();
+    if (realtime.startsWithCameras && !calibrationMode.open) await dispatch(applyRealtimePipeline(realtime.pipelineConfig));
 };
 
 /** Applies what waits for the cameras to restart. Real-time processing ends with the old group, so it is started again on the new one. */
 export const updateCameraGroup = (): AppThunk<Promise<void>> => async (dispatch, getState) => {
+    if (selectConnectedCameras(getState()).length === 0) return dispatch(connectChosenCameras());
     const {isConnected, applyPending} = getState().realtime;
     const wasProcessing = (isConnected || applyPending) && selectCameraGroup(getState()).needsRestart;
     if (await dispatch(connectCameras()) && wasProcessing) await dispatch(applyRealtimePipeline(getState().realtime.pipelineConfig));

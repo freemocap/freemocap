@@ -1,6 +1,6 @@
 import {createSlice, PayloadAction} from '@reduxjs/toolkit';
 import {VideoFile, VideosState} from './videos-types';
-import {loadVideos, openVideoFile, selectVideoLoadFolder,} from './videos-thunks';
+import {loadVideos, openVideoFile} from './videos-thunks';
 
 
 const initialState: VideosState = {
@@ -49,22 +49,6 @@ export const videosSlice = createSlice({
     },
     extraReducers: (builder) => {
         builder
-            // Select folder
-            .addCase(selectVideoLoadFolder.pending, (state) => {
-                state.isLoading = true;
-                state.error = null;
-            })
-            .addCase(selectVideoLoadFolder.fulfilled, (state, action) => {
-                state.isLoading = false;
-                if (action.payload) {
-                    state.folder = action.payload.folder;
-                    state.files = action.payload.files;
-                }
-            })
-            .addCase(selectVideoLoadFolder.rejected, (state, action) => {
-                state.isLoading = false;
-                state.error = action.error.message || 'Failed to select folder';
-            })
             // Load videos
             .addCase(loadVideos.pending, (state) => {
                 state.isLoading = true;

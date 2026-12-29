@@ -7,6 +7,8 @@ export const EXTERNAL_URLS = {
     GITHUB_RELEASES: 'https://github.com/freemocap/freemocap/releases',
     GITHUB_ISSUES: 'https://github.com/freemocap/freemocap/issues/new',
     GITHUB_ORG: 'https://github.com/freemocap/',
+    DISCORD: 'https://discord.gg/SgdnzbHDTG',
+    FDA_CLEARANCE: 'https://github.com/freemocap/freemocap_foundation/issues/32',
     DONATION_LINK: 'https://freemocap.org/about-us.html#donate',
     DOWNLOADS: 'https://freemocap.org/download.html',
     FREEMOCAP_ORG: 'https://freemocap.org',

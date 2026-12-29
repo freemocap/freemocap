@@ -199,6 +199,11 @@
   --color-primary-fill-hover: var(--color-info);
   --color-on-primary: var(--color-surface-ground);
 
+  /* Main action: the one button that a window or the splash screen leads to.
+     Darker than the fill in dialogs, with a light label (5.1:1, hover 4.6:1). */
+  --color-main-fill: var(--blue-800);
+  --color-main-fill-hover: #276f73;
+
   /* Record. The idle button is a plain button with a red dot, the red of any
      record button and not the coral of the logo; only an active recording fills.
      The fill is a desaturated brick so a recording does not read as an error

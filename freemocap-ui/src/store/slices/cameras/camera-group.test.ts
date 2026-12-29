@@ -3,7 +3,7 @@ import {beforeEach, test} from 'node:test';
 import {store} from '@/store';
 import {startCalibrationRecording, stopCalibrationRecording} from '@/store/slices/calibration/calibration-thunks';
 import {serverDisconnected, serverStateReceived, wsConnectionChanged} from '@/store/slices/connection/connection-slice';
-import {applyRealtimePipeline, closePipeline, connectCamerasForRealtime, updateCameraGroup} from '@/store/slices/realtime';
+import {applyRealtimePipeline, closePipeline, connectChosenCameras, updateCameraGroup} from '@/store/slices/realtime';
 import {defaultRealtimePipelineConfig} from '@/store/slices/realtime/realtime-types';
 import {pendingOperationSet, startRecording, stopRecording} from '@/store/slices/recording';
 import {selectCameraGroup} from './camera-group';
@@ -261,8 +261,15 @@ test('real-time processing takes the group as it runs', async () => {
     const {cameraConfigs, realtimeCameraIds} = sent.at(-1)!.body;
     assert.deepEqual([cameraConfigs, realtimeCameraIds], [null, ['a', 'b']]);
     await store.dispatch(closeCameras()); isProcessing = false; report();
-    await store.dispatch(connectCamerasForRealtime());
+    await store.dispatch(connectChosenCameras());
     assert.equal(groups, 2);
+});
+
+test('"Connect / Apply Settings" in the menu connects as the buttons do when there is no group yet', async () => {
+    await store.dispatch(closeCameras()); isProcessing = false; report();
+    sent = [];
+    await store.dispatch(updateCameraGroup());
+    assert.deepEqual(sent.map(({path}) => path.split('/').slice(-2).join('/')).filter(path => path.endsWith('/apply')), ['group/apply', 'realtime/apply']);
 });
 
 test('Recommend is for the cameras it was clicked for, at once and without Auto-apply', async () => {

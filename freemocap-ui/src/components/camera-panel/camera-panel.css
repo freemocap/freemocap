@@ -194,15 +194,6 @@
   opacity: 0.5;
 }
 
-.camera-main-action.is-wide {
-  width: calc(100% - 8px);
-  height: 32px;
-}
-
-.camera-panel .camera-main-action.is-wide {
-  margin: 8px 4px 0;
-}
-
 .camera-plain-action,
 .camera-everything select {
   height: 24px;
@@ -309,8 +300,9 @@
 
 .camera-available > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   min-height: 26px;
   padding-left: 9px;
 }

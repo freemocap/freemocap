@@ -167,7 +167,7 @@ function useSectionMeasurements(sections: readonly SectionId[]) {
 interface SidePanelContentProps {
     isCollapsed?: boolean;
     onToggleCollapse?: () => void;
-    onOpenWelcome?: () => void;
+    onOpenSplash?: () => void;
 }
 
 const CollapsedToolbar: React.FC<{ onToggleCollapse: () => void }> = ({ onToggleCollapse }) => {
@@ -186,7 +186,7 @@ const CollapsedToolbar: React.FC<{ onToggleCollapse: () => void }> = ({ onToggle
     );
 };
 
-export const SidePanelContent = ({ isCollapsed = false, onToggleCollapse, onOpenWelcome }: SidePanelContentProps) => {
+export const SidePanelContent = ({ isCollapsed = false, onToggleCollapse, onOpenSplash }: SidePanelContentProps) => {
     const { pathname } = useLocation();
     const isStreaming = pathname === '/streaming';
     const isPlayback = pathname === '/playback';
@@ -248,10 +248,11 @@ export const SidePanelContent = ({ isCollapsed = false, onToggleCollapse, onOpen
 
                 <div className="left-side-top-bar flex flex-row items-center gap-1 p-1"
                 >
-                    {onOpenWelcome && (
+                    {onOpenSplash && (
                         <IconButton
                             icon="home-icon"
-                            onClick={onOpenWelcome}
+                            onClick={onOpenSplash}
+                            ariaLabel="Home"
                             tooltip={true}
                             tooltipText="Home"
                             tooltipPosition="pos-right"

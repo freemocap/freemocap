@@ -28,7 +28,7 @@ test('processing settings paint above the viewport and close without disturbing 
         </ServerContext.Provider></Provider>);
     `, resolveDir: resolve('.'), loader: 'tsx'}, bundle: true, write: false, outdir: 'toolbar-menus-bundle', format: 'esm',
         loader: {'.yaml': 'text', '.svg': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.ttf': 'dataurl'},
-        alias: {'@': resolve('src')}, external: ['/images/*', '/fonts/*', '../images/splashmodal_art.webp', '../assets/icons/import-icon.svg'],
+        alias: {'@': resolve('src')}, external: ['/images/*', '/fonts/*', '../assets/icons/import-icon.svg'],
         plugins: [{name: 'render-leaves', setup(builder) {
             builder.onResolve({filter: /components\/(camera-views\/CameraViewsGrid|viewport3d\/ThreeJsCanvas)$/}, args => ({path: args.path, namespace: 'fixture-leaf'}));
             builder.onLoad({filter: /.*/, namespace: 'fixture-leaf'}, () => ({loader: 'tsx', resolveDir: resolve('.'), contents: `import React from 'react';

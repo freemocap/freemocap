@@ -13,6 +13,7 @@ const CAMERAS = NAMES.map((name, index) => ({camera_id: `usb${index}`, index, na
 /** Answers like SkellyCam. No request leaves the page: an app that runs on this computer would act on it. */
 class StandInServer {
     readonly applied: Configs[] = [];
+    realtimeStarts = 0;
     refusal: string | null = null;
     delayMs = 0;
     private running: Configs | null = null;
@@ -26,6 +27,10 @@ class StandInServer {
             if (pathname === '/') return route.fulfill({contentType: 'text/html', body: '<!doctype html><div id="root"></div>'});
             if (pathname.endsWith('/camera/detect')) return route.fulfill({json: {cameras: CAMERAS}});
             if (pathname.endsWith('/group/apply')) return this.apply(route.request().postDataJSON().camera_configs, answer => route.fulfill(answer));
+            if (pathname.endsWith('/realtime/apply')) {
+                this.realtimeStarts++;
+                return route.fulfill({json: {pipeline_id: 'live', camera_group_id: `group${this.groups}`, resolved_config: route.request().postDataJSON().realtimeConfig}});
+            }
             if (pathname.endsWith('/close/all')) { await this.close(); return route.fulfill({json: true}); }
             return route.fulfill({json: null});
         });
@@ -76,6 +81,7 @@ const bundle = build({
         import {CameraPanel} from './src/components/camera-panel/CameraPanel';
         import {RecordingCompleteDialog} from './src/components/control-panels/recording-info-panel/RecordingCompleteDialog';
         import {serverStateReceived, wsConnectionChanged} from './src/store/slices/connection/connection-slice';
+        import {realtimeStartsWithCamerasSet} from './src/store/slices/realtime';
         import {stopRecording} from './src/store/slices/recording/recording-thunks';
         const imageLight = new ImageLightStore();
         const server = {isConnected: true, imageLight, setLightMeasured: enabled => { window.isLightMeasured = enabled; if (!enabled) imageLight.clear(); }};
@@ -86,6 +92,8 @@ const bundle = build({
                 mean_framerate: 30, mean_inter_camera_sync_ms: 1, framerate_stats: stats, frame_duration_stats: stats, inter_camera_grab_range_ms_stats: stats}, 'stop', undefined));
         };
         window.shine = (cameraId, brightness) => imageLight.receive(cameraId, measureLight(new Uint8Array(64 * 48 * 4).fill(brightness), 64, 48));
+        window.startRealtimeWithCameras = starts => store.dispatch(realtimeStartsWithCamerasSet(starts));
+        store.dispatch(realtimeStartsWithCamerasSet(false));
         store.dispatch(wsConnectionChanged(true));
         createRoot(document.getElementById('root')).render(<Provider store={store}><ServerContext.Provider value={server}>
             <input aria-label="Name of the recording"/><div id="side" style={{width: 460}}><CameraPanel/></div>
@@ -102,8 +110,21 @@ const exposures = (page: Page) => page.locator('.camera-group .camera-row .expos
 const rotations = (page: Page) => page.locator('.camera-group .camera-rotation-value').evaluateAll(all => all.map(value => value.firstChild!.textContent));
 const connect = async (page: Page) => {
     await page.getByRole('checkbox', {name: 'Use camera 2'}).click();
-    await button(page, 'Connect 2 cameras').click();
+    await button(page, 'Connect').click();
     await expect(button(page, 'Darker, all cameras')).toBeEnabled();
+};
+
+/** In a window of 800 px, the smallest there is, the panel gets 182 px. */
+const expectToFit = async (page: Page) => {
+    for (let width = 180; width <= 645; width += 15) {
+        const outside = await page.evaluate(async width => {
+            document.getElementById('side')!.style.width = `${width}px`;
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const {left, right} = document.querySelector('.camera-panel')!.getBoundingClientRect();
+            return [...document.querySelectorAll('.camera-panel *')].filter(item => item.getBoundingClientRect().right > right || item.getBoundingClientRect().left < left).map(item => item.className);
+        }, width);
+        expect(outside, `at ${width} px`).toEqual([]);
+    }
 };
 
 test.beforeEach(async ({page}) => {
@@ -114,6 +135,16 @@ test.beforeEach(async ({page}) => {
 
 // The server may still be reporting when a test is over.
 test.afterEach(({page}) => page.unrouteAll({behavior: 'ignoreErrors'}));
+
+test('Connect in the sidebar starts real-time processing too, when that is chosen', async ({page}) => {
+    await connect(page);
+    expect(server.realtimeStarts).toBe(0);
+    await server.close();
+    await page.evaluate(() => (window as any).startRealtimeWithCameras(true));
+    await button(page, 'Connect').click();
+    await expect.poll(() => server.realtimeStarts).toBe(1);
+    expect(server.applied.length).toBe(2);
+});
 
 test('several clicks on the group become one request for all its cameras', async ({page}) => {
     await connect(page);
@@ -142,10 +173,10 @@ test('a group that is gone gives its cameras back, and connects again with the s
     await expect(page.locator('.camera-group')).toHaveCount(0);
     await expect(page.locator('.camera-available .camera-row')).toHaveCount(3);
     server.refusal = 'Camera 1 is used by another program';
-    await button(page, 'Connect 2 cameras').click();
+    await button(page, 'Connect').click();
     await expect.poll(() => server.applied.length).toBe(2);
-    await expect(button(page, 'Connect 2 cameras')).toBeEnabled();
-    await button(page, 'Connect 2 cameras').click();
+    await expect(button(page, 'Connect')).toBeEnabled();
+    await button(page, 'Connect').click();
     await expect(page.locator('.camera-group .camera-row')).toHaveCount(2);
 });
 
@@ -307,14 +338,11 @@ test('everything fits into the side panel, and the rows stay where they are when
     const before = await heights();
     for (const name of ['Histogram', 'Details']) await page.getByRole('switch', {name}).click();
     expect(await heights()).toEqual(before);
-    // In a window of 800 px, the smallest there is, the panel gets 182 px.
-    for (let width = 180; width <= 645; width += 15) {
-        const outside = await page.evaluate(async width => {
-            document.getElementById('side')!.style.width = `${width}px`;
-            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-            const {left, right} = document.querySelector('.camera-panel')!.getBoundingClientRect();
-            return [...document.querySelectorAll('.camera-panel *')].filter(item => item.getBoundingClientRect().right > right || item.getBoundingClientRect().left < left).map(item => item.className);
-        }, width);
-        expect(outside, `at ${width} px`).toEqual([]);
-    }
+    await expectToFit(page);
+});
+
+test('before connecting, too, everything fits into the side panel, with the list open or closed', async ({page}) => {
+    await expectToFit(page);
+    await button(page, 'Available cameras').click();
+    await expectToFit(page);
 });

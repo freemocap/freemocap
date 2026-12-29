@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {beforeEach, test} from 'node:test';
 import {store} from '@/store';
-import {connectCamerasForRealtime} from '@/store/slices/realtime';
+import {calibrationModeClosed, calibrationModeOpened} from '@/store/slices/calibration-mode';
+import {connectChosenCameras, realtimeStartsWithCamerasSet} from '@/store/slices/realtime';
 import {cameraErrorCleared, cameraSelectionToggled} from '.';
 import {connectCameras, detectCameras} from './cameras-thunks';
 
@@ -12,6 +13,8 @@ let sent: string[] = [], detected: Response, connected: Response;
 beforeEach(() => {
     store.dispatch(detectCameras.fulfilled([], 'none', undefined));
     store.dispatch(cameraErrorCleared());
+    store.dispatch(calibrationModeClosed());
+    store.dispatch(realtimeStartsWithCamerasSet(true));
     sent = [];
     detected = new Response(JSON.stringify({cameras: found}), {status: 200});
     connected = new Response('{"camera_configs": {}}', {status: 200});
@@ -24,6 +27,8 @@ beforeEach(() => {
             resolved_config: JSON.parse(String(init?.body)).realtimeConfig}) : 'null', {status: 200});
     };
 });
+
+const applied = () => sent.filter(path => path.endsWith('/apply'));
 
 test('cameras that nobody has looked for yet are detected before they are connected', async () => {
     await store.dispatch(connectCameras());
@@ -41,13 +46,25 @@ test('when detecting fails, that is the error to show', async () => {
 });
 
 test('real-time processing starts on the cameras as soon as they are connected, and not without them', async () => {
-    await store.dispatch(connectCamerasForRealtime());
-    assert.deepEqual(sent.filter(path => path.endsWith('/apply')), ['/skellycam/camera/group/apply', '/freemocap/realtime/apply']);
+    await store.dispatch(connectChosenCameras());
+    assert.deepEqual(applied(), ['/skellycam/camera/group/apply', '/freemocap/realtime/apply']);
     sent = [];
     connected = new Response('{"detail": "Could not start 1 camera(s)"}', {status: 500});
-    await store.dispatch(connectCamerasForRealtime());
+    await store.dispatch(connectChosenCameras());
     assert.deepEqual(sent, ['/skellycam/camera/group/apply']);
     assert.match(store.getState().cameras.error ?? '', /Could not start/);
+});
+
+test('without "Start Real-time processing" the cameras are only connected', async () => {
+    store.dispatch(realtimeStartsWithCamerasSet(false));
+    await store.dispatch(connectChosenCameras());
+    assert.deepEqual(applied(), ['/skellycam/camera/group/apply']);
+});
+
+test('the calibration view tracks the board by itself, so connecting starts nothing there', async () => {
+    store.dispatch(calibrationModeOpened({realtimeWasOn: false}));
+    await store.dispatch(connectChosenCameras());
+    assert.deepEqual(applied(), ['/skellycam/camera/group/apply']);
 });
 
 test('a camera that is checked again takes part in real-time processing again', async () => {

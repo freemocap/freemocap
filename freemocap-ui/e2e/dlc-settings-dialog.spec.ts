@@ -68,7 +68,7 @@ test('DLC setup is readable, loads models, reports errors and saves optional geo
         root.render(<App/>);
     `, resolveDir: resolve('.'), loader:'tsx'}, bundle:true, write:false, outdir:'dlc-test-bundle', format:'esm',
         loader:{'.yaml':'text','.svg':'dataurl','.png':'dataurl','.webp':'dataurl','.woff2':'dataurl','.woff':'dataurl','.ttf':'dataurl'},
-        external:['/images/*','/fonts/*','../images/splashmodal_art.webp','../assets/icons/import-icon.svg'], alias:{'@':resolve('src')}});
+        external:['/images/*','/fonts/*','../assets/icons/import-icon.svg'], alias:{'@':resolve('src')}});
     for (const file of bundle.outputFiles) {
         if(file.path.endsWith('.css')) await page.addStyleTag({content:file.text});
         else await page.addScriptTag({content:file.text,type:'module'});

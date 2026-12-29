@@ -118,4 +118,6 @@ export interface PipelineState {
     isConnected: boolean;
     isLoading: boolean;
     error: string | null;
+    /** The box "Start Real-time processing": every button that connects cameras goes by it. */
+    startsWithCameras: boolean;
 }

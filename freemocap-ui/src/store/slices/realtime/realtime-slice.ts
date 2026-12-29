@@ -20,6 +20,7 @@ const initialState: PipelineState = {
     isConnected: false,
     isLoading: false,
     error: null,
+    startsWithCameras: true,
 };
 
 export const realtimeSlice = createSlice({
@@ -30,6 +31,10 @@ export const realtimeSlice = createSlice({
 
         pipelineConfigUpdated: (state, action: PayloadAction<RealtimePipelineConfig>) => {
             state.pipelineConfig = realtimePipelineSettings(action.payload);
+        },
+
+        realtimeStartsWithCamerasSet: (state, action: PayloadAction<boolean>) => {
+            state.startsWithCameras = action.payload;
         },
 
         pipelineErrorCleared: (state) => {
@@ -174,4 +179,4 @@ export const realtimeSlice = createSlice({
     },
 });
 
-export const {pipelineStateReset, pipelineConfigUpdated, pipelineErrorCleared, pipelineErrorReceived} = realtimeSlice.actions;
+export const {pipelineStateReset, pipelineConfigUpdated, pipelineErrorCleared, pipelineErrorReceived, realtimeStartsWithCamerasSet} = realtimeSlice.actions;

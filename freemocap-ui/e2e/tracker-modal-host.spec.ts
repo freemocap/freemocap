@@ -30,7 +30,7 @@ test('streaming toolbar opens a centered tracker dialog and restores the actual 
         createRoot(document.getElementById('root')).render(<App/>);
     `,resolveDir:resolve('.'),loader:'tsx'},bundle:true,write:false,outdir:'tracker-host-bundle',format:'esm',
         loader:{'.yaml':'text','.svg':'dataurl','.png':'dataurl','.webp':'dataurl','.woff2':'dataurl','.woff':'dataurl','.ttf':'dataurl'},
-        alias:{'@':resolve('src')},external:['/images/*','/fonts/*','../images/splashmodal_art.webp','../assets/icons/import-icon.svg'],
+        alias:{'@':resolve('src')},external:['/images/*','/fonts/*','../assets/icons/import-icon.svg'],
         // Only hardware/render leaves are replaced. Production StreamingViewPage,
         // SettingsOverlay, real trigger/state, tracker host, portal, store and CSS run.
         plugins:[{name:'hardware-leaves',setup(builder){

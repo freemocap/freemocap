@@ -1,0 +1,247 @@
+.splash {
+  width: min(760px, 100vw - 24px);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  /* The list of languages may reach out of it. */
+  overflow: visible;
+  border: 0;
+  border-radius: 8px;
+  background: var(--color-surface-raised);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 60%), 0 24px 64px rgb(0 0 0 / 60%);
+  color: var(--color-text-muted);
+  font: 500 13px/20px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.splash::backdrop {
+  background: color-mix(in srgb, var(--color-surface-ground) 45%, transparent);
+  backdrop-filter: grayscale(1) brightness(0.55);
+}
+
+.splash:focus {
+  outline: none;
+}
+
+.splash :focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: 1px;
+}
+
+.splash button:not(.button) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* ---------- picture, name and version ---------- */
+
+.splash > header {
+  --height: clamp(150px, 100vh - 369px, 320px);
+  /* What the picture leaves free beside it, down to nothing at full height. */
+  --beside: calc(100% - var(--height) * 2.375);
+  /* The picture has its free side at the left in every language. */
+  direction: ltr;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  box-sizing: border-box;
+  height: var(--height);
+  padding: 28px;
+  border-radius: 8px 8px 0 0;
+  background:
+    linear-gradient(to right, var(--color-surface-ground) var(--beside), transparent calc(var(--beside) + min(90px, var(--beside)))),
+    url("../../assets/images/splash-art.webp") right / auto 100% no-repeat,
+    var(--color-surface-ground);
+}
+
+.splash > header > img {
+  height: 112px;
+}
+
+.splash h1 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font: 650 30px/36px var(--font-sans);
+  letter-spacing: -0.02em;
+}
+
+.splash > header p {
+  margin: 0;
+  color: var(--color-text-primary);
+}
+
+.splash > header button:hover {
+  color: var(--color-text-primary);
+}
+
+.splash > header button.is-update {
+  height: 28px;
+  margin-top: 6px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-control);
+  border-radius: 4px;
+  background: var(--color-surface-ground);
+  color: var(--color-text-primary);
+}
+
+.splash > header button.is-update:hover {
+  background: var(--color-surface-hover);
+}
+
+@media (max-height: 640px) {
+  .splash > header {
+    flex-direction: row;
+    align-items: center;
+    padding: 20px 28px;
+  }
+
+  .splash > header > img {
+    height: 84px;
+  }
+}
+
+/* ---------- what to do ---------- */
+
+.splash-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  padding: 16px 20px 14px;
+}
+
+.splash-columns > section {
+  min-width: 0;
+}
+
+.splash h2 {
+  margin: 0 0 6px;
+  padding: 0 8px;
+  color: var(--color-text-muted);
+  font: 500 12px/18px var(--font-sans);
+}
+
+.splash button.splash-entry,
+.splash-setting,
+.splash-setting.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 4px;
+  color: var(--color-text-primary);
+  text-align: start;
+}
+
+.splash-setting,
+.splash-setting.checkbox {
+  justify-content: space-between;
+}
+
+.splash button.splash-entry:hover {
+  background: var(--color-surface-hover);
+}
+
+.splash button.splash-entry:disabled {
+  opacity: 0.5;
+  background: none;
+  cursor: default;
+}
+
+.splash button.splash-entry.is-main {
+  background: var(--color-main-fill);
+}
+
+.splash button.splash-entry.is-main:hover {
+  background: var(--color-main-fill-hover);
+}
+
+.splash button.splash-entry.is-main[aria-busy="true"] {
+  background: var(--color-surface-control);
+  cursor: default;
+}
+
+.splash-entry > .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.splash-entry.is-main > .icon {
+  background-color: var(--color-icon-primary);
+}
+
+.splash-entry > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.splash-entry > small {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.splash-entry > small:last-child {
+  min-width: 26px;
+  margin-inline-start: -3px;
+  text-align: end;
+}
+
+.splash-setting .language-dropdown-panel {
+  right: 0;
+  left: auto;
+}
+
+/* ---------- links and the notice ---------- */
+
+.splash > footer {
+  padding: 10px 28px 16px;
+  border-top: 1px solid var(--color-border-hairline);
+}
+
+.splash nav {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.splash nav > button:not(.button) {
+  padding: 4px 0;
+}
+
+.splash nav > button:hover,
+.splash > footer > button:hover {
+  color: var(--color-text-primary);
+}
+
+.splash .splash-hide {
+  margin-inline-start: auto;
+  padding: 0;
+}
+
+.splash > footer > p {
+  margin: 8px 0 0;
+}
+
+.splash > footer > p,
+.splash button.splash-clearance {
+  color: var(--color-text-help);
+  font: 400 12px/18px var(--font-sans);
+}
+
+.splash button.splash-clearance {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

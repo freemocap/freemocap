@@ -27,10 +27,10 @@ const CONSOLE_MAX_PCT = 50;
 
 export const BasePanelLayout = ({
   children,
-  onOpenWelcome,
+  onOpenSplash,
 }: {
   children?: React.ReactNode;
-  onOpenWelcome?: () => void;
+  onOpenSplash?: () => void;
 }) => {
   const leftPanelRef = useRef<ImperativePanelHandle>(null);
   const bottomPanelRef = useRef<ImperativePanelHandle>(null);
@@ -104,7 +104,7 @@ export const BasePanelLayout = ({
               {isCalibrating ? <CalibrationSidebar /> : <SidePanelContent
                 isCollapsed={isCollapsed}
                 onToggleCollapse={handleToggleCollapse}
-                onOpenWelcome={onOpenWelcome}
+                onOpenSplash={onOpenSplash}
               />}
             </Panel>
             <PanelResizeHandle

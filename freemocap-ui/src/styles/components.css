@@ -399,38 +399,6 @@
   border-color: var(--color-info-muted);
 }
 
-/* ---- Version badge ---- */
-.version-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border: none;
-
-  border-radius: 4px;
-
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--color-text-muted);
-  transition: border-color var(--speed-1), color var(--speed-1);
-  /* background-color: var(--color-bg-secondary); */
-}
-
-.version-badge:hover {
-  border-color: var(--color-text-muted);
-  color: var(--color-text-primary);
-}
-
-.version-badge.success {
-  border-color: var(--color-success);
-  color: var(--color-success);
-}
-
-.version-badge:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 /* ---- Language switcher ---- */
 .language-dropdown-container {
   position: relative;
@@ -474,7 +442,6 @@
   font-size: 0.65rem;
   cursor: pointer;
   text-decoration: none;
-  bottom: 50px;
 }
 
 .translation-badge.ai {
@@ -504,7 +471,7 @@
   flex-shrink: 0;
 }
 
-/* ---- Splash Modal Styles ---- */
+/* ---- Behind the first and last step of the tour, and a finished recording ---- */
 .splash-overlay {
   position: fixed;
   /* inset: 0; */
@@ -515,13 +482,6 @@
   z-index: 50;
   /* animation: fadeIn 0.3s ease forwards; */
   animation: fadeIn;
-}
-
-.splash-modal {
-  width: 550px;
-  height: 366px;
-  /* animation: scaleIn 0.3s ease forwards; */
-  animation: fadeIn, scaleIn;
 }
 
 .camera-cell {
@@ -545,15 +505,6 @@
   /* prevents clicking */
 }
 
-.splash-screen-logo {
-  opacity: 0.5;
-}
-
-.splash-image-container {
-  background-image: url(../images/splashmodal_art.webp); 
-  background-repeat: no-repeat;
-  background-size: contain;
-}
 .inner-container-settings {
  height: 569px;
 }
@@ -570,29 +521,6 @@
 .bottom-area-action-container {
  height: 66px;
 }
-/* .splashmodal-mini-menu-container {
-  position: absolute; */
-/* top: 5px;
-  left: 5px;
-} */
-
-.version-button-container {
-  /* position: absolute; */
-  /* top: 278px;
-  left: 6px; */
-  /* display: block; */
-  text-wrap: nowrap;
-}
-
-.splash-image-logo-container {
-  background-image: url(/images/logo_name.svg);
-  background-repeat: no-repeat;
-  background-size: contain;
-  width: 88px;
-  height: 28px;
-  opacity: 0.5;
-}
-
 .footer-content {
   /* position: absolute; */
   bottom: -30px;

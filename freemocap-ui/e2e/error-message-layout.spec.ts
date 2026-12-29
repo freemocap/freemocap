@@ -44,7 +44,7 @@ async function open(page: Page, path: string, tasks: unknown[] = []): Promise<vo
     `, resolveDir: resolve('.'), loader: 'tsx'}, bundle: true, write: false, outdir: 'error-message-bundle', format: 'esm',
         loader: {'.yaml': 'text', '.svg': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl', '.woff2': 'dataurl', '.woff': 'dataurl', '.ttf': 'dataurl'},
         alias: {'@': resolve('src')}, define: {'import.meta.env': '{}'},
-        external: ['/images/*', '/fonts/*', '../images/splashmodal_art.webp', '../assets/icons/import-icon.svg'],
+        external: ['/images/*', '/fonts/*', '../assets/icons/import-icon.svg'],
         plugins: [{name: 'render-leaves', setup(builder) {
             builder.onResolve({filter: /(CameraViewsGrid|ThreeJsCanvas|SidePanelContent|BottomPanelContent)$/},
                 args => ({path: args.path, namespace: 'fixture-leaf'}));

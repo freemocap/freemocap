@@ -6,8 +6,8 @@ import {useAppDispatch, useAppSelector} from '@/store';
 import {closeCameras, detectCameras, pauseUnpauseCameras} from '@/store/slices/cameras';
 import {updateCameraGroup} from '@/store/slices/realtime';
 import {stopRecording} from '@/store/slices/recording';
-import {selectVideoLoadFolder} from '@/store/slices/videos';
 import {activeRecordingCleared, activeRecordingSet} from '@/store/slices/active-recording';
+import {chooseRecording} from '@/store/slices/active-recording/open-recording';
 import {calibrationConfigUpdated} from '@/store/slices/calibration/calibration-slice';
 import {stopCalibrationRecording} from '@/store/slices/calibration/calibration-thunks';
 import {pipelineSnackbarShown} from '@/store/slices/pipelines';
@@ -27,6 +27,7 @@ const MENU_LABEL_KEYS = [
     'menuLoadTestData',
     'menuClearActiveRecording',
     'menuHelp',
+    'menuSplashScreen',
     'menuTakeTour',
     'menuDetectCameras',
     'menuConnectCameras',
@@ -40,12 +41,14 @@ const MENU_LABEL_KEYS = [
     'menuCloseAll',
     'menuDocumentation',
     'menuGitHubRepository',
+    'menuReleases',
     'menuReportIssue',
     'menuAbout',
     'menuCheckForUpdates',
     'menuPlayback',
     'menuShowPipelineProgress',
     'home',
+    'roadmap',
     'cameras',
     'settings',
     'startRecording',
@@ -103,6 +106,9 @@ export function useMenuActions({ onToggleSidebar }: UseMenuActionsParams): void 
             }
 
             const menuAction = action as MenuAction;
+
+            // It would lie over what the choice shows.
+            if (menuAction !== 'show-splash') window.dispatchEvent(new CustomEvent('close-splash'));
 
             switch (menuAction) {
                 // Navigation
@@ -171,14 +177,16 @@ export function useMenuActions({ onToggleSidebar }: UseMenuActionsParams): void 
                     break;
 
                 // Help
+                case 'show-splash':
+                    window.dispatchEvent(new CustomEvent('open-splash'));
+                    break;
                 case 'start-tutorial':
                     startTour('getting-started');
                     break;
 
                 // File actions
                 case 'open-recording-folder':
-                    dispatch(selectVideoLoadFolder());
-                    navigate('/playback');
+                    if (await dispatch(chooseRecording())) navigate('/playback');
                     break;
                 case 'show-pipeline-progress':
                     dispatch(pipelineSnackbarShown());

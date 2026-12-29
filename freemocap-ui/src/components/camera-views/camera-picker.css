@@ -8,100 +8,139 @@
 }
 
 .camera-picker > div {
-  --gap: 8px;
-  --connect-height: clamp(64px, 14cqh, 140px);
+  --gap: 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
-  padding: 4px;
+  justify-content: safe center;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 16px 16px 40px;
 }
 
 .camera-picker-tiles {
-  /* Three in a row, as high as they are wide, or lower so that the button stays in view. */
-  --width: calc((100cqw - 8px - 2 * var(--gap)) / 3);
-  display: grid;
-  grid-template-columns: repeat(var(--columns), var(--width));
-  grid-auto-rows: min(var(--width), max(84px, (100cqh - var(--connect-height) - 80px) / var(--rows) - var(--gap)));
+  --width: min(248px, (100cqw - 32px - 2 * var(--gap)) / 3);
+  /* As an image is, or lower so that the button stays in view. */
+  --height: min(var(--width) * 9 / 16, max(84px, (100cqh - 172px) / var(--rows) - var(--gap)));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: var(--gap);
+  width: calc(var(--columns) * var(--width) + (var(--columns) - 1) * var(--gap) + 1px);
 }
 
 .camera-picker-tile.checkbox {
-  gap: 10px;
-  width: auto;
-  min-width: 0;
-  padding: 8px;
-  border: 2px dashed var(--color-border-primary);
-  border-radius: 8px;
+  position: relative;
+  container-type: size;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: end;
+  gap: 0 8px;
+  box-sizing: border-box;
+  width: var(--width);
+  height: var(--height);
+  padding: 9px 12px;
+  background: var(--color-surface-ground);
   color: var(--color-text-muted);
-  font: 500 13px/20px var(--font-sans);
+  font: 500 12px/16px var(--font-sans);
 }
 
-.camera-picker-tile.checkbox:has(:checked) {
-  border: 2px solid var(--camera-color);
+.camera-picker-tile.checkbox:hover {
+  box-shadow: inset 0 0 0 1px var(--color-border-control);
 }
 
 .camera-picker-tile.checkbox > input[type="checkbox"] {
-  --box-size: 20px;
-  --check-size: 10px;
-  width: 28px;
-  height: 28px;
+  position: absolute;
+  inset-block-start: 9px;
+  inset-inline-start: 9px;
 }
 
-.camera-picker-tile > span {
-  display: grid;
-  min-width: 0;
+.camera-picker-tile > .icon {
+  position: absolute;
+  inset: 0 0 32px;
+  width: 44px;
+  height: 44px;
+  margin: auto;
+  background-color: var(--camera-color);
 }
 
-.camera-picker-tile > span > * {
+.camera-picker-tile > strong {
+  grid-column: 1 / -1;
+  color: var(--color-text-primary);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.camera-picker-tile > :is(strong, span) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.camera-picker-tile strong {
-  color: var(--color-text-primary);
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 600;
+.camera-picker-tile > small {
+  font-size: inherit;
+}
+
+/* Too low for all of it: the camera moves into the corner. */
+@container (height < 116px) {
+  .camera-picker-tile > .icon {
+    inset: 7px 10px auto auto;
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* Left out: only its outline is there. */
+.camera-picker-tile.checkbox:not(:has(:checked)) {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--color-border-hairline-strong);
+}
+
+.camera-picker-tile.checkbox:not(:has(:checked)):hover {
+  box-shadow: inset 0 0 0 1px var(--color-border-control);
+}
+
+.camera-picker-tile:not(:has(:checked)) > :is(.icon, strong) {
+  opacity: 0.55;
 }
 
 .camera-picker-none {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  min-height: 160px;
   margin: 0;
-  border: 2px dashed var(--color-border-primary);
-  border-radius: 8px;
   color: var(--color-text-muted);
   font: 500 14px/20px var(--font-sans);
 }
 
 .camera-picker-connect {
-  width: 100%;
-  height: var(--connect-height);
+  flex: none;
+  width: min(280px, 100%);
+  height: 48px;
+  margin: 28px 0 10px;
   border: 0;
-  border-radius: 8px;
-  background: var(--color-primary-fill);
-  color: var(--color-on-primary);
-  font: 600 32px/1 var(--font-sans);
+  border-radius: 6px;
+  background: var(--color-main-fill);
+  color: var(--color-text-primary);
+  font: 600 16px/24px var(--font-sans);
   cursor: pointer;
 }
 
 .camera-picker-connect:hover {
-  background: var(--color-primary-fill-hover);
+  background: var(--color-main-fill-hover);
+}
+
+.camera-picker-connect:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .camera-picker-connect[aria-busy="true"] {
   background: var(--color-surface-control);
-  color: var(--color-text-primary);
   cursor: default;
 }
 
 .camera-picker-realtime.checkbox > p {
-  color: var(--color-text-primary);
-  font: 500 14px/20px var(--font-sans);
+  color: var(--color-text-muted);
+  font: 500 13px/20px var(--font-sans);
 }
 
 .camera-picker-connect:focus-visible,

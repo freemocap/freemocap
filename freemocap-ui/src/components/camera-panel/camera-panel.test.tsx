@@ -47,23 +47,29 @@ beforeEach(() => {
     for (const name of Object.keys(start) as (keyof CameraPanelView)[]) if (view[name] !== start[name]) store.dispatch(cameraPanelToggled(name));
 });
 
-test('before connecting, every camera is available and one button opens the checked ones', () => {
+test('before connecting, every camera is available and a small button opens the checked ones', () => {
     assert.equal(part('Camera group'), '');
-    assert.match(text(), /^Cameras Histogram Details Available cameras 30 fps Detect 0 USB Camera USB 3 1280×720 0° 1 A68-1600W USB 3 .* used in real-time processing too Connect 2 cameras Camera backend$/);
+    assert.match(text(), /^Cameras Histogram Details Available cameras 30 fps Detect Connect 0 USB Camera USB 3 1280×720 0° 1 A68-1600W USB 3 .* used in real-time processing too Camera backend$/);
+    assert.match(html(), /title="Connect 2 cameras"[^>]*>Connect<\/button>/);
     assert.ok(usable().includes('Use camera 4'));
 });
 
 test('without any camera it says so and offers to connect, which looks again', () => {
     store.dispatch(detectCameras.fulfilled([], 'none', undefined));
-    assert.match(text(), /Available cameras Detect No cameras detected Connect Cameras Camera backend$/);
-    assert.ok(usable().includes('Connect Cameras'));
+    assert.match(text(), /Available cameras Detect Connect No cameras detected Camera backend$/);
+    assert.ok(usable().includes('Connect'));
+});
+
+test('with no camera checked there is nothing to connect', () => {
+    store.dispatch(cameraSelectionToggled('usb0')); store.dispatch(cameraSelectionToggled('usb1'));
+    assert.ok(!usable().includes('Connect'));
 });
 
 test('connected, the group has its cameras and the other ones stay below it', () => {
     connect();
     assert.match(text(part('Camera group')), /^Camera group ff06fc 30 fps Exposure for all Recommend Auto Manual −6 0 USB Camera USB 3 Auto −6 1280×720 0° 1 A68-1600W USB 3 Auto −6 1280×720 0°$/);
     assert.match(text(part('Available cameras')), /^Available cameras Detect 2 USB Camera USB 3 1280×720 0° 4 Cam Link 4K USB 3 3840×2160 0°$/);
-    assert.doesNotMatch(text(), /Custom|Connect \d|Camera backend/);
+    assert.doesNotMatch(text(), /Custom|Connect|Camera backend/);
 });
 
 test('the group shows the exposure all have, and says so when they differ', () => {
@@ -125,7 +131,7 @@ test('while the cameras restart they stay in sight, and there is nothing to clic
     store.dispatch(cameraSettingsSent({edits: {}, restarting: ['usb0', 'usb1'], recommending: []}));
     store.dispatch(serverStateReceived({server_pid: 1, state: {realtime_pipelines: [], camera_groups: {}}}));
     assert.match(text(part('Camera group')), /0 USB Camera .* 1 A68-1600W .* Restarting the cameras…$/);
-    assert.doesNotMatch(text(), /Connect 2 cameras|Update group/);
+    assert.doesNotMatch(text(), /Connect|Update group/);
 });
 
 test('while recording, only the view and real-time processing can be changed, and the rest says why', () => {

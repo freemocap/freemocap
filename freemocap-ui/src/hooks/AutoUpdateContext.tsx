@@ -15,6 +15,8 @@ export interface AutoUpdateState {
     version: string | null;
     progress: number;
     errorMessage: string | null;
+    /** Null as long as no check has gone through. */
+    isLatest: boolean | null;
     checkForUpdate: () => void;
     installUpdate: () => void;
     dismissUpdate: () => void;
@@ -30,6 +32,7 @@ export const AutoUpdateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const [version, setVersion] = useState<string | null>(null);
     const [progress, setProgress] = useState(0);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const [isLatest, setIsLatest] = useState<boolean | null>(null);
     const hasCheckedOnStartup = useRef(false);
 
     const isVersionDismissed = useCallback((candidateVersion: string | null | undefined) => {
@@ -42,6 +45,7 @@ export const AutoUpdateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         respectDismissal: boolean,
     ) => {
         const nextVersion = candidateVersion ?? null;
+        setIsLatest(false);
 
         if (respectDismissal && isVersionDismissed(nextVersion)) {
             setVersion(nextVersion);
@@ -68,8 +72,13 @@ export const AutoUpdateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
             if (result.available) {
                 showAvailableUpdate(result.version, respectDismissal);
-            } else if (showUpToDate) {
-                setVersion(result.currentVersion ?? null);
+                return;
+            }
+            // An answer without the version of this app comes from a check that did not go through.
+            if (!result.currentVersion) throw new Error(result.error ?? 'Only the installed app can check for updates');
+            setIsLatest(true);
+            if (showUpToDate) {
+                setVersion(result.currentVersion);
                 setStatus('up-to-date');
 
                 window.setTimeout(() => {
@@ -164,6 +173,7 @@ export const AutoUpdateProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 version,
                 progress,
                 errorMessage,
+                isLatest,
                 checkForUpdate,
                 installUpdate,
                 dismissUpdate,

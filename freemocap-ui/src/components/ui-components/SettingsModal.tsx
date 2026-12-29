@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {useElectronIPC} from '@/services';
 import {useAppDispatch, useAppSelector} from '@/store';
 import {recordingDirectoryChanged, selectIsAnyRecording} from '@/store/slices/recording';
@@ -9,6 +10,8 @@ import ButtonSm from '@/components/ui-components/ButtonSm';
 import IconButton from '@/components/ui-components/IconButton';
 import Checkbox from '@/components/ui-components/Checkbox';
 import SubactionHeader from '@/components/ui-components/SubactionHeader';
+import {LanguageSwitcher} from '@/components/languages/LanguageSwitcher';
+import {setSplashShowsOnLaunch, splashShowsOnLaunch} from '@/components/splash/splash-preference';
 import {useTutorial} from '@/components/tutorial';
 
 interface SettingsModalProps {
@@ -18,9 +21,11 @@ interface SettingsModalProps {
 
 /**
  * Application settings, shown as a modal (mirrors the mocap-setup-modal pattern).
- * Exposes the base data folder (change / reset-to-default / open) and the usage-pings toggle.
+ * Exposes the base data folder (change / reset-to-default / open), the language, the usage-pings toggle
+ * and what greets the user.
  */
 export const SettingsModal: React.FC<SettingsModalProps> = ({open, onClose}) => {
+    const {t} = useTranslation();
     const {isElectron, api} = useElectronIPC();
     const dispatch = useAppDispatch();
     const isRecording = useAppSelector(selectIsAnyRecording);
@@ -29,6 +34,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({open, onClose}) => 
 
     const [baseFolder, setBaseFolder] = useState<string>('');
     const [telemetryEnabled, setTelemetryEnabled] = useState<boolean>(true);
+    const [showsSplash, setShowsSplash] = useState<boolean>(true);
     const [loaded, setLoaded] = useState<boolean>(false);
     const [busy, setBusy] = useState<boolean>(false);
     const [status, setStatus] = useState<string | null>(null);
@@ -36,6 +42,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({open, onClose}) => 
     // Load current values whenever the modal opens
     useEffect(() => {
         if (!open) return;
+        setShowsSplash(splashShowsOnLaunch());
         let cancelled = false;
         (async () => {
             if (!isElectron || !api) {
@@ -193,6 +200,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({open, onClose}) => 
                         </p>
                     </div>
 
+                    {/* Language */}
+                    <div className="flex flex-col gap-1 bg-secondary p-2 br-1">
+                        <SubactionHeader text={t('language')} className="text-gray"/>
+                        <LanguageSwitcher/>
+                    </div>
+
                     {/* Privacy */}
                     <div className="flex flex-col gap-1 bg-secondary p-2 br-1">
                         <SubactionHeader text="Privacy" className="text-gray"/>
@@ -222,6 +235,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({open, onClose}) => 
                     {/* Getting started */}
                     <div className="flex flex-col gap-2 bg-secondary p-2 br-1">
                         <SubactionHeader text="Getting started" className="text-gray"/>
+                        <Checkbox
+                            label={t('splash.showOnLaunch')}
+                            checked={showsSplash}
+                            onChange={(e) => { setShowsSplash(e.target.checked); setSplashShowsOnLaunch(e.target.checked); }}
+                        />
                         <p className="text sm text-gray">Replay the guided tour of the basics.</p>
                         <div className="flex flex-row">
                             <ButtonSm

@@ -1,5 +1,8 @@
 # Current Work Plans
 
+2026-12-29: the [splash screen and the camera view](04-ui/splash-and-camera-view.md) before cameras are connected are rebuilt,
+with one highlighted button in the window and the research-use notice back.
+
 2026-12-26: the [calibration view](04-ui/calibration-mode.md) is built: guided capture in the live view with shared views,
 corner traces, live camera estimates and the ground plane, and a solver that starts from the live detections. The page says
 how it works, what was measured and what is left. [Step 1](04-ui/calibration-step-1-plan.md) before it fixed a solver bug

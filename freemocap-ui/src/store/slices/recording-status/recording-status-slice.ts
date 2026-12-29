@@ -2,6 +2,8 @@ import {recordingLocationKey} from '@/services/recording/recording-location';
 import {createSlice} from '@reduxjs/toolkit';
 import {RootState} from '@/store/root-state-types';
 import {RecordingStatus} from '@/types/recording-status';
+import {loadFromStorage} from '@/store/persistence';
+import {recentRecordings, type RecentRecording} from './recent-recordings';
 import {fetchRecordingStatus, fetchAllRecordings, RecordingListEntry} from './recording-status-thunks';
 
 export interface PerRecordingStatusState {
@@ -17,6 +19,8 @@ export interface RecordingStatusState {
     recordingsParentDirectory: string | null;
     recordingsFetchedAt: number | null;
     recordingsIsLoading: boolean;
+    /** For the splash screen. Remembered, since the server takes seconds to start and to list them. */
+    recent: RecentRecording[];
 }
 
 const initialState: RecordingStatusState = {
@@ -25,6 +29,7 @@ const initialState: RecordingStatusState = {
     recordingsParentDirectory: null,
     recordingsFetchedAt: null,
     recordingsIsLoading: false,
+    recent: loadFromStorage<RecentRecording[]>('recentRecordings', []),
 };
 
 const emptyEntry = (): PerRecordingStatusState => ({
@@ -70,6 +75,7 @@ export const recordingStatusSlice = createSlice({
             .addCase(fetchAllRecordings.fulfilled, (state, action) => {
                 const {recordings, fetchedAt, recordingParentDirectory} = action.payload;
                 state.recordingsList = recordings;
+                state.recent = recentRecordings(recordings);
                 state.recordingsParentDirectory = recordingParentDirectory;
                 state.recordingsFetchedAt = fetchedAt;
                 state.recordingsIsLoading = false;

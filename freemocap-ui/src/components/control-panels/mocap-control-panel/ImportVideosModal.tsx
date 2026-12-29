@@ -229,8 +229,8 @@ export const ImportVideosModal: React.FC<ImportVideosModalProps> = ({open, onClo
                     </div>
 
                     <p className="text sm text-gray">
-                        Select pre-synchronized video files recorded outside FreeMoCap. A new recording
-                        folder will be created and the videos copied into it.
+                        Select video files recorded outside FreeMoCap. A new recording folder will be created
+                        and the videos copied into it. Videos that were not started together can be synchronized.
                     </p>
 
                     <div className="flex flex-col gap-2 bg-secondary p-2 br-1">

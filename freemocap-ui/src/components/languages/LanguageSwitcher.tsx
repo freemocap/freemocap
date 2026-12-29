@@ -93,7 +93,7 @@ export const LanguageSwitcher: React.FC = () => {
                     href={EXTERNAL_URLS.TRANSLATION_LOCALES}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={clsx("translation-badge pos-abs", badgeClass)}
+                    className={clsx("translation-badge", badgeClass)}
                     title={translationSource === "ai-generated" ? t("aiTranslatedTooltip") : t("humanValidatedTooltip")}
                 >
                     <span className="text sm">{sourceLabel}</span>

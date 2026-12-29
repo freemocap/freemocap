@@ -25,7 +25,7 @@ graph TD
 
 - **`Provider` (`src/app/App.tsx`):** exposes the 18-slice Redux store.
 - **`ServerContextProvider` (`src/services/server/ServerContextProvider.tsx`):** thin consumer of `TransportService` (`@freemocap/client`). Subscribes to decoded CBOR messages, pushes low-frequency updates to Redux (`connection`, `model`, `convention`, `cameraLayout`, `pipelines`), and keeps 30-60 FPS streams (`keypoints`, `modelFrames`, `diagnostics`, camera canvas frames) in refs and subscriber sets.
-- **`AppContent` (`src/app/AppContent.tsx`):** mounts `HashRouter`, `AutoUpdateProvider`, `TutorialProvider` + `TourController`, `PlaybackProvider`, `BasePanelLayout`, `WelcomeModal`, `SettingsModal`, `UpdateBanner`, and `PipelineProgressSnackbar`.
+- **`AppContent` (`src/app/AppContent.tsx`):** mounts `HashRouter`, `AutoUpdateProvider`, `TutorialProvider` + `TourController`, `PlaybackProvider`, `BasePanelLayout`, `SplashScreen`, `SettingsModal`, `UpdateBanner`, and `PipelineProgressSnackbar`.
 
 ## Routing (`src/layout/content/BaseContentRouter.tsx`)
 
@@ -53,7 +53,7 @@ Uses `react-resizable-panels` for a nested three-panel workspace:
 
 ### Sidebar (`src/layout/content/SidePanelContent.tsx`)
 
-The sidebar top bar holds the Home button (reopens `WelcomeModal`), `ServerConnectionStatus`, and the collapse toggle. Below it, `SidePanelContent` renders six conditional sections inside a vertical `PanelGroup`:
+The sidebar top bar holds the Home button (reopens `SplashScreen`), `ServerConnectionStatus`, and the collapse toggle. Below it, `SidePanelContent` renders six conditional sections inside a vertical `PanelGroup`:
 
 | Section ID | Component | Visible On | Behavior |
 | --- | --- | --- | --- |
@@ -90,8 +90,9 @@ src/
 │   ├── mocap-setup/        Posthoc mocap setup modal, detector and stage controls
 │   ├── pipeline-progress/  CalibrationModule, PipelineProgressPanel, PipelineProgressSnackbar, realtime controls
 │   ├── playback/           PlaybackContext, SyncedVideoPlayer, RecordingBrowser, ZoomableVideoTile
+│   ├── splash/             SplashScreen: what the app opens with (connect, open, import, recent recordings, notice)
 │   ├── tutorial/           TutorialProvider, TourController, TourOverlay, TourPointerBubble, getting-started tour
-│   ├── ui-components/      Design-system primitives (ButtonSm, IconButton, WelcomeModal, SettingsModal, MainNavTabs, etc.)
+│   ├── ui-components/      Design-system primitives (ButtonSm, IconButton, SettingsModal, MainNavTabs, etc.)
 │   └── viewport3d/         ThreeJsCanvas, renderers, picking registry, workers
 ├── services/
 │   ├── server/             ServerContextProvider, transport/ (re-exporting @freemocap/client), task-progress, sdk

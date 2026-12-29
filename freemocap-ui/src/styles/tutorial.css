@@ -88,17 +88,3 @@
 .tour-overlay {
   z-index: 340;
 }
-
-/* =========================================
-   FIRST-RUN NUDGE — draw attention to the launch button until the tour is done
-========================================= */
-
-@keyframes tour-nudge-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(74, 163, 255, 0.5); }
-  50%      { box-shadow: 0 0 0 6px rgba(74, 163, 255, 0); }
-}
-
-.tour-nudge-pulse {
-  border-radius: 6px;
-  animation: tour-nudge-pulse 2.2s ease-in-out infinite;
-}

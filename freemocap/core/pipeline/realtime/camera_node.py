@@ -293,13 +293,15 @@ class CameraNode(SourceNode):
                     rec_array=frame_recarray,
                 )
 
-                if frame_recarray.frame_metadata.camera_info.rotation != -1:
+                image_rotation = int(frame_recarray.frame_metadata.camera_info.rotation[0])
+                if image_rotation != -1:
                     image = cv2.rotate(
                         src=frame_recarray.image[0],
-                        rotateCode=frame_recarray.frame_metadata.camera_info.rotation[0]
+                        rotateCode=image_rotation,
                     )
                 else:
                     image = frame_recarray.image[0]
+                image_size = (int(image.shape[1]), int(image.shape[0]))
 
                 actual_frame_number: int = int(frame_recarray.frame_metadata.frame_number[0])
                 actual_camera_id: CameraIdString = frame_recarray.frame_metadata.camera_info.camera_id[0]
@@ -382,6 +384,8 @@ class CameraNode(SourceNode):
                         frame_number=actual_frame_number,
                         capture_timestamp_s=capture_timestamp(frame_recarray),
                         capture_timestamp_ns=camera_capture_timestamp_ns(frame_recarray),
+                        image_rotation=image_rotation,
+                        image_size=image_size,
                         charuco_observation=charuco_observation,
                         skeleton_observation=skeleton_observation,
                     ),

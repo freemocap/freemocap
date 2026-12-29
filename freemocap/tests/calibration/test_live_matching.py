@@ -1,5 +1,6 @@
 """Live matching installs one binding through an owned background worker."""
 
+from dataclasses import replace
 import re
 import time
 from collections.abc import Iterator
@@ -133,3 +134,30 @@ def test_background_matching_installs_source_binding_and_closes(tmp_path: Path) 
         assert tuple(camera.id for camera in calibration.binding.by_live_id.values()) == ("camera 2", "camera 0", "camera 1")
     finally:
         matcher.close()
+
+
+def test_dimension_change_mid_window_resets_and_matches_without_crashing(session: LiveSession) -> None:
+    rotated_source = next(iter(session.request.videos))
+    for index in range(6):
+        frame = dict(session.request.frames[index % len(session.request.frames)])
+        obs = frame[rotated_source]
+        # Swap (height, width) to simulate a 90-degree camera rotation before switching back.
+        frame[rotated_source] = replace(obs, image_size=(obs.image_size[1], obs.image_size[0]))
+        session.matcher.update(observations=frame, config=session.request.config, elapsed_seconds=float(session.fed_frames))
+        session.fed_frames += 1
+
+    session.feed(frames=WINDOW_FRAMES, config=session.request.config)
+    session.wait_for_match()
+    assert session.evaluations == 1
+    assert session.calibration.binding is not None and session.calibration.binding.kind is CalibrationMatchKind.GEOMETRY
+
+
+def test_explicit_reset_rearms_matching_after_completion(session: LiveSession) -> None:
+    session.feed(frames=WINDOW_FRAMES, config=session.request.config)
+    session.wait_for_match()
+    assert session.evaluations == 1
+
+    session.matcher.reset()
+    session.feed(frames=WINDOW_FRAMES, config=session.request.config)
+    session.wait_for_match()
+    assert session.evaluations == 2

@@ -154,6 +154,12 @@ class MockCameraGroup(CameraGroup):
             self._frame_recarrays[camera_id] = rec
         return rec
 
+    def set_camera_rotation(self, camera_id: CameraIdString, rotation: RotationTypes) -> None:
+        config = self.configs[camera_id].model_copy(update={"rotation": rotation})
+        self.configs[camera_id] = config
+        rec = self._recarray_for(camera_id)
+        rec.frame_metadata.camera_info = config.to_frame_camera_info()[0]
+
     def write_frame(self, frame_index: int) -> None:
         """Read ``frame_index`` from every video and write it into shared memory.
 
@@ -165,13 +171,12 @@ class MockCameraGroup(CameraGroup):
             raise ValueError(f"Expected next replay frame {self._next_frame}, got {frame_index}")
         for camera_id, helper in self._video_group.videos.items():
             image = helper.read_frame_number(frame_index)
-            config = self.configs[camera_id]
-            if image.shape != config.image_shape:
+            rec = self._recarray_for(camera_id)
+            if image.shape != rec.image[0].shape:
                 raise ValueError(
                     f"Camera {camera_id} frame {frame_index} has shape {image.shape}, "
-                    f"expected {config.image_shape}"
+                    f"expected {rec.image[0].shape}"
                 )
-            rec = self._recarray_for(camera_id)
             rec.image[0] = image
             rec.frame_metadata.frame_number[0] = frame_index
             capture_ns = self.capture_times_ns[camera_id][frame_index]

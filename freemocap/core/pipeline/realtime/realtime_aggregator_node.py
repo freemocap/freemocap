@@ -517,6 +517,7 @@ class RealtimeAggregatorNode(AggregatorNode):
         skeleton_wait_started_at: float | None = None
         latest_requested_frame: int = -1
         last_received_frame: int = -1
+        last_source_geometry: dict[CameraIdString, tuple[int | None, tuple[int, int] | None]] | None = None
         last_calibration_poll: float = time.perf_counter()
 
         log_pipeline_times = pipeline_config.log_pipeline_times
@@ -970,6 +971,26 @@ class RealtimeAggregatorNode(AggregatorNode):
                 if not capture_times or any(value is None for value in capture_times):
                     raise ValueError("Realtime filtering requires capture timestamps from every camera")
                 frame_time = float(np.mean(capture_times))
+                source_geometry = {
+                    source: (output.image_rotation, output.image_size)
+                    for source, output in frame_n_outputs.items()
+                    if isinstance(output, CameraNodeOutputMessage)
+                }
+                if last_source_geometry is not None and source_geometry != last_source_geometry:
+                    logger.info(
+                        f"RealtimeAggregationNode [{camera_group_id}] camera geometry changed: "
+                        f"{last_source_geometry} -> {source_geometry}; resetting live tracking state"
+                    )
+                    geometry_matcher.reset()
+                    calibration_check.reset()
+                    board_now.clear()
+                    temporal_pipeline.reset()
+                    adaptive_reproj_gate.reset()
+                    skeleton_set.reset()
+                    hand_association.history.clear()
+                    hand_states.clear()
+                    skeleton_observability_logged.clear()
+                last_source_geometry = source_geometry
                 # Admit both inference paths here, after the camera results are joined.
                 for source, output in frame_n_outputs.items():
                     if isinstance(output, CameraNodeOutputMessage):

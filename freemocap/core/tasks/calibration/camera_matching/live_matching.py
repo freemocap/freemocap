@@ -34,16 +34,22 @@ class LiveGeometryMatcher:
         self._attempt: MatchingAttempt | None = None
         self._logged_status: CameraMatchingStatus | None = None
         self._key: tuple[int, CameraMatchingConfig] | None = None
+        self._image_sizes: tuple[tuple[int, int], ...] | None = None
+
+    def reset(self) -> bool:
+        """Discard accumulated samples and re-arm matching after source geometry changes."""
+        self._lifecycle.reset()
+        self._window = None
+        self._logged_status = None
+        self._image_sizes = None
+        return self._calibration.reset_matching(camera_indices=self._camera_indices)
 
     def update(self, *, observations: dict[str, Observation], config: CameraMatchingConfig, elapsed_seconds: float) -> bool:
         key = (self._calibration.generation, config)
         changed = False
         if key != self._key:
-            self._lifecycle.reset()
-            self._window = None
-            self._logged_status = None
+            changed = self.reset()
             self._key = key
-            changed = self._calibration.reset_matching(camera_indices=self._camera_indices)
         if self._future is not None and self._future.done():
             result = self._future.result()
             if self._attempt is None:
@@ -55,6 +61,11 @@ class LiveGeometryMatcher:
                 changed = changed or matching_changed
             self._future = None
             self._attempt = None
+        if set(observations) == set(self._camera_indices):
+            observed_sizes = tuple(observations[source].image_size[::-1] for source in self._camera_indices)
+            if self._image_sizes is not None and observed_sizes != self._image_sizes:
+                changed = self.reset() or changed
+            self._image_sizes = observed_sizes
         if (not config.automatically_match or self._calibration.calibration is None
                 or self._lifecycle.state in (MatchingLifecycleState.DONE, MatchingLifecycleState.SUSPENDED)
                 or set(observations) != set(self._camera_indices) or len(observations) < 2):

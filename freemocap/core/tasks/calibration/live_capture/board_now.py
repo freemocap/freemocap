@@ -22,6 +22,9 @@ class BoardNow:
         self._clock = clock
         self._frames: deque[tuple[float, int, dict[CameraIdString, Observation]]] = deque()
 
+    def clear(self) -> None:
+        self._frames.clear()
+
     def _forget_the_past(self) -> None:
         while self._frames and self._clock() - self._frames[0][0] > NOW_S:
             self._frames.popleft()

@@ -109,6 +109,7 @@ class RealtimePipeline:
     _calibration_update_task: asyncio.Task[LoadedCalibration] | None = None
     board_on_ground: BoardOnGround | None = None
     """Where the user has set the ground plane since the calibration view was opened. The next calibration stands on it."""
+    _board_on_ground_geometry: dict[CameraIdString, tuple[int, int, int]] | None = None
     _ground_plane_subscription: TopicSubscriptionQueue | None = None
     _ground_plane_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
@@ -221,6 +222,7 @@ class RealtimePipeline:
                 if answer.error is not None:
                     raise ValueError(answer.error)
                 self.board_on_ground = answer.board_on_ground
+                self._board_on_ground_geometry = self._current_camera_geometry() if answer.board_on_ground is not None else None
                 if answer.calibration is not None:
                     self._forget_reference_transform()
                 return answer
@@ -468,6 +470,7 @@ class RealtimePipeline:
         if not tracking.board_only and tracking.calibration is None:
             # By the time somebody calibrates again, the cameras may have been moved.
             self.board_on_ground = None
+            self._board_on_ground_geometry = None
 
     def _run_config(self, new_config: RealtimePipelineConfig) -> None:
         """Keep inference subscribed while paused; create its worker before enabling it."""
@@ -521,6 +524,13 @@ class RealtimePipeline:
             return dlc_tracker_metadata(sidecar_path=camera.dlc_model_path)
         return None
 
+    def _current_camera_geometry(self) -> dict[CameraIdString, tuple[int, int, int]]:
+        return {
+            camera_id: (camera.rotation.value, camera.width, camera.height)
+            for camera_id, camera in self.camera_configs.items()
+            if camera_id in self.camera_nodes
+        }
+
     def begin_calibration_capture(
         self, *, recording_info: RecordingInfo, config: PosthocCalibrationPipelineConfig,
     ) -> None:
@@ -529,6 +539,11 @@ class RealtimePipeline:
             raise ValueError("Wait for the calibration save before changing recording mode.")
         if self._detections_saved_subscription is None:
             self._detections_saved_subscription = self.pubsub.get_subscription(CalibrationDetectionsSavedTopic)
+        if (self.board_on_ground is not None
+                and self._board_on_ground_geometry is not None
+                and self._board_on_ground_geometry != self._current_camera_geometry()):
+            self.board_on_ground = None
+            self._board_on_ground_geometry = None
         with self._config_lock:
             if config.board_mode is CharucoBoardMode.AUTO:
                 # The board that is tracked now is more likely the right one than the one entered last.
@@ -602,6 +617,7 @@ class RealtimePipeline:
 
     async def update_camera_configs(self, camera_configs: CameraConfigs) -> CameraConfigs:
         self.board_on_ground = None  # its pixels are those of the images from before
+        self._board_on_ground_geometry = None
         return await self.camera_group.update_camera_settings(
             requested_configs=camera_configs,
         )

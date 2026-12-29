@@ -59,6 +59,9 @@ class LiveCalibrationCheck:
         self._rig = np.empty(0)
         self._start_over()
 
+    def reset(self) -> None:
+        self._start_over()
+
     def _start_over(self) -> None:
         self._frames: deque[tuple[float, Detections]] = deque(maxlen=WINDOW_SAMPLES)
         self._future: Future[Measurement | None] | None = None

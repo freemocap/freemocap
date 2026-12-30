@@ -94,6 +94,24 @@ def _wait_for_sync_job(client: TestClient, job_id: str, timeout: float = 15.0) -
     pytest.fail("Sync job did not finish in time")
 
 
+@pytest.mark.parametrize("operation", ["check", "import"])
+def test_unreadable_video_returns_input_error(tmp_path: Path, client: TestClient, operation: str) -> None:
+    valid = _make_video_file(tmp_path, "cam0.mp4")
+    broken = tmp_path / "cam1.mp4"
+    broken.write_bytes(b"not a video")
+    destination = tmp_path / "recordings"
+    paths = [str(valid), str(broken)]
+
+    if operation == "check":
+        response = client.post(client.check_url, json={"videoPaths": paths})
+    else:
+        response = client.post(client.import_url, json={"videoPaths": paths, "baseDirectory": str(destination)})
+
+    assert response.status_code == 400
+    assert broken.name in response.json()["detail"]
+    assert not destination.exists()
+
+
 class TestImportVideos:
     def test_import_rejects_colliding_basenames_before_copy(self, tmp_path: Path, client: TestClient) -> None:
         sources: list[Path] = []

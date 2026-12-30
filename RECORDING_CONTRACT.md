@@ -45,6 +45,10 @@ every file. Imported videos may have no original capture JSON/timing. Unprocesse
 recordings have no Parquet. Capability checks validate prerequisites for the
 requested operation rather than rejecting every partial recording.
 
+Frame-count checks and direct video imports inspect source metadata before creating
+a recording folder. If a video cannot be opened or its metadata is invalid, both
+endpoints return HTTP 400 with the affected file and reason in `detail`.
+
 `RecordingStructure` owns backend path construction. Frontend structures/presets
 must agree with the [machine-readable path cases](shared/recording-contract/paths.json).
 Those cases are checked against both implementations. Read-only path construction

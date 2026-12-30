@@ -159,6 +159,11 @@ def _check_video_sync(video_paths: list[str]) -> CheckVideoSyncResponse:
         if not path.is_file():
             raise HTTPException(status_code=400, detail=f"Video file not found: {path}")
 
+    try:
+        metadata_by_path = probe_video_files(paths=paths)
+    except (ValueError, RuntimeError, OSError) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
     videos = [
         VideoSyncInfo(
             filename=path.name,
@@ -166,7 +171,7 @@ def _check_video_sync(video_paths: list[str]) -> CheckVideoSyncResponse:
             fps=metadata.reported_fps,
             duration_seconds=metadata.reported_frame_count / metadata.reported_fps,
         )
-        for path, metadata in probe_video_files(paths=paths).items()
+        for path, metadata in metadata_by_path.items()
     ]
 
     frame_counts = {video.frame_count for video in videos}

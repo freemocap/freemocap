@@ -214,8 +214,10 @@ class Triangulator(BaseModel):
         points_3d_flat = np.full((n_flat, 3), np.nan, dtype=np.float64)
         weights_flat = np.full((n_flat, self.n_cameras), np.nan, dtype=np.float64)
 
-        # Per-point validity: True where the 2D observation is not NaN.
-        valid_all = ~np.isnan(und_flat[:, :, 0])  # (n_cameras, n_flat)
+        # Keep the original observation mask for diagnostics. A finite pixel
+        # can still produce a non-finite ray during undistortion.
+        observed = np.isfinite(stacked).all(axis=-1).reshape(self.n_cameras, n_flat)
+        valid_all = observed if assume_undistorted_normalized else observed & np.isfinite(und_flat).all(axis=-1)
         n_valid_per_pt = valid_all.sum(axis=0)     # (n_flat,)
 
         # --- Batch path: points visible in ALL cameras (common case for RTMPose) ---
@@ -297,6 +299,8 @@ class Triangulator(BaseModel):
                 points_3d_flat=points_3d_flat,
                 data2d_pixel_flat=stacked.reshape(self.n_cameras, n_flat, 2),
             )
+        reprojection_error_flat[~observed] = np.nan
+
         # Reshape outputs
         if was_single_frame:
             points_3d = points_3d_flat.reshape(n_points, 3)
@@ -313,7 +317,7 @@ class Triangulator(BaseModel):
             reprojection_error=reprojection_error,
             diagnostics=ReprojectionDiagnostics(
                 errors=reprojection_error.copy(),
-                observed=np.isfinite(stacked).all(axis=-1).reshape(reprojection_error.shape),
+                observed=observed.reshape(reprojection_error.shape),
                 reconstructed=np.broadcast_to(np.isfinite(points_3d).all(axis=-1), reprojection_error.shape).copy(),
                 weights=np.moveaxis(per_camera_weights, -1, 0).copy(),
                 units='normalized' if assume_undistorted_normalized else 'pixels',
@@ -491,11 +495,7 @@ class Triangulator(BaseModel):
     ) -> NDArray[np.float64]:
         """Compute per-camera Euclidean pixel reprojection error. Returns (n_cameras, n_flat)."""
         projected = self.project(points_3d=points_3d_flat)
-        diff = data2d_pixel_flat - projected
-        nan_mask = np.isnan(data2d_pixel_flat).any(axis=2)
-        norm = np.linalg.norm(diff, axis=2)
-        norm[nan_mask] = np.nan
-        return norm
+        return np.linalg.norm(data2d_pixel_flat - projected, axis=2)
 
     def _compute_reprojection_error_flat_normalized(
             self,
@@ -514,14 +514,7 @@ class Triangulator(BaseModel):
         with np.errstate(invalid="ignore", divide="ignore"):
             proj_2d = proj[:, :2, :] / z[:, None, :]  # (n_cameras, 2, n_flat)
         proj_2d = np.transpose(proj_2d, (0, 2, 1))  # (n_cameras, n_flat, 2)
-        diff = data2d_normalized_flat - proj_2d  # (n_cameras, n_flat, 2)
-        out = np.linalg.norm(diff, axis=2)  # (n_cameras, n_flat)
-        nan_mask = (
-            np.isnan(data2d_normalized_flat).any(axis=2)
-            | np.isnan(points_3d_flat).any(axis=1)[None, :]
-        )
-        out[nan_mask] = np.nan
-        return out
+        return np.linalg.norm(data2d_normalized_flat - proj_2d, axis=2)
 
     def signed_reprojection_error(
             self,

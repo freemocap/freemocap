@@ -6,6 +6,7 @@ Covers:
   - Triangulator.triangulate dispatches across dict / 3D-array / 4D-array inputs
 """
 import numpy as np
+import pytest
 
 from freemocap.core.tasks.calibration.shared.camera_intrinsics import CameraIntrinsics
 from freemocap.core.tasks.calibration.shared.camera_extrinsics import CameraExtrinsics
@@ -75,6 +76,39 @@ def _project_normalized(point_3d: np.ndarray, extrinsics_mats: np.ndarray) -> np
     return np.array(
         [project_point_to_camera(point_3d=point_3d, extrinsics_mat=mat) for mat in extrinsics_mats]
     )
+
+
+@pytest.mark.parametrize("normalized", [False, True])
+@pytest.mark.parametrize("reject_outliers", [False, True])
+def test_triangulator_skips_nonfinite_observations(normalized: bool, reject_outliers: bool):
+    extrinsics, cameras = _make_synthetic_extrinsics()
+    triangulator = Triangulator(cameras=cameras)
+    truth = np.array([0.1, 0.2, 0.3])
+    if normalized:
+        point = _project_normalized(point_3d=truth, extrinsics_mats=extrinsics)
+    else:
+        point = triangulator.project(points_3d=truth[None, :])[:, 0]
+
+    observations = np.repeat(point[:, None, :], 4, axis=1)
+    observations[0, 0, 1] = np.nan
+    observations[1, 1, 0] = -np.inf
+    observations[:3, 2, 1] = np.inf  # Only one camera left for this point.
+    observations.flags.writeable = False
+    observed = np.isfinite(observations).all(axis=-1)
+    result = triangulator.triangulate(
+        data2d=observations,
+        assume_undistorted_normalized=normalized,
+        config=TriangulationConfig(use_outlier_rejection=reject_outliers),
+    )
+
+    np.testing.assert_allclose(result.points_3d[[0, 1, 3]], np.tile(truth, (3, 1)), atol=1e-9)
+    assert np.isnan(result.points_3d[2]).all()
+    assert result.diagnostics is not None
+    np.testing.assert_array_equal(result.diagnostics.observed, observed)
+    usable = observed & (observed.sum(axis=0) >= 2)
+    np.testing.assert_array_equal(np.isnan(result.per_camera_weights.T), ~usable)
+    np.testing.assert_array_equal(np.isnan(result.reprojection_error), ~usable)
+    np.testing.assert_allclose(result.reprojection_error[usable], 0.0, atol=1e-9)
 
 
 def test_outlier_rejection_clean_data_matches_simple_dlt():

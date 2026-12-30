@@ -358,6 +358,7 @@ class Triangulator(BaseModel):
 
         best_p3d = p3d_default.copy()          # (P, 3)
         best_errors = default_mean_errors.copy()  # (P,)
+        best_cameras = np.ones((P, n_cam), dtype=bool)
 
         local_indices = list(range(n_cam))
 
@@ -366,43 +367,53 @@ class Triangulator(BaseModel):
             if selected < min_cams:
                 break
 
+            # Match the per-point solver: finish all combinations of this size
+            # before deciding which points still need smaller camera subsets.
+            active = np.flatnonzero(best_errors >= target)
+            if active.size == 0:
+                break
+
             for combo in itertools.combinations(local_indices, selected):
                 combo_arr = np.array(combo, dtype=np.intp)
-                pts_sub = pts_batch[:, combo_arr, :]        # (P, selected, 2)
+                subset = np.ix_(active, combo_arr)
+                pts_sub = pts_batch[subset]                 # (active.size, selected, 2)
                 ext_sub = self._extrinsics_mats[combo_arr]  # (selected, 3, 4)
 
-                # Triangulate all P points for this camera subset in one SVD call
+                # Triangulate the active points for this camera subset in one SVD call
                 p3d_sub = triangulate_simple_batch(
                     points_batch=pts_sub, extrinsics_mats=ext_sub
-                )  # (P, 3)
+                )
 
                 # Batch-project through subset cameras to get mean reprojection error per point
                 hom = np.concatenate(
-                    [p3d_sub, np.ones((P, 1), dtype=np.float64)], axis=1
-                )  # (P, 4)
-                proj = ext_sub @ hom.T   # (selected, 3, P)
+                    [p3d_sub, np.ones((active.size, 1), dtype=np.float64)], axis=1
+                )
+                proj = ext_sub @ hom.T   # (selected, 3, active.size)
                 z = proj[:, 2, :]
                 with np.errstate(invalid="ignore", divide="ignore"):
-                    proj_2d = proj[:, :2, :] / z[:, None, :]   # (selected, 2, P)
-                proj_2d_T = proj_2d.transpose(2, 0, 1)          # (P, selected, 2)
-                mean_errs = np.linalg.norm(proj_2d_T - pts_sub, axis=2).mean(axis=1)  # (P,)
+                    proj_2d = proj[:, :2, :] / z[:, None, :]
+                proj_2d_T = proj_2d.transpose(2, 0, 1)  # (active.size, selected, 2)
+                mean_errs = np.linalg.norm(proj_2d_T - pts_sub, axis=2).mean(axis=1)
 
                 # Accumulate weighted ensemble
-                weights = np.exp(-5.0 * mean_errs / target)     # (P,)
-                weighted_p3d_sum += p3d_sub * weights[:, None]
-                total_weight += weights
-                cam_weights_acc[:, combo_arr] += weights[:, None]
+                weights = np.exp(-5.0 * mean_errs / target)
+                weighted_p3d_sum[active] += p3d_sub * weights[:, None]
+                total_weight[active] += weights
+                cam_weights_acc[subset] += weights[:, None]
 
-                # Update per-point best
-                improved = mean_errs < best_errors
-                best_p3d = np.where(improved[:, None], p3d_sub, best_p3d)
-                best_errors = np.where(improved, mean_errs, best_errors)
+                # Retain the best subset for points with negligible ensemble weight.
+                improved = mean_errs < best_errors[active]
+                rows = active[improved]
+                best_p3d[rows] = p3d_sub[improved]
+                best_errors[rows] = mean_errs[improved]
+                best_cameras[rows] = False
+                best_cameras[np.ix_(rows, combo_arr)] = True
 
         # Build output: weighted ensemble where weight > threshold, else best
         valid_w = total_weight > 1e-12
         safe_w = np.where(valid_w, total_weight, 1.0)
         weighted_p3d = np.where(valid_w[:, None], weighted_p3d_sum / safe_w[:, None], best_p3d)
-        cam_weights = np.where(valid_w[:, None], cam_weights_acc / safe_w[:, None], 0.0)
+        cam_weights = np.where(valid_w[:, None], cam_weights_acc / safe_w[:, None], best_cameras)
 
         # If best never improved over default, revert to default with flat weights
         no_improvement = best_errors >= default_mean_errors

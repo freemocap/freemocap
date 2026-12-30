@@ -3,9 +3,11 @@
 Covers:
   - triangulate_with_outlier_rejection clean-data parity with triangulate_simple
   - triangulate_with_outlier_rejection actually rejects a corrupt camera
+  - Batched and per-point outlier rejection agree on mixed camera outliers
   - Triangulator.triangulate dispatches across dict / 3D-array / 4D-array inputs
 """
 import numpy as np
+import pytest
 
 from freemocap.core.tasks.calibration.shared.camera_intrinsics import CameraIntrinsics
 from freemocap.core.tasks.calibration.shared.camera_extrinsics import CameraExtrinsics
@@ -130,6 +132,42 @@ def test_outlier_rejection_recovers_from_corrupt_camera():
         f"Corrupt camera weight ({weights[corrupt_idx]}) should be < min of others "
         f"({float(np.min(other_weights))}); got weights={weights}"
     )
+
+
+@pytest.mark.parametrize("max_drop", [1, 2])
+def test_batch_outlier_rejection_matches_per_point_solver(max_drop: int):
+    """Points in the same batch can reach the error target at different subset sizes."""
+    extrinsics, cameras = _make_synthetic_extrinsics()
+    truth = np.array([0.1, 0.2, 0.3])
+    clean = _project_normalized(point_3d=truth, extrinsics_mats=extrinsics)
+
+    # Cameras 0, 2 and 3 agree on truth. Cameras 0 and 1 also agree on a
+    # different point along camera 0's ray, so considering pairs would bias the result.
+    one_outlier = clean.copy()
+    camera_0 = -extrinsics[0, :, :3].T @ extrinsics[0, :, 3]
+    distractor = truth + 0.3 * (camera_0 - truth)
+    one_outlier[1] = project_point_to_camera(point_3d=distractor, extrinsics_mat=extrinsics[1])
+
+    # Only a pair reaches the target. With just one drop allowed, the ensemble
+    # weight is negligible and the best triplet must supply the camera weights.
+    two_outliers = clean.copy()
+    two_outliers[2] += 0.5
+    two_outliers[3] += 0.02
+
+    config = TriangulationConfig(maximum_cameras_to_drop=max_drop, target_reprojection_error=1e-3)
+    observations = [one_outlier, two_outliers]
+    result = Triangulator(cameras=cameras).triangulate(
+        data2d=np.stack(observations, axis=1), assume_undistorted_normalized=True, config=config,
+    )
+    for i, points_2d in enumerate(observations):
+        point, weights = triangulate_with_outlier_rejection(
+            points_2d=points_2d,
+            extrinsics_mats=extrinsics,
+            maximum_cameras_to_drop=max_drop,
+            target_reprojection_error=config.target_reprojection_error,
+        )
+        np.testing.assert_allclose(result.points_3d[i], point, rtol=0, atol=1e-9, equal_nan=False)
+        np.testing.assert_allclose(result.per_camera_weights[i], weights, rtol=0, atol=1e-9, equal_nan=False)
 
 
 def test_triangulator_dispatch_across_input_shapes():

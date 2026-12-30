@@ -103,7 +103,7 @@ def aggregate_median_corners(
     *,
     min_observations_per_corner: int = 3,
 ) -> tuple[NDArray[np.int_], NDArray[np.float64]]:
-    """Per-corner median 3D position over a frame window, ignoring NaN (blinky) gaps.
+    """Per-corner median 3D position over frames with all three coordinates finite.
 
     Args:
         charuco_3d: (n_frames, n_corners, 3) triangulated corners, NaN where unseen.
@@ -129,7 +129,9 @@ def aggregate_median_corners(
             f"in the stable window [{start}, {end})."
         )
 
-    median_points = np.nanmedian(window_data[:, valid_ids, :], axis=0)  # (K, 3)
+    # Use the same complete XYZ samples for the count and all three medians.
+    samples = np.where(finite[:, valid_ids, None], window_data[:, valid_ids, :], np.nan)
+    median_points = np.nanmedian(samples, axis=0)  # (K, 3)
     return valid_ids, median_points
 
 

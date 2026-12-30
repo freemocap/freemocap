@@ -103,6 +103,20 @@ def test_aggregate_median_corners_ignores_blinky_gaps():
     assert np.allclose(median_points, true_pos, atol=0.5)
 
 
+@pytest.mark.parametrize("invalid_sample", [(np.nan, np.nan, -np.inf), (999.0, np.nan, 100.0)])
+def test_aggregate_median_corners_uses_only_complete_observations(invalid_sample):
+    # Only the first three frames have a complete observation of corner 1.
+    corners = np.array([[0.0, 0.0, 1000.0], [50.0, 50.0, 1000.0]])
+    data = np.tile(corners, (10, 1, 1))
+    data[3:, 1] = invalid_sample
+    data.flags.writeable = False
+
+    valid_ids, median_points = aggregate_median_corners(data, (0, 10))
+
+    np.testing.assert_array_equal(valid_ids, [0, 1])
+    np.testing.assert_allclose(median_points, corners)
+
+
 def test_aggregate_median_corners_excludes_undersampled_corner():
     n_frames, n_corners = 20, 8
     data = np.zeros((n_frames, n_corners, 3), dtype=np.float64)

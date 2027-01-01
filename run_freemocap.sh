@@ -56,7 +56,7 @@ fi
 cd "$here" || exit 1
 # A worktree has no Python environment of its own and uses that of the main checkout.
 main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || echo "$here/.git")")
-uv run --project "$main" python -m freemocap &
+uv run --frozen --project "$main" python -m freemocap &
 pid=$!
 
 cd freemocap-ui || exit 1
@@ -67,7 +67,13 @@ if [ ! -e "$installed" ] || [ package-lock.json -nt "$installed" ]; then
 fi
 # The UI asks for the microphones only once, when it opens.
 until curl --fail --silent --output /dev/null "$server/health"; do
-    kill -0 "$pid" 2>/dev/null || exit 1
+    if ! kill -0 "$pid" 2>/dev/null; then
+        wait "$pid"
+        status=$?
+        pid=
+        echo "FreeMoCap server exited before becoming ready (exit code $status)." >&2
+        exit "${status:-1}"
+    fi
     sleep 1
 done
 npm run dev
